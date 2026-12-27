@@ -593,6 +593,32 @@ pub fn listen(window: AnyWindowHandle, workbench: WeakEntity<Workbench>, cx: &mu
     });
 }
 
+/// Opens what the system asks for while the app runs, such as a file that was
+/// dropped on its icon.
+pub fn open_when_asked(
+    asked: async_channel::Receiver<Vec<String>>,
+    workbench: WeakEntity<Workbench>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    window
+        .spawn(cx, async move |cx| {
+            while let Ok(urls) = asked.recv().await {
+                let _ = workbench.update_in(cx, |this, window, cx| {
+                    for path in urls.iter().filter_map(|url| path_of(url)) {
+                        this.open_path(&path, window, cx);
+                    }
+                });
+            }
+        })
+        .detach();
+}
+
+/// The path in an address such as `file:///Users/ada/my%20list.c`.
+fn path_of(url: &str) -> Option<PathBuf> {
+    url::Url::parse(url).ok()?.to_file_path().ok()
+}
+
 /// The words of a button for a command that depends on the state.
 fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
     let settings = crate::preferences::settings(cx);
@@ -604,5 +630,25 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::ToggleMinimap => settings.editor.minimap,
         Command::FocusMode => this.focus_mode,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn reads_the_address_of_a_file() {
+        let (url, path) = if cfg!(windows) {
+            ("file:///C:/%C3%A9t%C3%A9/my%20list.c", r"C:\été\my list.c")
+        } else {
+            (
+                "file:///Users/ada/%C3%A9t%C3%A9/my%20list.c",
+                "/Users/ada/été/my list.c",
+            )
+        };
+        assert_eq!(path_of(url), Some(path.into()));
+        assert_eq!(path_of("https://clover-notebook.net/list.c"), None);
     }
 }

@@ -270,6 +270,14 @@ impl Workbench {
     }
 
     /// Opens a file or goes to its tab.
+    pub(super) fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        if path.is_dir() {
+            self.open_folder(path, window, cx);
+        } else {
+            self.open_file(path, window, cx);
+        }
+    }
+
     pub(super) fn open_file(
         &mut self,
         path: &Path,

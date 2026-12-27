@@ -14,7 +14,7 @@ The promise: install the app, press Run, it works. No second download to find, n
 
 The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 340 MB once installed, and most of the 58 MB to download. LLDB, CMake and Ninja join when the app uses them.
 
-Is it the same Clang everywhere? Yes, so a warning on Windows is the same on a Mac.
+On macOS and Linux, version 0.1 uses the compiler of the system instead, as described below. So a warning can differ a little between systems.
 
 ### Windows
 
@@ -28,11 +28,20 @@ Its limit: ready-made C++ libraries that were built with Visual Studio don't fit
 
 ### macOS
 
-**Here one click can't be zero clicks.** Apple's headers may not be shipped inside other apps. On the first run the app opens [Apple's own installer](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) (free, no account needed), waits for it and goes on by itself. The person only confirms.
+**Here one click can't be zero clicks.** Apple's headers may not be shipped inside other apps. The first Run offers to open [Apple's own installer](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) (free, no account needed), waits for it and then starts the program by itself. The person only confirms.
+
+The app is one file to drag into Applications, for Apple and Intel processors, from macOS 12 on. Until it is signed by Apple (chapter 7), macOS refuses it the first time, and people allow it under Privacy & Security in the system settings.
 
 ### Linux
 
-The app brings its own compiler and the system headers it needs, so no package has to be installed. Games also need the graphics driver of the system, which desktops normally have.
+| Package   | For                                        | The compiler                                         |
+| --------- | ------------------------------------------ | ---------------------------------------------------- |
+| `.deb`    | Ubuntu, Debian, Mint and what is like them | Comes with it: the system installs its Clang as well |
+| `.tar.xz` | Every other desktop, without administrator | The person installs Clang or GCC with one command    |
+
+Both need a system from 2022 or newer with a 64-bit Intel or AMD processor.
+
+We planned to include our own compiler here too, and chose the one of the system for now. The headers that programs on Linux need are under the LGPL and the GPL, the second with an exception for programs that use them. None of that would touch what people build, but it isn't what "never GPL" promises. The system's own compiler also gets its security updates and finds every library that is installed with the package manager.
 
 ### Known traps, handled from the start
 

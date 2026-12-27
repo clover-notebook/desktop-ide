@@ -12,7 +12,7 @@ The base has to be excellent, because everything stands on it.
 
 | Feature                                                                                                       | From  | State   |
 | ------------------------------------------------------------------------------------------------------------- | ----- | ------- |
-| Installers for Windows, macOS and Linux. Windows has one, made and tried on GitHub, but not published         | N     | in part |
+| Installers for Windows, macOS and Linux. All are made and tried on GitHub, but none is published              | N     | in part |
 | Editor: very long files, many cursors, folding, bracket pairs, indentation, find and replace with patterns    | W V C | done    |
 | Block selection                                                                                               | V C   | open    |
 | Colors for C, C++, CMake, Make, JSON, Markdown and other common files                                         | W V   | done    |

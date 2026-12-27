@@ -29,40 +29,45 @@ use gpui_kit::component::{Root, TitleBar};
 use gpui_kit::{prelude::*, *};
 
 fn main() {
-    gpui_kit::application()
-        .with_assets(assets::Assets)
-        .run(|cx| {
-            gpui_kit::init(cx);
-            assets::load_fonts(cx);
-            cx.set_global(document::Stores::new());
-            let problems = preferences::start(cx);
-            cx.set_menus(workbench::system_menus());
-            let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(520.), px(360.))),
-                app_id: Some("clover-notebook".into()),
-                ..TitleBar::window_options()
-            };
-            let window = cx.open_window(options, |window, cx| {
-                window.set_window_title("Clover Notebook");
-                let workbench = cx.new(|cx| workbench::Workbench::new(problems, window, cx));
-                workbench::listen(window.window_handle(), workbench.downgrade(), cx);
-                cx.new(|cx| Root::new(workbench, window, cx))
-            });
-            cx.spawn(async move |cx| {
-                if let Err(error) = window.await {
-                    eprintln!("The window can't open: {error:#}");
-                    cx.update(|cx| cx.quit());
-                }
-            })
-            .detach();
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            cx.activate(true);
+    let app = gpui_kit::application().with_assets(assets::Assets);
+    // A Mac tells which files to open this way. It can be before there is a window.
+    let (send, asked) = async_channel::unbounded();
+    app.on_open_urls(move |urls| {
+        let _ = send.try_send(urls);
+    });
+    app.run(|cx| {
+        gpui_kit::init(cx);
+        assets::load_fonts(cx);
+        cx.set_global(document::Stores::new());
+        let problems = preferences::start(cx);
+        cx.set_menus(workbench::system_menus());
+        let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(520.), px(360.))),
+            app_id: Some("clover-notebook".into()),
+            ..TitleBar::window_options()
+        };
+        let window = cx.open_window(options, |window, cx| {
+            window.set_window_title("Clover Notebook");
+            let workbench = cx.new(|cx| workbench::Workbench::new(problems, window, cx));
+            workbench::listen(window.window_handle(), workbench.downgrade(), cx);
+            workbench::open_when_asked(asked, workbench.downgrade(), window, cx);
+            cx.new(|cx| Root::new(workbench, window, cx))
         });
+        cx.spawn(async move |cx| {
+            if let Err(error) = window.await {
+                eprintln!("The window can't open: {error:#}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        cx.activate(true);
+    });
 }
