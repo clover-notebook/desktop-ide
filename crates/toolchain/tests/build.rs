@@ -382,3 +382,19 @@ fn a_wrong_option_is_explained() {
     };
     assert!(problems[0].message.contains("nothing"), "{problems:?}");
 }
+
+#[test]
+fn has_functions_of_the_system_in_every_standard() {
+    let project = Project::new(&[(
+        "main.c",
+        "#define _USE_MATH_DEFINES\n#include <math.h>\n#include <string.h>\n#include <stdio.h>\n#include <unistd.h>\nint main(void) {\n  usleep(1);\n  printf(\"%.2f %s\", M_PI, strdup(\"ok\"));\n  return 0;\n}\n",
+    )]);
+    for compiler in compilers() {
+        let outcome = project.build(&compiler, "main.c", &Options::default());
+        assert!(
+            matches!(&outcome, Outcome::Built { warnings, .. } if warnings.is_empty()),
+            "{outcome:#?}"
+        );
+        assert_eq!(output(&compiler, &outcome), "3.14 ok");
+    }
+}

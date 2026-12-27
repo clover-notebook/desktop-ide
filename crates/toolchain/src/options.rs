@@ -138,6 +138,11 @@ impl Options {
                 flags.push("-gcodeview".to_owned());
             }
         }
+        // Functions of the system such as usleep, and constants such as M_PI,
+        // should not disappear with a standard that isn't a GNU one. Without a
+        // value, programs can define the same names without a warning.
+        flags.push("-D_DEFAULT_SOURCE=".to_owned());
+        flags.push("-D_USE_MATH_DEFINES=".to_owned());
         flags.extend(self.defines.iter().map(|define| format!("-D{define}")));
         flags.extend(
             self.include_folders
