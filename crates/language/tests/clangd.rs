@@ -29,7 +29,7 @@ struct Project {
 /// Linux systems without clangd are fine, but the app promises it everywhere else.
 fn open() -> Option<Project> {
     let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
-    let compilers = compiler::find_all(Path::new(&included));
+    let compilers = compiler::find_all(Path::new(&included), Path::new(""));
     let compiler = compilers.first().expect("a compiler");
     let Some(program) = clangd::find(compiler) else {
         if !cfg!(target_os = "linux") {

@@ -6,6 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use object::{Object, ObjectSymbol};
+use wasmparser::{KnownCustom, Linking, Payload, SymbolFlags, SymbolInfo};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Symbols {
@@ -19,6 +20,9 @@ pub struct Symbols {
 
 pub fn read(path: &Path) -> Option<Symbols> {
     let bytes = fs::read(path).ok()?;
+    if bytes.starts_with(b"\0asm") {
+        return read_wasm(&bytes);
+    }
     let file = object::File::parse(&*bytes).ok()?;
     let underscore = file.format() == object::BinaryFormat::MachO;
     let mut symbols = Symbols::default();
@@ -43,6 +47,63 @@ pub fn read(path: &Path) -> Option<Symbols> {
     symbols.has_main = ["main", "WinMain", "wWinMain", "wmain"]
         .iter()
         .any(|name| symbols.defined.contains(*name));
+    Some(symbols)
+}
+
+/// The safe box makes WebAssembly, whose list of symbols is made for linkers and
+/// unknown to the `object` crate.
+fn read_wasm(bytes: &[u8]) -> Option<Symbols> {
+    let mut symbols = Symbols::default();
+    // A function from elsewhere has its name only in the list of imports.
+    let mut imports = Vec::new();
+    for payload in wasmparser::Parser::new(0).parse_all(bytes) {
+        match payload.ok()? {
+            Payload::ImportSection(section) => {
+                for import in section.into_imports() {
+                    let import = import.ok()?;
+                    if matches!(import.ty, wasmparser::TypeRef::Func(_)) {
+                        imports.push(import.name);
+                    }
+                }
+            }
+            Payload::CustomSection(section) => {
+                let KnownCustom::Linking(parts) = section.as_known() else {
+                    continue;
+                };
+                for part in parts {
+                    let Linking::SymbolTable(list) = part.ok()? else {
+                        continue;
+                    };
+                    for symbol in list {
+                        let (flags, name) = match symbol.ok()? {
+                            SymbolInfo::Func { flags, index, name } => {
+                                (flags, name.or(imports.get(index as usize).copied()))
+                            }
+                            SymbolInfo::Data { flags, name, .. } => (flags, Some(name)),
+                            _ => continue,
+                        };
+                        let Some(name) = name.map(str::to_owned) else {
+                            continue;
+                        };
+                        if flags.contains(SymbolFlags::BINDING_LOCAL) {
+                            continue;
+                        } else if flags.contains(SymbolFlags::UNDEFINED) {
+                            symbols.needed.insert(name);
+                        } else if flags.contains(SymbolFlags::BINDING_WEAK) {
+                            symbols.shared.insert(name);
+                        } else {
+                            symbols.defined.insert(name);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    // Clang names main after the parameters that it has.
+    symbols.has_main = ["main", "__main_argc_argv", "__main_void", "__original_main"]
+        .iter()
+        .any(|name| symbols.defined.contains(*name) || symbols.shared.contains(*name));
     Some(symbols)
 }
 

@@ -109,6 +109,7 @@ commands! {
 
     Run "build.run" Build "Run" ["ctrl-f5 f8", "ctrl-f5", "shift-f10"];
     RunChecked "build.run-checked" Build "Run with checks" ["ctrl-shift-f5", "", ""];
+    RunBoxed "build.run-boxed" Build "Run in the safe box" ["", "", ""];
     BuildOnly "build.build" Build "Build" ["f7", "mod-shift-b", "mod-f9"];
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];

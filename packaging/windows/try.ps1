@@ -46,6 +46,24 @@ $project = Join-Path $env:TEMP "Clover $([char]0xE9)t$([char]0xE9)"
 New-Item -ItemType Directory -Force $project | Out-Null
 Copy-Item "$PSScriptRoot\..\example\*" $project
 
+# The safe box, as the app uses it.
+$box = "$folder\safe-box\clover-box.exe"
+Copy-Item "$PSScriptRoot\boxed.cpp" $project
+Push-Location $project
+$started = Get-Date
+& $box c++ -std=c++23 -g -c "$project\boxed.cpp" -o "$project\boxed.o"
+Assert ($LASTEXITCODE -eq 0) "the safe box compiles, after $([int]((Get-Date) - $started).TotalMilliseconds) ms"
+& $box c++ "$project\boxed.o" -o "$project\boxed.wasm"
+Assert ($LASTEXITCODE -eq 0) 'the safe box links'
+$text = & $box run "$project\boxed.wasm" 7
+Assert ($LASTEXITCODE -eq 3) 'the exit code of a program in the safe box arrives'
+Assert ("$text" -eq 'caught 7, outside 0') "the program in the safe box says: $text"
+Assert ((Get-Content boxed.txt) -eq '49') 'it can write in its folder'
+Pop-Location
+Remove-Item "$project\boxed.*"
+$size = (Get-ChildItem "$folder\safe-box" -Recurse | Measure-Object Length -Sum).Sum / 1MB
+Write-Host "Safe box: $([int]$size) MB"
+
 $app = Start-Process $program "`"$project\main.cpp`"" -PassThru
 Assert (Wait-Until { $app.Refresh(); $app.MainWindowHandle -ne 0 } 60) 'the window opens'
 Start-Sleep 5

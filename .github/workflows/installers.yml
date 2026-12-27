@@ -8,6 +8,8 @@ on:
     paths:
       - packaging/**
       - scripts/toolchain.sh
+      - scripts/safe-box.sh
+      - crates/safe-box/**
       - .cargo/**
       - .github/workflows/installers.yml
       - Cargo.lock
@@ -35,14 +37,15 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3
-      - run: cargo build --release --locked -p clover-notebook
+      - run: cargo build --release --locked -p clover-notebook -p clover-box
       - name: Gather what belongs to the app
         run: |
           mkdir contents
           cp target/release/clover-notebook.exe contents/
           cp LICENSE contents/LICENSE.txt
           ./scripts/toolchain.sh contents/toolchain
-          ./packaging/licenses.sh x86_64-pc-windows-msvc contents/licenses.html contents/toolchain
+          ./scripts/safe-box.sh target/release/clover-box.exe contents/safe-box
+          ./packaging/licenses.sh x86_64-pc-windows-msvc contents/licenses.html contents/toolchain contents/safe-box
       - name: Make the installer
         run: |
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "clover-notebook").version')

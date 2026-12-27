@@ -45,6 +45,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/toolchain` | Finds compilers, turns choices into options, finds the source files of a program, diagnostics |
 | `crates/run`       | Terminals, how programs end, who blocked one                                                  |
 | `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
+| `crates/safe-box`  | The program `clover-box`: compiles and runs WebAssembly where Windows blocks new programs     |
 | `crates/project`   | `clover-project.json`, the same file as in the web IDE                                        |
 | `crates/settings`  | Settings and their file, themes, the list of commands, shortcuts                              |
 | `crates/app`       | The window, made with GPUI Kit: editor, panels, terminal, start page, settings page           |
@@ -52,6 +53,13 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 Only `app` knows anything about windows, so every other part can be tested alone. Keep it that way.
 
 **How a program is built:** `build.rs` compiles the file to run and reads which names the object file still needs. `outline.rs` finds the source files that could define them without compiling, and only those are compiled and checked. So nobody has to list files, and unrelated broken files don't matter. Compiled files are kept with a record of everything they were made from.
+
+**How the safe box works:** `clover-box` takes the options of Clang and gives them to Clang and LLD, which are WebAssembly too and run in Wasmtime. So for `crates/toolchain` it is one more `Compiler`, with `boxed` set, and every test of real builds also runs in it. `scripts/safe-box.sh` fills its folder, from fixed versions, and `support/` has what is linked into each program. The web IDE has the same compiler and libraries: update both together. Set `CLOVER_SAFE_BOX` to the folder to try or test it.
+
+```sh
+cargo build --release -p clover-box
+scripts/safe-box.sh target/release/clover-box safe-box
+```
 
 **How the app understands code:** clangd does the thinking, as a program of its own. `crates/language` speaks its protocol and writes the list of files and options in the cache folder, never in the project. `app/src/code.rs` keeps clangd in step with the editors, answers their questions and starts it again after a crash. clangd reads closed files only once, so the app also opens those there that changed on the disk. `app/src/workbench/code.rs` has the commands, such as Rename, and joins its mistakes with those of the last build. `app/src/hints.rs` shows the parameters of a call. clangd also formats: without a `.clang-format` file in the project, `crates/language/src/format.rs` shows it the text under a name in the cache folder, beside our own style. The options of a project only count once its folder is trusted.
 
@@ -69,7 +77,7 @@ Only `app` knows anything about windows, so every other part can be tested alone
 
 - Give each module one clear job. Prefer the simplest design that solves today's problem and is easy to change.
 - Comments explain why, not what.
-- No `unsafe`, which the compiler checks. If there is no other way, put it in a small crate of its own and explain it.
+- No `unsafe`, which the compiler checks. If there is no other way, put it in a small crate of its own and explain it, as `crates/safe-box/src/engine.rs` does.
 - Errors tell the user what to do next. Don't swallow failures.
 - Add a dependency only when it clearly beats writing the code. Check its maintenance and license. Never GPL: `deny.toml` has the list.
 - A new setting needs a default. Never rename a setting, a command id or a field of a saved file.

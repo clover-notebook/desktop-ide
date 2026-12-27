@@ -27,6 +27,12 @@ use crate::terminal_view::{TerminalEvent, TerminalView, took};
 /// How often to look whether Apple's installer has finished.
 const APPLE_PAUSE: Duration = Duration::from_secs(5);
 
+/// The way out when a program is blocked.
+const SAFE_BOX: &str = "\n\nIt can still run in the safe box, inside Clover Notebook. There it has the \
+                        terminal and the files of its folder, but it can't open windows, use the \
+                        network or start threads. To run everything there, choose the safe box as \
+                        the compiler in Settings.";
+
 /// What the status bar says about building.
 #[derive(Clone, Default, PartialEq)]
 pub enum State {
@@ -41,6 +47,8 @@ pub enum State {
 pub enum Goal {
     Run,
     RunChecked,
+    /// Where no protection of the computer can block it.
+    RunBoxed,
     Build,
 }
 
@@ -85,15 +93,22 @@ struct Plan {
     /// Where it runs.
     place: PathBuf,
     environment: BTreeMap<String, String>,
+    compiler: Compiler,
 }
 
-/// A folder for the compiled files of a program, apart for builds with checks,
-/// so that changing between both doesn't compile everything again.
-fn output_folder(main: &Path, checks: bool) -> PathBuf {
+/// A folder for the compiled files of a program, apart for builds with checks and
+/// for the safe box, so that changing between them doesn't compile everything
+/// again.
+fn output_folder(main: &Path, checks: bool, boxed: bool) -> PathBuf {
     let mut hasher = DefaultHasher::new();
     main.hash(&mut hasher);
     let name = main.file_stem().unwrap_or_default().to_string_lossy();
-    let kind = if checks { "-checked" } else { "" };
+    let kind = match (checks, boxed) {
+        (false, false) => "",
+        (true, false) => "-checked",
+        (false, true) => "-boxed",
+        (true, true) => "-boxed-checked",
+    };
     places::cache()
         .join("build")
         .join(format!("{name}-{:016x}{kind}", hasher.finish()))
@@ -103,7 +118,7 @@ impl Workbench {
     pub(super) fn find_compilers(&mut self, cx: &mut Context<Self>) {
         let work = cx
             .background_executor()
-            .spawn(async { compiler::find_all(&places::toolchain()) });
+            .spawn(async { compiler::find_all(&places::toolchain(), &places::safe_box()) });
         cx.spawn(async move |this, cx| {
             let found = work.await;
             let _ = this.update(cx, |this, cx| this.use_compilers(found, cx));
@@ -130,6 +145,11 @@ impl Workbench {
             .or(compilers.first())
     }
 
+    fn safe_box(&self) -> Option<&Compiler> {
+        let mut all = self.runner.compilers.iter().flatten();
+        all.find(|compiler| compiler.boxed)
+    }
+
     /// The file that "Run" means now.
     fn program(&self, cx: &App) -> Option<PathBuf> {
         let active = self
@@ -139,7 +159,7 @@ impl Workbench {
         source.or_else(|| self.runner.last.clone().filter(|path| path.is_file()))
     }
 
-    fn plan(&self, main: PathBuf) -> Result<Plan, String> {
+    fn plan(&self, main: PathBuf, compiler: Compiler) -> Result<Plan, String> {
         let inside = self
             .folder
             .clone()
@@ -158,6 +178,7 @@ impl Workbench {
                 arguments: launch.arguments,
                 place: launch.folder,
                 environment: launch.environment,
+                compiler,
             },
             None => Plan {
                 main,
@@ -165,6 +186,7 @@ impl Workbench {
                 folder,
                 arguments: Vec::new(),
                 environment: BTreeMap::new(),
+                compiler,
             },
         })
     }
@@ -274,10 +296,15 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(compiler) = self.compiler(cx).cloned() else {
+        let compiler = if goal == Goal::RunBoxed {
+            self.safe_box()
+        } else {
+            self.compiler(cx)
+        };
+        let Some(compiler) = compiler.cloned() else {
             return self.explain_missing_compiler(main, goal, window, cx);
         };
-        let mut plan = match self.plan(main) {
+        let mut plan = match self.plan(main, compiler.clone()) {
             Ok(plan) => plan,
             Err(problem) => return failed(problem, window, cx),
         };
@@ -299,7 +326,7 @@ impl Workbench {
         self.runner.state = State::Building;
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, turns) = (stop.clone(), self.runner.turns.clone());
-        let output = output_folder(&plan.main, options.checks);
+        let output = output_folder(&plan.main, options.checks, compiler.boxed);
         let started = std::time::Instant::now();
         let (built_main, folder) = (plan.main.clone(), plan.folder.clone());
         let work = cx.background_executor().spawn(async move {
@@ -362,7 +389,11 @@ impl Workbench {
                     1 => String::new(),
                     count => format!(" from {count} files"),
                 };
-                let state = State::Done(format!("Built{files} in {time}"), true);
+                let place = match plan.compiler.boxed {
+                    true => " for the safe box",
+                    false => "",
+                };
+                let state = State::Done(format!("Built{files}{place} in {time}"), true);
                 (warnings.clone(), String::new(), state)
             }
             Ok(Outcome::Failed { problems, details }) => {
@@ -455,6 +486,20 @@ impl Workbench {
                 cx,
             );
         }
+        if goal == Goal::RunBoxed {
+            let detail = if cfg!(windows) {
+                "It should be beside the app. Install Clover Notebook again."
+            } else {
+                "It only comes with the app for Windows, which often blocks programs that were just built. Use Run instead."
+            };
+            return ask(
+                "The safe box isn't here",
+                detail,
+                vec![Answer::close("OK").main()],
+                window,
+                cx,
+            );
+        }
         let this = cx.entity();
         if cfg!(target_os = "macos") {
             return ask(
@@ -523,7 +568,7 @@ impl Workbench {
             let found = loop {
                 timer.timer(APPLE_PAUSE).await;
                 let found = timer
-                    .spawn(async { compiler::find_all(&places::toolchain()) })
+                    .spawn(async { compiler::find_all(&places::toolchain(), &places::safe_box()) })
                     .await;
                 if !found.is_empty() {
                     break found;
@@ -553,13 +598,12 @@ impl Workbench {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let search = self
-            .compiler(cx)
-            .map(Compiler::library_folders)
-            .unwrap_or_default();
+        let search = plan.compiler.library_folders();
+        let (program, mut arguments) = plan.compiler.launch(&program, &plan.environment);
+        arguments.extend(plan.arguments.into_iter().map(Into::into));
         let command = Command {
             program,
-            arguments: plan.arguments.into_iter().map(Into::into).collect(),
+            arguments,
             folder: plan.place,
             environment: plan
                 .environment
@@ -589,11 +633,25 @@ impl Workbench {
             let title = error
                 .blocked
                 .map_or("The program can't start", |reason| reason.title());
-            let detail = match error.blocked {
+            let mut detail = match error.blocked {
                 Some(reason) => reason.explanation().to_owned(),
                 None => error.message,
             };
-            let answers = vec![Answer::close("OK").main()];
+            let mut answers = vec![Answer::close("Close").main()];
+            let can_help = error.blocked.is_some() && !plan.compiler.boxed;
+            if can_help && self.safe_box().is_some() {
+                detail.push_str(SAFE_BOX);
+                let (this, main) = (cx.entity(), plan.main);
+                let run = move |window: &mut Window, cx: &mut App| {
+                    this.update(cx, |this, cx| {
+                        this.run_file(main.clone(), Goal::RunBoxed, window, cx)
+                    });
+                };
+                answers = vec![
+                    Answer::close("Close"),
+                    Answer::new("Run in the safe box", run).main(),
+                ];
+            }
             return ask(title, detail, answers, window, cx);
         }
         self.show_panel(Panel::Terminal, cx);

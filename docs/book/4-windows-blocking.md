@@ -25,12 +25,30 @@ It is a part of Windows 11 that asks Microsoft whether a program is known. A pro
 ## What the app does
 
 1. **It finds out who did it.** It reads the error and these event logs, and names the cause instead of showing "Access denied".
-2. **It always offers a way to run: the safe box.** The program is compiled to WebAssembly and runs inside Clover Notebook, which is signed. No new program file exists, so there is nothing unknown to refuse. It is the technology of our web IDE.
+2. **It always offers a way to run: the safe box.** The program is compiled to WebAssembly and runs inside a part of Clover Notebook. No new program file exists, so there is nothing unknown to refuse. It is the technology of our web IDE.
 3. **It opens the right Windows page** and says what changes there. It never changes a protection by itself. For Defender it can add the build folder as an exception, after a clear yes and Windows' own question.
 4. **It avoids looking suspicious.** Programs are built in one steady folder, with normal version information, and libraries inside the program instead of loose DLL files, which can be blocked too.
 5. **Our own app and tools are signed**, so that the compiler itself isn't refused.
 
 ![The planned window](../pictures/blocked.webp)
+
+### The safe box
+
+When Windows refuses a program, the message has a button, **Run in the safe box**. It is in the Build menu too. To run everything there, choose it as the compiler in the settings.
+
+| Works                                                   | Doesn't                                                     |
+| ------------------------------------------------------- | ----------------------------------------------------------- |
+| C90 to C23 and C++98 to C++26, with exceptions          | Threads. A program that starts one gets an exception        |
+| The terminal, arguments and environment variables       | Windows, graphics and sound of the computer                 |
+| Files in the folder where the program runs              | Other files, the network and other programs                 |
+| The same messages of the compiler, in the editor        | Libraries for Windows                                       |
+| Naming the line of a crash, without **Run with checks** | Finding every mistake with memory. A null pointer can go on |
+
+On the computer where it was made, a C++ program with streams and `std::format` compiled in 2 seconds and started in 0.2. One in C needs a tenth of that.
+
+It is a program of its own, `clover-box`, in the folder `safe-box` beside the app. It has [Wasmtime](https://wasmtime.dev) to run WebAssembly, and Clang and its linker as WebAssembly, translated for Windows when the installer is made. It takes about 215 MB on the disk and 60 MB of the installer. The app only looks whether the folder is there, so it could also become a download. Our installers for macOS and Linux leave it out, because these systems don't block new programs of their own user.
+
+**Smart App Control judges `clover-box` like the app itself**, so both need our signature to run there. That is planned and needs a certificate.
 
 ### Turning Smart App Control off
 
@@ -40,7 +58,7 @@ This is the only setting that lets every native program run. For years it couldn
 
 - **We can't promise that a native program always starts** on a PC with Smart App Control. Nobody can, including CLion and Visual Studio.
 - **We can't sign people's programs for them.** A signature says who is responsible. Signing anything anyone builds would sign malware too, and our certificate would be withdrawn.
-- **The safe box isn't everything.** It runs terminal programs, notebooks and simple graphics, a bit slower. Programs that need Windows itself, other processes or most outside libraries must run natively.
+- **The safe box isn't everything.** It runs terminal programs today, and notebooks and simple graphics later. Programs that need Windows itself, other processes or most outside libraries must run natively.
 - **We can't pass the rules of a school or company**, and we don't try.
 
 ## Ideas we rejected

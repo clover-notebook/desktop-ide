@@ -338,7 +338,7 @@ fn compile(request: &Request, source: &Path) -> io::Result<Option<Compiled>> {
     arguments.extend(["-c".into(), source.into(), "-o".into(), path.clone().into()]);
     let _ = fs::remove_file(&record);
     let started = SystemTime::now();
-    let mut command = process::command(compiler);
+    let mut command = request.compiler.command(language);
     command.current_dir(request.folder).args(arguments);
     let Some(finished) = process::run(command, request.stop)? else {
         return Ok(None);
@@ -487,6 +487,8 @@ fn link(request: &Request, objects: Vec<Object>, broken: Vec<Diagnostic>) -> io:
     let language = if is_cpp { Language::Cpp } else { Language::C };
     let suffix = if request.compiler.for_windows {
         ".exe"
+    } else if request.compiler.boxed {
+        ".wasm"
     } else {
         ""
     };
@@ -501,7 +503,7 @@ fn link(request: &Request, objects: Vec<Object>, broken: Vec<Diagnostic>) -> io:
     fs::create_dir_all(&folder)?;
     let program = folder.join(format!("{stem}{suffix}"));
 
-    let mut command = process::command(request.compiler.for_language(language));
+    let mut command = request.compiler.command(language);
     command
         .current_dir(request.folder)
         .args(objects.iter().map(|object| &object.path))

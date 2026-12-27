@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
 # Writes the page behind Help > Licenses:
-#   packaging/licenses.sh x86_64-pc-windows-msvc licenses.html [toolchain]
-# It needs cargo-about. With the folder of the included compiler, that is listed too.
+#   packaging/licenses.sh x86_64-pc-windows-msvc licenses.html [toolchain safe-box]
+# It needs cargo-about. With the folders of the included compiler and of the safe
+# box, those are listed too.
 set -euo pipefail
 
 target=$1
 page=$2
 toolchain=${3:-}
+safe_box=${4:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 
+parts=(--manifest-path "$root/crates/app/Cargo.toml")
+# The safe box is a program of its own, with parts of its own.
+if [ -n "$safe_box" ]; then parts=(--manifest-path "$root/Cargo.toml" --workspace); fi
 cargo about generate --locked --fail --target "$target" \
-  --manifest-path "$root/crates/app/Cargo.toml" --config "$root/packaging/about.toml" \
+  "${parts[@]}" --config "$root/packaging/about.toml" \
   "$root/packaging/licenses.hbs" > "$work/parts.html"
 
 add() { # title, license, file
@@ -24,6 +29,12 @@ assets=$root/crates/app/assets
     echo "<h2>The compiler</h2>"
     add "Clang, LLD, clangd and libc++" "Apache License 2.0 with LLVM Exceptions" "$toolchain/LICENSE.TXT"
     add "MinGW-w64" "Several free licenses" "$root/packaging/windows/mingw-w64-license.txt"
+  fi
+  if [ -n "$safe_box" ]; then
+    echo "<h2>The safe box</h2>"
+    add "Clang and LLD for WebAssembly" "Apache License 2.0 with LLVM Exceptions, and others" "$safe_box/licenses/clang.md"
+    add "The C and C++ libraries for WebAssembly" "Apache License 2.0" "$safe_box/licenses/libraries.txt"
+    add "C23_compat" "MIT No Attribution" "$safe_box/licenses/c23.txt"
   fi
   echo "<h2>Fonts and icons</h2>"
   add "Inter" "SIL Open Font License" "$assets/fonts/Inter-OFL.txt"

@@ -18,12 +18,12 @@ pub enum Reason {
 }
 
 impl Reason {
-    /// `code` is the error number of the system.
-    fn of(code: i32, program: &Path) -> Option<Self> {
-        if !program.exists() {
+    /// `code` is the error number of the system, which isn't always known.
+    fn of(code: Option<i32>, program: &Path) -> Option<Self> {
+        if program.is_absolute() && !program.exists() {
             return Some(Self::Removed);
         }
-        match code {
+        match code? {
             4551 => Some(Self::ApplicationControl),
             225 | 226 => Some(Self::Antivirus),
             1260 | 786 | 787 => Some(Self::Policy),
@@ -85,7 +85,7 @@ impl StartError {
             .rsplit_once("(os error ")
             .and_then(|(_, rest)| rest.split(')').next()?.parse().ok());
         Self {
-            blocked: code.and_then(|code| Reason::of(code, program)),
+            blocked: Reason::of(code, program),
             message,
         }
     }
@@ -111,7 +111,10 @@ mod tests {
         );
         assert_eq!(reason("failed (os error 193)"), None);
         assert_eq!(reason("nothing known"), None);
-        let gone = StartError::new("(os error 2)".into(), Path::new("/nowhere/a.exe"));
-        assert_eq!(gone.blocked, Some(Reason::Removed));
+        let gone = file.path().with_added_extension("exe");
+        for message in ["(os error 2)", "it doesn't exist on the filesystem"] {
+            let error = StartError::new(message.into(), &gone);
+            assert_eq!(error.blocked, Some(Reason::Removed));
+        }
     }
 }

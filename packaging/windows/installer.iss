@@ -40,6 +40,7 @@ Name: openwith; Description: "Offer Clover Notebook under ""Open with"" for C an
 [InstallDelete]
 ; An update must not mix two versions of the compiler.
 Type: filesandordirs; Name: "{app}\toolchain"
+Type: filesandordirs; Name: "{app}\safe-box"
 
 [Files]
 Source: "{#Contents}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion

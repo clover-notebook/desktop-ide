@@ -15,23 +15,28 @@ use clover_toolchain::options::Options;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
-fn compiler() -> &'static Compiler {
-    static COMPILER: OnceLock<Compiler> = OnceLock::new();
-    COMPILER.get_or_init(|| {
+fn compilers() -> &'static [Compiler] {
+    static COMPILERS: OnceLock<Vec<Compiler>> = OnceLock::new();
+    COMPILERS.get_or_init(|| {
         let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
-        let found = find_all(Path::new(&included));
-        found
-            .into_iter()
-            .next()
-            .expect("the tests need clang or gcc")
+        let safe_box = std::env::var_os("CLOVER_SAFE_BOX").unwrap_or_default();
+        find_all(Path::new(&included), Path::new(&safe_box))
     })
 }
 
+fn compiler() -> &'static Compiler {
+    compilers().first().expect("the tests need clang or gcc")
+}
+
 fn program(folder: &Path, source: &str) -> PathBuf {
+    program_of(compiler(), folder, source)
+}
+
+fn program_of(compiler: &Compiler, folder: &Path, source: &str) -> PathBuf {
     let main = folder.join("main.c");
     fs::write(&main, source).unwrap();
     let request = Request {
-        compiler: compiler(),
+        compiler,
         options: &Options::default(),
         main: &main,
         files: std::slice::from_ref(&main),
@@ -120,6 +125,46 @@ fn shows_all_output_however_quickly_a_program_ends() {
         assert_eq!(last, Some("one two|a\"b|set"), "the end is missing");
         assert!(text.contains("line 0\n") && text.contains("line 999\n"));
     }
+}
+
+#[test]
+fn a_program_in_the_safe_box_uses_the_terminal_and_its_folder() {
+    let Some(safe_box) = compilers().iter().find(|compiler| compiler.boxed) else {
+        return;
+    };
+    let folder = tempfile::Builder::new()
+        .prefix("dossier é ")
+        .tempdir()
+        .unwrap();
+    let source = r#"
+        #include <stdio.h>
+        #include <stdlib.h>
+        int main(int count, char **arguments) {
+            char name[20] = "";
+            printf("%d %s %s. Name: ", count, arguments[1], getenv("CLOVER_TEST"));
+            if (scanf("%19s", name) != 1) return 1;
+            FILE *file = fopen("result.txt", "w");
+            fprintf(file, "%s", name);
+            fclose(file);
+            printf("Hello %s\n", name);
+            return 7;
+        }"#;
+    let environment = [("CLOVER_TEST".into(), "set".into())].into();
+    let built = program_of(safe_box, folder.path(), source);
+    let (program, mut arguments) = safe_box.launch(&built, &environment);
+    arguments.push("one two".into());
+    let running = Running::start(&Command {
+        program,
+        arguments,
+        folder: folder.path().to_owned(),
+        ..Command::default()
+    });
+    running.wait_for("2 one two set. Name:");
+    running.terminal.write("Zoé\r".as_bytes().to_vec());
+    running.wait_for("Hello Zoé");
+    assert_eq!(running.ending().code, 7);
+    let result = fs::read_to_string(folder.path().join("result.txt")).unwrap();
+    assert_eq!(result, "Zoé");
 }
 
 #[test]
