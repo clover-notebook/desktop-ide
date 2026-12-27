@@ -23,7 +23,7 @@ use super::Workbench;
 use super::run::{Goal, Plan, State, output_folder};
 use crate::ask::{failed, tell};
 use crate::document::Document;
-use crate::notebook::{NotebookView, messages};
+use crate::notebook::{NotebookView, messages, set_options};
 use crate::preferences::settings;
 use crate::terminal_view::took;
 
@@ -188,11 +188,7 @@ impl Workbench {
         options.checks |= goal == Goal::RunChecked;
         let output = output_folder(&path, &options, compiler.boxed);
         options.defines.extend(session::definitions(compiler.boxed));
-        // Its program is written elsewhere, but looks for headers from here.
-        let beside = path.parent().unwrap_or(Path::new(""));
-        for folder in [beside, &plan.folder] {
-            options.extra.push(format!("-iquote{}", folder.display()));
-        }
+        set_options(&mut options, &path, &plan.folder);
         for (name, value) in options.environment(&compiler) {
             plan.environment
                 .entry(name.to_owned())

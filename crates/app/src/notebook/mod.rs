@@ -13,9 +13,12 @@ use std::path::{Path, PathBuf};
 use clover_cells::chapters;
 use clover_cells::file::{self, Kind, MOST_CELLS, Mode, Notebook, Output};
 use clover_cells::plan::{Step, Which};
+use clover_cells::reading::Reading;
 use clover_cells::session::Session;
 use clover_toolchain::diagnostics::Diagnostic;
-use gpui_kit::component::input::{EditorState, InputEvent, InputState, RangeDecorationCollection};
+use gpui_kit::component::input::{
+    EditorState, InputEvent, InputState, RangeDecorationCollection, Rope,
+};
 use gpui_kit::{prelude::*, *};
 
 use crate::document;
@@ -24,7 +27,7 @@ use chart_view::ChartView;
 use finding::Finder;
 use media_view::{PictureView, SoundView};
 use running::Run;
-pub use running::{cell_number, messages};
+pub use running::{cell_name, cell_number, cell_of, messages, set_options};
 
 /// What is drawn beyond the visible part, so that scrolling is smooth.
 const BEYOND: Pixels = px(600.);
@@ -36,6 +39,8 @@ pub enum NotebookEvent {
     Left,
     Run(Which),
     Say(String),
+    /// This cell with code has an editor now.
+    Editor(u64, Entity<EditorState>),
 }
 
 /// What an output shows beside its text.
@@ -277,7 +282,7 @@ impl NotebookView {
         cx.notify();
     }
 
-    fn index_of(&self, id: u64) -> Option<usize> {
+    pub fn index_of(&self, id: u64) -> Option<usize> {
         self.cells.iter().position(|cell| cell.id == id)
     }
 
@@ -374,7 +379,55 @@ impl NotebookView {
             self.mark_matches(cx);
         }
         self.show_marks(index, cx);
+        if kind.runs() {
+            cx.emit(NotebookEvent::Editor(id, editor.clone()));
+        }
         editor
+    }
+
+    /// All cells as one program for clangd. An editor can't be read while someone
+    /// writes in it, so `now` has the text of that cell.
+    pub fn reading(&self, now: Option<(u64, &Rope)>, cx: &App) -> Reading {
+        let step = |cell: &Cell| match now.filter(|(id, _)| *id == cell.id) {
+            Some((_, text)) => Step {
+                cell: cell.id,
+                kind: cell.kind,
+                source: text.to_string(),
+            },
+            None => cell.step(cx),
+        };
+        let cells: Vec<_> = self.cells.iter().map(step).collect();
+        Reading::new(&cells, &self.session.steps, self.mode(), self.is_cpp)
+    }
+
+    /// The place of the chosen cell, if it has code.
+    pub fn code_cell(&self) -> Option<usize> {
+        let index = self.index_of(self.active)?;
+        self.cells[index].kind.runs().then_some(index)
+    }
+
+    /// The code of every cell, by its place.
+    pub fn code(&self, cx: &App) -> Vec<(usize, String)> {
+        let cells = self.cells.iter().enumerate();
+        let cells = cells.filter(|(_, cell)| cell.kind.runs());
+        cells
+            .map(|(index, cell)| (index, cell.source(cx)))
+            .collect()
+    }
+
+    /// Puts other code into a cell, as an edit that can be undone.
+    pub fn set_code(
+        &mut self,
+        index: usize,
+        text: String,
+        place: fn(&str, &str, usize) -> usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if index < self.cells.len() {
+            let editor = self.make_editor(index, window, cx);
+            document::replace_text(&editor, text, place, window, cx);
+        }
     }
 
     pub fn apply_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -403,8 +456,17 @@ impl NotebookView {
 
     /// Gives the keyboard to the chosen cell.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = self.editor(cx);
+        let handle = editor.as_ref().map(|editor| editor.focus_handle(cx));
+        if handle
+            .as_ref()
+            .is_some_and(|handle| handle.is_focused(window))
+        {
+            return;
+        }
+        // A cell that isn't drawn yet gets it later.
         self.wants_focus = Some(self.active);
-        window.focus(&self.focus, cx);
+        window.focus(handle.as_ref().unwrap_or(&self.focus), cx);
         cx.notify();
     }
 
@@ -476,15 +538,15 @@ impl NotebookView {
     /// Goes to a line that a message is about. Both count from 1.
     pub fn go_to_line(
         &mut self,
-        cell: usize,
+        index: usize,
         line: u32,
         column: u32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(index) = cell.checked_sub(1).filter(|&at| at < self.cells.len()) else {
+        if index >= self.cells.len() {
             return;
-        };
+        }
         self.cells[index].is_edited |= self.cells[index].kind == Kind::Markdown;
         self.go_to(index, cx);
         let editor = self.make_editor(index, window, cx);

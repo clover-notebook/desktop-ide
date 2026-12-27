@@ -7,13 +7,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use clover_language::format::Style;
+use clover_cells::file::{Notebook, is_notebook};
+use clover_language::format::{Style, same_letter};
 use clover_language::lsp_types::{
     self, Hover, HoverContents, HoverParams, Location, ReferenceContext, ReferenceParams,
-    RenameParams, TextDocumentPositionParams, TextEdit, WorkspaceEdit, request,
+    RenameParams, TextEdit, WorkspaceEdit, request,
 };
 use clover_language::{clangd, convert};
 use clover_toolchain::diagnostics::{Diagnostic as Problem, Severity};
+use clover_toolchain::language;
 use clover_workspace::search::{FileMatches, Query, find_in_files};
 use clover_workspace::text;
 use gpui_kit::component::input::RopeExt;
@@ -21,9 +23,10 @@ use gpui_kit::{prelude::*, *};
 
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, ask_words, failed, tell};
-use crate::code::{Code, CodeEvent, Setup, Status, ask_definition, definitions};
-use crate::document::{Document, language_name, tabs};
+use crate::code::{Asked, Code, CodeEvent, Setup, Status, ask_definition, definitions};
+use crate::document::{Document, language_name, replace_text, tabs};
 use crate::look::{c, look, u};
+use crate::notebook::{cell_name, cell_of};
 use crate::preferences::settings;
 use crate::widgets::{column, icon, row, text as words};
 
@@ -157,6 +160,40 @@ impl Workbench {
             .find(|document| document.read(cx).path == path)
     }
 
+    /// Opens a file, or a notebook at one of its cells.
+    fn open_place(
+        &mut self,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<Document>> {
+        let Some((notebook, cell)) = cell_of(path) else {
+            return self.open_file(path, window, cx);
+        };
+        let document = self.open_file(notebook, window, cx)?;
+        document.update(cx, |document, cx| {
+            document.go_to_cell(cell, 1, 1, window, cx);
+        });
+        Some(document)
+    }
+
+    /// Goes to a place, counted from 1 with bytes, as compilers do.
+    pub(super) fn go_to_place(
+        &mut self,
+        path: &Path,
+        line: u32,
+        column: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.remember_place(cx);
+        if let Some(document) = self.open_place(path, window, cx) {
+            document.update(cx, |document, cx| {
+                document.go_to(line, column, window, cx);
+            });
+        }
+    }
+
     fn show_place(
         &mut self,
         path: &Path,
@@ -165,10 +202,10 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         self.remember_place(cx);
-        let Some(document) = self.open_file(path, window, cx) else {
+        let Some(document) = self.open_place(path, window, cx) else {
             return;
         };
-        let editor = document.read(cx).editor().cloned();
+        let editor = document.read(cx).editor_in_use(cx);
         if let Some(editor) = editor {
             editor.update(cx, |editor, cx| {
                 editor.set_cursor_position(place, window, cx)
@@ -176,25 +213,38 @@ impl Workbench {
         }
     }
 
+    /// The text of everything that is open, with each cell of a notebook apart.
+    fn open_texts(&self, cx: &App) -> HashMap<PathBuf, String> {
+        let mut texts = HashMap::new();
+        for document in self.documents() {
+            let document = document.read(cx);
+            let Some(view) = document.notebook() else {
+                texts.insert(document.path.clone(), document.source(cx));
+                continue;
+            };
+            let view = view.read(cx);
+            for (cell, code) in view.code(cx) {
+                let name = cell_name(cell, view.is_cpp());
+                texts.insert(document.path.join(name), code);
+            }
+        }
+        texts
+    }
+
     /// The question about the name at the cursor, or a message why there is none.
     fn at_cursor(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<(
-        std::rc::Rc<clover_language::server::Server>,
-        TextDocumentPositionParams,
-        String,
-    )> {
+    ) -> Option<(Asked, String)> {
         let document = self.active_document()?;
-        if document.read(cx).notebook().is_some() {
-            let words = "This doesn't work in notebooks yet, only in source files.";
-            tell(words, window, cx);
-            return None;
-        }
         let (path, editor) = {
             let document = document.read(cx);
-            (document.path.clone(), document.editor()?.clone())
+            (document.path.clone(), document.editor_in_use(cx))
+        };
+        let Some(editor) = editor else {
+            tell("Put the cursor on a name first.", window, cx);
+            return None;
         };
         let (offset, name) = {
             let editor = editor.read(cx);
@@ -218,7 +268,7 @@ impl Workbench {
         };
         let asked = self.code.update(cx, |code, cx| code.at(&path, offset, cx));
         match asked {
-            Some((server, place)) => Some((server, place, name)),
+            Some(asked) => Some((asked, name)),
             None => {
                 let status = self.code.read(cx).status.clone();
                 tell(explain(&status), window, cx);
@@ -228,13 +278,14 @@ impl Workbench {
     }
 
     pub(super) fn go_to_definition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((server, place, name)) = self.at_cursor(window, cx) else {
+        let Some((asked, name)) = self.at_cursor(window, cx) else {
             return;
         };
-        let answer = ask_definition(&server, place);
+        let answer = ask_definition(&asked);
         cx.spawn_in(window, async move |this, cx| {
             let answer = answer.get().await;
-            let _ = this.update_in(cx, |this, window, cx| match answer.map(definitions) {
+            let answer = answer.map(|answer| definitions(answer, &asked.sheets));
+            let _ = this.update_in(cx, |this, window, cx| match answer {
                 Ok(places) => match places.first().and_then(|place| {
                     Some((
                         clangd::path(&place.target_uri)?,
@@ -255,35 +306,34 @@ impl Workbench {
     }
 
     pub(super) fn find_uses(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((server, place, name)) = self.at_cursor(window, cx) else {
+        let Some((asked, name)) = self.at_cursor(window, cx) else {
             return;
         };
-        let explained = server.request::<request::HoverRequest>(HoverParams {
-            text_document_position_params: place.clone(),
+        let explained = asked.server.request::<request::HoverRequest>(HoverParams {
+            text_document_position_params: asked.place(),
             work_done_progress_params: Default::default(),
         });
-        let answer = server.request::<request::References>(ReferenceParams {
-            text_document_position: place,
-            work_done_progress_params: Default::default(),
-            partial_result_params: Default::default(),
-            context: ReferenceContext {
-                include_declaration: true,
-            },
-        });
+        let answer = asked
+            .server
+            .request::<request::References>(ReferenceParams {
+                text_document_position: asked.place(),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+                context: ReferenceContext {
+                    include_declaration: true,
+                },
+            });
         cx.spawn_in(window, async move |this, cx| {
             let answer = answer.get().await;
             let explained = explained.get().await.ok().flatten();
             let _ = this.update_in(cx, |this, window, cx| match answer {
                 Ok(places) => {
-                    let open = this.documents().into_iter().map(|document| {
-                        let document = document.read(cx);
-                        (document.path.clone(), document.source(cx))
-                    });
-                    let open = open.collect();
+                    let places = places.unwrap_or_default().into_iter();
+                    let places = places.filter_map(|place| asked.sheets.location(place));
                     this.uses = Some(Uses {
                         name,
                         only_open: explained.is_some_and(is_namespace),
-                        places: read_uses(places.unwrap_or_default(), open),
+                        places: read_uses(places.collect(), this.open_texts(cx)),
                     });
                     this.show_panel(Panel::Uses, cx);
                 }
@@ -294,7 +344,7 @@ impl Workbench {
     }
 
     pub(super) fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((server, place, name)) = self.at_cursor(window, cx) else {
+        let Some((asked, name)) = self.at_cursor(window, cx) else {
             return;
         };
         let this = cx.entity();
@@ -310,17 +360,25 @@ impl Workbench {
                 if new.is_empty() || new == old {
                     return;
                 }
-                let answer = server.request::<request::Rename>(RenameParams {
-                    text_document_position: place.clone(),
+                let answer = asked.server.request::<request::Rename>(RenameParams {
+                    text_document_position: asked.place(),
                     new_name: new.clone(),
                     work_done_progress_params: Default::default(),
                 });
                 let names = (old.clone(), new);
+                let sheets = asked.sheets.clone();
                 this.update(cx, |_, cx| {
                     cx.spawn_in(window, async move |this, cx| {
                         let answer = answer.get().await;
                         let _ = this.update_in(cx, |this, window, cx| match answer {
-                            Ok(Some(edit)) => this.check_rename(names, edit, texts, window, cx),
+                            Ok(Some(edit)) => match sheets.edit(edit, None) {
+                                Some(edit) => this.check_rename(names, edit, texts, window, cx),
+                                None => failed(
+                                    format!("“{}” is also used outside of the cells, so it wasn't renamed.", names.0),
+                                    window,
+                                    cx,
+                                ),
+                            },
                             Ok(None) => {
                                 tell(format!("“{}” can't be renamed.", names.0), window, cx)
                             }
@@ -359,21 +417,29 @@ impl Workbench {
             self.finish_rename((&old, &new), edit, texts, 0, window, cx);
             return;
         };
-        let open = self.documents().into_iter().map(|document| {
-            let document = document.read(cx);
-            (document.path.clone(), document.source(cx))
-        });
-        let open: HashMap<PathBuf, String> = open.collect();
+        let open = self.open_texts(cx);
+        // Only what a header declares can be used in other notebooks.
+        let in_header = changes.iter().any(|(path, _)| language::is_header(path));
+        let notebooks = self
+            .files
+            .iter()
+            .filter(|path| in_header && is_notebook(path));
+        let notebooks = notebooks.filter(|path| self.document_at(path, cx).is_none());
+        let notebooks: Vec<PathBuf> = notebooks.cloned().collect();
         let mut files: BTreeSet<PathBuf> = self.files.iter().chain(open.keys()).cloned().collect();
         files.retain(|path| matches!(language_name(path, ""), "c" | "cpp"));
         let search = cx.background_executor().spawn(async move {
             let files: Vec<_> = files.into_iter().collect();
             let stop = AtomicBool::new(false);
             let found = find_in_files(&expression, &files, &open, usize::MAX, &stop);
-            files_with_more(found, &changes, &open)
+            let closed = notebooks
+                .into_iter()
+                .filter(|path| may_use(path, |code| expression.is_match(code)));
+            let closed: Vec<_> = closed.collect();
+            (files_with_more(found, &changes, &open), closed)
         });
         cx.spawn_in(window, async move |this, cx| {
-            let left = search.await;
+            let (left, closed) = search.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 let code = this.code.read(cx);
                 let is_broken = |path: &&PathBuf| {
@@ -385,17 +451,30 @@ impl Workbench {
                 };
                 let broken: Vec<_> = left.iter().filter(is_broken).collect();
                 let left = left.len();
-                if broken.is_empty() {
+                if broken.is_empty() && closed.is_empty() {
                     this.finish_rename((&old, &new), edit, texts, left, window, cx);
                     return;
                 }
-                let names: Vec<_> = broken.iter().map(|path| this.short_path(path)).collect();
-                let detail = format!(
-                    "There are mistakes in {}, so uses of “{old}” there may be missed. It is safer to correct them first.",
-                    names.join(", ")
-                );
+                let names = |paths: Vec<&PathBuf>| {
+                    let names = paths.into_iter().map(|path| this.short_path(path));
+                    names.collect::<Vec<_>>().join(", ")
+                };
+                let mut detail = Vec::new();
+                if !broken.is_empty() {
+                    detail.push(format!(
+                        "There are mistakes in {}, so uses of “{old}” there may be missed. It is safer to correct them first.",
+                        names(broken)
+                    ));
+                }
+                if !closed.is_empty() {
+                    detail.push(format!(
+                        "Notebooks only change while they are open. These have the word too: {}. Open them first if they mean the same.",
+                        names(closed.iter().collect())
+                    ));
+                }
+                let detail = detail.join("\n\n");
                 let this = cx.entity();
-                let title = format!("Rename “{old}” in spite of mistakes?");
+                let title = format!("Rename “{old}” without all of its uses?");
                 let anyway = Answer::new("Rename anyway", move |window, cx| {
                     this.update(cx, |this, cx| {
                         let names = (old.as_str(), new.as_str());
@@ -476,7 +555,12 @@ impl Workbench {
             |path: &Path, text: &str| changes.get(path).map(|edits| convert::apply(text, edits));
         let failures = self.change_files(&paths, new, window, cx);
         if failures.is_empty() {
-            return Some(paths.len());
+            // The cells of a notebook are one file.
+            let files = paths.iter().map(|path| match cell_of(path) {
+                Some((notebook, _)) => notebook,
+                None => path.as_path(),
+            });
+            return Some(files.collect::<BTreeSet<_>>().len());
         }
         failed(
             format!("These files didn't change. {}", failures.join(", ")),
@@ -486,6 +570,7 @@ impl Workbench {
         None
     }
 
+    /// Whether it can be formatted as a whole.
     pub(super) fn can_format(&self, document: &Entity<Document>, cx: &App) -> bool {
         matches!(document.read(cx).language, "c" | "cpp")
     }
@@ -495,10 +580,14 @@ impl Workbench {
         let Some(document) = self.active_document() else {
             return;
         };
-        if !self.can_format(&document, cx) {
+        let has_code = match document.read(cx).notebook() {
+            Some(view) => view.read(cx).code_cell().is_some(),
+            None => self.can_format(&document, cx),
+        };
+        if !has_code {
             return tell("Only C and C++ can be formatted.", window, cx);
         }
-        let editor = document.read(cx).editor();
+        let editor = document.read(cx).editor_in_use(cx);
         let selected = editor.map(|editor| editor.read(cx).selected_range());
         let selected = selected.filter(|part| !part.is_empty());
         let formatted = self.format(&document, selected, window, cx);
@@ -513,7 +602,8 @@ impl Workbench {
         .detach();
     }
 
-    /// Whether something changed, or why it can't be done.
+    /// Whether something changed, or why it can't be done. In a notebook, it is about the
+    /// chosen cell.
     pub(super) fn format(
         &mut self,
         document: &Entity<Document>,
@@ -521,24 +611,28 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<bool, String>> {
-        let (path, source) = {
-            let document = document.read(cx);
-            (document.path.clone(), document.source(cx))
+        let path = document.read(cx).path.clone();
+        let is_cell = document.read(cx).notebook().is_some();
+        let Some(editor) = document.read(cx).editor_in_use(cx) else {
+            return Task::ready(Err("The cell is folded.".into()));
         };
+        let text = editor.read(cx).text().clone();
+        let source = text.to_string();
         let tabs = tabs(&source, cx);
         let style = Style {
             width: tabs.tab_size,
             tabs: tabs.hard_tabs,
         };
-        let asked = self
-            .code
-            .update(cx, |code, cx| code.format(&path, part, style, cx));
+        let asked = self.code.update(cx, |code, cx| {
+            code.format(&path, is_cell.then_some(&text), part, style, cx)
+        });
         let answer = match asked {
             Ok(Some(answer)) => answer,
             Ok(None) => return Task::ready(Err(explain(&self.code.read(cx).status).into())),
             Err(error) => return Task::ready(Err(error.to_string())),
         };
         let document = document.downgrade();
+        let editor = editor.downgrade();
         // Someone who saves shouldn't wait for a clangd that hangs.
         let (send, first) = async_channel::bounded(1);
         let late = send.clone();
@@ -565,8 +659,13 @@ impl Workbench {
                 return Ok(false);
             }
             let done = document.update_in(cx, |document, window, cx| {
-                let same = document.source(cx) == source;
-                if same {
+                let Some(editor) = editor.upgrade() else {
+                    return false;
+                };
+                let same = *editor.read(cx).text() == *source.as_str();
+                if same && is_cell {
+                    replace_text(&editor, new, same_letter, window, cx);
+                } else if same {
                     document.set_layout(new, window, cx);
                 }
                 same
@@ -598,14 +697,19 @@ impl Workbench {
             .py(u(6.))
             .child(words(title, 12., look.muted).px(u(16.)).py(u(4.)));
         if uses.only_open {
-            let hint = "Only in this file. Namespaces can't be looked up in the others: search for the name instead.";
+            let hint = "Only in this file or notebook. Namespaces can't be looked up in the others: search for the name instead.";
             list = list.child(words(hint, 12., look.muted).px(u(16.)).pb(u(4.)));
         }
         let mut last: Option<&Path> = None;
         for (index, place) in uses.places.iter().enumerate() {
             if last != Some(&place.file) {
                 last = Some(&place.file);
-                let name = self.short_path(&place.file);
+                let name = match cell_of(&place.file) {
+                    Some((notebook, cell)) => {
+                        format!("{}, cell {}", self.short_path(notebook), cell + 1)
+                    }
+                    None => self.short_path(&place.file),
+                };
                 list = list.child(
                     row()
                         .px(u(16.))
@@ -639,12 +743,7 @@ impl Workbench {
                             .truncate(),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.remember_place(cx);
-                        if let Some(document) = this.open_file(&file, window, cx) {
-                            document.update(cx, |document, cx| {
-                                document.go_to(line, column, window, cx);
-                            });
-                        }
+                        this.go_to_place(&file, line, column, window, cx);
                     })),
             );
         }
@@ -700,6 +799,23 @@ fn files_with_more(
     left.map(|file| file.path).collect()
 }
 
+/// Whether the word is in the code of a notebook that includes files of the project.
+fn may_use(notebook: &Path, has_word: impl Fn(&str) -> bool) -> bool {
+    let text = std::fs::read_to_string(notebook).ok();
+    let Some(notebook) = text.and_then(|text| Notebook::read(&text).ok()) else {
+        return false;
+    };
+    let code = notebook.cells.iter().filter(|cell| cell.kind.runs());
+    let code: Vec<_> = code.map(|cell| cell.source.as_str()).collect();
+    let includes = |line: &str| {
+        let line = line.trim_start().strip_prefix('#');
+        let line = line.and_then(|line| line.trim_start().strip_prefix("include"));
+        line.is_some_and(|line| line.trim_start().starts_with('"'))
+    };
+    code.iter().flat_map(|code| code.lines()).any(includes)
+        && code.iter().any(|code| has_word(code))
+}
+
 fn is_namespace(explained: Hover) -> bool {
     matches!(explained.contents, HoverContents::Markup(text) if text.value.starts_with("### namespace"))
 }
@@ -745,7 +861,7 @@ fn explain(status: &Status) -> &'static str {
         Status::Reading(_) => {
             "The app is reading the files of the project. Until it has finished, names from files that aren't open can be missing."
         }
-        Status::Idle | Status::Ready => "This works in C and C++ files, up to 2 MB.",
+        Status::Idle | Status::Ready => "This works in the code of C and C++, up to 2 MB.",
     }
 }
 

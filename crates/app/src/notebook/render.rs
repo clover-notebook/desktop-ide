@@ -7,7 +7,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Editor, EditorState, Input, MoveDown, MoveUp, RopeExt};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::text::TextView;
-use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size};
+use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size, WindowExt};
 use gpui_kit::{prelude::*, *};
 
 use super::{Cell, Drawings, NotebookView};
@@ -242,6 +242,8 @@ impl NotebookView {
             self.wants_focus = None;
             let editor = (!is_rendered && !is_folded).then(|| self.make_editor(index, window, cx));
             cx.defer_in(window, move |this, window, cx| match editor {
+                // What someone types is for the question over the notebook.
+                _ if window.has_active_dialog(cx) => {}
                 Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
                 None => window.focus(&this.focus, cx),
             });

@@ -24,7 +24,6 @@ use gpui_kit::{prelude::*, *};
 
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
-use crate::document::Document;
 use crate::places;
 use crate::preferences::settings;
 use crate::terminal_view::{TerminalEvent, TerminalView, took};
@@ -894,24 +893,11 @@ impl Workbench {
         if problem.line == 0 {
             return;
         }
-        self.remember_place(cx);
-        if let Some(notebook) = problem.file.parent().filter(|path| is_notebook(path)) {
-            let name = problem.file.file_name().unwrap_or_default();
-            if let Some(document) = self.open_file(notebook, window, cx) {
-                self.mark_problems(notebook, cx);
-                let name = name.to_string_lossy();
-                document.update(cx, |document, cx| {
-                    document.go_to_cell(&name, problem.line, problem.column, window, cx);
-                });
-            }
-            return;
-        }
-        let document: Option<Entity<Document>> = self.open_file(&problem.file, window, cx);
-        if let Some(document) = document {
-            self.mark_problems(&problem.file, cx);
-            document.update(cx, |document, cx| {
-                document.go_to(problem.line, problem.column, window, cx);
-            });
-        }
+        let file = match problem.file.parent().filter(|path| is_notebook(path)) {
+            Some(notebook) => notebook,
+            None => &problem.file,
+        };
+        self.go_to_place(&problem.file, problem.line, problem.column, window, cx);
+        self.mark_problems(file, cx);
     }
 }

@@ -21,7 +21,7 @@ use gpui_kit::component::input::{EditorState, InputEvent, Position, Rope, RopeEx
 use gpui_kit::{prelude::*, *};
 
 use crate::edits::{self, Edit, Indentation};
-use crate::notebook::{NotebookEvent, NotebookView, cell_number};
+use crate::notebook::{NotebookEvent, NotebookView};
 use crate::places;
 use crate::preferences::settings;
 
@@ -77,6 +77,8 @@ pub enum DocumentEvent {
     Run(Which),
     /// A message for the user.
     Say(String),
+    /// A cell with code has an editor now.
+    CellEditor(u64, Entity<EditorState>),
 }
 
 /// What is on the disk, shared with the thread that writes.
@@ -289,6 +291,9 @@ impl Document {
             NotebookEvent::Left => {}
             NotebookEvent::Run(which) => cx.emit(DocumentEvent::Run(*which)),
             NotebookEvent::Say(words) => cx.emit(DocumentEvent::Say(words.clone())),
+            NotebookEvent::Editor(cell, editor) => {
+                cx.emit(DocumentEvent::CellEditor(*cell, editor.clone()));
+            }
         }));
         cx.observe(&view, |_, _, cx| cx.notify()).detach();
         self.content = Content::Notebook(view);
@@ -622,14 +627,7 @@ impl Document {
             return self.on_change(cx);
         }
         if let Some(editor) = self.editor().cloned() {
-            editor.update(cx, |editor, cx| {
-                let before = editor.text().to_string();
-                let cursor = place(&before, &text, editor.cursor());
-                let scroll = editor.scroll_offset();
-                editor.replace_all(text, window, cx);
-                editor.set_selected_range(cursor..cursor, cx);
-                editor.set_scroll_offset(scroll, cx);
-            });
+            replace_text(&editor, text, place, window, cx);
         }
     }
 
@@ -722,23 +720,39 @@ impl Document {
         }
     }
 
-    /// Goes to a place in a cell, which has a name such as `cell-3.c`.
+    /// Goes to a place in a cell. Lines and columns are counted from 1.
     pub fn go_to_cell(
         &self,
-        name: &str,
+        cell: usize,
         line: u32,
         column: u32,
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let Some(view) = self.notebook()
-            && let Some(cell) = cell_number(name)
-        {
+        if let Some(view) = self.notebook() {
             view.update(cx, |view, cx| {
                 view.go_to_line(cell, line, column, window, cx);
             });
         }
     }
+}
+
+/// Puts another text into an editor as an edit that can be undone.
+pub fn replace_text(
+    editor: &Entity<EditorState>,
+    text: String,
+    place: fn(&str, &str, usize) -> usize,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    editor.update(cx, |editor, cx| {
+        let before = editor.text().to_string();
+        let cursor = place(&before, &text, editor.cursor());
+        let scroll = editor.scroll_offset();
+        editor.replace_all(text, window, cx);
+        editor.set_selected_range(cursor..cursor, cx);
+        editor.set_scroll_offset(scroll, cx);
+    });
 }
 
 pub fn put_cursor(
@@ -848,7 +862,7 @@ fn mark(problem: &Diagnostic, text: &Rope) -> Mark {
 }
 
 /// Where the cursor belongs after a change that was made somewhere else in the text.
-fn same_place(before: &str, after: &str, cursor: usize) -> usize {
+pub fn same_place(before: &str, after: &str, cursor: usize) -> usize {
     let (head, tail) = before.split_at(cursor);
     if after.starts_with(head) {
         return cursor;

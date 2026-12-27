@@ -57,6 +57,10 @@ A cell can also draw charts, show pictures and play sounds with `plot.h`, `pictu
 
 ![A chart below the cell that draws it, with the values under the pointer](../pictures/charts.webp)
 
+Cells know each other and the files of the project: completion, explanations, mistakes, Rename and Go to definition work across all of them.
+
+![Completion and the parameters of a function from the project, in a cell](../pictures/notebook-help.webp)
+
 ## Git and GitHub
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.

@@ -109,10 +109,19 @@ impl Plan {
 }
 
 /// Whether a line is an `#include` that works at any place of the file.
-fn is_include(line: &str) -> bool {
+pub(crate) fn is_include(line: &str) -> bool {
     let rest = line.trim_start().strip_prefix('#');
     let rest = rest.and_then(|rest| rest.trim_start().strip_prefix("include"));
     rest.is_some_and(|rest| rest.trim_start().starts_with(['<', '"']))
+}
+
+/// What every program starts with.
+pub(crate) fn opening(is_cpp: bool) -> &'static str {
+    if is_cpp {
+        "#include <cstdio>\n#include <iostream>\n"
+    } else {
+        "#include <stdio.h>\n"
+    }
 }
 
 /// In Free mode, objects of C++ live on for the next cell (`lives_on`). So the last
@@ -120,10 +129,11 @@ fn is_include(line: &str) -> bool {
 fn write(steps: &[Step], names: &[String], is_cpp: bool, lives_on: bool) -> String {
     let mut before = String::new();
     let mut inside = String::new();
+    before.push_str(opening(is_cpp));
     before.push_str(if is_cpp {
-        "#include <cstdio>\n#include <iostream>\nextern \"C\" void clover_cell(int);\n"
+        "extern \"C\" void clover_cell(int);\n"
     } else {
-        "#include <stdio.h>\nvoid clover_cell(int);\n"
+        "void clover_cell(int);\n"
     });
     // Streams have a place of their own for text once a program separates them
     // from those of C.
