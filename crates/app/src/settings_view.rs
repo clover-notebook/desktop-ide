@@ -1,5 +1,6 @@
 //! The settings, in groups with a search. Every change counts at once.
 
+use clover_settings::colors::CHOICES;
 use clover_settings::commands::Command;
 use clover_settings::settings::{AutoSave, Motion, Settings as Values, ZOOMS};
 use clover_settings::shortcuts::{ShortcutSet, display};
@@ -13,6 +14,7 @@ use gpui_kit::component::setting::{
 };
 use gpui_kit::{prelude::*, *};
 
+use crate::color_settings::ColorSettings;
 use crate::fonts::{self, CODE_FONTS};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{self, change, settings};
@@ -27,6 +29,7 @@ pub enum Page {
 
 pub struct SettingsView {
     state: Entity<SettingsState>,
+    colors: Entity<ColorSettings>,
     pub compilers: Vec<Compiler>,
 }
 
@@ -157,7 +160,7 @@ fn theme_choice(
     )
 }
 
-fn appearance() -> SettingPage {
+fn appearance(colors: Entity<ColorSettings>) -> SettingPage {
     let theme = SettingGroup::new()
         .title("Theme")
         .item(switch(
@@ -184,6 +187,10 @@ fn appearance() -> SettingPage {
             |values| &values.appearance.theme,
             |values, id| values.appearance.theme = id,
         ));
+    let names = CHOICES.iter().map(|&(_, name)| name);
+    let colors = SettingGroup::new()
+        .title("Your own colors")
+        .item(SettingItem::render(move |_, _, _| colors.clone()).keywords(names));
     let zooms = ZOOMS
         .iter()
         .map(|&zoom| (zoom, format!("{zoom} %")))
@@ -230,7 +237,7 @@ fn appearance() -> SettingPage {
         ));
     SettingPage::new("Appearance")
         .default_open(true)
-        .groups([theme, window])
+        .groups([theme, colors, window])
 }
 
 /// Every font shows itself, because a name says little about it.
@@ -604,6 +611,7 @@ impl SettingsView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
             state: cx.new(|cx| SettingsState::new(window, cx)),
+            colors: cx.new(|cx| ColorSettings::new(window, cx)),
             compilers: Vec::new(),
         }
     }
@@ -640,7 +648,7 @@ impl Render for SettingsView {
                     .sidebar_width(px(210. * zoom(cx)))
                     .with_group_variant(GroupBoxVariant::Outline)
                     .pages([
-                        appearance(),
+                        appearance(self.colors.clone()),
                         editor(),
                         files(),
                         build(&self.compilers),

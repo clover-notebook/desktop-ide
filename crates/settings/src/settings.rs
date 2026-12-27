@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use clover_toolchain::options::Options;
 use serde::{Deserialize, Serialize};
 
+use crate::colors;
 use crate::shortcuts::ShortcutSet;
 use crate::themes::{self, Color, Palette, Theme};
 
@@ -28,8 +29,10 @@ pub struct Appearance {
     pub dark_theme: String,
     /// The theme if it doesn't follow the system.
     pub theme: String,
-    /// The user's own colors on top of the theme, such as `"accent": "#ff8800"`.
+    /// The user's own colors on top of every theme, such as `"accent": "#ff8800"`.
     pub colors: BTreeMap<String, String>,
+    /// The same for single themes, by their id. These win.
+    pub theme_colors: BTreeMap<String, BTreeMap<String, String>>,
     /// Percent.
     pub zoom: u16,
     pub liquid_glass: bool,
@@ -126,6 +129,7 @@ impl Default for Appearance {
             dark_theme: "gray".into(),
             theme: "gray".into(),
             colors: BTreeMap::new(),
+            theme_colors: BTreeMap::new(),
             zoom: 100,
             liquid_glass: true,
             glass_transparency: 35,
@@ -208,15 +212,25 @@ impl Settings {
             .expect("the fallbacks are built in")
     }
 
-    /// The colors of the theme with the user's own.
-    pub fn palette(&self, system_is_dark: bool) -> Palette {
-        let mut palette = self.theme(system_is_dark).palette;
-        for (key, text) in &self.appearance.colors {
-            if let Some(color) = Color::parse(text) {
-                palette.set(key, color);
-            }
+    /// The colors of the theme with the user's own, and whether they are dark.
+    pub fn palette(&self, system_is_dark: bool) -> (bool, Palette) {
+        let theme = self.theme(system_is_dark);
+        let mut own = self.appearance.colors.clone();
+        if let Some(more) = self.appearance.theme_colors.get(&theme.id) {
+            own.extend(more.clone());
         }
-        palette
+        colors::resolve(theme, &own)
+    }
+
+    /// Changes one color of a theme, or takes it back.
+    pub fn set_color(&mut self, theme: &str, key: &str, color: Option<Color>) {
+        let all = &mut self.appearance.theme_colors;
+        let own = all.entry(theme.to_owned()).or_default();
+        match color {
+            Some(color) => own.insert(key.to_owned(), color.text()),
+            None => own.remove(key),
+        };
+        all.retain(|_, own| !own.is_empty());
     }
 
     pub fn zoomed(&self, steps: i8) -> u16 {
@@ -251,8 +265,8 @@ mod tests {
             ("accent".into(), "#ff8800".into()),
             ("bg".into(), "red".into()),
         ]);
-        assert_eq!(settings.palette(true).accent, Color(0xff88_00ff));
-        assert_eq!(settings.palette(true).bg, settings.theme(true).palette.bg);
+        assert_eq!(settings.palette(true).1.accent, Color(0xff88_00ff));
+        assert_eq!(settings.palette(true).1.bg, settings.theme(true).palette.bg);
     }
 
     #[test]
@@ -261,5 +275,18 @@ mod tests {
         assert_eq!((settings.zoomed(1), settings.zoomed(-1)), (110, 90));
         settings.appearance.zoom = 200;
         assert_eq!((settings.zoomed(1), settings.zoomed(0)), (200, 100));
+    }
+
+    #[test]
+    fn each_theme_has_its_own_colors() {
+        let mut settings = Settings::default();
+        settings.set_color("gray", "accent", Color::parse("#ff8800"));
+        assert_eq!(settings.palette(true).1.solid, Color(0xff88_00ff));
+        settings.appearance.theme = "nord".into();
+        let nord = themes::find("nord").unwrap().palette;
+        settings.appearance.follow_system = false;
+        assert_eq!(settings.palette(true).1, nord);
+        settings.set_color("gray", "accent", None);
+        assert!(settings.appearance.theme_colors.is_empty());
     }
 }
