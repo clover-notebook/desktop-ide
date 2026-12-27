@@ -75,6 +75,12 @@ impl Workbench {
             .child(text(keys, 11., look.hint))
             .on_click(send(Command::Palette));
         TitleBar::new()
+            // On Linux the app can draw this button itself. Without this, it closes
+            // the window before the last letters are kept.
+            .on_close_window(move |_, window, cx| {
+                this.update(cx, |this, cx| this.before_closing(cx));
+                window.remove_window();
+            })
             .h(u(46.))
             .bg(c(look.bar))
             .border_color(c(look.edge))
