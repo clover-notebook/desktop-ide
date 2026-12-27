@@ -1,0 +1,118 @@
+//! Everything the app can do, in one list. The menus, the search with Ctrl K, the
+//! shortcuts and later the extensions all use it.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Group {
+    File,
+    Edit,
+    View,
+    Go,
+    Build,
+    Help,
+}
+
+impl Group {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::File => "File",
+            Self::Edit => "Edit",
+            Self::View => "View",
+            Self::Go => "Go",
+            Self::Build => "Build",
+            Self::Help => "Help",
+        }
+    }
+}
+
+/// The keys of a command in our set, in the one of VS Code and in the one of
+/// CLion. `mod` is Ctrl, or Command on a Mac. Several keys are divided by a space.
+pub(crate) type Keys = [&'static str; 3];
+
+macro_rules! commands {
+    ($($name:ident $id:literal $group:ident $label:literal [$ours:literal, $code:literal, $clion:literal];)+) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub enum Command { $($name,)+ }
+
+        impl Command {
+            pub const ALL: &'static [Self] = &[$(Self::$name,)+];
+
+            /// People have these in their settings, so they never change.
+            pub fn id(self) -> &'static str {
+                match self { $(Self::$name => $id,)+ }
+            }
+            pub fn label(self) -> &'static str {
+                match self { $(Self::$name => $label,)+ }
+            }
+            pub fn group(self) -> Group {
+                match self { $(Self::$name => Group::$group,)+ }
+            }
+            pub(crate) fn keys(self) -> Keys {
+                match self { $(Self::$name => [$ours, $code, $clion],)+ }
+            }
+        }
+    };
+}
+
+commands! {
+    NewFile "file.new" File "New file" ["mod-n", "mod-n", "mod-n"];
+    NewFolder "file.new-folder" File "New folder" ["mod-shift-n", "", ""];
+    OpenFile "file.open" File "Open file…" ["mod-o", "mod-o", "mod-o"];
+    OpenFolder "file.open-folder" File "Open folder…" ["mod-shift-o", "mod-shift-o", "mod-shift-o"];
+    Save "file.save" File "Save" ["mod-s", "mod-s", "mod-s"];
+    SaveAs "file.save-as" File "Save as…" ["mod-shift-s", "mod-shift-s", ""];
+    SaveAll "file.save-all" File "Save all" ["mod-alt-s", "", "mod-alt-shift-s"];
+    CloseTab "file.close-tab" File "Close tab" ["mod-w", "mod-w", "mod-f4"];
+    ReopenTab "file.reopen-tab" File "Reopen closed tab" ["mod-shift-t", "mod-shift-t", ""];
+    CloseFolder "file.close-folder" File "Close folder" ["", "", ""];
+    Settings "app.settings" File "Settings" ["mod-,", "mod-,", "mod-alt-s"];
+    Quit "app.quit" File "Quit" ["mod-q", "mod-q", "mod-q"];
+
+    Undo "edit.undo" Edit "Undo" ["", "", ""];
+    Redo "edit.redo" Edit "Redo" ["", "", ""];
+    Find "edit.find" Edit "Find" ["mod-f", "mod-f", "mod-f"];
+    FindInFiles "edit.find-in-files" Edit "Find in all files" ["mod-shift-f", "mod-shift-f", "mod-shift-f"];
+    ToggleComment "edit.comment" Edit "Comment lines" ["mod-/", "mod-/", "mod-/"];
+    DuplicateLine "edit.duplicate" Edit "Duplicate line" ["mod-d", "shift-alt-down", "mod-d"];
+    MoveLineUp "edit.move-up" Edit "Move line up" ["alt-up", "alt-up", "alt-shift-up"];
+    MoveLineDown "edit.move-down" Edit "Move line down" ["alt-down", "alt-down", "alt-shift-down"];
+    Format "edit.format" Edit "Format code" ["alt-shift-f", "alt-shift-f", "mod-alt-l"];
+    Rename "edit.rename" Edit "Rename symbol" ["f2", "f2", "shift-f6"];
+
+    Palette "view.palette" View "Search everything" ["mod-k mod-shift-p", "mod-shift-p f1", "mod-shift-a"];
+    ToggleSidebar "view.sidebar" View "Side panel" ["mod-b", "mod-b", "alt-1"];
+    ToggleTerminal "view.terminal" View "Terminal panel" ["mod-`", "mod-`", "alt-f12"];
+    NewTerminal "view.new-terminal" View "New terminal" ["mod-shift-`", "mod-shift-`", ""];
+    ChooseTheme "view.theme" View "Choose a theme…" ["", "", ""];
+    ToggleWrap "view.wrap" View "Wrap long lines" ["alt-z", "alt-z", ""];
+    ToggleMinimap "view.minimap" View "Minimap" ["", "", ""];
+    ZoomIn "view.zoom-in" View "Zoom in" ["mod-=", "mod-=", "mod-="];
+    ZoomOut "view.zoom-out" View "Zoom out" ["mod--", "mod--", "mod--"];
+    ZoomReset "view.zoom-reset" View "Normal size" ["mod-0", "mod-0", "mod-0"];
+    FocusMode "view.focus" View "Focus on the code" ["mod-shift-enter", "", "mod-shift-f12"];
+
+    GoToFile "go.file" Go "Go to file…" ["mod-p", "mod-p", "mod-shift-n"];
+    GoToLine "go.line" Go "Go to line…" ["mod-g", "mod-g", "mod-g"];
+    GoToDefinition "go.definition" Go "Go to definition" ["f12", "f12", "mod-b"];
+    FindReferences "go.references" Go "Find references" ["shift-f12", "shift-f12", "alt-f7"];
+    SwitchHeader "go.header" Go "Switch between source and header" ["f4", "alt-o", "f10"];
+    Back "go.back" Go "Back" ["alt-left", "alt-left", "mod-alt-left"];
+    Forward "go.forward" Go "Forward" ["alt-right", "alt-right", "mod-alt-right"];
+    NextTab "go.next-tab" Go "Next tab" ["ctrl-tab", "ctrl-tab", "ctrl-tab"];
+    PreviousTab "go.previous-tab" Go "Previous tab" ["ctrl-shift-tab", "ctrl-shift-tab", "ctrl-shift-tab"];
+    NextProblem "go.next-problem" Go "Next problem" ["alt-f8", "f8", "f2"];
+
+    Run "build.run" Build "Run" ["mod-f5 f8", "mod-f5", "shift-f10"];
+    RunChecked "build.run-checked" Build "Run with checks" ["mod-shift-f5", "", ""];
+    BuildOnly "build.build" Build "Build" ["f7", "mod-shift-b", "mod-f9"];
+    Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
+    CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
+
+    Shortcuts "help.shortcuts" Help "Shortcuts" ["", "", ""];
+    About "help.about" Help "About Clover Notebook" ["", "", ""];
+}
+
+impl Command {
+    pub fn find(id: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|command| command.id() == id)
+    }
+}

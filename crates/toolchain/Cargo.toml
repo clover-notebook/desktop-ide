@@ -1,0 +1,18 @@
+[package]
+name = "clover-toolchain"
+description = "Finds a C and C++ compiler and builds programs with it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+object.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

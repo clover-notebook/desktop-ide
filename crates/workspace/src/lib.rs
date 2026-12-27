@@ -1,0 +1,12 @@
+//! Files on the disk, without any window: reading and saving them unchanged,
+//! keeping unsaved work, local history, listing folders and searching.
+
+pub mod files;
+pub mod history;
+pub mod names;
+pub mod recovery;
+pub mod save;
+pub mod search;
+pub mod text;
+pub mod trash;
+pub mod watch;

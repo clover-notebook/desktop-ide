@@ -1,0 +1,117 @@
+//! Why the system refused to start a program that was just built, in plain
+//! words. See chapter 4 of the book.
+
+use std::path::Path;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// Smart App Control, or the rules of a school or company.
+    ApplicationControl,
+    /// An antivirus took it for malware.
+    Antivirus,
+    /// Rules of an administrator.
+    Policy,
+    /// The file was there after the build and is gone now.
+    Removed,
+    /// Refused without saying by whom.
+    Denied,
+}
+
+impl Reason {
+    /// `code` is the error number of the system.
+    fn of(code: i32, program: &Path) -> Option<Self> {
+        if !program.exists() {
+            return Some(Self::Removed);
+        }
+        match code {
+            4551 => Some(Self::ApplicationControl),
+            225 | 226 => Some(Self::Antivirus),
+            1260 | 786 | 787 => Some(Self::Policy),
+            5 => Some(Self::Denied),
+            _ => None,
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::ApplicationControl => "Windows doesn't allow this program to start",
+            Self::Antivirus => "The antivirus stopped this program",
+            Self::Policy => "A rule of this computer stopped the program",
+            Self::Removed => "The program disappeared after it was built",
+            Self::Denied => "The system refused to start this program",
+        }
+    }
+
+    pub fn explanation(self) -> &'static str {
+        match self {
+            Self::ApplicationControl => {
+                "Smart App Control in Windows 11 refuses programs that Microsoft doesn't know yet, and \
+                 a program you just built is new to everyone. Your code isn't the problem. Exceptions \
+                 in the antivirus don't help here, because this protection doesn't read them. On a \
+                 computer of a school or company, its administrator can also have set this."
+            }
+            Self::Antivirus => {
+                "It took your new program for something harmful, which happens with small programs that \
+                 nobody has seen before. You can look at the message of the antivirus and allow the \
+                 folder of your built programs there."
+            }
+            Self::Policy => {
+                "Only an administrator of this computer can allow it, for example at a school or company."
+            }
+            Self::Removed => {
+                "This is typical for an antivirus that puts new programs into quarantine. Look at its \
+                 last messages to see what it did."
+            }
+            Self::Denied => {
+                "An antivirus may still be checking the new file, so trying again in a moment can be \
+                 enough. If it happens every time, the antivirus or a rule of this computer blocks it."
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StartError {
+    pub blocked: Option<Reason>,
+    /// What the system said.
+    pub message: String,
+}
+
+impl StartError {
+    pub(crate) fn new(message: String, program: &Path) -> Self {
+        // The terminal library only passes on the text, which ends with
+        // "(os error 4551)".
+        let code = message
+            .rsplit_once("(os error ")
+            .and_then(|(_, rest)| rest.split(')').next()?.parse().ok());
+        Self {
+            blocked: code.and_then(|code| Reason::of(code, program)),
+            message,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_who_blocked_it() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let reason = |message: &str| StartError::new(message.into(), file.path()).blocked;
+        assert_eq!(
+            reason(
+                "CreateProcessW `a` failed: An Application Control policy has blocked this file. (os error 4551)"
+            ),
+            Some(Reason::ApplicationControl)
+        );
+        assert_eq!(
+            reason("failed: virus (os error 225)"),
+            Some(Reason::Antivirus)
+        );
+        assert_eq!(reason("failed (os error 193)"), None);
+        assert_eq!(reason("nothing known"), None);
+        let gone = StartError::new("(os error 2)".into(), Path::new("/nowhere/a.exe"));
+        assert_eq!(gone.blocked, Some(Reason::Removed));
+    }
+}

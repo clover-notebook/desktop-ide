@@ -1,0 +1,211 @@
+//! What a terminal shows right now, ready to be drawn.
+
+use alacritty_terminal::Term;
+use alacritty_terminal::event::EventListener;
+use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::term::TermMode;
+use alacritty_terminal::term::cell::Flags;
+use alacritty_terminal::vte::ansi::{Color as AnsiColor, CursorShape, NamedColor};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Color {
+    /// The usual color of text or of the background.
+    #[default]
+    Default,
+    /// One of the 256 colors of terminals. The first 16 belong to the theme.
+    Indexed(u8),
+    Rgb(u8, u8, u8),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Style {
+    pub text: Color,
+    pub background: Color,
+    pub bold: bool,
+    pub dim: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strikeout: bool,
+    /// Text and background change places.
+    pub inverse: bool,
+    pub selected: bool,
+}
+
+/// Neighboring characters that look the same.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Run {
+    pub column: usize,
+    /// How many columns it takes, since some characters are two wide.
+    pub width: usize,
+    pub text: String,
+    pub style: Style,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CursorKind {
+    Block,
+    Bar,
+    Underline,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cursor {
+    pub line: usize,
+    pub column: usize,
+    pub kind: CursorKind,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Screen {
+    pub columns: usize,
+    pub lines: Vec<Vec<Run>>,
+    pub cursor: Option<Cursor>,
+    /// How many lines are above the screen, and how far up it shows.
+    pub history: usize,
+    pub scrolled: usize,
+}
+
+pub(crate) fn read<T: EventListener>(term: &Term<T>) -> Screen {
+    let content = term.renderable_content();
+    let offset = content.display_offset;
+    let mut lines: Vec<Vec<Run>> = vec![Vec::new(); term.screen_lines()];
+    for cell in content.display_iter {
+        let Ok(line) = usize::try_from(cell.point.line.0 + offset as i32) else {
+            continue;
+        };
+        let Some(runs) = lines.get_mut(line) else {
+            continue;
+        };
+        let flags = cell.flags;
+        // The second half of a wide character.
+        if flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+            continue;
+        }
+        let style = Style {
+            text: color(cell.fg),
+            background: color(cell.bg),
+            bold: flags.contains(Flags::BOLD),
+            dim: flags.contains(Flags::DIM),
+            italic: flags.contains(Flags::ITALIC),
+            underline: flags.intersects(Flags::ALL_UNDERLINES),
+            strikeout: flags.contains(Flags::STRIKEOUT),
+            inverse: flags.contains(Flags::INVERSE),
+            selected: content
+                .selection
+                .is_some_and(|selection| selection.contains(cell.point)),
+        };
+        let column = cell.point.column.0;
+        let is_wide = flags.contains(Flags::WIDE_CHAR);
+        let width = if is_wide { 2 } else { 1 };
+        let char = match cell.c {
+            _ if flags.contains(Flags::HIDDEN) => ' ',
+            '\t' | '\0' => ' ',
+            char => char,
+        };
+        let joins = |run: &&mut Run| {
+            // Fonts can draw a wide or special character with another width,
+            // which must not move the rest of the line.
+            run.style == style
+                && char.is_ascii()
+                && run.text.is_ascii()
+                && run.column + run.width == column
+        };
+        match runs.last_mut().filter(joins) {
+            Some(run) => {
+                run.text.push(char);
+                run.width += width;
+            }
+            None => runs.push(Run {
+                column,
+                width,
+                text: char.to_string(),
+                style,
+            }),
+        }
+        if let (Some(run), Some(marks)) = (runs.last_mut(), cell.zerowidth()) {
+            run.text.extend(marks);
+        }
+    }
+    for runs in &mut lines {
+        // Most of a screen is empty.
+        while runs.last().is_some_and(|run| {
+            run.text.chars().all(|char| char == ' ')
+                && run.style
+                    == Style {
+                        text: run.style.text,
+                        ..Style::default()
+                    }
+        }) {
+            runs.pop();
+        }
+    }
+
+    let kind = match content.cursor.shape {
+        CursorShape::Hidden => None,
+        CursorShape::Beam => Some(CursorKind::Bar),
+        CursorShape::Underline => Some(CursorKind::Underline),
+        CursorShape::Block | CursorShape::HollowBlock => Some(CursorKind::Block),
+    };
+    let line = usize::try_from(content.cursor.point.line.0 + offset as i32).ok();
+    let shown = content.mode.contains(TermMode::SHOW_CURSOR);
+    Screen {
+        columns: term.columns(),
+        cursor: kind
+            .zip(line.filter(|line| shown && *line < lines.len()))
+            .map(|(kind, line)| Cursor {
+                line,
+                column: content.cursor.point.column.0,
+                kind,
+            }),
+        lines,
+        history: term.history_size(),
+        scrolled: offset,
+    }
+}
+
+fn color(color: AnsiColor) -> Color {
+    match color {
+        AnsiColor::Indexed(index) => Color::Indexed(index),
+        AnsiColor::Spec(rgb) => Color::Rgb(rgb.r, rgb.g, rgb.b),
+        AnsiColor::Named(name) => match name as usize {
+            index @ 0..=15 => Color::Indexed(index as u8),
+            // The dim colors are the first eight with the flag for dim text.
+            index
+                if (NamedColor::DimBlack as usize..=NamedColor::DimWhite as usize)
+                    .contains(&index) =>
+            {
+                Color::Indexed((index - NamedColor::DimBlack as usize) as u8)
+            }
+            _ => Color::Default,
+        },
+    }
+}
+
+/// The red, green and blue of the colors after the first 16, which are the same
+/// in every terminal.
+pub fn fixed_color(index: u8) -> (u8, u8, u8) {
+    let level = |step: u8| if step == 0 { 0 } else { 55 + step * 40 };
+    match index {
+        232.. => {
+            let gray = 8 + (index - 232) * 10;
+            (gray, gray, gray)
+        }
+        _ => {
+            let cube = index.saturating_sub(16);
+            (level(cube / 36), level(cube / 6 % 6), level(cube % 6))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fixed_color;
+
+    #[test]
+    fn knows_the_fixed_colors() {
+        assert_eq!(fixed_color(16), (0, 0, 0));
+        assert_eq!(fixed_color(196), (255, 0, 0));
+        assert_eq!(fixed_color(231), (255, 255, 255));
+        assert_eq!(fixed_color(255), (238, 238, 238));
+    }
+}

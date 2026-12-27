@@ -1,0 +1,638 @@
+//! Builds a program from one source file and whatever other files of the project
+//! it needs, so that nobody has to list them. Files that didn't change since the
+//! last build are not compiled again.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ffi::OsString;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::SystemTime;
+
+use crate::compiler::{Compiler, Family};
+use crate::diagnostics::{self, Diagnostic, Severity};
+use crate::language::{self, Language};
+use crate::objects::{self, Symbols};
+use crate::options::Options;
+use crate::outline::outer_words;
+use crate::process;
+
+pub struct Request<'a> {
+    pub compiler: &'a Compiler,
+    pub options: &'a Options,
+    /// The file to run.
+    pub main: &'a Path,
+    /// Every file of the project. Only the source files among them are used.
+    pub files: &'a [PathBuf],
+    /// The compiler runs here, so relative options start here.
+    pub folder: &'a Path,
+    /// For compiled files. It belongs to the app.
+    pub output: &'a Path,
+    pub stop: &'a AtomicBool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Built {
+        program: PathBuf,
+        /// The files the program consists of, the main one first.
+        sources: Vec<PathBuf>,
+        warnings: Vec<Diagnostic>,
+    },
+    Failed {
+        problems: Vec<Diagnostic>,
+        /// What the linker said, for people who want to read it.
+        details: String,
+    },
+    /// The file has no `main`, but these files that do have one use it.
+    NoMain {
+        programs: Vec<PathBuf>,
+    },
+    Stopped,
+}
+
+struct Object {
+    source: PathBuf,
+    path: PathBuf,
+    language: Language,
+    symbols: Symbols,
+    messages: Vec<Diagnostic>,
+    /// Every file it was made from.
+    inputs: Vec<PathBuf>,
+}
+
+enum Compiled {
+    Object(Box<Object>),
+    Failed(Vec<Diagnostic>),
+}
+
+/// Reads the files of the project once, so that a second round needs no disk.
+struct Candidate<'a> {
+    path: &'a PathBuf,
+    text: String,
+}
+
+pub fn build(request: &Request) -> io::Result<Outcome> {
+    let Some(_) = language::of_source(request.main) else {
+        let message = "This is not a C or C++ source file, so it can't be run.".to_owned();
+        return Ok(failed(vec![Diagnostic::about_program(message)]));
+    };
+    fs::create_dir_all(request.output)?;
+    let main = match compile(request, request.main)? {
+        None => return Ok(Outcome::Stopped),
+        Some(Compiled::Failed(problems)) => return Ok(failed(problems)),
+        Some(Compiled::Object(object)) => *object,
+    };
+    if !main.symbols.has_main {
+        return Ok(Outcome::NoMain {
+            programs: programs_using(request, request.main),
+        });
+    }
+
+    let mut objects = vec![main];
+    // Problems of files that might have had what is missing. They only matter
+    // if the program can't be built without them.
+    let mut broken: Vec<Diagnostic> = Vec::new();
+    let mut tried: HashSet<PathBuf> = HashSet::from([request.main.to_owned()]);
+    let mut candidates: Option<Vec<Candidate>> = None;
+    loop {
+        let missing = missing(&objects);
+        if missing.is_empty() {
+            break;
+        }
+        let candidates = candidates.get_or_insert_with(|| read_candidates(request));
+        let names: HashSet<&str> = missing
+            .iter()
+            .flat_map(|symbol| objects::written_names(symbol))
+            .collect();
+        let promising: Vec<&Path> = candidates
+            .iter()
+            .filter(|candidate| !tried.contains(candidate.path))
+            .filter(|candidate| {
+                outer_words(&candidate.text)
+                    .iter()
+                    .any(|word| names.contains(word))
+            })
+            .map(|candidate| candidate.path.as_path())
+            .collect();
+        if promising.is_empty() {
+            break;
+        }
+        tried.extend(promising.iter().map(|&path| path.to_owned()));
+        let Some(compiled) = compile_all(request, &promising)? else {
+            return Ok(Outcome::Stopped);
+        };
+        let mut offered = Vec::new();
+        for result in compiled {
+            match result {
+                Compiled::Object(object) => offered.push(*object),
+                Compiled::Failed(problems) => broken.extend(problems),
+            }
+        }
+        add_needed(&mut objects, offered);
+    }
+    link(request, objects, broken)
+}
+
+fn failed(problems: Vec<Diagnostic>) -> Outcome {
+    Outcome::Failed {
+        problems,
+        details: String::new(),
+    }
+}
+
+fn missing(objects: &[Object]) -> HashSet<String> {
+    let has = |name: &String| {
+        objects.iter().any(|object| {
+            object.symbols.defined.contains(name) || object.symbols.shared.contains(name)
+        })
+    };
+    objects
+        .iter()
+        .flat_map(|object| &object.symbols.needed)
+        .filter(|name| !has(name))
+        .cloned()
+        .collect()
+}
+
+fn read_candidates<'a>(request: &'a Request) -> Vec<Candidate<'a>> {
+    request
+        .files
+        .iter()
+        .filter(|path| language::of_source(path).is_some())
+        .filter_map(|path| {
+            let text = String::from_utf8_lossy(&fs::read(path).ok()?).into_owned();
+            Some(Candidate { path, text })
+        })
+        .collect()
+}
+
+/// Takes the files that define something missing. When two could, the one that
+/// belongs to an included header wins, then the nearest.
+fn add_needed(objects: &mut Vec<Object>, mut offered: Vec<Object>) {
+    offered.retain(|object| !object.symbols.has_main);
+    loop {
+        let missing = missing(objects);
+        let useful = |object: &Object| {
+            object
+                .symbols
+                .defined
+                .iter()
+                .any(|name| missing.contains(name))
+                || object
+                    .symbols
+                    .shared
+                    .iter()
+                    .any(|name| missing.contains(name))
+        };
+        let collides = |object: &Object| {
+            objects
+                .iter()
+                .any(|taken| !taken.symbols.defined.is_disjoint(&object.symbols.defined))
+        };
+        let best = offered
+            .iter()
+            .enumerate()
+            .filter(|(_, object)| useful(object) && !collides(object))
+            .min_by_key(|(_, object)| distance(objects, &object.source))
+            .map(|(index, _)| index);
+        match best {
+            Some(index) => objects.push(offered.swap_remove(index)),
+            None => return,
+        }
+    }
+}
+
+fn distance(objects: &[Object], source: &Path) -> (usize, usize, PathBuf) {
+    // "src/list.c" belongs to "src/list.h", and "source/list.c" probably does to
+    // "include/list.h".
+    let from_header = objects
+        .iter()
+        .flat_map(|object| &object.inputs)
+        .filter(|input| language::is_header(input) && input.file_stem() == source.file_stem())
+        .map(|header| {
+            if header.parent() == source.parent() {
+                0
+            } else {
+                1
+            }
+        })
+        .min()
+        .unwrap_or(2);
+    let main = &objects[0].source;
+    let shared = main
+        .components()
+        .zip(source.components())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let steps = main.components().count() + source.components().count() - 2 * shared;
+    (from_header, steps, source.to_owned())
+}
+
+/// Files with a `main` that use what this file defines, to offer them instead.
+fn programs_using(request: &Request, file: &Path) -> Vec<PathBuf> {
+    let all = read_candidates(request);
+    let Some(this) = all.iter().find(|candidate| candidate.path == file) else {
+        return Vec::new();
+    };
+    let own = outer_words(&this.text);
+    let mut found: Vec<_> = all
+        .iter()
+        .filter(|candidate| candidate.path != file)
+        .filter_map(|candidate| {
+            let words = outer_words(&candidate.text);
+            words.contains("main").then_some(())?;
+            // Any use counts here, also inside functions.
+            let is_part = |char: char| char.is_alphanumeric() || char == '_';
+            let uses = candidate
+                .text
+                .split(|char: char| !is_part(char))
+                .filter(|word| own.contains(word) && !words.contains(word))
+                .collect::<HashSet<_>>()
+                .len();
+            Some((std::cmp::Reverse(uses), candidate.path.clone()))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(_, path)| path).collect()
+}
+
+/// Compiles several files at once. `None` means that the user stopped it.
+fn compile_all(request: &Request, sources: &[&Path]) -> io::Result<Option<Vec<Compiled>>> {
+    let next = AtomicUsize::new(0);
+    let results = Mutex::new(BTreeMap::new());
+    let threads = thread::available_parallelism()
+        .map_or(2, usize::from)
+        .min(sources.len());
+    thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(source) = sources.get(index) else {
+                        return;
+                    };
+                    let result = compile(request, source);
+                    results
+                        .lock()
+                        .expect("no thread fails")
+                        .insert(index, result);
+                }
+            });
+        }
+    });
+    results
+        .into_inner()
+        .expect("no thread fails")
+        .into_values()
+        .map(Result::transpose)
+        .collect::<Option<io::Result<Vec<_>>>>()
+        .transpose()
+}
+
+fn compile(request: &Request, source: &Path) -> io::Result<Option<Compiled>> {
+    let language = language::of_source(source).unwrap_or(Language::C);
+    let compiler = request.compiler.for_language(language);
+    let mut arguments: Vec<OsString> = request
+        .options
+        .compile_flags(request.compiler, language)
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+    let place = request.output.join(object_name(source));
+    let path = place.with_added_extension("o");
+    let record = place.with_added_extension("made");
+
+    let identity = format!(
+        "{} {} {arguments:?}",
+        compiler.display(),
+        request.compiler.version
+    );
+    if let Some((messages, inputs)) = Record::still_valid(&record, &identity)
+        && let Some(symbols) = objects::read(&path)
+    {
+        let messages = diagnostics::read(&messages, request.folder);
+        return Ok(Some(Compiled::Object(Box::new(Object {
+            source: source.to_owned(),
+            path,
+            language,
+            symbols,
+            messages,
+            inputs,
+        }))));
+    }
+
+    let dependencies = place.with_added_extension("d");
+    match request.compiler.family {
+        Family::Clang => arguments.extend([
+            "-fdiagnostics-print-source-range-info".into(),
+            "-fno-caret-diagnostics".into(),
+        ]),
+        Family::Gcc => arguments.push("-fno-diagnostics-show-caret".into()),
+    }
+    arguments.push("-fdiagnostics-color=never".into());
+    arguments.extend(["-MMD".into(), "-MF".into(), dependencies.clone().into()]);
+    arguments.extend(["-c".into(), source.into(), "-o".into(), path.clone().into()]);
+    let _ = fs::remove_file(&record);
+    let started = SystemTime::now();
+    let mut command = process::command(compiler);
+    command.current_dir(request.folder).args(arguments);
+    let Some(finished) = process::run(command, request.stop)? else {
+        return Ok(None);
+    };
+    let messages = diagnostics::read(&finished.errors, request.folder);
+    if !finished.status.success() {
+        let mut problems = messages;
+        if !problems
+            .iter()
+            .any(|problem| problem.severity == Severity::Error)
+        {
+            // A wrong option, or the compiler itself failed.
+            problems.push(Diagnostic::about_program(first_line(&finished.errors)));
+        }
+        return Ok(Some(Compiled::Failed(problems)));
+    }
+    let inputs: Vec<_> = read_dependencies(&fs::read_to_string(&dependencies).unwrap_or_default())
+        .into_iter()
+        .map(|input| request.folder.join(input))
+        .collect();
+    let symbols = objects::read(&path)
+        .ok_or_else(|| io::Error::other(format!("{} can't be read", path.display())))?;
+    Record::write(&record, &identity, started, &inputs, &finished.errors)?;
+    Ok(Some(Compiled::Object(Box::new(Object {
+        source: source.to_owned(),
+        path,
+        language,
+        symbols,
+        messages,
+        inputs,
+    }))))
+}
+
+fn first_line(errors: &str) -> String {
+    errors
+        .lines()
+        .find(|line| line.contains("error"))
+        .or_else(|| errors.lines().next())
+        .unwrap_or("The compiler stopped without a message.")
+        .to_owned()
+}
+
+/// Two files of a project can have the same name in different folders.
+fn object_name(source: &Path) -> String {
+    let hash = source
+        .as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+        });
+    let stem = source.file_stem().unwrap_or_default().to_string_lossy();
+    let readable: String = stem
+        .chars()
+        .filter(|char| char.is_ascii_alphanumeric() || matches!(char, '_' | '-'))
+        .take(40)
+        .collect();
+    format!("{readable}-{hash:016x}")
+}
+
+/// Notes from which files, and with which options, an object was made.
+struct Record;
+
+impl Record {
+    fn write(
+        path: &Path,
+        identity: &str,
+        started: SystemTime,
+        inputs: &[PathBuf],
+        messages: &str,
+    ) -> io::Result<()> {
+        let mut text = format!("{identity}\n");
+        for input in inputs {
+            let facts = fs::metadata(input)?;
+            // Somebody saved the file while it was being compiled, so nobody
+            // knows which version the object is from.
+            if facts.modified()? >= started {
+                return Ok(());
+            }
+            text.push_str(&format!("{}\t{}\n", stamp(&facts)?, input.display()));
+        }
+        text.push('\n');
+        text.push_str(messages);
+        fs::write(path, text)
+    }
+
+    fn still_valid(path: &Path, identity: &str) -> Option<(String, Vec<PathBuf>)> {
+        let text = fs::read_to_string(path).ok()?;
+        let (head, messages) = text.split_once("\n\n")?;
+        let mut lines = head.lines();
+        if lines.next()? != identity {
+            return None;
+        }
+        let mut inputs = Vec::new();
+        for line in lines {
+            let (known, input) = line.split_once('\t')?;
+            if stamp(&fs::metadata(input).ok()?).ok()? != known {
+                return None;
+            }
+            inputs.push(PathBuf::from(input));
+        }
+        Some((messages.to_owned(), inputs))
+    }
+}
+
+fn stamp(facts: &fs::Metadata) -> io::Result<String> {
+    let modified = facts
+        .modified()?
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default();
+    Ok(format!("{}-{}", modified.as_nanos(), facts.len()))
+}
+
+/// Reads the list that compilers write for Make: "main.o: main.c my\ list.h \".
+fn read_dependencies(text: &str) -> Vec<String> {
+    let text = text.replace("\\\r\n", " ").replace("\\\n", " ");
+    // The object's own path can contain ": " only escaped, and "C:\" has no space.
+    let Some((_, list)) = text.split_once(": ") else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    let mut current = String::new();
+    let mut chars = list.chars().peekable();
+    while let Some(char) = chars.next() {
+        match char {
+            '\\' if matches!(chars.peek(), Some(' ' | '#')) => current.extend(chars.next()),
+            '$' if chars.peek() == Some(&'$') => current.extend(chars.next()),
+            char if char.is_whitespace() => {
+                if !current.is_empty() {
+                    found.push(std::mem::take(&mut current));
+                }
+            }
+            char => current.push(char),
+        }
+    }
+    if !current.is_empty() {
+        found.push(current);
+    }
+    found
+}
+
+fn link(request: &Request, objects: Vec<Object>, broken: Vec<Diagnostic>) -> io::Result<Outcome> {
+    let is_cpp = objects
+        .iter()
+        .any(|object| object.language == Language::Cpp);
+    let language = if is_cpp { Language::Cpp } else { Language::C };
+    let suffix = if request.compiler.for_windows {
+        ".exe"
+    } else {
+        ""
+    };
+    let stem = request
+        .main
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy();
+    // Each program in a folder of its own: it keeps the name of its source, and
+    // two files called main.c don't share one.
+    let folder = request.output.join(object_name(request.main));
+    fs::create_dir_all(&folder)?;
+    let program = folder.join(format!("{stem}{suffix}"));
+
+    let mut command = process::command(request.compiler.for_language(language));
+    command
+        .current_dir(request.folder)
+        .args(objects.iter().map(|object| &object.path))
+        .arg("-o")
+        .arg(&program)
+        .args(request.options.link_flags(request.compiler));
+    let Some(finished) = process::run(command, request.stop)? else {
+        return Ok(Outcome::Stopped);
+    };
+    let mut messages = diagnostics::unique(
+        objects
+            .iter()
+            .flat_map(|object| object.messages.clone())
+            .collect(),
+    );
+    if finished.status.success() {
+        return Ok(Outcome::Built {
+            program,
+            sources: objects.into_iter().map(|object| object.source).collect(),
+            warnings: messages,
+        });
+    }
+    let mut problems = broken;
+    let undefined = diagnostics::undefined_names(&finished.errors);
+    for name in &undefined {
+        // The file that should have it didn't compile, which says more.
+        if problems.is_empty()
+            || !problems
+                .iter()
+                .any(|problem| problem.severity == Severity::Error)
+        {
+            problems.extend(uses_of(&objects, name));
+        }
+    }
+    if problems.is_empty() {
+        problems.push(Diagnostic::about_program(link_problem(&finished.errors)));
+    }
+    problems.append(&mut messages);
+    Ok(Outcome::Failed {
+        problems,
+        details: finished.errors,
+    })
+}
+
+/// Points at the first use of a name that nothing defines, since the linker only
+/// knows the compiled file.
+fn uses_of(objects: &[Object], name: &str) -> Option<Diagnostic> {
+    let bare = name.split('(').next().unwrap_or(name);
+    let word = bare.rsplit("::").next().unwrap_or(bare);
+    let mut problem = Diagnostic::about_program(format!(
+        "\"{bare}\" is used, but no file of this project defines it."
+    ));
+    let is_part = |char: char| char.is_alphanumeric() || char == '_';
+    for object in objects {
+        let text =
+            String::from_utf8_lossy(&fs::read(&object.source).unwrap_or_default()).into_owned();
+        for (line, content) in text.lines().enumerate() {
+            let found = content.match_indices(word).find(|(at, _)| {
+                !content[..*at].ends_with(is_part)
+                    && !content[at + word.len()..].starts_with(is_part)
+            });
+            if let Some((column, _)) = found {
+                let line = line as u32 + 1;
+                problem.file = object.source.clone();
+                problem.line = line;
+                problem.column = column as u32 + 1;
+                problem.end = Some((line, (column + word.len()) as u32 + 1));
+                return Some(problem);
+            }
+        }
+    }
+    Some(problem)
+}
+
+fn link_problem(errors: &str) -> String {
+    let lower = errors.to_lowercase();
+    if lower.contains("permission denied") || lower.contains("text file busy") {
+        return "The program is still running, so it can't be replaced. Stop it and try again."
+            .to_owned();
+    }
+    if lower.contains("libclang_rt") || lower.contains("lasan") || lower.contains("lubsan") {
+        return "This compiler came without its checks. Turn off \"Run with checks\" or choose \
+                another compiler in the settings."
+            .to_owned();
+    }
+    let meaningful = errors.lines().find(|line| {
+        line.contains("error:")
+            || line.contains("multiple definition")
+            || line.contains("cannot find")
+    });
+    meaningful.unwrap_or(&first_line(errors)).to_owned()
+}
+
+/// Builds that run at the same time would write the same files.
+#[derive(Clone, Default)]
+pub struct Turns(Arc<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>>);
+
+impl Turns {
+    /// Waits until no other build uses `output`, then does `work`.
+    pub fn take<T>(&self, output: &Path, work: impl FnOnce() -> T) -> T {
+        let turn = {
+            let mut turns = self.0.lock().unwrap_or_else(|broken| broken.into_inner());
+            turns.entry(output.to_owned()).or_default().clone()
+        };
+        let _turn = turn.lock().unwrap_or_else(|broken| broken.into_inner());
+        work()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_lists_for_make() {
+        let text = "out/main.o: main.c \\\n  my\\ list.h C:\\\\x.h /usr/a$$b.h\n";
+        assert_eq!(read_dependencies(text)[..2], ["main.c", "my list.h"]);
+        assert_eq!(read_dependencies(text)[3], "/usr/a$b.h");
+        assert_eq!(
+            read_dependencies("C:\\out\\main.o: C:\\src\\a.c\r\n"),
+            ["C:\\src\\a.c"]
+        );
+        assert!(read_dependencies("").is_empty());
+    }
+
+    #[test]
+    fn names_objects_apart() {
+        assert_ne!(
+            object_name(Path::new("a/list.c")),
+            object_name(Path::new("b/list.c"))
+        );
+        assert!(object_name(Path::new("été 1.c")).starts_with("t1-"));
+    }
+}

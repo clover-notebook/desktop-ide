@@ -1,0 +1,259 @@
+//! The settings and their defaults. Each is described once, in the window that
+//! shows them. Never rename a field: people have it in their file.
+
+use std::collections::BTreeMap;
+
+use clover_toolchain::options::Options;
+use serde::{Deserialize, Serialize};
+
+use crate::shortcuts::ShortcutSet;
+use crate::themes::{self, Color, Palette, Theme};
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub appearance: Appearance,
+    pub editor: Editor,
+    pub files: Files,
+    pub build: Build,
+    pub terminal: Terminal,
+    pub shortcuts: Shortcuts,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub follow_system: bool,
+    pub light_theme: String,
+    pub dark_theme: String,
+    /// The theme if it doesn't follow the system.
+    pub theme: String,
+    /// The user's own colors on top of the theme, such as `"accent": "#ff8800"`.
+    pub colors: BTreeMap<String, String>,
+    /// Percent.
+    pub zoom: u16,
+    pub liquid_glass: bool,
+    pub glass_transparency: u8,
+    pub motion: Motion,
+    /// Plants in the empty terminal and the scenes of the start page.
+    pub ascii_art: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Motion {
+    Off,
+    Slow,
+    #[default]
+    Normal,
+    Fast,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Editor {
+    pub font: String,
+    pub font_size: u8,
+    /// Draw pairs such as `!=` as one symbol.
+    pub ligatures: bool,
+    pub tab_width: u8,
+    pub spaces: bool,
+    pub wrap: bool,
+    pub line_numbers: bool,
+    pub indent_guides: bool,
+    pub show_spaces: bool,
+    pub minimap: bool,
+    pub minimap_transparency: u8,
+    pub completion: bool,
+    pub hover_info: bool,
+    pub format_on_save: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutoSave {
+    Off,
+    #[default]
+    AfterTyping,
+    WhenLeaving,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Files {
+    pub auto_save: AutoSave,
+    pub reopen: bool,
+    pub trim_spaces: bool,
+    pub final_line: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Build {
+    /// The path of a compiler, or nothing for the best one found.
+    pub compiler: String,
+    #[serde(flatten)]
+    pub options: Options,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Terminal {
+    /// Nothing means the shell of the system.
+    pub shell: String,
+    pub font_size: u8,
+    pub history: u32,
+    /// Empty the terminal before each run.
+    pub clear: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shortcuts {
+    pub set: ShortcutSet,
+    /// The user's own keys, by command.
+    pub custom: BTreeMap<String, Vec<String>>,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            follow_system: true,
+            light_theme: "light".into(),
+            dark_theme: "gray".into(),
+            theme: "gray".into(),
+            colors: BTreeMap::new(),
+            zoom: 100,
+            liquid_glass: true,
+            glass_transparency: 35,
+            motion: Motion::default(),
+            ascii_art: true,
+        }
+    }
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        Self {
+            font: "JetBrains Mono".into(),
+            font_size: 14,
+            ligatures: false,
+            tab_width: 4,
+            spaces: true,
+            wrap: false,
+            line_numbers: true,
+            indent_guides: true,
+            show_spaces: false,
+            minimap: true,
+            minimap_transparency: 20,
+            completion: true,
+            hover_info: true,
+            format_on_save: false,
+        }
+    }
+}
+
+impl Default for Files {
+    fn default() -> Self {
+        Self {
+            auto_save: AutoSave::default(),
+            reopen: true,
+            trim_spaces: false,
+            final_line: false,
+        }
+    }
+}
+
+impl Default for Terminal {
+    fn default() -> Self {
+        Self {
+            shell: String::new(),
+            font_size: 13,
+            history: 10_000,
+            clear: true,
+        }
+    }
+}
+
+pub const ZOOMS: [u16; 9] = [70, 80, 90, 100, 110, 125, 150, 175, 200];
+
+impl Settings {
+    /// Brings numbers that someone wrote by hand into a range that works.
+    pub fn sane(mut self) -> Self {
+        self.appearance.zoom = self.appearance.zoom.clamp(50, 300);
+        self.appearance.glass_transparency = self.appearance.glass_transparency.min(90);
+        self.editor.font_size = self.editor.font_size.clamp(6, 72);
+        self.editor.tab_width = self.editor.tab_width.clamp(1, 16);
+        self.editor.minimap_transparency = self.editor.minimap_transparency.min(90);
+        self.terminal.font_size = self.terminal.font_size.clamp(6, 72);
+        self.terminal.history = self.terminal.history.min(1_000_000);
+        self
+    }
+
+    pub fn theme(&self, system_is_dark: bool) -> &'static Theme {
+        let look = &self.appearance;
+        let (id, fallback) = match (look.follow_system, system_is_dark) {
+            (true, true) => (&look.dark_theme, "gray"),
+            (true, false) => (&look.light_theme, "light"),
+            (false, _) => (&look.theme, "gray"),
+        };
+        themes::find(id)
+            .or_else(|| themes::find(fallback))
+            .expect("the fallbacks are built in")
+    }
+
+    /// The colors of the theme with the user's own.
+    pub fn palette(&self, system_is_dark: bool) -> Palette {
+        let mut palette = self.theme(system_is_dark).palette;
+        for (key, text) in &self.appearance.colors {
+            if let Some(color) = Color::parse(text) {
+                palette.set(key, color);
+            }
+        }
+        palette
+    }
+
+    pub fn zoomed(&self, steps: i8) -> u16 {
+        let now = self.appearance.zoom;
+        match steps {
+            1.. => ZOOMS.into_iter().find(|zoom| *zoom > now).unwrap_or(now),
+            0 => 100,
+            _ => ZOOMS
+                .into_iter()
+                .rev()
+                .find(|zoom| *zoom < now)
+                .unwrap_or(now),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chooses_the_theme() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.theme(true).id, "gray");
+        assert_eq!(settings.theme(false).id, "light");
+        settings.appearance.follow_system = false;
+        settings.appearance.theme = "nord".into();
+        assert_eq!(settings.theme(false).id, "nord");
+        settings.appearance.theme = "gone".into();
+        assert_eq!(settings.theme(false).id, "gray");
+        settings.appearance.colors = BTreeMap::from([
+            ("accent".into(), "#ff8800".into()),
+            ("bg".into(), "red".into()),
+        ]);
+        assert_eq!(settings.palette(true).accent, Color(0xff88_00ff));
+        assert_eq!(settings.palette(true).bg, settings.theme(true).palette.bg);
+    }
+
+    #[test]
+    fn zooms_in_steps() {
+        let mut settings = Settings::default();
+        assert_eq!((settings.zoomed(1), settings.zoomed(-1)), (110, 90));
+        settings.appearance.zoom = 200;
+        assert_eq!((settings.zoomed(1), settings.zoomed(0)), (200, 100));
+    }
+}

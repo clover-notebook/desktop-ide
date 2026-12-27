@@ -1,0 +1,64 @@
+# Working on the Clover Notebook desktop app
+
+These are the instructions for every AI working in this repository, whichever tool you run in. Human contributors can follow them too.
+
+Celeste owns the project and makes the product decisions. If Celeste's request conflicts with this file, follow the request. If this file or the book describes the code incorrectly, trust the code and correct the text in the same pull request.
+
+## The rules that matter most
+
+1. **Work on a branch and open a pull request**, one for each feature or fix.
+2. **Merge your own pull request only if Celeste has allowed it, and only when every check is green.** Claude has this permission. Ask first about anything bigger, such as another toolkit, a new storage format or a large dependency. Never merge someone else's.
+3. **Never lose a user's work.** Save through `clover_workspace::save`, and keep unsaved text with `recovery`.
+4. **Never claim something works unless you ran it.** Say which systems you tried and which you didn't.
+5. **Do what was asked, completely, and nothing unrelated.** Report other problems instead of mixing them in.
+
+## What this is
+
+A free, open source (MIT) IDE for C, C++ and notebooks on Windows, macOS and Linux, written in Rust. It should feel like CLion or VS Code with the compiler already inside. It is for people building real programs and **not a learning product**. [The book](docs/book/README.md) has the plan: screens, features by version, the compiler, blocked programs, architecture and licenses. Read the chapter about your work first.
+
+The web IDE is [website-ide](https://github.com/clover-notebook/website-ide). Both share themes, file formats and behavior, so look there before you design something that it already has.
+
+## Set up and check
+
+Rust comes from [rustup](https://rustup.rs). `rust-toolchain.toml` picks the version. Tests build real programs, so they also need `clang` or `gcc`.
+
+```sh
+cargo test --workspace            # all tests
+cargo clippy --workspace --all-targets
+cargo fmt --all
+cargo deny check licenses bans sources
+```
+
+GitHub runs all of these on the three systems for every pull request. On Windows it also downloads the compiler that the app includes (`scripts/toolchain.sh`). Set `CLOVER_TOOLCHAIN` to its folder to test with it.
+
+## Find your way around
+
+| Part               | Responsibility                                                                                |
+| ------------------ | --------------------------------------------------------------------------------------------- |
+| `crates/workspace` | Files: text formats, safe saving, recovery, local history, search in files, trash, watching   |
+| `crates/toolchain` | Finds compilers, turns choices into options, finds the source files of a program, diagnostics |
+| `crates/run`       | Terminals, how programs end, who blocked one                                                  |
+| `crates/project`   | `clover-project.json`, the same file as in the web IDE                                        |
+| `crates/settings`  | Settings and their file, themes, the list of commands, shortcuts                              |
+
+None of these knows anything about windows, so each can be tested alone. Keep it that way.
+
+**How a program is built:** `build.rs` compiles the file to run and reads which names the object file still needs. `outline.rs` finds the source files that could define them without compiling, and only those are compiled and checked. So nobody has to list files, and unrelated broken files don't matter. Compiled files are kept with a record of everything they were made from.
+
+**How a terminal works:** `portable-pty` starts the program and `alacritty_terminal` keeps the screen. On Windows, the end of the output only comes once our side of the terminal is closed, so it is closed when the program ends.
+
+## Code
+
+- Give each module one clear job. Prefer the simplest design that solves today's problem and is easy to change.
+- Comments explain why, not what.
+- No `unsafe`, which the compiler checks. If there is no other way, put it in a small crate of its own and explain it.
+- Errors tell the user what to do next. Don't swallow failures.
+- Add a dependency only when it clearly beats writing the code. Check its maintenance and license. Never GPL: `deny.toml` has the list.
+- A new setting needs a default. Never rename a setting, a command id or a field of a saved file.
+- Paths can have spaces, accents and, on Windows, backslashes. Tests use such folders on purpose.
+- A bug fix needs a test that fails without it. Never weaken or skip a test to get a pass.
+- Texts are plain and short. Write the name Clover Notebook in full.
+
+## Pull requests
+
+Write commit subjects as a plain sentence starting with a verb. A pull request says what changes for the user and why, important choices, which checks you ran, what is unfinished or not tried, and which AI did the work.
