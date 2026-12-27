@@ -69,6 +69,7 @@ pub struct Editor {
     pub live_problems: bool,
     pub parameter_hints: bool,
     pub format_on_save: bool,
+    pub compare_side_by_side: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +154,7 @@ impl Default for Editor {
             live_problems: true,
             parameter_hints: true,
             format_on_save: false,
+            compare_side_by_side: true,
         }
     }
 }

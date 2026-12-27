@@ -17,11 +17,11 @@ macro_rules! icons {
 }
 
 icons! {
-    "arrow-left" "arrow-right" "bug" "check" "chevron-down" "chevron-right" "chevrons-down-up"
-    "circle-check" "circle-x" "clock" "columns-2" "command" "dot" "ellipsis" "file" "file-braces"
+    "arrow-left" "arrow-right" "bug" "check" "chevron-down" "chevron-right" "chevron-up" "chevrons-down-up"
+    "circle-check" "circle-x" "clock" "columns-2" "command" "copy" "dot" "ellipsis" "file" "file-braces"
     "file-cog" "file-plus-corner" "file-text" "files" "folder" "folder-open" "folder-plus" "gauge"
     "graduation-cap" "hammer" "image" "info" "keyboard" "list-checks" "minus" "palette" "play"
-    "plus" "refresh-cw" "rotate-ccw" "save" "save-all" "scroll-text" "search" "settings"
+    "plus" "refresh-cw" "rotate-ccw" "rows-2" "save" "save-all" "scroll-text" "search" "settings"
     "shield-alert" "shield-check" "square" "square-terminal" "sun-moon" "trash" "triangle-alert"
     "type" "x" "zoom-in"
 }

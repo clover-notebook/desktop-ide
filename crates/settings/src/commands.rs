@@ -84,6 +84,7 @@ commands! {
     Palette "view.palette" View "Search everything" ["mod-k mod-shift-p", "mod-shift-p f1", "mod-shift-a"];
     ToggleSidebar "view.sidebar" View "Side panel" ["mod-b", "mod-b", "alt-1"];
     ToggleTerminal "view.terminal" View "Terminal panel" ["ctrl-`", "ctrl-`", "alt-f12"];
+    History "view.history" View "History of the file" ["", "", ""];
     NewTerminal "view.new-terminal" View "New terminal" ["ctrl-shift-`", "ctrl-shift-`", ""];
     Problems "view.problems" View "Problems" ["mod-shift-m", "mod-shift-m", "alt-6"];
     SplitEditor "view.split" View "Open to the side" ["mod-\\", "mod-\\", ""];

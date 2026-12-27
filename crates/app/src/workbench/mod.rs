@@ -5,6 +5,7 @@ mod bars;
 mod code;
 mod commands;
 mod files;
+mod history;
 mod problems;
 mod run;
 mod tabs;
@@ -18,9 +19,11 @@ use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
 
 use crate::code::Code;
+use crate::comparison::Comparison;
 use crate::document::Document;
 use crate::explorer::{Explorer, ExplorerEvent};
 use crate::hints::Hints;
+use crate::history_panel::HistoryPanel;
 use crate::look::{c, look, zoom};
 use crate::palette::{Mode, Palette, PaletteEvent};
 use crate::places;
@@ -48,6 +51,7 @@ const MOST_FILES: usize = 50_000;
 #[derive(Clone)]
 pub enum Tab {
     Document(Entity<Document>),
+    Comparison(Entity<Comparison>),
     Settings(Entity<SettingsView>),
 }
 
@@ -55,7 +59,7 @@ impl Tab {
     fn document(&self) -> Option<&Entity<Document>> {
         match self {
             Self::Document(document) => Some(document),
-            Self::Settings(_) => None,
+            Self::Comparison(_) | Self::Settings(_) => None,
         }
     }
 }
@@ -72,6 +76,7 @@ pub struct Pane {
 enum Side {
     Files,
     Search,
+    History,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,6 +108,7 @@ pub struct Workbench {
     focus_mode: bool,
     explorer: Entity<Explorer>,
     search: Entity<SearchPanel>,
+    history: Entity<HistoryPanel>,
     start_page: Entity<StartPage>,
     settings_view: Entity<SettingsView>,
     palette: Option<(Entity<Palette>, Subscription)>,
@@ -124,6 +130,7 @@ impl Workbench {
     pub fn new(problems: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let explorer = cx.new(Explorer::new);
         let search = cx.new(|cx| SearchPanel::new(window, cx));
+        let history = cx.new(|_| HistoryPanel::default());
         let start_page = cx.new(StartPage::new);
         let settings_view = cx.new(|cx| SettingsView::new(window, cx));
         let code = cx.new(|_| Code::new());
@@ -133,6 +140,8 @@ impl Workbench {
             cx.observe(&code, |_, _, cx| cx.notify()),
             cx.subscribe_in(&explorer, window, Self::on_explorer),
             cx.subscribe_in(&search, window, Self::on_search),
+            cx.subscribe_in(&history, window, Self::on_history),
+            cx.observe_self(|this, cx| this.follow_history(cx)),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
                 for document in this.documents() {
@@ -183,6 +192,7 @@ impl Workbench {
             focus_mode: false,
             explorer,
             search,
+            history,
             start_page,
             settings_view,
             palette: None,
@@ -525,6 +535,7 @@ impl Render for Workbench {
             }));
         let side_view = side.map(|side| match side {
             Side::Search => self.search.clone().into_any_element(),
+            Side::History => self.history.clone().into_any_element(),
             Side::Files => self.explorer.clone().into_any_element(),
         });
         let middle = row()

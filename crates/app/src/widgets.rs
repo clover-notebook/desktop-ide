@@ -2,6 +2,7 @@
 
 use clover_settings::commands::Command;
 use clover_settings::themes::Color;
+use clover_workspace::compare::Change;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{prelude::*, *};
 
@@ -42,6 +43,20 @@ pub fn paragraph(words: impl Into<SharedString>, size: f32, color: Color) -> Div
 }
 
 /// The title of a panel.
+/// How many lines a change added and removed, such as "+3 −1".
+pub fn changed_lines(change: Change, cx: &App) -> Div {
+    let look = look(cx);
+    let count = |sign: char, lines: usize, color| {
+        (lines > 0)
+            .then(|| text(format!("{sign}{lines}"), 11.5, color).font(look.code_font.clone()))
+    };
+    row()
+        .flex_none()
+        .gap(u(6.))
+        .children(count('+', change.added, look.accent))
+        .children(count('−', change.removed, look.bad))
+}
+
 pub fn heading(words: &str, cx: &App) -> Div {
     text(words.to_uppercase(), 11., look(cx).muted)
         .font(look(cx).code_font.clone())

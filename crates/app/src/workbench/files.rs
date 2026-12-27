@@ -9,6 +9,7 @@ use clover_workspace::{files, save, text};
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
+use super::history::new_path;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
 use crate::document::{Document, DocumentEvent, SaveError, Stores};
@@ -259,9 +260,9 @@ impl Workbench {
             vec![
                 Answer::new("Take the other version", move |window, cx| {
                     take.update(cx, |document, cx| {
-                        let text = document.source(cx);
+                        let mine = document.bytes(cx);
                         let history = &cx.global::<Stores>().history;
-                        let _ = history.record(&document.path, text.as_bytes());
+                        let _ = history.keep(&document.path, &mine);
                         document.reload(window, cx);
                     });
                 }),
@@ -269,7 +270,7 @@ impl Workbench {
                     keep.update(cx, |document, cx| {
                         if let Ok(theirs) = std::fs::read(&document.path) {
                             let history = &cx.global::<Stores>().history;
-                            let _ = history.record(&document.path, &theirs);
+                            let _ = history.keep(&document.path, &theirs);
                         }
                         document.save(true, cx).detach();
                     });
@@ -340,7 +341,9 @@ impl Workbench {
         self.code.update(cx, |code, cx| code.follow(&document, cx));
         self.hints
             .update(cx, |hints, cx| hints.follow(&document, window, cx));
+        let path = document.read(cx).path.clone();
         self.add_tab(Tab::Document(document), window, cx);
+        self.follow_in_comparisons(&path, cx);
     }
 
     pub(super) fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
@@ -397,6 +400,7 @@ impl Workbench {
             DocumentEvent::Saved => {
                 let path = document.read(cx).path.clone();
                 self.code.update(cx, |code, cx| code.saved(&path, cx));
+                self.history.update(cx, |history, cx| history.refresh(cx));
                 if document.read(cx).path == preferences::path() {
                     cx.defer_in(window, |_, window, cx| {
                         for problem in preferences::reload(cx) {
@@ -442,7 +446,7 @@ impl Workbench {
         self.new_untitled("c", &text, window, cx);
     }
 
-    fn new_untitled(
+    pub(super) fn new_untitled(
         &mut self,
         extension: &str,
         source: &str,
@@ -691,20 +695,14 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.move_history(from, to, cx);
         let stores = cx.global::<Stores>().clone();
         for document in self.documents() {
             document.update(cx, |document, cx| {
-                let Ok(rest) = document.path.strip_prefix(from) else {
+                let Some(path) = new_path(&document.path, from, to) else {
                     return;
                 };
-                // Joining nothing would add a slash at the end.
-                let path = if rest.as_os_str().is_empty() {
-                    to.to_owned()
-                } else {
-                    to.join(rest)
-                };
                 let _ = stores.recovery.forget(&document.path);
-                let _ = stores.history.renamed(&document.path, &path);
                 document.moved(path, window, cx);
             });
             self.code.update(cx, |code, cx| code.follow(&document, cx));
@@ -876,7 +874,7 @@ impl Workbench {
                 let Some(text) = new(path, &read.source) else {
                     return Ok(());
                 };
-                stores.history.record(path, &bytes)?;
+                stores.history.keep(path, &bytes)?;
                 let after = text::encode(&text, &read.format);
                 save::write(path, &after)?;
                 stores.history.record(path, &after)

@@ -72,6 +72,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Palette),
                 None,
                 Some(ToggleSidebar),
+                Some(History),
                 Some(ToggleTerminal),
                 Some(Problems),
                 Some(NewTerminal),
@@ -272,6 +273,11 @@ impl Workbench {
                 self.focus_editor(window, cx);
             }
             Command::Problems => self.show_panel(Panel::Problems, cx),
+            Command::History if self.side == Some(Side::History) => {
+                self.side = None;
+                self.focus_editor(window, cx);
+            }
+            Command::History => self.show_side(Side::History, cx),
             Command::NewTerminal => self.new_terminal(window, cx),
             Command::SplitEditor => self.split(window, cx),
             Command::ToggleWrap => change(cx, |values| values.editor.wrap ^= true),

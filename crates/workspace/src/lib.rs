@@ -1,6 +1,7 @@
 //! Files on the disk, without any window: reading and saving them unchanged,
 //! keeping unsaved work, local history, listing folders and searching.
 
+pub mod compare;
 pub mod files;
 pub mod history;
 pub mod names;
