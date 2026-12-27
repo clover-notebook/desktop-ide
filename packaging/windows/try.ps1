@@ -90,3 +90,6 @@ Assert ($uninstall.ExitCode -eq 0) 'the uninstaller ends well'
 Assert (Wait-Until { -not (Test-Path $folder) } 20) 'nothing is left of the app'
 Assert (Test-Path "$env:APPDATA\Clover Notebook") 'the settings of the person stay'
 Assert (Test-Path "$project\main.cpp") 'the project stays'
+
+# Without this, the exit code of the program in the safe box would be the one of this script.
+exit 0

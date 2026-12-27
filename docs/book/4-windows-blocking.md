@@ -46,7 +46,7 @@ When Windows refuses a program, the message has a button, **Run in the safe box*
 
 On the computer where it was made, a C++ program with streams and `std::format` compiled in 2 seconds and started in 0.2. One in C needs a tenth of that.
 
-It is a program of its own, `clover-box`, in the folder `safe-box` beside the app. It has [Wasmtime](https://wasmtime.dev) to run WebAssembly, and Clang and its linker as WebAssembly, translated for Windows when the installer is made. It takes about 215 MB on the disk and 60 MB of the installer. The app only looks whether the folder is there, so it could also become a download. Our installers for macOS and Linux leave it out, because these systems don't block new programs of their own user.
+It is a program of its own, `clover-box`, in the folder `safe-box` beside the app. It has [Wasmtime](https://wasmtime.dev) to run WebAssembly, and Clang and its linker as WebAssembly, translated for Windows when the installer is made. It takes about 220 MB on the disk and 57 MB of the 117 MB of the installer. The app only looks whether the folder is there, so it could also become a download. Our installers for macOS and Linux leave it out, because these systems don't block new programs of their own user.
 
 **Smart App Control judges `clover-box` like the app itself**, so both need our signature to run there. That is planned and needs a certificate.
 
