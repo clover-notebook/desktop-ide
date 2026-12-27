@@ -44,7 +44,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `project`   | `clover-project.json`: the programs of a project and how they are built. Later CMake and templates | 0.1     |
 | `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1     |
 | `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1     |
-| `language`  | Talks to clangd                                                                                    | planned |
+| `language`  | Talks to clangd                                                                                    | 0.1     |
 | `debug`     | Talks to LLDB                                                                                      | planned |
 | `notebook`  | Cells, sessions, charts, pictures, sound                                                           | planned |
 | `libraries` | Search, download, check, add, remove                                                               | planned |

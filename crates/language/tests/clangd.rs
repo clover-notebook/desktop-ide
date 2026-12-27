@@ -1,0 +1,250 @@
+//! Asks a real clangd about a small project, in a folder with a space and accents.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use clover_language::server::{Event, Failure, Server};
+use clover_language::{clangd, database};
+use clover_toolchain::compiler;
+use clover_toolchain::options::Options;
+use lsp_types::notification::{DidChangeTextDocument, DidOpenTextDocument};
+use lsp_types::*;
+
+const MAIN: &str = "#include <vector>\n#include \"shape.h\"\n\nint main() {\n    std::vector<int> été{1, 2};\n    return area(été.size(), 3);\n}\n";
+const HEADER: &str =
+    "#pragma once\n\n/// How large a rectangle is.\nint area(int width, int height);\n";
+const SHAPE: &str =
+    "#include \"shape.h\"\n\nint area(int width, int height) {\n    return width * height;\n}\n";
+
+struct Project {
+    server: Server,
+    events: mpsc::Receiver<Event>,
+    folder: PathBuf,
+    _place: tempfile::TempDir,
+}
+
+/// Linux systems without clangd are fine, but the app promises it everywhere else.
+fn open() -> Option<Project> {
+    let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
+    let compilers = compiler::find_all(Path::new(&included));
+    let compiler = compilers.first().expect("a compiler");
+    let Some(program) = clangd::find(compiler) else {
+        if !cfg!(target_os = "linux") {
+            panic!("clangd is missing");
+        }
+        eprintln!("no clangd here, so nothing was tried");
+        return None;
+    };
+    let place = tempfile::tempdir().unwrap();
+    let folder = place.path().canonicalize().unwrap().join("Clover été");
+    // Windows writes such paths with a start that no other program understands.
+    let folder = PathBuf::from(folder.to_str().unwrap().trim_start_matches(r"\\?\"));
+    fs::create_dir(&folder).unwrap();
+    let files: Vec<_> = [
+        ("main.cpp", MAIN),
+        ("shape.cpp", SHAPE),
+        ("shape.h", HEADER),
+    ]
+    .map(|(name, text)| {
+        fs::write(folder.join(name), text).unwrap();
+        folder.join(name)
+    })
+    .into();
+    let data = place.path().join("data");
+    let options = Options::default();
+    assert!(database::write(&data, compiler, &options, &folder, &files).unwrap());
+    assert!(!database::write(&data, compiler, &options, &folder, &files).unwrap());
+    let (send, events) = mpsc::channel();
+    let server = clangd::start(&program, compiler, &folder, &data, move |event| {
+        let _ = send.send(event);
+    })
+    .unwrap();
+    let project = Project {
+        server,
+        events,
+        folder,
+        _place: place,
+    };
+    project.show("main.cpp", "cpp", MAIN);
+    Some(project)
+}
+
+impl Project {
+    fn uri(&self, name: &str) -> Uri {
+        clangd::uri(&self.folder.join(name)).unwrap()
+    }
+
+    fn show(&self, name: &str, language: &str, text: &str) {
+        self.server
+            .notify::<DidOpenTextDocument>(DidOpenTextDocumentParams {
+                text_document: TextDocumentItem::new(
+                    self.uri(name),
+                    language.into(),
+                    1,
+                    text.into(),
+                ),
+            });
+    }
+
+    fn at(&self, name: &str, line: u32, character: u32) -> TextDocumentPositionParams {
+        TextDocumentPositionParams {
+            text_document: TextDocumentIdentifier::new(self.uri(name)),
+            position: Position::new(line, character),
+        }
+    }
+
+    fn mistakes(&self, version: i32) -> Vec<Diagnostic> {
+        loop {
+            match self.events.recv_timeout(Duration::from_secs(60)) {
+                Ok(Event::Diagnostics(found)) if found.version == Some(version) => {
+                    return found.diagnostics;
+                }
+                Ok(Event::Ended) | Err(_) => panic!("clangd said nothing"),
+                Ok(_) => {}
+            }
+        }
+    }
+}
+
+#[test]
+fn finds_mistakes_and_knows_names() {
+    let Some(project) = open() else { return };
+    assert_eq!(project.mistakes(1), []);
+
+    // What was written above a function in a header comes once clangd has read the
+    // project in the background. The position counts letters: é is one.
+    let started = Instant::now();
+    loop {
+        let hover = project
+            .server
+            .request::<request::HoverRequest>(HoverParams {
+                text_document_position_params: project.at("main.cpp", 5, 13),
+                work_done_progress_params: Default::default(),
+            })
+            .wait()
+            .unwrap()
+            .expect("an explanation");
+        let HoverContents::Markup(text) = hover.contents else {
+            panic!("{hover:?}")
+        };
+        assert!(text.value.contains("int area(int width, int height)"));
+        if text.value.contains("How large a rectangle is") {
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "{}",
+            text.value
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    let wrong = MAIN.replace("3)", "wrong)");
+    project
+        .server
+        .notify::<DidChangeTextDocument>(DidChangeTextDocumentParams {
+            text_document: VersionedTextDocumentIdentifier::new(project.uri("main.cpp"), 2),
+            content_changes: vec![TextDocumentContentChangeEvent {
+                range: None,
+                range_length: None,
+                text: wrong,
+            }],
+        });
+    let mistakes = project.mistakes(2);
+    assert_eq!(mistakes.len(), 1, "{mistakes:?}");
+    assert!(mistakes[0].message.contains("wrong"));
+    assert_eq!(mistakes[0].range.start, Position::new(5, 28));
+}
+
+#[test]
+fn completes_and_finds_and_renames_in_other_files() {
+    let Some(project) = open() else { return };
+    project.mistakes(1);
+    let answer = project
+        .server
+        .request::<request::Completion>(CompletionParams {
+            text_document_position: project.at("main.cpp", 5, 22),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+            context: None,
+        })
+        .wait()
+        .unwrap();
+    let Some(CompletionResponse::List(list)) = answer else {
+        panic!("{answer:?}")
+    };
+    assert!(
+        list.items.iter().any(|item| item.label.contains("size")),
+        "{:?}",
+        list.items
+    );
+
+    // The definition is in a file that isn't open, which clangd reads in the background.
+    let started = Instant::now();
+    loop {
+        let found = project
+            .server
+            .request::<request::GotoDefinition>(GotoDefinitionParams {
+                text_document_position_params: project.at("main.cpp", 5, 13),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            })
+            .wait()
+            .unwrap();
+        let Some(GotoDefinitionResponse::Array(places)) = found else {
+            panic!("{found:?}")
+        };
+        if clangd::path(&places[0].uri) == Some(project.folder.join("shape.cpp")) {
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(60), "{places:?}");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    let edit = project
+        .server
+        .request::<request::Rename>(RenameParams {
+            text_document_position: project.at("main.cpp", 5, 13),
+            new_name: "surface".into(),
+            work_done_progress_params: Default::default(),
+        })
+        .wait()
+        .unwrap()
+        .expect("changes");
+    let changed = match edit.document_changes {
+        Some(DocumentChanges::Edits(edits)) => edits.len(),
+        _ => edit.changes.unwrap_or_default().len(),
+    };
+    assert_eq!(changed, 3);
+    let refused = project
+        .server
+        .request::<request::Rename>(RenameParams {
+            text_document_position: project.at("main.cpp", 5, 13),
+            new_name: "int".into(),
+            work_done_progress_params: Default::default(),
+        })
+        .wait();
+    assert!(matches!(refused, Err(Failure::Refused(_))), "{refused:?}");
+    // Nothing of ours is left in the project.
+    assert_eq!(fs::read_dir(&project.folder).unwrap().count(), 3);
+}
+
+#[test]
+fn says_when_a_program_is_no_server() {
+    let (send, events) = mpsc::channel();
+    let program = if cfg!(windows) { "whoami" } else { "true" };
+    let server = Server::start(
+        std::process::Command::new(program),
+        InitializeParams::default(),
+        move |event| {
+            let _ = send.send(event);
+        },
+    )
+    .unwrap();
+    let event = events.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert!(matches!(event, Event::Ended), "{event:?}");
+    let answer = server.request::<request::Shutdown>(()).wait();
+    assert_eq!(answer, Err(Failure::Gone));
+}

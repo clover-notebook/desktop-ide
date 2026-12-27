@@ -12,7 +12,7 @@ use std::time::Duration;
 use clover_run::terminal::Command;
 use clover_toolchain::build::{Outcome, Request, Turns, build};
 use clover_toolchain::compiler::{self, Compiler};
-use clover_toolchain::diagnostics::{Diagnostic, Severity};
+use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::language;
 use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
@@ -75,13 +75,6 @@ impl Runner {
     pub fn mark_outdated(&mut self, changed: &Path) {
         self.outdated |= self.problems.iter().any(|problem| problem.file == changed);
     }
-
-    pub fn count(&self, severity: Severity) -> usize {
-        self.problems
-            .iter()
-            .filter(|problem| problem.severity == severity)
-            .count()
-    }
 }
 
 /// Everything about a program that is decided before it is built.
@@ -124,6 +117,7 @@ impl Workbench {
             cx.notify();
         });
         self.runner.compilers = Some(found);
+        self.set_up_code(cx);
         cx.notify();
     }
 
@@ -406,11 +400,8 @@ impl Workbench {
         self.runner.problems = problems;
         self.runner.outdated = false;
         for document in self.documents() {
-            document.update(cx, |document, cx| {
-                let ours = self.runner.problems.iter();
-                let ours = ours.filter(|problem| problem.file == document.path && problem.line > 0);
-                document.set_problems(ours.cloned().collect(), cx);
-            });
+            let path = document.read(cx).path.clone();
+            self.mark_problems(&path, cx);
         }
         cx.notify();
     }
@@ -729,13 +720,7 @@ impl Workbench {
         self.remember_place(cx);
         let document: Option<Entity<Document>> = self.open_file(&problem.file, window, cx);
         if let Some(document) = document {
-            let ours = self
-                .runner
-                .problems
-                .iter()
-                .filter(|other| other.file == problem.file);
-            let ours = ours.cloned().collect();
-            document.update(cx, |document, cx| document.set_problems(ours, cx));
+            self.mark_problems(&problem.file, cx);
             document.update(cx, |document, cx| {
                 document.go_to(problem.line, problem.column, window, cx);
             });

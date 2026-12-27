@@ -54,6 +54,10 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Find),
                 Some(FindInFiles),
                 None,
+                Some(Complete),
+                Some(Rename),
+                Some(ShowFixes),
+                None,
                 Some(ToggleComment),
                 Some(DuplicateLine),
                 Some(MoveLineUp),
@@ -86,6 +90,9 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             &[
                 Some(GoToFile),
                 Some(GoToLine),
+                None,
+                Some(GoToDefinition),
+                Some(FindReferences),
                 Some(SwitchHeader),
                 Some(NextProblem),
                 None,
@@ -325,12 +332,18 @@ impl Workbench {
                 ),
             },
             Command::About => about(window, cx),
-            Command::Format
-            | Command::Rename
-            | Command::GoToDefinition
-            | Command::FindReferences => {
-                debug_assert!(!is_available(command));
+            Command::Complete => {
+                self.focus_editor(window, cx);
+                window.dispatch_action(Box::new(input::ShowCompletions), cx);
             }
+            Command::ShowFixes => {
+                self.focus_editor(window, cx);
+                window.dispatch_action(Box::new(input::ToggleCodeActions), cx);
+            }
+            Command::Rename => self.rename(window, cx),
+            Command::GoToDefinition => self.go_to_definition(window, cx),
+            Command::FindReferences => self.find_uses(window, cx),
+            Command::Format => debug_assert!(!is_available(command)),
         }
         cx.notify();
     }

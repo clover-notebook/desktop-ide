@@ -10,14 +10,14 @@ use crate::widgets::{column, icon, paragraph, row, text};
 impl Workbench {
     pub(super) fn render_problems(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
-        let problems = &self.runner.problems;
+        let problems = self.problems(cx);
         if problems.is_empty() && self.runner.details.is_empty() {
             return row()
                 .size_full()
                 .justify_center()
                 .gap(u(9.))
                 .child(icon("circle-check", 16., look.accent))
-                .child(text("No problems in the last build", 13., look.muted))
+                .child(text("No problems found", 13., look.muted))
                 .into_any_element();
         }
         let mut list = column()

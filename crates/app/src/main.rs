@@ -8,6 +8,7 @@
 mod art;
 mod ask;
 mod assets;
+mod code;
 mod document;
 mod edits;
 mod explorer;

@@ -41,7 +41,7 @@ The app is one file to drag into Applications, for Apple and Intel processors, f
 
 Both need a system from 2022 or newer with a 64-bit Intel or AMD processor.
 
-We planned to include our own compiler here too, and chose the one of the system for now. The headers that programs on Linux need are under the LGPL and the GPL, the second with an exception for programs that use them. None of that would touch what people build, but it isn't what "never GPL" promises. The system's own compiler also gets its security updates and finds every library that is installed with the package manager.
+We planned to include our own compiler here too, and chose the one of the system for now. The headers that programs on Linux need are under the LGPL and the GPL, the second with an exception for programs that use them. None of that would touch what people build, but it isn't what "never GPL" promises. clangd, which completes and renames, is a package of its own: the `.deb` brings it, and without it the app says how to install it. The system's own compiler also gets its security updates and finds every library that is installed with the package manager.
 
 ### Known traps, handled from the start
 

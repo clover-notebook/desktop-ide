@@ -115,6 +115,9 @@ impl Workbench {
     pub(super) fn open_folder(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.close_all(window, cx);
         self.folder = Some(path.to_owned());
+        self.files = Arc::default();
+        self.uses = None;
+        self.set_up_code(cx);
         self.session.opened_folder(path);
         self.explorer.update(cx, |explorer, cx| {
             explorer.set_root(Some(path.to_owned()), cx);
@@ -137,6 +140,8 @@ impl Workbench {
         self.session.folder = None;
         (self.watch, self.watching) = (None, None);
         self.files = Arc::default();
+        self.uses = None;
+        self.set_up_code(cx);
         self.explorer
             .update(cx, |explorer, cx| explorer.set_root(None, cx));
         self.save_session(cx);
@@ -178,6 +183,7 @@ impl Workbench {
             let _ = this.update(cx, |this, cx| {
                 if this.folder.as_ref() == Some(&folder) {
                     this.files = Arc::new(files);
+                    this.set_up_code(cx);
                     cx.notify();
                 }
             });
@@ -325,6 +331,7 @@ impl Workbench {
         cx.subscribe_in(&document, window, Self::on_document)
             .detach();
         cx.observe(&document, |_, _, cx| cx.notify()).detach();
+        self.code.update(cx, |code, cx| code.follow(&document, cx));
         self.add_tab(Tab::Document(document), window, cx);
     }
 
@@ -368,9 +375,20 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         match event {
-            DocumentEvent::Changed => self.runner.mark_outdated(&document.read(cx).path),
+            DocumentEvent::Changed => {
+                let path = document.read(cx).path.clone();
+                if self.code.read(cx).problems(&path, cx).is_some() {
+                    // clangd says from now on what is wrong in this file.
+                    self.runner.problems.retain(|problem| problem.file != path);
+                } else {
+                    self.runner.mark_outdated(&path);
+                }
+                self.code.update(cx, |code, cx| code.changed(&path, cx));
+            }
             DocumentEvent::KeepFailed(error) => ask::not_kept(error, window, cx),
             DocumentEvent::Saved => {
+                let path = document.read(cx).path.clone();
+                self.code.update(cx, |code, cx| code.saved(&path, cx));
                 if document.read(cx).path == preferences::path() {
                     cx.defer_in(window, |_, window, cx| {
                         for problem in preferences::reload(cx) {
@@ -659,6 +677,7 @@ impl Workbench {
                 let _ = stores.history.renamed(&document.path, &path);
                 document.moved(path, window, cx);
             });
+            self.code.update(cx, |code, cx| code.follow(&document, cx));
         }
         self.files_changed(window, cx);
     }
@@ -760,36 +779,15 @@ impl Workbench {
         let this = cx.entity();
         let act = move |window: &mut Window, cx: &mut App| {
             this.update(cx, |this, cx| {
-                let stores = cx.global::<Stores>().clone();
-                let mut failures = Vec::new();
-                let new =
-                    |text: &str| search::replace(&expression, text, &replacement, query.pattern);
-                for path in &paths {
-                    let open = this
-                        .documents()
-                        .into_iter()
-                        .find(|document| document.read(cx).path == *path);
-                    if let Some(document) = open {
-                        document.update(cx, |document, cx| {
-                            let text = new(&document.source(cx));
-                            document.set_text(text, window, cx);
-                        });
-                        continue;
-                    }
-                    let change = || -> std::io::Result<()> {
-                        let bytes = std::fs::read(path)?;
-                        let Some(read) = text::decode(&bytes) else {
-                            return Ok(());
-                        };
-                        stores.history.record(path, &bytes)?;
-                        let after = text::encode(&new(&read.source), &read.format);
-                        save::write(path, &after)?;
-                        stores.history.record(path, &after)
-                    };
-                    if let Err(error) = change() {
-                        failures.push(format!("{}: {error}", this.short_path(path)));
-                    }
-                }
+                let new = |_: &Path, text: &str| {
+                    Some(search::replace(
+                        &expression,
+                        text,
+                        &replacement,
+                        query.pattern,
+                    ))
+                };
+                let failures = this.change_files(&paths, new, window, cx);
                 if failures.is_empty() {
                     tell(format!("Replaced in {count} files"), window, cx);
                 } else {
@@ -817,5 +815,46 @@ impl Workbench {
             window,
             cx,
         );
+    }
+
+    /// Gives files new text: in the editor when they are open, so that it can be
+    /// undone, or else on the disk, with the text before in their history. The answer
+    /// is what went wrong.
+    pub(super) fn change_files(
+        &mut self,
+        paths: &[PathBuf],
+        new: impl Fn(&Path, &str) -> Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<String> {
+        let stores = cx.global::<Stores>().clone();
+        let mut failures = Vec::new();
+        for path in paths {
+            if let Some(document) = self.document_at(path, cx) {
+                document.update(cx, |document, cx| {
+                    if let Some(text) = new(path, &document.source(cx)) {
+                        document.set_text(text, window, cx);
+                    }
+                });
+                continue;
+            }
+            let change = || -> std::io::Result<()> {
+                let bytes = std::fs::read(path)?;
+                let Some(read) = text::decode(&bytes) else {
+                    return Ok(());
+                };
+                let Some(text) = new(path, &read.source) else {
+                    return Ok(());
+                };
+                stores.history.record(path, &bytes)?;
+                let after = text::encode(&text, &read.format);
+                save::write(path, &after)?;
+                stores.history.record(path, &after)
+            };
+            if let Err(error) = change() {
+                failures.push(format!("{}: {error}", self.short_path(path)));
+            }
+        }
+        failures
     }
 }

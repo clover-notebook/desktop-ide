@@ -76,6 +76,8 @@ commands! {
     MoveLineUp "edit.move-up" Edit "Move line up" ["alt-up", "alt-up", "alt-shift-up"];
     MoveLineDown "edit.move-down" Edit "Move line down" ["alt-down", "alt-down", "alt-shift-down"];
     Format "edit.format" Edit "Format code" ["alt-shift-f", "alt-shift-f", "mod-alt-l"];
+    Complete "edit.complete" Edit "Complete name" ["ctrl-space", "ctrl-space", "ctrl-space"];
+    ShowFixes "edit.fixes" Edit "Show corrections" ["mod-.", "mod-.", "alt-enter"];
     Rename "edit.rename" Edit "Rename symbol" ["f2", "f2", "shift-f6"];
 
     Palette "view.palette" View "Search everything" ["mod-k mod-shift-p", "mod-shift-p f1", "mod-shift-a"];

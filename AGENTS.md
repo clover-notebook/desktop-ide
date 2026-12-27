@@ -44,6 +44,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/workspace` | Files: text formats, safe saving, recovery, local history, search in files, trash, watching   |
 | `crates/toolchain` | Finds compilers, turns choices into options, finds the source files of a program, diagnostics |
 | `crates/run`       | Terminals, how programs end, who blocked one                                                  |
+| `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
 | `crates/project`   | `clover-project.json`, the same file as in the web IDE                                        |
 | `crates/settings`  | Settings and their file, themes, the list of commands, shortcuts                              |
 | `crates/app`       | The window, made with GPUI Kit: editor, panels, terminal, start page, settings page           |
@@ -51,6 +52,8 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 Only `app` knows anything about windows, so every other part can be tested alone. Keep it that way.
 
 **How a program is built:** `build.rs` compiles the file to run and reads which names the object file still needs. `outline.rs` finds the source files that could define them without compiling, and only those are compiled and checked. So nobody has to list files, and unrelated broken files don't matter. Compiled files are kept with a record of everything they were made from.
+
+**How the app understands code:** clangd does the thinking, as a program of its own. `crates/language` speaks its protocol and writes the list of files and options in the cache folder, never in the project. `app/src/code.rs` keeps clangd in step with the editors, answers their questions and starts it again after a crash. `app/src/workbench/code.rs` has the commands, such as Rename, and joins its mistakes with those of the last build. The options of a project only count once its folder is trusted.
 
 **How a terminal works:** `portable-pty` starts the program and `alacritty_terminal` keeps the screen. On Windows, the end of the output only comes once our side of the terminal is closed, so it is closed when the program ends.
 

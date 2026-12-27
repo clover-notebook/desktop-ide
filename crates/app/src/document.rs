@@ -494,7 +494,14 @@ impl Document {
     /// Puts in another text as an edit that can be undone.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(editor) = self.editor().cloned() {
-            editor.update(cx, |editor, cx| editor.replace_all(text, window, cx));
+            editor.update(cx, |editor, cx| {
+                let before = editor.text().to_string();
+                let cursor = same_place(&before, &text, editor.cursor());
+                let scroll = editor.scroll_offset();
+                editor.replace_all(text, window, cx);
+                editor.set_selected_range(cursor..cursor, cx);
+                editor.set_scroll_offset(scroll, cx);
+            });
         }
     }
 
@@ -662,11 +669,38 @@ fn mark(problem: &Diagnostic, text: &Rope) -> Mark {
     mark.with_severity(severity)
 }
 
+/// Where the cursor belongs after a change that was made somewhere else in the text.
+fn same_place(before: &str, after: &str, cursor: usize) -> usize {
+    let (head, tail) = before.split_at(cursor);
+    if after.starts_with(head) {
+        return cursor;
+    }
+    if after.ends_with(tail) {
+        return after.len() - tail.len();
+    }
+    let row = head.matches('\n').count();
+    let column = head.chars().rev().take_while(|char| *char != '\n').count();
+    let start: usize = after.split_inclusive('\n').take(row).map(str::len).sum();
+    let line = after[start..].lines().next().unwrap_or("");
+    let letters = line.chars().take(column).map(char::len_utf8);
+    start + letters.sum::<usize>()
+}
+
 #[cfg(test)]
 mod tests {
     use core::prelude::v1::test;
 
-    use super::word_at;
+    use super::{same_place, word_at};
+
+    #[test]
+    fn keeps_the_cursor_after_changes_elsewhere() {
+        // A new line above, a longer name below, and one on both sides.
+        assert_eq!(same_place("a\nb\nc", "x\na\nb\nc", 2), 4);
+        assert_eq!(same_place("ab\nc", "ab\ncd", 1), 1);
+        assert_eq!(same_place("é\nx.é\né", "long\nx.long\nlong", 5), 7);
+        assert_eq!(same_place("a\nabc", "b\nb", 4), 3);
+        assert_eq!(same_place("a\nb\nc", "", 4), 0);
+    }
 
     #[test]
     fn underlines_something_visible() {

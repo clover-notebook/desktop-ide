@@ -10,6 +10,7 @@ repository = "https://github.com/clover-notebook/desktop-ide"
 publish = false
 
 [workspace.dependencies]
+clover-language = { path = "crates/language" }
 clover-project = { path = "crates/project" }
 clover-run = { path = "crates/run" }
 clover-settings = { path = "crates/settings" }
@@ -17,9 +18,11 @@ clover-toolchain = { path = "crates/toolchain" }
 clover-workspace = { path = "crates/workspace" }
 
 alacritty_terminal = "=0.26.0"
+anyhow = "1"
 async-channel = "2"
 embed-resource = "3.0.12"
 gpui-kit = { version = "=1.1.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake", "tree-sitter-markdown", "tree-sitter-bash", "tree-sitter-make", "tree-sitter-python", "tree-sitter-yaml", "tree-sitter-toml"] }
+lsp-types = "0.97"
 notify = "9.0.1"
 portable-pty = "=0.9.0"
 object = { version = "0.39.1", default-features = false, features = ["read"] }

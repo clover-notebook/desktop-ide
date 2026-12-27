@@ -66,6 +66,7 @@ pub struct Editor {
     pub minimap_transparency: u8,
     pub completion: bool,
     pub hover_info: bool,
+    pub live_problems: bool,
     pub format_on_save: bool,
 }
 
@@ -148,6 +149,7 @@ impl Default for Editor {
             minimap_transparency: 20,
             completion: true,
             hover_info: true,
+            live_problems: true,
             format_on_save: false,
         }
     }

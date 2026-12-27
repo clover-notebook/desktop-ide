@@ -1,0 +1,339 @@
+//! A language server: a program that answers questions about code, by the protocol
+//! that VS Code made (LSP). Nothing here is about C or C++.
+
+use std::collections::HashMap;
+use std::io::{self, BufRead, BufReader, Write};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::thread;
+use std::time::Duration;
+
+use lsp_types::notification::{self, Notification};
+use lsp_types::request::{self, Request};
+use lsp_types::{InitializeParams, ProgressParams, PublishDiagnosticsParams, ServerCapabilities};
+use serde_json::{Value, json};
+
+/// One answer can hold all places of a common name, but not this much.
+const LARGEST_MESSAGE: usize = 256 * 1024 * 1024;
+/// How long a server may take to say goodbye.
+const PATIENCE: Duration = Duration::from_secs(2);
+
+#[derive(Debug)]
+pub enum Event {
+    Ready(Box<ServerCapabilities>),
+    Diagnostics(PublishDiagnosticsParams),
+    Progress(ProgressParams),
+    /// It stopped without being asked to.
+    Ended,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// The server has ended.
+    Gone,
+    /// It can't answer, and says why.
+    Refused(String),
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self::Gone => formatter.write_str("clangd has stopped"),
+            Self::Refused(reason) => formatter.write_str(reason),
+        }
+    }
+}
+
+impl std::error::Error for Failure {}
+
+type Reply = async_channel::Sender<Result<Value, Failure>>;
+/// `None` once the server has ended, so that nobody waits for it any more.
+type Waiting = Arc<Mutex<Option<HashMap<i64, Reply>>>>;
+
+pub struct Server {
+    outgoing: mpsc::Sender<Value>,
+    waiting: Waiting,
+    next: AtomicI64,
+    child: Option<Child>,
+}
+
+impl Server {
+    /// `on_event` is called from another thread.
+    pub fn start(
+        mut command: Command,
+        initialize: InitializeParams,
+        on_event: impl Fn(Event) + Send + 'static,
+    ) -> io::Result<Self> {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            // It writes a diary there, which nobody reads.
+            .stderr(Stdio::null())
+            .spawn()?;
+        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err(io::Error::other("the server has no input or output"));
+        };
+        let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
+        let (outgoing, messages) = mpsc::channel();
+        let server = Self {
+            outgoing: outgoing.clone(),
+            waiting: waiting.clone(),
+            next: AtomicI64::new(1),
+            child: Some(child),
+        };
+
+        let hello = server.request::<request::Initialize>(initialize);
+        // The first message goes out alone: the others have to wait for its answer.
+        let (ready, is_ready) = mpsc::channel();
+        thread::spawn(move || write_all(input, &messages, &is_ready));
+        let reader = move || {
+            let mut output = BufReader::new(output);
+            let mut hello = Some((hello, ready));
+            while let Some(message) = read(&mut output) {
+                receive(message, &waiting, &outgoing, &on_event);
+                if let Some((answer, _)) = &hello
+                    && let Some(result) = answer.now()
+                {
+                    let Ok(result) = result else { break };
+                    on_event(Event::Ready(Box::new(result.capabilities)));
+                    // Dropping the sender lets the other thread go on.
+                    hello = None;
+                }
+            }
+            lock(&waiting).take();
+            on_event(Event::Ended);
+        };
+        thread::spawn(reader);
+        Ok(server)
+    }
+
+    /// Dropping the answer before it came tells the server that nobody needs it.
+    pub fn request<R: Request>(&self, params: R::Params) -> Answer<R::Result> {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let (reply, result) = async_channel::bounded(1);
+        if let Some(waiting) = lock(&self.waiting).as_mut() {
+            waiting.insert(id, reply);
+            let message =
+                json!({"jsonrpc": "2.0", "id": id, "method": R::METHOD, "params": params});
+            let _ = self.outgoing.send(message);
+        }
+        Answer {
+            id,
+            waiting: self.waiting.clone(),
+            outgoing: self.outgoing.clone(),
+            result,
+            kind: std::marker::PhantomData,
+        }
+    }
+
+    pub fn notify<N: Notification>(&self, params: N::Params) {
+        let _ = self.outgoing.send(notice::<N>(params));
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self
+            .outgoing
+            .send(json!({"jsonrpc": "2.0", "id": 0, "method": request::Shutdown::METHOD}));
+        self.notify::<notification::Exit>(());
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        thread::spawn(move || {
+            for _ in 0..PATIENCE.as_millis() / 50 {
+                if !matches!(child.try_wait(), Ok(None)) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        });
+    }
+}
+
+/// What the server will say, in the end.
+pub struct Answer<T> {
+    id: i64,
+    waiting: Waiting,
+    outgoing: mpsc::Sender<Value>,
+    result: async_channel::Receiver<Result<Value, Failure>>,
+    kind: std::marker::PhantomData<fn() -> T>,
+}
+
+impl<T: serde::de::DeserializeOwned> Answer<T> {
+    fn read(result: Result<Value, Failure>) -> Result<T, Failure> {
+        serde_json::from_value(result?).map_err(|error| Failure::Refused(error.to_string()))
+    }
+
+    fn now(&self) -> Option<Result<T, Failure>> {
+        self.result.try_recv().ok().map(Self::read)
+    }
+
+    pub async fn get(self) -> Result<T, Failure> {
+        let result = self.result.recv().await;
+        Self::read(result.unwrap_or(Err(Failure::Gone)))
+    }
+
+    /// For tests and threads that have nothing else to do.
+    pub fn wait(self) -> Result<T, Failure> {
+        let result = self.result.recv_blocking();
+        Self::read(result.unwrap_or(Err(Failure::Gone)))
+    }
+}
+
+impl<T> Drop for Answer<T> {
+    fn drop(&mut self) {
+        let unanswered = lock(&self.waiting)
+            .as_mut()
+            .is_some_and(|waiting| waiting.remove(&self.id).is_some());
+        if unanswered {
+            let id = lsp_types::CancelParams {
+                id: lsp_types::NumberOrString::Number(self.id as i32),
+            };
+            let _ = self.outgoing.send(notice::<notification::Cancel>(id));
+        }
+    }
+}
+
+fn notice<N: Notification>(params: N::Params) -> Value {
+    json!({"jsonrpc": "2.0", "method": N::METHOD, "params": params})
+}
+
+/// A thread that stopped in the middle doesn't make the list wrong.
+fn lock(waiting: &Waiting) -> std::sync::MutexGuard<'_, Option<HashMap<i64, Reply>>> {
+    waiting.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn write_all(mut input: impl Write, messages: &mpsc::Receiver<Value>, ready: &mpsc::Receiver<()>) {
+    let mut first = true;
+    for message in messages {
+        if write(&mut input, &message).is_err() {
+            return;
+        }
+        if first {
+            first = false;
+            // This ends once the answer was read, or the server has ended.
+            let _ = ready.recv();
+            let hello = notice::<notification::Initialized>(lsp_types::InitializedParams {});
+            if write(&mut input, &hello).is_err() {
+                return;
+            }
+        }
+        if message["method"] == notification::Exit::METHOD {
+            return;
+        }
+    }
+}
+
+fn write(output: &mut impl Write, message: &Value) -> io::Result<()> {
+    let text = message.to_string();
+    write!(output, "Content-Length: {}\r\n\r\n{text}", text.len())?;
+    output.flush()
+}
+
+/// `None` at the end, and for anything that isn't a message.
+fn read(input: &mut impl BufRead) -> Option<Value> {
+    let mut length = None;
+    loop {
+        let mut line = String::new();
+        if input.read_line(&mut line).ok()? == 0 {
+            return None;
+        }
+        let line = line.trim_end();
+        if line.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse::<usize>().ok();
+        }
+    }
+    let mut text = vec![0; length.filter(|&length| length <= LARGEST_MESSAGE)?];
+    input.read_exact(&mut text).ok()?;
+    serde_json::from_slice(&text).ok()
+}
+
+fn receive(
+    mut message: Value,
+    waiting: &Waiting,
+    outgoing: &mpsc::Sender<Value>,
+    on_event: &impl Fn(Event),
+) {
+    let method = message["method"].as_str().map(str::to_owned);
+    match (method.as_deref(), message.get("id").cloned()) {
+        (None, Some(id)) => {
+            let reply = id
+                .as_i64()
+                .and_then(|id| lock(waiting).as_mut()?.remove(&id));
+            let result = match message.get("error") {
+                Some(error) => Err(Failure::Refused(
+                    error["message"].as_str().unwrap_or("no reason").to_owned(),
+                )),
+                None => Ok(message["result"].take()),
+            };
+            if let Some(reply) = reply {
+                let _ = reply.try_send(result);
+            }
+        }
+        // The server asks us, for example whether it may show how far it is. It
+        // would wait forever for an answer that doesn't come.
+        (Some(method), Some(id)) => {
+            let answer = if method == request::WorkDoneProgressCreate::METHOD {
+                json!({"jsonrpc": "2.0", "id": id, "result": null})
+            } else {
+                let error = json!({"code": -32601, "message": "not supported"});
+                json!({"jsonrpc": "2.0", "id": id, "error": error})
+            };
+            let _ = outgoing.send(answer);
+        }
+        (Some(method), None) => {
+            let params = message["params"].take();
+            let event = match method {
+                notification::PublishDiagnostics::METHOD => {
+                    serde_json::from_value(params).ok().map(Event::Diagnostics)
+                }
+                notification::Progress::METHOD => {
+                    serde_json::from_value(params).ok().map(Event::Progress)
+                }
+                _ => None,
+            };
+            if let Some(event) = event {
+                on_event(event);
+            }
+        }
+        (None, None) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_it_writes() {
+        let mut bytes = Vec::new();
+        for text in ["été 🍀", ""] {
+            write(&mut bytes, &json!({ "text": text })).unwrap();
+        }
+        let mut input = bytes.as_slice();
+        assert_eq!(read(&mut input).unwrap()["text"], "été 🍀");
+        assert_eq!(read(&mut input).unwrap()["text"], "");
+        assert_eq!(read(&mut input), None);
+    }
+
+    #[test]
+    fn stops_at_nonsense() {
+        for text in [
+            "hello",
+            "\r\n\r\n",
+            "Content-Length: 99999999999\r\n\r\n{}",
+            "Content-Length: 9\r\n\r\n{}",
+        ] {
+            assert_eq!(read(&mut text.as_bytes()), None, "{text:?}");
+        }
+    }
+}
