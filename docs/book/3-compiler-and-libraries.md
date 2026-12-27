@@ -12,7 +12,7 @@ The promise: install the app, press Run, it works. No second download to find, n
 | LLDB                     | The debugger                                         |
 | CMake and Ninja          | Build projects                                       |
 
-The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 340 MB once installed, and about 60 MB of the download. LLDB, CMake and Ninja join when the app uses them.
+The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 340 MB once installed, and most of the 58 MB to download. LLDB, CMake and Ninja join when the app uses them.
 
 Is it the same Clang everywhere? Yes, so a warning on Windows is the same on a Mac.
 
