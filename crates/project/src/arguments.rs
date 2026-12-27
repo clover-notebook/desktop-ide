@@ -28,9 +28,27 @@ pub fn split(text: &str) -> Result<Vec<String>, String> {
     Ok(arguments)
 }
 
+/// The opposite of `split`.
+pub fn join<'a>(arguments: impl IntoIterator<Item = &'a str>) -> String {
+    let quote = |argument: &str| {
+        let plain = |char: char| !char.is_whitespace() && !"'\"\\".contains(char);
+        if !argument.is_empty() && argument.chars().all(plain) {
+            argument.to_owned()
+        } else {
+            let argument = argument.replace('\\', r"\\").replace('"', "\\\"");
+            format!("\"{argument}\"")
+        }
+    };
+    arguments
+        .into_iter()
+        .map(quote)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::split;
+    use super::{join, split};
 
     #[test]
     fn splits_like_a_terminal() {
@@ -46,5 +64,20 @@ mod tests {
             assert_eq!(split(text).unwrap(), expected, "{text}");
         }
         assert!(split("'open").is_err());
+    }
+
+    #[test]
+    fn joins_what_it_splits() {
+        let arguments = [
+            "plain",
+            "",
+            "a b",
+            "it's",
+            r#"say "hi""#,
+            r"C:\x\",
+            r"\ \' é",
+        ];
+        assert_eq!(split(&join(arguments)).unwrap(), arguments);
+        assert_eq!(join(["-n", "3"]), "-n 3");
     }
 }

@@ -23,6 +23,7 @@ use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 use crate::blocked::StartError;
 use crate::ending::Ending;
+use crate::input;
 use crate::keys::{self, Modifiers};
 use crate::screen::{self, Screen};
 
@@ -84,6 +85,8 @@ pub struct Command {
     pub environment: Vec<(OsString, OsString)>,
     /// Added in front of `PATH`.
     pub search: Vec<PathBuf>,
+    /// What the program reads in place of the keyboard.
+    pub input: Option<PathBuf>,
 }
 
 impl Command {
@@ -408,8 +411,14 @@ impl Drop for Terminal {
 }
 
 fn prepare(command: &Command) -> CommandBuilder {
-    let mut builder = CommandBuilder::new(&command.program);
-    builder.args(&command.arguments);
+    let mut builder = match &command.input {
+        Some(file) => input::from_file(&command.program, &command.arguments, file),
+        None => {
+            let mut builder = CommandBuilder::new(&command.program);
+            builder.args(&command.arguments);
+            builder
+        }
+    };
     builder.cwd(&command.folder);
     builder.env("TERM", "xterm-256color");
     builder.env("COLORTERM", "truecolor");

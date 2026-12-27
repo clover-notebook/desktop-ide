@@ -118,6 +118,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(BuildOnly),
                 Some(CleanBuild),
+                None,
+                Some(ProgramOptions),
             ],
         ),
         menu(
@@ -359,6 +361,7 @@ impl Workbench {
             Command::BuildOnly => self.run(Goal::Build, window, cx),
             Command::Stop => self.stop(cx),
             Command::CleanBuild => self.clean_build(window, cx),
+            Command::ProgramOptions => self.program_options(window, cx),
             Command::Licenses => match places::licenses() {
                 Some(page) => cx.open_with_system(&page),
                 None => tell(

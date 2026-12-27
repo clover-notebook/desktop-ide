@@ -52,6 +52,23 @@ pub enum Goal {
     Build,
 }
 
+/// What to run: a file, or a program that the project describes.
+#[derive(Clone, PartialEq)]
+pub struct Target {
+    pub main: PathBuf,
+    /// Several programs can start in the same file, with other arguments.
+    pub program: Option<String>,
+}
+
+impl From<PathBuf> for Target {
+    fn from(main: PathBuf) -> Self {
+        Self {
+            main,
+            program: None,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Runner {
     /// `None` while they are looked for.
@@ -64,9 +81,9 @@ pub struct Runner {
     turns: Turns,
     building: Option<(Arc<AtomicBool>, Task<()>)>,
     /// The program of the last run, for "Run" in a header or another file.
-    last: Option<PathBuf>,
+    last: Option<Target>,
     /// What to do once Apple's compiler is installed.
-    waiting_for_apple: Option<(PathBuf, Goal)>,
+    waiting_for_apple: Option<(Target, Goal)>,
 }
 
 impl Runner {
@@ -87,12 +104,14 @@ impl Runner {
 
 /// Everything about a program that is decided before it is built.
 struct Plan {
-    main: PathBuf,
+    target: Target,
+    title: String,
     folder: PathBuf,
     arguments: Vec<String>,
     /// Where it runs.
     place: PathBuf,
     environment: BTreeMap<String, String>,
+    input: Option<PathBuf>,
     compiler: Compiler,
 }
 
@@ -150,61 +169,86 @@ impl Workbench {
         all.find(|compiler| compiler.boxed)
     }
 
-    /// The file that "Run" means now.
-    fn program(&self, cx: &App) -> Option<PathBuf> {
-        let active = self
-            .active_document()
-            .map(|document| document.read(cx).path.clone());
-        let source = active.filter(|path| language::of_source(path).is_some());
-        source.or_else(|| self.runner.last.clone().filter(|path| path.is_file()))
-    }
-
-    fn plan(&self, main: PathBuf, compiler: Compiler) -> Result<Plan, String> {
+    /// The folder that the paths of a program start from, with its project file.
+    pub(super) fn project_folder(&self, main: &Path) -> PathBuf {
         let inside = self
             .folder
             .clone()
             .filter(|folder| main.starts_with(folder));
-        let folder = inside
+        inside
             .or_else(|| main.parent().map(Path::to_owned))
-            .unwrap_or_default();
+            .unwrap_or_default()
+    }
+
+    /// What "Run" means now, if nobody chose a program.
+    pub(super) fn open_program(&self, cx: &App) -> Option<Target> {
+        let active = self
+            .active_document()
+            .map(|document| document.read(cx).path.clone());
+        let source = active.filter(|path| language::of_source(path).is_some());
+        source.map(Target::from).or_else(|| {
+            let last = self.runner.last.clone();
+            last.filter(|target| target.main.is_file())
+        })
+    }
+
+    fn plan(&self, target: Target, compiler: Compiler) -> Result<Plan, String> {
+        let folder = self.project_folder(&target.main);
         let project = clover_project::load(&folder)?;
-        let launch = project
-            .program_of(&folder, &main)
-            .map(|program| program.launch(&folder));
+        let program = match &target.program {
+            Some(name) => project.program(name),
+            None => project.program_of(&folder, &target.main),
+        };
+        let title = match program {
+            Some(program) => program.name.clone(),
+            None => {
+                let name = target.main.file_name().unwrap_or_default();
+                name.to_string_lossy().into_owned()
+            }
+        };
+        let launch = program.map(|program| program.launch(&folder));
         Ok(match launch.transpose()? {
             Some(launch) => Plan {
-                main,
+                target,
+                title,
                 folder,
                 arguments: launch.arguments,
                 place: launch.folder,
                 environment: launch.environment,
+                input: launch.input,
                 compiler,
             },
             None => Plan {
-                main,
+                target,
+                title,
                 place: folder.clone(),
                 folder,
                 arguments: Vec::new(),
                 environment: BTreeMap::new(),
+                input: None,
                 compiler,
             },
         })
     }
 
     pub(super) fn run(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(main) = self.program(cx) else {
+        let target = match self.chosen_program() {
+            Ok(chosen) => chosen.or_else(|| self.open_program(cx)),
+            Err(problem) => return failed(problem, window, cx),
+        };
+        let Some(target) = target else {
             return tell(
                 "Open the C or C++ file that has main, then run it.",
                 window,
                 cx,
             );
         };
-        self.run_file(main, goal, window, cx);
+        self.run_target(target, goal, window, cx);
     }
 
-    pub(super) fn run_file(
+    pub(super) fn run_target(
         &mut self,
-        main: PathBuf,
+        target: Target,
         goal: Goal,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -214,18 +258,18 @@ impl Workbench {
         }
         let untitled = self.documents().into_iter().find(|document| {
             let document = document.read(cx);
-            document.untitled && document.path == main
+            document.untitled && document.path == target.main
         });
         // Code that was written here is the user's own. Building asks too: a
         // project can choose options that make the compiler run its code.
-        if untitled.is_none() && !self.session.is_trusted(&main) {
-            return self.ask_trust(main, goal, window, cx);
+        if untitled.is_none() && !self.session.is_trusted(&target.main) {
+            return self.ask_trust(target, goal, window, cx);
         }
         if let Some(document) = untitled {
             // It has no place yet, but the compiler needs a file.
             let source = document.read(cx).source(cx);
-            let folder = main.parent().map_or(Ok(()), fs::create_dir_all);
-            let written = folder.and_then(|()| save::write(&main, source.as_bytes()));
+            let folder = target.main.parent().map_or(Ok(()), fs::create_dir_all);
+            let written = folder.and_then(|()| save::write(&target.main, source.as_bytes()));
             if let Err(error) = written {
                 return failed(format!("The program can't be built: {error}"), window, cx);
             }
@@ -235,7 +279,7 @@ impl Workbench {
             // A failed save already said why.
             if saved.await {
                 let _ = this.update_in(cx, |this, window, cx| {
-                    this.start_build(main, goal, window, cx)
+                    this.start_build(target, goal, window, cx)
                 });
             }
         })
@@ -244,18 +288,12 @@ impl Workbench {
 
     fn ask_trust(
         &mut self,
-        main: PathBuf,
+        target: Target,
         goal: Goal,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let inside = self
-            .folder
-            .clone()
-            .filter(|folder| main.starts_with(folder));
-        let folder = inside
-            .or_else(|| main.parent().map(Path::to_owned))
-            .unwrap_or_default();
+        let folder = self.project_folder(&target.main);
         let name = folder
             .file_name()
             .unwrap_or(folder.as_os_str())
@@ -278,7 +316,7 @@ impl Workbench {
                             this.session.trust(&folder);
                             this.set_up_code(cx);
                             this.save_session(cx);
-                            this.run_file(main.clone(), goal, window, cx);
+                            this.run_target(target.clone(), goal, window, cx);
                         });
                     },
                 )
@@ -291,7 +329,7 @@ impl Workbench {
 
     fn start_build(
         &mut self,
-        main: PathBuf,
+        target: Target,
         goal: Goal,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -302,9 +340,9 @@ impl Workbench {
             self.compiler(cx)
         };
         let Some(compiler) = compiler.cloned() else {
-            return self.explain_missing_compiler(main, goal, window, cx);
+            return self.explain_missing_compiler(target, goal, window, cx);
         };
-        let mut plan = match self.plan(main, compiler.clone()) {
+        let mut plan = match self.plan(target, compiler.clone()) {
             Ok(plan) => plan,
             Err(problem) => return failed(problem, window, cx),
         };
@@ -320,15 +358,15 @@ impl Workbench {
                 .or_insert(value.to_owned());
         }
         let known = self.folder.as_ref() == Some(&plan.folder);
-        let is_untitled = plan.main.starts_with(places::data());
+        let is_untitled = plan.target.main.starts_with(places::data());
         let listed = self.files.clone();
-        self.runner.last = Some(plan.main.clone());
+        self.runner.last = Some(plan.target.clone());
         self.runner.state = State::Building;
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, turns) = (stop.clone(), self.runner.turns.clone());
-        let output = output_folder(&plan.main, options.checks, compiler.boxed);
+        let output = output_folder(&plan.target.main, options.checks, compiler.boxed);
         let started = std::time::Instant::now();
-        let (built_main, folder) = (plan.main.clone(), plan.folder.clone());
+        let (built_main, folder) = (plan.target.main.clone(), plan.folder.clone());
         let work = cx.background_executor().spawn(async move {
             // New files belong to nothing else. Other files outside the open
             // folder can use what is beside them.
@@ -446,7 +484,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = self.short_path(&plan.main);
+        let name = self.short_path(&plan.target.main);
         let this = cx.entity();
         let mut answers = vec![Answer::close("Cancel")];
         let most = 3;
@@ -455,7 +493,7 @@ impl Workbench {
             let name = format!("Run {}", self.short_path(&program));
             Answer::new(name, move |window, cx| {
                 this.update(cx, |this, cx| {
-                    this.run_file(program.clone(), goal, window, cx)
+                    this.run_target(program.clone().into(), goal, window, cx)
                 });
             })
         }));
@@ -474,7 +512,7 @@ impl Workbench {
 
     fn explain_missing_compiler(
         &mut self,
-        main: PathBuf,
+        target: Target,
         goal: Goal,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -509,7 +547,7 @@ impl Workbench {
                     Answer::close("Not now"),
                     Answer::new("Open the installer", move |window, cx| {
                         this.update(cx, |this, cx| {
-                            this.install_apple_tools(main.clone(), goal, window, cx);
+                            this.install_apple_tools(target.clone(), goal, window, cx);
                         });
                     })
                     .main(),
@@ -541,7 +579,7 @@ impl Workbench {
     /// Opens Apple's installer, waits for it and then does what was asked for.
     fn install_apple_tools(
         &mut self,
-        main: PathBuf,
+        target: Target,
         goal: Goal,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -549,7 +587,7 @@ impl Workbench {
         // Where Apple's window was closed without installing, this only ends with
         // the app. Asking again opens the installer again, and one wait is enough.
         let first = self.runner.waiting_for_apple.is_none();
-        self.runner.waiting_for_apple = Some((main, goal));
+        self.runner.waiting_for_apple = Some((target, goal));
         let timer = cx.background_executor().clone();
         cx.spawn_in(window, async move |this, cx| {
             let opened = timer.spawn(async { compiler::install_apple_tools() }).await;
@@ -576,9 +614,9 @@ impl Workbench {
             };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.use_compilers(found, cx);
-                if let Some((main, goal)) = this.runner.waiting_for_apple.take() {
+                if let Some((target, goal)) = this.runner.waiting_for_apple.take() {
                     tell("The compiler is installed.", window, cx);
-                    this.run_file(main, goal, window, cx);
+                    this.run_target(target, goal, window, cx);
                 }
             });
         })
@@ -592,12 +630,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let title = plan
-            .main
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
+        let title = plan.title;
         let search = plan.compiler.library_folders();
         let (program, mut arguments) = plan.compiler.launch(&program, &plan.environment);
         arguments.extend(plan.arguments.into_iter().map(Into::into));
@@ -611,6 +644,7 @@ impl Workbench {
                 .map(|(name, value)| (name.into(), value.into()))
                 .collect(),
             search,
+            input: plan.input,
         };
         // A program that runs again takes the place of its last run.
         let known = self.terminals.iter().position(|terminal| {
@@ -641,10 +675,10 @@ impl Workbench {
             let can_help = error.blocked.is_some() && !plan.compiler.boxed;
             if can_help && self.safe_box().is_some() {
                 detail.push_str(SAFE_BOX);
-                let (this, main) = (cx.entity(), plan.main);
+                let (this, target) = (cx.entity(), plan.target);
                 let run = move |window: &mut Window, cx: &mut App| {
                     this.update(cx, |this, cx| {
-                        this.run_file(main.clone(), Goal::RunBoxed, window, cx)
+                        this.run_target(target.clone(), Goal::RunBoxed, window, cx)
                     });
                 };
                 answers = vec![

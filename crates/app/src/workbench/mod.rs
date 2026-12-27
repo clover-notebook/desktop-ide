@@ -8,6 +8,7 @@ mod commands;
 mod files;
 mod history;
 mod problems;
+mod programs;
 mod run;
 mod tabs;
 

@@ -188,6 +188,42 @@ fn a_program_can_ask_and_wait() {
 }
 
 #[test]
+fn a_file_can_take_the_place_of_the_keyboard() {
+    let folder = tempfile::Builder::new()
+        .prefix("dossier é & ")
+        .tempdir()
+        .unwrap();
+    let source = r#"
+        #include <stdio.h>
+        int main(int count, char **arguments) {
+            int number, sum = 0;
+            while (scanf("%d", &number) == 1) sum += number;
+            printf("sum %d\n", sum);
+            for (int i = 1; i < count; i++) printf("[%s]", arguments[i]);
+            printf(" done\n");
+            return sum;
+        }"#;
+    let input = folder.path().join("les nombres.txt");
+    fs::write(&input, "20\n10\n12").unwrap();
+    let arguments = ["a b", "", "say \"hi\" & > x | %PATH% ^ 100% !a!", "c:\\"];
+    let command = Command {
+        program: program(folder.path(), source),
+        folder: folder.path().to_owned(),
+        search: compiler().library_folders(),
+        arguments: arguments.map(Into::into).to_vec(),
+        input: Some(input),
+        ..Command::default()
+    };
+    let running = Running::start(&command);
+    let ending = running.ending();
+    let text = running.terminal.all_text();
+    assert_eq!(ending.code, 42, "{text}");
+    assert!(text.contains("sum 42"), "{text}");
+    let expected = "[a b][][say \"hi\" & > x | %PATH% ^ 100% !a!][c:\\] done";
+    assert!(text.replace('\n', "").contains(expected), "{text}");
+}
+
+#[test]
 fn stops_a_program_that_never_ends() {
     let (running, _folder) = run(r#"
         #include <stdio.h>
