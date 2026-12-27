@@ -6,6 +6,7 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
 use clover_git::branches::Join;
+use clover_git::log::{Name, NameKind, Wanted};
 use clover_git::program::{Problem, Repository, find};
 use clover_git::status::{Change, Doing, Kind, Status};
 
@@ -224,14 +225,23 @@ fn works_with_branches_and_conflicts() {
     place.write("a.c", "both\n");
     git.choose(&all(&place.status())).unwrap();
     git.go_on(Doing::Merge).unwrap();
-    let commits = git.commits(0, 10, None).unwrap();
+    let commits = git.commits(&Wanted::default(), 0, 10).unwrap();
     assert_eq!(commits.len(), 4);
     assert_eq!(
         (commits[0].parents.len(), commits[0].author.as_str()),
         (2, "Ada")
     );
-    assert_eq!(commits[0].names, ["main"]);
-    assert_eq!(git.commits(3, 10, None).unwrap()[0].subject, "First");
+    assert_eq!(
+        commits[0].names,
+        [Name {
+            words: "main".into(),
+            kind: NameKind::Current
+        }]
+    );
+    assert_eq!(
+        git.commits(&Wanted::default(), 3, 10).unwrap()[0].subject,
+        "First"
+    );
     let touched = git.touched(&commits[3].id).unwrap();
     assert_eq!(
         (touched[0].name.as_str(), touched[0].kind),
@@ -386,4 +396,113 @@ fn finds_the_repository_around_a_folder() {
     assert!(inside.starts_with(&found.root));
     assert!(found.data.join("HEAD").is_file());
     assert_eq!(Repository::around(&program(), place.folder.path()), None);
+}
+
+#[test]
+fn works_with_earlier_commits() {
+    let place = Place::new();
+    let git = &place.git;
+    let subjects = |wanted: Wanted| -> Vec<String> {
+        let commits = git.commits(&wanted, 0, 10).unwrap();
+        commits.into_iter().map(|commit| commit.subject).collect()
+    };
+    let words = |words: &str| Wanted {
+        words: words.into(),
+        ..Wanted::default()
+    };
+    place.write("a.c", "one\n");
+    place.commit_all("First\n\nWith more words.");
+    place.write("[b].c", "b\n");
+    place.commit_all("Add b (part 1.)");
+    fs::rename(git.root.join("a.c"), git.root.join("c.c")).unwrap();
+    place.commit_all("Rename a");
+    let made = git.commits(&Wanted::default(), 0, 10).unwrap();
+    let (rename, add, first) = (&made[0], &made[1], &made[2]);
+
+    assert_eq!(subjects(words("(PART 1.)")), ["Add b (part 1.)"]);
+    assert_eq!(subjects(words("more words")), ["First"]);
+    assert_eq!(subjects(words("ada")).len(), 3);
+    assert_eq!(subjects(words(&first.id[..8])), ["First"]);
+    assert_eq!(subjects(words("deadbeef")), [""; 0]);
+    let of_file = |file: &str| Wanted {
+        file: Some(file.into()),
+        ..Wanted::default()
+    };
+    assert_eq!(subjects(of_file("c.c")), ["Rename a", "First"]);
+    assert_eq!(subjects(of_file("[b].c")), ["Add b (part 1.)"]);
+
+    let details = git.details(&first.id).unwrap();
+    assert_eq!(details.message, "First\n\nWith more words.");
+    assert_eq!(details.email, "ada@example.com");
+    let touched = &git.details(&rename.id).unwrap().files[0];
+    assert_eq!(touched.before.as_deref(), Some("a.c"));
+
+    git.new_branch_at("older", &add.id).unwrap();
+    assert!(git.root.join("a.c").exists());
+    git.take_over(rename).unwrap();
+    assert!(git.root.join("c.c").exists());
+    // Nothing stays half done when the change is there already.
+    let again = git.take_over(rename).unwrap_err().to_string();
+    assert!(again.contains("already"), "{again}");
+    assert_eq!(place.status().doing, None);
+    let places = git.places().unwrap();
+    git.undo_commit(add).unwrap();
+    assert_ne!(git.places().unwrap(), places);
+    assert!(!git.root.join("[b].c").exists());
+    assert!(git.take_back(&add.id).is_err());
+    let last = place.status().commit.unwrap();
+    git.take_back(&last).unwrap();
+    let status = place.status();
+    assert_eq!(kinds(&status), [("[b].c", Some(Kind::Deleted), None)]);
+    git.undo(&all(&status)).unwrap();
+
+    git.new_tag("v1.0", &first.id).unwrap();
+    assert!(git.new_tag("v1 0", &first.id).is_err());
+    let every = Wanted {
+        every_branch: true,
+        ..Wanted::default()
+    };
+    let commits = git.commits(&every, 0, 10).unwrap();
+    assert_eq!(commits.len(), 4);
+    let last = commits.last().unwrap();
+    assert_eq!(
+        (last.names[0].words.as_str(), last.names[0].kind),
+        ("v1.0", NameKind::Tag)
+    );
+    git.delete_tag("v1.0").unwrap();
+    git.visit(&first.id).unwrap();
+    assert_eq!(place.status().branch, None);
+    assert_eq!(subjects(Wanted::default()), ["First"]);
+    let here = git.commits(&Wanted::default(), 0, 1).unwrap();
+    assert_eq!(here[0].names[0].kind, NameKind::Here);
+}
+
+#[test]
+fn says_what_a_merge_brought() {
+    let place = Place::new();
+    let git = &place.git;
+    let commit = |name: &str| {
+        place.write(name, "text\n");
+        place.commit_all(name);
+        place.status().commit.unwrap()
+    };
+    let first = commit("first.c");
+    git.new_branch("side").unwrap();
+    commit("side.c");
+    git.new_branch_at("other", &first).unwrap();
+    commit("other.c");
+    git.merge("side").unwrap();
+    let merge = place.status().commit.unwrap();
+    let files = git.details(&merge).unwrap().files;
+    let names: Vec<_> = files.iter().map(|file| &file.name).collect();
+    assert_eq!(names, ["side.c"]);
+
+    // The file that an old commit made is another one now.
+    place.write("side.c", "other text\n");
+    place.commit_all("Change it");
+    let commits = git.commits(&Wanted::default(), 0, 10).unwrap();
+    let side = commits.iter().find(|it| it.subject == "side.c").unwrap();
+    let problem = git.undo_commit(side).unwrap_err();
+    assert!(problem.is_conflict(), "{problem}");
+    assert_eq!(place.status().doing, Some(Doing::Revert));
 }

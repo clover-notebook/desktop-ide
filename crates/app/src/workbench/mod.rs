@@ -5,6 +5,7 @@ mod apart;
 mod bars;
 mod code;
 mod commands;
+mod commits;
 mod debug;
 mod files;
 mod git;
@@ -26,6 +27,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::change_marks::ChangeMarks;
 use crate::code::Code;
+use crate::commits::Commits;
 use crate::comparison::Comparison;
 use crate::debug_console::DebugConsole;
 use crate::debug_panel::DebugPanel;
@@ -64,6 +66,7 @@ const MOST_FILES: usize = 50_000;
 pub enum Tab {
     Document(Entity<Document>),
     Comparison(Entity<Comparison>),
+    Commits(Entity<Commits>),
     Settings(Entity<SettingsView>),
 }
 
@@ -71,7 +74,7 @@ impl Tab {
     fn document(&self) -> Option<&Entity<Document>> {
         match self {
             Self::Document(document) => Some(document),
-            Self::Comparison(_) | Self::Settings(_) => None,
+            Self::Comparison(_) | Self::Commits(_) | Self::Settings(_) => None,
         }
     }
 }
@@ -338,6 +341,9 @@ impl Workbench {
         let editor = self
             .active_document()
             .and_then(|document| document.read(cx).editor().cloned());
+        if let Some(Tab::Commits(commits)) = self.active_tab() {
+            return window.focus(&commits.focus_handle(cx), cx);
+        }
         match editor {
             Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
             None => window.focus(&self.focus, cx),

@@ -10,6 +10,7 @@ use gpui_kit::{prelude::*, *};
 use super::{Panel, Tab, Workbench};
 use crate::breakpoint_form;
 use crate::change_marks;
+use crate::comparison::Before;
 use crate::debug_marks;
 use crate::document::{Content, Document};
 use crate::look::{c, look, u};
@@ -52,6 +53,7 @@ impl Workbench {
             None => return self.start_page.clone().into_any_element(),
             Some(Tab::Settings(view)) => view.clone().into_any_element(),
             Some(Tab::Comparison(view)) => view.clone().into_any_element(),
+            Some(Tab::Commits(view)) => view.clone().into_any_element(),
             Some(Tab::Document(document)) => self.render_document(pane, document, cx),
         };
         column()
@@ -79,6 +81,7 @@ impl Workbench {
                     (document.name(), document.dirty)
                 }
                 Tab::Comparison(comparison) => (comparison.read(cx).name(), false),
+                Tab::Commits(commits) => (commits.read(cx).name(), false),
                 Tab::Settings(_) => ("Settings".to_owned(), false),
             };
             self.render_tab(pane, index, name, dirty, cx)
@@ -138,13 +141,13 @@ impl Workbench {
         let front = active && self.pane == pane;
         let sign = match &self.panes[pane].tabs[index] {
             Tab::Comparison(comparison) => {
-                let sign = if comparison.read(cx).before.is_committed() {
-                    "git-commit-horizontal"
-                } else {
-                    "clock"
+                let sign = match comparison.read(cx).before {
+                    Before::Version(_) => "clock",
+                    _ => "git-commit-horizontal",
                 };
                 icon(sign, 14., look.muted).into_any_element()
             }
+            Tab::Commits(_) => icon("git-graph", 14., look.muted).into_any_element(),
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
             _ => file_icon(&name, 15., cx),
         };

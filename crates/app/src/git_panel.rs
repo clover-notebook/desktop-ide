@@ -842,15 +842,16 @@ impl Render for GitPanel {
             .child(heading("Git", cx))
             .child(div().flex_1())
             .when(is_ready, |head| {
-                head.children(
-                    (!status.changes.is_empty())
-                        .then(|| command_button("archive", Command::PutAside, cx)),
-                )
-                .children(
-                    picture
-                        .has_server
-                        .then(|| command_button("refresh-cw", Command::Fetch, cx)),
-                )
+                head.child(command_button("git-graph", Command::Commits, cx))
+                    .children(
+                        (!status.changes.is_empty())
+                            .then(|| command_button("archive", Command::PutAside, cx)),
+                    )
+                    .children(
+                        picture
+                            .has_server
+                            .then(|| command_button("refresh-cw", Command::Fetch, cx)),
+                    )
             });
         let panel = column().size_full().child(head);
         if let Some(missing) = missing {

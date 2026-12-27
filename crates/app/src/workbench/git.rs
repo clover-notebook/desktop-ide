@@ -323,19 +323,22 @@ impl Workbench {
             Command::Push => self.push(window, cx),
             Command::Fetch => self.fetch(window, cx),
             Command::Branches => self.show_branches(window, cx),
+            Command::Commits => self.show_commits(None, window, cx),
             Command::NewBranch => self.new_branch(window, cx),
             Command::PutAside => self.put_aside(window, cx),
             Command::NextChange
             | Command::PreviousChange
             | Command::ChooseChange
             | Command::UndoChange => self.run_change_command(command, window, cx),
-            Command::CompareCommitted | Command::UndoFile => {
+            Command::CompareCommitted | Command::UndoFile | Command::FileCommits => {
                 let file = match self.active_tab() {
                     Some(Tab::Document(document)) => document.read(cx).path.clone(),
                     Some(Tab::Comparison(comparison)) => comparison.read(cx).file.clone(),
                     _ => return tell("Open a file first.", window, cx),
                 };
-                if command == Command::UndoFile {
+                if command == Command::FileCommits {
+                    self.show_commits(Some(&file), window, cx);
+                } else if command == Command::UndoFile {
                     self.undo_file(&file, window, cx);
                 } else if let Some(before) = self.committed(&file, cx) {
                     self.compare(&file, before, window, cx);
@@ -404,7 +407,7 @@ impl Workbench {
 
     /// Saves all files and lets Git do something. `then` runs if it worked. If it
     /// didn't, people see `trouble` and what Git said.
-    fn git_work<T: Send + 'static>(
+    pub(super) fn git_work<T: Send + 'static>(
         &mut self,
         words: &'static str,
         trouble: &'static str,
@@ -1277,7 +1280,7 @@ fn news(status: &Status) -> String {
 }
 
 /// People write "new idea", but a branch can't have spaces.
-fn branch_name(typed: &str) -> String {
+pub(super) fn branch_name(typed: &str) -> String {
     typed.split_whitespace().collect::<Vec<_>>().join("-")
 }
 
