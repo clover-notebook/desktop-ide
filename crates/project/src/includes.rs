@@ -1,0 +1,252 @@
+//! Keeps `#include` lines right when files or folders move.
+
+use std::ops::Range;
+use std::path::{Component, Path, PathBuf};
+
+use clover_workspace::files::new_path;
+
+/// A file or folder that has another place now.
+#[derive(Clone, Debug)]
+pub struct Move {
+    pub from: PathBuf,
+    pub to: PathBuf,
+    /// Where `#include` looks besides the folder of a file, as it was before.
+    pub before: Vec<PathBuf>,
+    /// The same as it is now.
+    pub after: Vec<PathBuf>,
+}
+
+impl Move {
+    /// The text of a file with the names that the move broke repaired, or `None` if
+    /// it is fine as it is. `file` is where it is now.
+    pub fn repair(&self, file: &Path, source: &str) -> Option<String> {
+        let here = file.parent()?;
+        // The folder can have moved with the file, or the file alone.
+        let was = new_path(file, &self.to, &self.from).unwrap_or_else(|| file.to_owned());
+        let was_in = was.parent()?;
+        let mut text = String::new();
+        let mut done = 0;
+        for name in names(source) {
+            let own = source[..name.start].ends_with('"');
+            let before = folders(own.then_some(was_in), &self.before);
+            let after = folders(own.then_some(here), &self.after);
+            let Some(new) = self.new_name(&source[name.clone()], own, here, before, after) else {
+                continue;
+            };
+            text.push_str(&source[done..name.start]);
+            text.push_str(&new);
+            done = name.end;
+        }
+        (done > 0).then(|| text + &source[done..])
+    }
+
+    fn new_name(
+        &self,
+        name: &str,
+        own: bool,
+        here: &Path,
+        before: Vec<&Path>,
+        after: Vec<&Path>,
+    ) -> Option<String> {
+        let (index, old) = before
+            .iter()
+            .map(|folder| tidy(&folder.join(name)))
+            .enumerate()
+            .find(|(_, path)| self.was_there(path))?;
+        let target = new_path(&old, &self.from, &self.to).unwrap_or(old);
+        let finds = |name: &str| {
+            let mut places = after.iter().map(|folder| tidy(&folder.join(name)));
+            places.find(|path| path.is_file()).as_ref() == Some(&target)
+        };
+        if finds(name) {
+            return None;
+        }
+        // A name that started in a folder for headers still does, if it can.
+        let from_folder = after
+            .iter()
+            .skip(own.into())
+            .filter_map(|folder| target.strip_prefix(folder).ok())
+            .map(with_slashes)
+            .find(|name| finds(name));
+        let from_file = || Some(relative(here, &target)?).filter(|name| finds(name));
+        if own && index == 0 {
+            from_file().or(from_folder)
+        } else {
+            from_folder.or_else(|| own.then(from_file).flatten())
+        }
+    }
+
+    /// Whether this path was a file before the move.
+    fn was_there(&self, path: &Path) -> bool {
+        match new_path(path, &self.from, &self.to) {
+            Some(new) => new.is_file(),
+            None => !path.starts_with(&self.to) && path.is_file(),
+        }
+    }
+}
+
+fn folders<'a>(own: Option<&'a Path>, others: &'a [PathBuf]) -> Vec<&'a Path> {
+    own.into_iter()
+        .chain(others.iter().map(PathBuf::as_path))
+        .collect()
+}
+
+/// Where the names in the `#include` lines are, without their quotes.
+fn names(source: &str) -> Vec<Range<usize>> {
+    let mut names = Vec::new();
+    let mut start = 0;
+    for line in source.split_inclusive('\n') {
+        if let Some(name) = name_in(line) {
+            names.push(start + name.start..start + name.end);
+        }
+        start += line.len();
+    }
+    names
+}
+
+fn name_in(line: &str) -> Option<Range<usize>> {
+    let rest = line.trim_start().strip_prefix('#')?.trim_start();
+    let rest = rest.strip_prefix("include")?.trim_start();
+    let end = match rest.chars().next()? {
+        '"' => '"',
+        '<' => '>',
+        _ => return None,
+    };
+    let start = line.len() - rest.len() + 1;
+    let length = line[start..].find(end)?;
+    Some(start..start + length)
+}
+
+/// Takes `.` and `..` out without asking the disk, where the old folders may be
+/// gone.
+fn tidy(path: &Path) -> PathBuf {
+    let mut tidy = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => drop(tidy.pop()),
+            part => tidy.push(part),
+        }
+    }
+    tidy
+}
+
+fn with_slashes(path: &Path) -> String {
+    let parts = path.components();
+    let parts: Vec<_> = parts
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect();
+    parts.join("/")
+}
+
+fn relative(folder: &Path, file: &Path) -> Option<String> {
+    let common = folder
+        .ancestors()
+        .find(|ancestor| file.starts_with(ancestor))?;
+    let up = folder.strip_prefix(common).ok()?.components().count();
+    let down = with_slashes(file.strip_prefix(common).ok()?);
+    Some("../".repeat(up) + &down)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    struct Project(tempfile::TempDir);
+
+    impl Project {
+        fn new(files: &[&str]) -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            for file in files {
+                let path = folder.path().join(file);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, "").unwrap();
+            }
+            Self(folder)
+        }
+
+        fn path(&self, name: &str) -> PathBuf {
+            self.0.path().join(name)
+        }
+
+        fn change(&self, from: &str, to: &str, before: &[&str], after: &[&str]) -> Move {
+            let (from, to) = (self.path(from), self.path(to));
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::rename(&from, &to).unwrap();
+            let paths = |names: &[&str]| names.iter().map(|name| self.path(name)).collect();
+            Move {
+                from,
+                to,
+                before: paths(before),
+                after: paths(after),
+            }
+        }
+    }
+
+    #[test]
+    fn follows_a_header_with_a_new_name() {
+        let project = Project::new(&["src/list.h", "src/main.c", "src/deep/a.c"]);
+        let change = project.change("src/list.h", "src/chain.h", &[], &[]);
+        let source =
+            "#include <stdio.h>\r\n#  include \"list.h\" // list.h\r\nchar *a = \"list.h\";\r\n";
+        assert_eq!(
+            change.repair(&project.path("src/main.c"), source).unwrap(),
+            "#include <stdio.h>\r\n#  include \"chain.h\" // list.h\r\nchar *a = \"list.h\";\r\n"
+        );
+        let deep = change.repair(&project.path("src/deep/a.c"), "#include \"../list.h\"");
+        assert_eq!(deep.unwrap(), "#include \"../chain.h\"");
+        let other = change.repair(&project.path("src/main.c"), "#include \"none.h\"\n");
+        assert_eq!(other, None);
+    }
+
+    #[test]
+    fn follows_a_source_into_another_folder() {
+        let project = Project::new(&["src/stats.h", "tests/run.c", "tests/help.h", "data/x"]);
+        let change = project.change("tests", "data/tests", &[], &[]);
+        let source = "#include \"../src/stats.h\"\n#include \"help.h\"\n";
+        assert_eq!(
+            change.repair(&project.path("data/tests/run.c"), source),
+            Some("#include \"../../src/stats.h\"\n#include \"help.h\"\n".into())
+        );
+    }
+
+    #[test]
+    fn keeps_names_that_start_in_a_folder_for_headers() {
+        let project = Project::new(&["include/app/list.h", "src/main.c"]);
+        let folders = ["include"];
+        let change = project.change(
+            "include/app/list.h",
+            "include/data/list.h",
+            &folders,
+            &folders,
+        );
+        let repaired = |source: &str| change.repair(&project.path("src/main.c"), source).unwrap();
+        assert_eq!(
+            repaired("#include <app/list.h>\n"),
+            "#include <data/list.h>\n"
+        );
+        assert_eq!(
+            repaired("#include \"app/list.h\"\n"),
+            "#include \"data/list.h\"\n"
+        );
+
+        // The folder itself has another name, and the compiler looks there now.
+        let change = project.change("include", "inc", &["include"], &["inc"]);
+        let source = "#include \"data/list.h\"\n";
+        assert_eq!(change.repair(&project.path("src/main.c"), source), None);
+        // Or it doesn't.
+        let change = project.change("inc", "headers", &["inc"], &[]);
+        let repaired = change.repair(&project.path("src/main.c"), source);
+        assert_eq!(repaired.unwrap(), "#include \"../headers/data/list.h\"\n");
+    }
+
+    #[test]
+    fn leaves_a_file_that_took_the_old_place_alone() {
+        // “b.h” was never what this line meant.
+        let project = Project::new(&["a.h", "main.c"]);
+        let change = project.change("a.h", "b.h", &[], &[]);
+        let source = "#include \"b.h\"\n";
+        assert_eq!(change.repair(&project.path("main.c"), source), None);
+    }
+}

@@ -703,6 +703,7 @@ impl Workbench {
     ) {
         self.move_history(from, to, cx);
         self.follow_in_project(from, to, window, cx);
+        self.repair_includes(from, to, window, cx);
         let stores = cx.global::<Stores>().clone();
         for document in self.documents() {
             document.update(cx, |document, cx| {

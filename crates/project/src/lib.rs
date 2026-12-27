@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 mod arguments;
+pub mod includes;
 pub use arguments::{join as join_arguments, split as split_arguments};
 
 pub const FILE_NAME: &str = "clover-project.json";
