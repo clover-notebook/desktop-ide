@@ -320,3 +320,65 @@ fn pauses_and_ends_a_program_that_never_does() {
     run.session.stop();
     run.wait(|event| matches!(event, Event::Ended));
 }
+
+/// Temporary: finds out where typed words go on a Mac.
+#[test]
+fn looks_for_lost_words() {
+    let code = PROGRAM
+        .replace(
+            "    std::string word;",
+            "    void look(const char *); look(\"before\"); std::string word; errno = 0;",
+        )
+        .replace(
+            "    std::cout << \"sum",
+            "    look(word.c_str()); std::cout << \"sum",
+        )
+        + r#"
+#include <cerrno>
+#include <cstdio>
+#include <fcntl.h>
+#include <termios.h>
+#include <unistd.h>
+void look(const char *when) {
+    int error = errno;
+    FILE *file = std::fopen("look.txt", "a");
+    termios now{};
+    int got = tcgetattr(0, &now);
+    std::fprintf(file, "[%s] errno %d eof %d fail %d tty %d in %lx out %lx local %lx group %d front %d pid %d\n",
+        when, error, std::cin.eof(), std::cin.fail(), got, (long)now.c_iflag, (long)now.c_oflag,
+        (long)now.c_lflag, (int)getpgrp(), (int)tcgetpgrp(0), (int)getpid());
+    if (when[0] != 'b') {
+        fcntl(0, F_SETFL, fcntl(0, F_GETFL) | O_NONBLOCK);
+        char rest[100];
+        long count = read(0, rest, sizeof rest);
+        std::fprintf(file, "left %ld errno %d:", count, errno);
+        for (long i = 0; i < count; i++) std::fprintf(file, " %02x", rest[i] & 255);
+        std::fprintf(file, "\n");
+    }
+    std::fclose(file);
+}
+"#;
+    let code = code.replacen("#include <iostream>", "#include <iostream> // errno", 1);
+    let mut lost = 0;
+    for turn in 0..25 {
+        let Some(mut run) = start("main été.cpp", &code, &[(22, "")]) else {
+            return;
+        };
+        let stop = run.stopped();
+        run.session
+            .go(Go::On, stop.thread_id.unwrap())
+            .wait()
+            .unwrap();
+        let terminal = run.terminal.take().unwrap();
+        terminal.write("hé\r".into());
+        run.wait(|event| matches!(event, Event::Ended));
+        std::thread::sleep(Duration::from_millis(500));
+        let text = terminal.all_text();
+        let look = fs::read_to_string(run.main.parent().unwrap().join("look.txt"));
+        let fine = text.contains("sum 20 hé");
+        lost += i32::from(!fine);
+        println!("{turn} {fine} {text:?}\n{}", look.unwrap_or_default());
+    }
+    assert_eq!(lost, 0);
+    panic!("nothing was lost");
+}
