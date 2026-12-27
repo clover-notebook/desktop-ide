@@ -6,7 +6,7 @@ set -euo pipefail
 
 version=20261215
 name="llvm-mingw-$version-ucrt-x86_64"
-checksum=UNKNOWN
+checksum=3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797
 
 folder=$1
 archive=$(mktemp -d)/toolchain.zip
