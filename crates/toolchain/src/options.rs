@@ -134,6 +134,9 @@ impl Options {
         flags.extend(self.check_flags(compiler).into_iter().map(str::to_owned));
         if self.checks {
             flags.push("-fno-omit-frame-pointer".to_owned());
+            if needs_pdb(compiler) {
+                flags.push("-gcodeview".to_owned());
+            }
         }
         flags.extend(self.defines.iter().map(|define| format!("-D{define}")));
         flags.extend(
@@ -156,6 +159,8 @@ impl Options {
             // beside it. The checks need theirs.
             if !self.checks {
                 flags.push("-static".to_owned());
+            } else if needs_pdb(compiler) {
+                flags.push("-Wl,--pdb=".to_owned());
             }
         } else {
             flags.push("-lm".to_owned());
@@ -174,6 +179,12 @@ impl Options {
             (true, ..) => vec!["-fsanitize=address,undefined", "-fno-sanitize-recover=all"],
         }
     }
+}
+
+/// On Windows the reports of the checks only name files and lines if those are in
+/// a PDB file beside the program.
+fn needs_pdb(compiler: &Compiler) -> bool {
+    compiler.for_windows && compiler.family == Family::Clang
 }
 
 /// Older compilers know the newest standards by their working names.
