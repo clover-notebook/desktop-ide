@@ -57,6 +57,8 @@ Only `app` knows anything about windows, so every other part can be tested alone
 
 **How the history of a file works:** `crates/workspace/src/history.rs` keeps a version for each save, at most one a minute. Before anything replaces a text that someone may want back, record it with `keep`, which no later version pushes out. `app/src/history_panel.rs` lists the versions, `comparison.rs` shows one beside the text now, and `workbench/history.rs` goes back to one as an edit that can be undone.
 
+**How the setup window works:** `app/src/setup.rs` opens it after the first new program. Its examples and the warnings they get are in `toolchain/src/advice.rs`, and a test compiles them at every level, so change both together.
+
 **How the code fonts work:** `app/src/fonts.rs` has them all inside the app and gives one to the toolkit only when it is used. `scripts/fonts.py` made the files. Some licenses reserve the name of the font, so those files must stay as their makers published them. A new font also goes in `packaging/licenses.sh`.
 
 **How the colors work:** `crates/settings/src/themes.rs` has the themes. `colors.rs` beside it lists the few colors that people can change and derives the others from them, so a new color of the interface has to work with all of these choices too. The settings file only has the changed ones, for each theme apart.

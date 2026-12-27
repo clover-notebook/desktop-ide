@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use clover_toolchain::language::Language;
 use clover_workspace::search::{self, Query};
 use clover_workspace::watch::Watch;
 use clover_workspace::{files, save, text};
@@ -16,6 +17,7 @@ use crate::document::{Document, DocumentEvent, SaveError, Stores};
 use crate::explorer::Explorer;
 use crate::places;
 use crate::preferences::{self, settings};
+use crate::setup;
 
 const C_START: &str =
     "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello!\\n\");\n    return 0;\n}\n";
@@ -433,6 +435,10 @@ impl Workbench {
             ("c", C_START)
         };
         self.new_untitled(extension, start, window, cx);
+        if !settings(cx).build.setup_done {
+            let language = if cpp { Language::Cpp } else { Language::C };
+            setup::open(language, window, cx);
+        }
     }
 
     pub(super) fn open_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {

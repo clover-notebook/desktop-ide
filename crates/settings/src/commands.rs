@@ -114,6 +114,7 @@ commands! {
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
 
     Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];
+    Setup "help.setup" Help "Set up C and C++…" ["", "", ""];
     Shortcuts "help.shortcuts" Help "Shortcuts" ["", "", ""];
     Licenses "help.licenses" Help "Licenses" ["", "", ""];
     About "help.about" Help "About Clover Notebook" ["", "", ""];

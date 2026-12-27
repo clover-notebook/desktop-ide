@@ -42,7 +42,6 @@ pub fn paragraph(words: impl Into<SharedString>, size: f32, color: Color) -> Div
         .child(words.into())
 }
 
-/// The title of a panel.
 /// How many lines a change added and removed, such as "+3 −1".
 pub fn changed_lines(change: Change, cx: &App) -> Div {
     let look = look(cx);
@@ -57,6 +56,7 @@ pub fn changed_lines(change: Change, cx: &App) -> Div {
         .children(count('−', change.removed, look.bad))
 }
 
+/// The title of a panel.
 pub fn heading(words: &str, cx: &App) -> Div {
     text(words.to_uppercase(), 11., look(cx).muted)
         .font(look(cx).code_font.clone())

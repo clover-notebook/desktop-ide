@@ -33,6 +33,7 @@ impl AssetSource for Assets {
         let ours: Option<&'static [u8]> = match path {
             "clover/c.svg" => Some(include_bytes!("../assets/clover/c.svg")),
             "clover/hearts.svg" => Some(include_bytes!("../assets/clover/hearts.svg")),
+            "clover/leaf.svg" => Some(include_bytes!("../assets/clover/leaf.svg")),
             path => path
                 .strip_prefix("icons/")
                 .and_then(|name| icon(name.strip_suffix(".svg")?)),
