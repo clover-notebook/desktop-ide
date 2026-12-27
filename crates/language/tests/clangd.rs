@@ -57,7 +57,7 @@ fn open() -> Option<Project> {
     assert!(database::write(&data, compiler, &options, &folder, &files).unwrap());
     assert!(!database::write(&data, compiler, &options, &folder, &files).unwrap());
     let (send, events) = mpsc::channel();
-    let server = clangd::start(&program, compiler, &folder, &data, move |event| {
+    let server = clangd::start(&program, compiler, &folder, &data, true, move |event| {
         let _ = send.send(event);
     })
     .unwrap();
@@ -229,6 +229,48 @@ fn completes_and_finds_and_renames_in_other_files() {
     assert!(matches!(refused, Err(Failure::Refused(_))), "{refused:?}");
     // Nothing of ours is left in the project.
     assert_eq!(fs::read_dir(&project.folder).unwrap().count(), 3);
+}
+
+#[test]
+fn notices_files_that_changed_on_the_disk() {
+    let Some(project) = open() else { return };
+    project.mistakes(1);
+    let uses = || {
+        let answer = project
+            .server
+            .request::<request::References>(ReferenceParams {
+                text_document_position: project.at("main.cpp", 5, 13),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+                context: ReferenceContext {
+                    include_declaration: true,
+                },
+            });
+        let mut lines: Vec<_> = answer.wait().unwrap().unwrap_or_default();
+        lines.sort_by_key(|place| place.uri.to_string());
+        let lines = lines.into_iter().map(|place| place.range.start.line);
+        lines.collect::<Vec<_>>()
+    };
+    let wait_for = |lines: &[u32]| {
+        let started = Instant::now();
+        while uses() != lines {
+            assert!(started.elapsed() < Duration::from_secs(60), "{:?}", uses());
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    let line = |text: &str| {
+        text.lines()
+            .position(|line| line.contains("area("))
+            .unwrap() as u32
+    };
+    let (main, shape, header) = (line(MAIN), line(SHAPE), line(HEADER));
+    wait_for(&[main, shape, header]);
+    // It only looks at a closed file once, so the app opens those that changed.
+    fs::write(project.folder.join("shape.h"), "\n".to_owned() + HEADER).unwrap();
+    fs::write(project.folder.join("shape.cpp"), "\n\n".to_owned() + SHAPE).unwrap();
+    project.show("shape.h", "cpp", &("\n".to_owned() + HEADER));
+    project.show("shape.cpp", "cpp", &("\n\n".to_owned() + SHAPE));
+    wait_for(&[main, shape + 2, header + 1]);
 }
 
 #[test]

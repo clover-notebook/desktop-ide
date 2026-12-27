@@ -1,8 +1,9 @@
 //! Commands that need to know what the code means, and the list of mistakes that comes
 //! from both clangd and the last build.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use clover_language::lsp_types::{
     self, Hover, HoverContents, HoverParams, Location, ReferenceContext, ReferenceParams,
@@ -10,14 +11,15 @@ use clover_language::lsp_types::{
 };
 use clover_language::{clangd, convert};
 use clover_toolchain::diagnostics::{Diagnostic as Problem, Severity};
+use clover_workspace::search::{FileMatches, Query, find_in_files};
 use clover_workspace::text;
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
 use super::{Panel, Workbench};
-use crate::ask::{ask_words, failed, tell};
+use crate::ask::{Answer, ask, ask_words, failed, tell};
 use crate::code::{Code, CodeEvent, Setup, Status, ask_definition, definitions};
-use crate::document::Document;
+use crate::document::{Document, language_name};
 use crate::look::{c, look, u};
 use crate::preferences::settings;
 use crate::widgets::{column, icon, row, text as words};
@@ -50,6 +52,7 @@ impl Workbench {
         let trusted = folder
             .as_ref()
             .filter(|folder| self.session.is_trusted(folder));
+        let is_trusted = trusted.is_some();
         let options = match trusted.map(|folder| (folder, clover_project::load(folder))) {
             Some((folder, Ok(project))) => project.options(folder, user),
             _ => match &folder {
@@ -61,6 +64,7 @@ impl Workbench {
             compiler,
             options,
             folder,
+            trusted: is_trusted,
         };
         let files = self.files.clone();
         self.code
@@ -86,10 +90,10 @@ impl Workbench {
                     this.show_place(&path, start, window, cx);
                 });
             }
-            CodeEvent::Change(edit) => {
-                let edit = (**edit).clone();
+            CodeEvent::Change(edit, texts) => {
+                let (edit, texts) = ((**edit).clone(), *texts);
                 cx.defer_in(window, move |this, window, cx| {
-                    this.apply_edit(edit, window, cx);
+                    this.apply_edit(edit, texts, window, cx);
                 });
             }
         }
@@ -274,6 +278,7 @@ impl Workbench {
             return;
         };
         let this = cx.entity();
+        let texts = self.code.update(cx, |code, cx| code.texts(cx));
         let old = name.clone();
         ask_words(
             format!("Rename “{name}”"),
@@ -290,30 +295,18 @@ impl Workbench {
                     new_name: new.clone(),
                     work_done_progress_params: Default::default(),
                 });
-                let old = old.clone();
+                let names = (old.clone(), new);
                 this.update(cx, |_, cx| {
                     cx.spawn_in(window, async move |this, cx| {
                         let answer = answer.get().await;
                         let _ = this.update_in(cx, |this, window, cx| match answer {
-                            Ok(Some(edit)) => {
-                                if let Some(count) = this.apply_edit(edit, window, cx) {
-                                    this.forget_uses();
-                                    let files = if count == 1 {
-                                        "1 file"
-                                    } else {
-                                        &format!("{count} files")
-                                    };
-                                    tell(
-                                        format!("“{old}” is “{new}” now, in {files}."),
-                                        window,
-                                        cx,
-                                    );
-                                }
+                            Ok(Some(edit)) => this.check_rename(names, edit, texts, window, cx),
+                            Ok(None) => {
+                                tell(format!("“{}” can't be renamed.", names.0), window, cx)
                             }
-                            Ok(None) => tell(format!("“{old}” can't be renamed."), window, cx),
                             Err(error) => {
                                 let why = why_not_renamed(&error.to_string());
-                                failed(format!("“{old}” wasn't renamed. {why}"), window, cx)
+                                failed(format!("“{}” wasn't renamed. {why}", names.0), window, cx)
                             }
                         });
                     })
@@ -323,6 +316,105 @@ impl Workbench {
             window,
             cx,
         );
+    }
+
+    /// clangd doesn't see what comes after an unfinished line, so it can miss uses. This
+    /// looks for the word itself and asks first where that may have happened.
+    fn check_rename(
+        &mut self,
+        (old, new): (String, String),
+        edit: WorkspaceEdit,
+        texts: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let query = Query {
+            text: old.clone(),
+            match_case: true,
+            whole_word: true,
+            pattern: false,
+        };
+        let (Ok(expression), Some(changes)) = (query.compile(), convert::changes(edit.clone()))
+        else {
+            self.finish_rename((&old, &new), edit, texts, 0, window, cx);
+            return;
+        };
+        let open = self.documents().into_iter().map(|document| {
+            let document = document.read(cx);
+            (document.path.clone(), document.source(cx))
+        });
+        let open: HashMap<PathBuf, String> = open.collect();
+        let mut files: BTreeSet<PathBuf> = self.files.iter().chain(open.keys()).cloned().collect();
+        files.retain(|path| matches!(language_name(path, ""), "c" | "cpp"));
+        let search = cx.background_executor().spawn(async move {
+            let files: Vec<_> = files.into_iter().collect();
+            let stop = AtomicBool::new(false);
+            let found = find_in_files(&expression, &files, &open, usize::MAX, &stop);
+            files_with_more(found, &changes, &open)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let left = search.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let code = this.code.read(cx);
+                let is_broken = |path: &&PathBuf| {
+                    let problems = code.problems(path, cx).unwrap_or_default();
+                    let mut problems = problems.iter().chain(&this.runner.problems);
+                    problems.any(|problem| {
+                        problem.severity == Severity::Error && problem.file == **path
+                    })
+                };
+                let broken: Vec<_> = left.iter().filter(is_broken).collect();
+                let left = left.len();
+                if broken.is_empty() {
+                    this.finish_rename((&old, &new), edit, texts, left, window, cx);
+                    return;
+                }
+                let names: Vec<_> = broken.iter().map(|path| this.short_path(path)).collect();
+                let detail = format!(
+                    "There are mistakes in {}, so uses of “{old}” there may be missed. It is safer to correct them first.",
+                    names.join(", ")
+                );
+                let this = cx.entity();
+                let title = format!("Rename “{old}” in spite of mistakes?");
+                let anyway = Answer::new("Rename anyway", move |window, cx| {
+                    this.update(cx, |this, cx| {
+                        let names = (old.as_str(), new.as_str());
+                        this.finish_rename(names, edit.clone(), texts, left, window, cx);
+                    });
+                });
+                ask(title, detail, vec![anyway, Answer::close("Cancel").main()], window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// `left` files still have the word, for other things or in comments.
+    fn finish_rename(
+        &mut self,
+        (old, new): (&str, &str),
+        edit: WorkspaceEdit,
+        texts: u64,
+        left: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(count) = self.apply_edit(edit, texts, window, cx) else {
+            return;
+        };
+        self.forget_uses();
+        let files = |count| match count {
+            1 => "1 file".to_owned(),
+            _ => format!("{count} files"),
+        };
+        let mut words = format!("“{old}” is “{new}” now, in {}.", files(count));
+        // A name inside one function says nothing about the same word elsewhere.
+        if count > 1 && left > 0 {
+            words += &format!(
+                " The word is still in {}. That is right if it means something else there.",
+                files(left)
+            );
+        }
+        tell(words, window, cx);
     }
 
     /// The list shows lines as they were, which are different now.
@@ -338,9 +430,18 @@ impl Workbench {
     fn apply_edit(
         &mut self,
         edit: WorkspaceEdit,
+        texts: u64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<usize> {
+        if self.code.update(cx, |code, cx| code.texts(cx)) != texts {
+            failed(
+                "The code changed meanwhile, so nothing was done. Try it once more.",
+                window,
+                cx,
+            );
+            return None;
+        }
         let Some(changes) = convert::changes(edit) else {
             failed(
                 "This change needs more than new text, so nothing was changed.",
@@ -448,7 +549,6 @@ impl Workbench {
     }
 
     pub(super) fn explain_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        use crate::ask::{Answer, ask};
         let status = self.code.read(cx).status.clone();
         if !matches!(status, Status::Missing | Status::Stopped) {
             return tell(explain(&status), window, cx);
@@ -465,6 +565,26 @@ impl Workbench {
             cx,
         );
     }
+}
+
+/// Files where the word is also in places that the changes leave alone.
+fn files_with_more(
+    found: Vec<FileMatches>,
+    changes: &[(PathBuf, Vec<TextEdit>)],
+    open: &HashMap<PathBuf, String>,
+) -> Vec<PathBuf> {
+    let more = |file: &FileMatches| {
+        let Some((_, edits)) = changes.iter().find(|(path, _)| *path == file.path) else {
+            return true;
+        };
+        let read = || Some(text::decode(&std::fs::read(&file.path).ok()?)?.source);
+        let source = open.get(&file.path).cloned().or_else(read);
+        let changed = convert::places(&source.unwrap_or_default(), edits);
+        let is_changed = |range| changed.contains(range);
+        !file.matches.iter().all(|found| is_changed(&found.range))
+    };
+    let left = found.into_iter().filter(more);
+    left.map(|file| file.path).collect()
 }
 
 fn is_namespace(explained: Hover) -> bool {
@@ -518,7 +638,7 @@ fn explain(status: &Status) -> &'static str {
 
 /// The lines with these places, with every file read once.
 #[allow(clippy::mutable_key_type)]
-fn read_uses(places: Vec<Location>, open: std::collections::HashMap<PathBuf, String>) -> Vec<Use> {
+fn read_uses(places: Vec<Location>, open: HashMap<PathBuf, String>) -> Vec<Use> {
     let mut files: BTreeMap<PathBuf, Vec<lsp_types::Range>> = BTreeMap::new();
     for place in places {
         if let Some(path) = clangd::path(&place.uri) {
@@ -556,5 +676,40 @@ impl Workbench {
             .iter()
             .filter(|problem| problem.severity == severity)
             .count()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::prelude::v1::test;
+
+    use super::*;
+
+    #[test]
+    fn notices_uses_that_a_rename_misses() {
+        let query = Query {
+            text: "go".into(),
+            match_case: true,
+            whole_word: true,
+            pattern: false,
+        };
+        let edit = |line, letter| {
+            let start = lsp_types::Position::new(line, letter);
+            let end = lsp_types::Position::new(line, letter + 2);
+            TextEdit::new(lsp_types::Range::new(start, end), "run".into())
+        };
+        let (all, some, none) = ("/all.c", "/some.c", "/none.c");
+        let open = [(all, "é go();"), (some, "go();\ngo();"), (none, "go();")];
+        let files = open.map(|(path, _)| PathBuf::from(path));
+        let open: HashMap<PathBuf, String> =
+            open.map(|(path, text)| (path.into(), text.into())).into();
+        let changes = [
+            (all.into(), vec![edit(0, 2)]),
+            (some.into(), vec![edit(1, 0)]),
+        ];
+        let stop = AtomicBool::new(false);
+        let found = find_in_files(&query.compile().unwrap(), &files, &open, 99, &stop);
+        let left = files_with_more(found, &changes, &open);
+        assert_eq!(left, [PathBuf::from(some), PathBuf::from(none)]);
     }
 }

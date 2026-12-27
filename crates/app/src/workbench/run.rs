@@ -117,10 +117,7 @@ impl Workbench {
             cx.notify();
         });
         self.runner.compilers = Some(found);
-<<<<<<< HEAD
         self.set_up_code(cx);
-=======
->>>>>>> 9988968ec100ec7fcd799e90a4dfed6d709662f73eb1bfacca0695fbde202231
         cx.notify();
     }
 
@@ -257,6 +254,7 @@ impl Workbench {
                     move |window, cx| {
                         this.update(cx, |this, cx| {
                             this.session.trust(&folder);
+                            this.set_up_code(cx);
                             this.save_session(cx);
                             this.run_file(main.clone(), goal, window, cx);
                         });

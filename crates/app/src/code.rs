@@ -1,6 +1,7 @@
 //! What the app knows about the code that is open. It starts clangd, keeps it in step
 //! with the editors and passes their questions on.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
@@ -14,7 +15,9 @@ use clover_language::server::{Event, Server};
 use clover_language::{clangd, convert, database};
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::Diagnostic as Problem;
+use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::{Options, Strictness};
+use clover_workspace::text;
 use gpui_kit::component::input::{
     CodeActionProvider, CompletionProvider, DefinitionProvider, EditorState, HoverProvider, Rope,
     RopeExt, highlight_characters, highlight_contains,
@@ -30,14 +33,17 @@ const PAUSE: Duration = Duration::from_millis(120);
 /// Every change sends the whole text, which takes too long for larger files.
 const LARGEST: usize = 2 * 1024 * 1024;
 /// It is started again after a crash, but not forever.
+/// clangd keeps so many files that changed while they were closed. With more, a new
+/// start is quicker.
+const MOST_KEPT: usize = 20;
 const MOST_CRASHES: usize = 3;
 const CRASHES_WITHIN: Duration = Duration::from_secs(300);
 
 pub enum CodeEvent {
     /// The mistakes of this file are different now.
     Mistakes(PathBuf),
-    /// A correction that someone chose.
-    Change(Box<WorkspaceEdit>),
+    /// A correction that someone chose, and the state of the texts it was made for.
+    Change(Box<WorkspaceEdit>, u64),
     /// Someone asked for the place where a name comes from.
     Show(PathBuf, lsp_types::Range),
 }
@@ -62,6 +68,7 @@ pub struct Setup {
     pub options: Options,
     /// The open folder, if there is one.
     pub folder: Option<PathBuf>,
+    pub trusted: bool,
 }
 
 struct Open {
@@ -74,12 +81,23 @@ struct Open {
     sending: Option<Task<()>>,
 }
 
+/// A file that nobody has open here, but clangd has. It remembers what it read once
+/// about the others, and doesn't notice when they change.
+struct Kept {
+    uri: Uri,
+    version: i32,
+    text: String,
+}
+
 pub struct Code {
     setup: Option<Setup>,
     files: Arc<Vec<PathBuf>>,
     pub status: Status,
     server: Option<Rc<Server>>,
     open: HashMap<PathBuf, Open>,
+    kept: HashMap<PathBuf, Kept>,
+    /// Grows with every change that is sent.
+    texts: u64,
     crashes: Vec<Instant>,
     starting: Option<Task<()>>,
     listening: Option<Task<()>>,
@@ -95,6 +113,8 @@ impl Code {
             status: Status::Idle,
             server: None,
             open: HashMap::new(),
+            kept: HashMap::new(),
+            texts: 0,
             crashes: Vec::new(),
             starting: None,
             listening: None,
@@ -146,6 +166,7 @@ impl Code {
     fn start(&mut self, cx: &mut Context<Self>) {
         // The old one ends by itself.
         (self.server, self.listening, self.starting) = (None, None, None);
+        self.kept.clear();
         for (path, open) in &mut self.open {
             open.version = 0;
             open.found.clear();
@@ -175,8 +196,14 @@ impl Code {
                     let on_event = move |event| {
                         let _ = send.try_send(event);
                     };
-                    let server =
-                        clangd::start(&program, &setup.compiler, &folder, &place, on_event)?;
+                    let server = clangd::start(
+                        &program,
+                        &setup.compiler,
+                        &folder,
+                        &place,
+                        setup.trusted,
+                        on_event,
+                    )?;
                     Ok::<_, std::io::Error>((server, events))
                 });
                 match started {
@@ -293,7 +320,7 @@ impl Code {
         let before = before.map(|(path, _)| path.clone());
         let is_new = before.is_none();
         if let Some(before) = before {
-            self.close(&before);
+            self.close(&before, cx);
         }
         let Some(editor) = document.read(cx).editor().cloned() else {
             return;
@@ -303,6 +330,7 @@ impl Code {
         let helper = Rc::new(Helper {
             code: cx.weak_entity(),
             document: document.downgrade(),
+            corrected: Cell::new(0),
         });
         editor.update(cx, |editor, _| {
             let lsp = editor.lsp_mut();
@@ -339,16 +367,17 @@ impl Code {
             return;
         };
         if is_new {
-            cx.observe_release(document, move |this, _, _| {
+            cx.observe_release(document, move |this, _, cx| {
                 let path = this.open.iter().find_map(|(path, open)| {
                     (open.document.entity_id() == id).then(|| path.clone())
                 });
                 if let Some(path) = path {
-                    this.close(&path);
+                    this.close(&path, cx);
                 }
             })
             .detach();
         }
+        self.let_go(&path);
         let first = self.open.is_empty();
         let open = Open {
             document: document.downgrade(),
@@ -379,15 +408,102 @@ impl Code {
         .detach();
     }
 
-    fn close(&mut self, path: &Path) {
-        if let Some(open) = self.open.remove(path)
+    fn close(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let Some(open) = self.open.remove(path).filter(|open| open.version > 0) else {
+            return;
+        };
+        let kept = Kept {
+            uri: open.uri,
+            version: open.version,
+            text: open.sent.to_string(),
+        };
+        let was_changed = kept.version > 1;
+        self.kept.insert(path.to_owned(), kept);
+        if was_changed {
+            self.changed_on_disk(vec![path.to_owned()], cx);
+        } else {
+            self.let_go(path);
+        }
+    }
+
+    fn let_go(&mut self, path: &Path) {
+        if let Some(kept) = self.kept.remove(path)
             && let Some(server) = &self.server
-            && open.version > 0
         {
             server.notify::<notification::DidCloseTextDocument>(DidCloseTextDocumentParams {
-                text_document: TextDocumentIdentifier::new(open.uri),
+                text_document: TextDocumentIdentifier::new(kept.uri),
             });
         }
+    }
+
+    /// Call it when files changed that aren't open, whoever did it. Others are ignored.
+    pub fn changed_on_disk(&mut self, mut paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        paths.retain(|path| {
+            let is_code = language::of_source(path).is_some() || language::is_header(path);
+            is_code && !self.open.contains_key(path)
+        });
+        paths.sort();
+        paths.dedup();
+        if self.server.is_none() || paths.is_empty() {
+            return;
+        }
+        let new = paths.iter().filter(|path| !self.kept.contains_key(*path));
+        if new.count() + self.kept.len() > MOST_KEPT {
+            return self.start(cx);
+        }
+        let read = cx.background_executor().spawn(async move {
+            let read = |path: PathBuf| {
+                let bytes = std::fs::read(&path).ok();
+                let text = bytes.and_then(|bytes| Some(text::decode(&bytes)?.source));
+                (path, text.filter(|text| text.len() <= LARGEST))
+            };
+            paths.into_iter().map(read).collect::<Vec<_>>()
+        });
+        cx.spawn(async move |this, cx| {
+            let files = read.await;
+            let _ = this.update(cx, |this, cx| {
+                // What a file had that is gone now can't be corrected in any other way.
+                if files.iter().any(|(_, text)| text.is_none()) {
+                    return this.start(cx);
+                }
+                for (path, text) in files {
+                    this.keep(path, text.unwrap_or_default());
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn keep(&mut self, path: PathBuf, text: String) {
+        let Some(server) = self.server.clone() else {
+            return;
+        };
+        if self.open.contains_key(&path) {
+            return;
+        }
+        if let Some(kept) = self.kept.get_mut(&path) {
+            if kept.text != text {
+                kept.version += 1;
+                kept.text = text;
+                change(&server, &kept.uri, kept.version, kept.text.clone());
+                self.texts += 1;
+            }
+            return;
+        }
+        let Some(uri) = clangd::uri(&path) else {
+            return;
+        };
+        let is_c = match language::of_source(&path) {
+            Some(language) => language == Language::C,
+            None => language::of_header(&path, &text) == Language::C,
+        };
+        let name = if is_c { "c" } else { "cpp" };
+        let version = 1;
+        server.notify::<notification::DidOpenTextDocument>(DidOpenTextDocumentParams {
+            text_document: TextDocumentItem::new(uri.clone(), name.into(), version, text.clone()),
+        });
+        self.texts += 1;
+        self.kept.insert(path, Kept { uri, version, text });
     }
 
     /// Makes sure that clangd knows this text. `None` when it can't be asked.
@@ -411,15 +527,9 @@ impl Code {
             });
         } else if *text != open.sent {
             open.version += 1;
+            self.texts += 1;
             open.sent = text.clone();
-            server.notify::<notification::DidChangeTextDocument>(DidChangeTextDocumentParams {
-                text_document: VersionedTextDocumentIdentifier::new(open.uri.clone(), open.version),
-                content_changes: vec![TextDocumentContentChangeEvent {
-                    range: None,
-                    range_length: None,
-                    text: text.to_string(),
-                }],
-            });
+            change(&server, &open.uri, open.version, text.to_string());
         }
         Some((server, open.uri.clone()))
     }
@@ -436,6 +546,13 @@ impl Code {
         for path in paths {
             self.send_document(&path, cx);
         }
+    }
+
+    /// Tells the state of all open texts. When it is another one than before a question,
+    /// the places in the answer can be wrong.
+    pub fn texts(&mut self, cx: &App) -> u64 {
+        self.send_all(cx);
+        self.texts
     }
 
     pub fn changed(&mut self, path: &Path, cx: &mut Context<Self>) {
@@ -477,10 +594,23 @@ impl Code {
     }
 }
 
+fn change(server: &Server, uri: &Uri, version: i32, text: String) {
+    server.notify::<notification::DidChangeTextDocument>(DidChangeTextDocumentParams {
+        text_document: VersionedTextDocumentIdentifier::new(uri.clone(), version),
+        content_changes: vec![TextDocumentContentChangeEvent {
+            range: None,
+            range_length: None,
+            text,
+        }],
+    });
+}
+
 /// Answers the questions of one editor.
 struct Helper {
     code: WeakEntity<Code>,
     document: WeakEntity<Document>,
+    /// The state of the texts that the last corrections are for.
+    corrected: Cell<u64>,
 }
 
 type Asked = Option<(Rc<Server>, TextDocumentPositionParams)>;
@@ -720,6 +850,9 @@ impl CodeActionProvider for Helper {
         let Some((server, place)) = self.at(&text, range.start, cx) else {
             return Task::ready(Ok(Vec::new()));
         };
+        if let Ok(texts) = self.code.update(cx, |code, _| code.texts) {
+            self.corrected.set(texts);
+        }
         let range = lsp_types::Range::new(place.position, text.offset_to_position(range.end));
         let path = self
             .document
@@ -775,9 +908,10 @@ impl CodeActionProvider for Helper {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<anyhow::Result<()>> {
+        let texts = self.corrected.get();
         let done = self.code.update(cx, |_, cx| {
             if let Some(edit) = action.edit {
-                cx.emit(CodeEvent::Change(Box::new(edit)));
+                cx.emit(CodeEvent::Change(Box::new(edit), texts));
             }
         });
         Task::ready(done)

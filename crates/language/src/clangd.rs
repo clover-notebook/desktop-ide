@@ -53,11 +53,14 @@ pub fn find(compiler: &Compiler) -> Option<PathBuf> {
 }
 
 /// Starts it for the files of a folder. `place` has the list that `database` wrote.
+/// Files named `.clangd` can add options, so they only count in folders that are
+/// `trusted`.
 pub fn start(
     clangd: &Path,
     compiler: &Compiler,
     folder: &Path,
     place: &Path,
+    trusted: bool,
     on_event: impl Fn(Event) + Send + 'static,
 ) -> io::Result<Server> {
     let mut command = process::command(clangd);
@@ -77,6 +80,7 @@ pub fn start(
         "--log=error",
     ]);
     command.arg(joined("--compile-commands-dir=", place));
+    command.arg(format!("--enable-config={trusted}"));
     // It may ask only this compiler where its headers are.
     let mut drivers = joined("--query-driver=", &compiler.c);
     drivers.push(",");

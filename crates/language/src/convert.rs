@@ -153,6 +153,15 @@ pub fn changes(edit: WorkspaceEdit) -> Option<Vec<(PathBuf, Vec<TextEdit>)>> {
         .collect()
 }
 
+/// The parts of a text that the changes replace, in bytes.
+pub fn places(text: &str, edits: &[TextEdit]) -> Vec<Range<usize>> {
+    let lines = Lines::new(text);
+    edits
+        .iter()
+        .map(|edit| lines.offset(edit.range.start)..lines.offset(edit.range.end))
+        .collect()
+}
+
 /// The text after the changes. All places in `edits` are
 /// from before.
 pub fn apply(text: &str, edits: &[TextEdit]) -> String {

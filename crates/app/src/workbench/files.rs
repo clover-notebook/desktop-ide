@@ -208,10 +208,16 @@ impl Workbench {
             }
         };
         self.watching = Some(cx.spawn_in(window, async move |this, cx| {
-            while changes.recv().await.is_ok() {
+            while let Ok(mut paths) = changes.recv().await {
                 cx.background_executor().timer(SETTLE).await;
-                while changes.try_recv().is_ok() {}
-                let done = this.update_in(cx, |this, window, cx| this.files_changed(window, cx));
+                while let Ok(more) = changes.try_recv() {
+                    paths.extend(more);
+                }
+                let done = this.update_in(cx, |this, window, cx| {
+                    this.files_changed(window, cx);
+                    this.code
+                        .update(cx, |code, cx| code.changed_on_disk(paths, cx));
+                });
                 if done.is_err() {
                     break;
                 }
@@ -828,7 +834,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> Vec<String> {
         let stores = cx.global::<Stores>().clone();
-        let mut failures = Vec::new();
+        let (mut failures, mut closed) = (Vec::new(), Vec::new());
         for path in paths {
             if let Some(document) = self.document_at(path, cx) {
                 document.update(cx, |document, cx| {
@@ -851,10 +857,13 @@ impl Workbench {
                 save::write(path, &after)?;
                 stores.history.record(path, &after)
             };
+            closed.push(path.clone());
             if let Err(error) = change() {
                 failures.push(format!("{}: {error}", self.short_path(path)));
             }
         }
+        self.code
+            .update(cx, |code, cx| code.changed_on_disk(closed, cx));
         failures
     }
 }
