@@ -13,6 +13,7 @@ mod comparison;
 mod document;
 mod edits;
 mod explorer;
+mod fonts;
 mod fuzzy;
 mod hints;
 mod history_panel;
@@ -41,7 +42,7 @@ fn main() {
     });
     app.run(|cx| {
         gpui_kit::init(cx);
-        assets::load_fonts(cx);
+        fonts::load(cx);
         cx.set_global(document::Stores::new());
         let problems = preferences::start(cx);
         cx.set_menus(workbench::system_menus());
