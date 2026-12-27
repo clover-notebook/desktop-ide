@@ -38,6 +38,7 @@ use crate::git::Git;
 use crate::git_panel::GitPanel;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
+use crate::line_authors::LineAuthors;
 use crate::look::{c, look, zoom};
 use crate::palette::{Mode, Palette, PaletteEvent};
 use crate::places;
@@ -149,6 +150,7 @@ pub struct Workbench {
     marked: HashSet<EntityId>,
     /// What changed since the last commit, for each open document.
     changes: HashMap<EntityId, Entity<ChangeMarks>>,
+    authors: HashMap<EntityId, Entity<LineAuthors>>,
     uses: Option<code::Uses>,
     closed: Vec<PathBuf>,
     back: Vec<Place>,
@@ -266,6 +268,7 @@ impl Workbench {
             git_panel,
             marked: HashSet::new(),
             changes: HashMap::new(),
+            authors: HashMap::new(),
             uses: None,
             closed: Vec::new(),
             back: Vec::new(),

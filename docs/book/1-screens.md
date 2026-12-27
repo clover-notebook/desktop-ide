@@ -71,6 +71,10 @@ Commits opens from the Git panel. Lines show where branches begin and meet. A ri
 
 ![The commits with their lines](../pictures/commits.webp)
 
+After the line of the cursor, grey words say who wrote it, when and in which commit. A click opens that commit. "Who wrote each line" shows it for the whole file in a column beside the code.
+
+![Who wrote each line](../pictures/authors.webp)
+
 ## Settings
 
 Groups on the left, search on top. Everything can also be edited as a text file and shared between computers. All the fun is in one place, with one switch to turn it off.

@@ -13,6 +13,7 @@ use crate::change_marks;
 use crate::comparison::Before;
 use crate::debug_marks;
 use crate::document::{Content, Document};
+use crate::line_authors;
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
@@ -328,6 +329,14 @@ impl Workbench {
                 let view = debug_marks::around(view, document, &self.debugger, options, cx);
                 let view = match self.changes.get(&document.entity_id()) {
                     Some(marks) => change_marks::around(view, marks),
+                    None => view,
+                };
+                let view = match self.authors.get(&document.entity_id()) {
+                    Some(authors) => {
+                        let here = self.debugger.read(cx).here();
+                        let is_quiet = here.is_some_and(|(file, _)| file == read.path);
+                        line_authors::around(view, authors, is_quiet)
+                    }
                     None => view,
                 };
                 let map = settings(cx).editor.minimap.then(|| minimap(editor, cx));

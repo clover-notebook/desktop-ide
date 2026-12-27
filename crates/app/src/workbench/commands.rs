@@ -165,6 +165,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(CompareCommitted),
                 Some(FileCommits),
+                Some(LineAuthors),
                 Some(UndoFile),
                 Some(PutAside),
             ],
@@ -436,6 +437,7 @@ impl Workbench {
             | Command::UndoFile
             | Command::Commits
             | Command::FileCommits
+            | Command::LineAuthors
             | Command::NextChange
             | Command::PreviousChange
             | Command::ChooseChange

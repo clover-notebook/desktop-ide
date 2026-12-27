@@ -76,6 +76,8 @@ scripts/safe-box.sh target/release/clover-box safe-box
 
 **How changes are marked in the editor:** `app/src/change_marks.rs` compares each open file with the last commit, in the background after every pause in typing (`parts` in `crates/workspace/src/compare.rs`). It reads the committed text only when the commit changes. To put one change in the next commit, `Choice::apply` writes a text with only that change to Git's list and leaves the file alone.
 
+**How the app knows who wrote a line:** `crates/git/src/authors.rs` asks Git once for each commit of a file that someone looks at. `app/src/line_authors.rs` follows its lines through the changes since then and shows the answers after the line of the cursor or in a column. `beside.rs` writes after the code, for the values of the debugger too.
+
 **How the history of a file works:** `crates/workspace/src/history.rs` keeps a version for each save, at most one a minute. Before anything replaces a text that someone may want back, record it with `keep`, which no later version pushes out. `app/src/history_panel.rs` lists the versions, `comparison.rs` shows one beside the text now, and `workbench/history.rs` goes back to one as an edit that can be undone.
 
 **How the app learns of a new version:** `app/src/updates.rs` asks GitHub for the list of releases once a day, with nothing about the user, and `workbench/updates.rs` shows a newer one in the status bar. Its tag must be `v` and three numbers. Nothing is downloaded or installed.

@@ -364,6 +364,12 @@ fn editor() -> SettingPage {
             |values, on| values.editor.change_marks = on,
         ))
         .item(switch(
+            "Who wrote the current line",
+            "In grey after the code, with the date and the commit. A click opens the commit. Git > Who wrote each line shows it for the whole file.",
+            |values| values.editor.line_author,
+            |values, on| values.editor.line_author = on,
+        ))
+        .item(switch(
             "Compare side by side",
             "An earlier version on the left and the text now on the right. When this is off, they share one column.",
             |values| values.editor.compare_side_by_side,

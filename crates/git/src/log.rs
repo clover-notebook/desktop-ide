@@ -92,12 +92,19 @@ impl Repository {
             found.extend(self.list_commits(wanted, &how, 0, end)?);
         }
         let is_id = words.len() >= 4 && words.bytes().all(|byte| byte.is_ascii_hexdigit());
-        if is_id && let Ok(id) = self.find_commit(words) {
-            found.extend(self.list_commits(&Wanted::default(), &["--no-walk", &id], 0, 1)?);
+        if is_id && let Ok(commit) = self.one_commit(words) {
+            found.push(commit);
         }
         found.sort_by(|one, other| (other.when, &other.id).cmp(&(one.when, &one.id)));
         found.dedup_by(|one, other| one.id == other.id);
         Ok(found.into_iter().skip(skip).take(most).collect())
+    }
+
+    pub fn one_commit(&self, id: &str) -> Result<Commit, Problem> {
+        let id = self.find_commit(id)?;
+        let found = self.list_commits(&Wanted::default(), &["--no-walk", &id], 0, 1)?;
+        let missing = || Problem::Refused("there is no such commit".into());
+        found.into_iter().next().ok_or_else(missing)
     }
 
     /// Where every branch and tag is. The same words mean the same commits.

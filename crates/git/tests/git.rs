@@ -509,3 +509,29 @@ fn says_what_a_merge_brought() {
     assert!(problem.is_conflict(), "{problem}");
     assert_eq!(place.status().doing, Some(Doing::Revert));
 }
+
+#[test]
+fn knows_who_wrote_a_line() {
+    let place = Place::new();
+    let git = &place.git;
+    place.write("a.c", "first\n\tsecond\nthird\n");
+    place.commit_all("Start");
+    place.write("a.c", "first\nauthor Somebody\nthird\nfourth");
+    place.commit_all("Change the middle");
+    fs::rename(git.root.join("a.c"), git.root.join("ü b.c")).unwrap();
+    place.commit_all("Rename");
+    let commit = place.status().commit.unwrap();
+    let origins = git.origins(&commit, "ü b.c").unwrap();
+    let subjects = |lines: &[usize]| -> Vec<_> {
+        let origins = lines.iter().map(|line| origins.of(*line).unwrap());
+        origins.map(|origin| origin.subject.clone()).collect()
+    };
+    assert_eq!(
+        subjects(&[0, 1, 2, 3]),
+        ["Start", "Change the middle", "Start", "Change the middle"]
+    );
+    assert_eq!(origins.of(4), None);
+    let origin = origins.of(0).unwrap();
+    assert_eq!((origin.author.as_str(), origin.is_mine), ("Ada", true));
+    assert_eq!(git.one_commit(&origin.commit).unwrap().subject, "Start");
+}

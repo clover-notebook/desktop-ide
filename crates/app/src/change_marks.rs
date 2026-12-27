@@ -46,7 +46,7 @@ pub struct Source {
 }
 
 impl Source {
-    fn read(&self, commit: &str, name: &str) -> Option<Arc<str>> {
+    pub fn read(&self, commit: &str, name: &str) -> Option<Arc<str>> {
         let bytes = self.repository.file_at(commit, name).ok()?;
         Some(text::decode(&bytes)?.source.into())
     }
