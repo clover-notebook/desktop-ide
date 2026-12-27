@@ -63,7 +63,7 @@ for header in "${own_headers[@]}"; do
   echo "url = https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-22.1.8/clang/lib/Headers/$header"
   echo "output = $header"
 done > "$work/headers"
-(cd "$box/clang" && curl --fail --silent --show-error --location --retry 3 --parallel --config "$work/headers")
+(cd "$box/clang" && curl --fail --silent --show-error --location --retry 8 --parallel --parallel-max 8 --config "$work/headers")
 check "Clang's headers" b13f4b8eba3699477d1b0cd3cc5c41f58a0c97ab9e03afb6c9a56cc6079d6e0e <(cd "$box/clang" && cat "${own_headers[@]}")
 cp "$work/sysroot/lib/clang/22/lib/wasi/libclang_rt.builtins-wasm32.a" "$box/lib/libclang_rt.builtins.a"
 
