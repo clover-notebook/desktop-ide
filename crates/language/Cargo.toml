@@ -1,0 +1,23 @@
+[package]
+name = "clover-language"
+description = "Asks clangd about code: mistakes, completion, meaning, places, new names"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clover-toolchain.workspace = true
+clover-workspace.workspace = true
+async-channel.workspace = true
+lsp-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -58,10 +58,7 @@ impl EventEmitter<PaletteEvent> for Palette {}
 
 /// Commands whose feature isn't in this version yet.
 pub fn is_available(command: Command) -> bool {
-    !matches!(
-        command,
-        Command::Format | Command::Rename | Command::GoToDefinition | Command::FindReferences
-    )
+    command != Command::Format
 }
 
 /// "12" or "12:5".

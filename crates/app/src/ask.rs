@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::WindowExt;
+use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{prelude::*, *};
 
@@ -87,6 +88,61 @@ pub fn ask(
             })
     });
     window.defer(cx, move |window, cx| window.focus(&first, cx));
+}
+
+/// Asks for a few words, such as a new name.
+pub fn ask_words(
+    title: impl Into<SharedString>,
+    detail: impl Into<SharedString>,
+    before: String,
+    act_words: &'static str,
+    act: impl Fn(String, &mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let (title, detail) = (title.into(), detail.into());
+    let input = cx.new(|cx| InputState::new(window, cx).default_value(before));
+    let act = Rc::new(act);
+    let field = input.clone();
+    window.open_dialog(cx, move |dialog, _, cx| {
+        let look = look(cx);
+        let (chosen, chosen_with_enter) =
+            ((act.clone(), field.clone()), (act.clone(), field.clone()));
+        let button = main_button("answer", "", act_words, cx).on_click(move |_, window, cx| {
+            window.close_dialog(cx);
+            (chosen.0)(chosen.1.read(cx).value().to_string(), window, cx);
+        });
+        let close = quiet_button("close", "", "Cancel", cx)
+            .on_click(|_, window, cx| window.close_dialog(cx));
+        dialog
+            .w(px(460. * zoom(cx)))
+            .title(title.clone())
+            .child(paragraph(detail.clone(), 13.5, look.soft))
+            .child(div().pt(u(8.)).child(Input::new(&field)))
+            .footer(
+                row()
+                    .justify_end()
+                    .gap(u(8.))
+                    .pt(u(6.))
+                    .child(close)
+                    .child(button),
+            )
+            .close_button(false)
+            .on_ok(move |_, window, cx| {
+                let (act, field) = chosen_with_enter.clone();
+                window.defer(cx, move |window, cx| {
+                    act(field.read(cx).value().to_string(), window, cx)
+                });
+                true
+            })
+    });
+    window.defer(cx, move |window, cx| {
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            let length = input.value().len();
+            input.set_selected_range(0..length, cx);
+        });
+    });
 }
 
 /// Says that something failed and what to do, until it is closed.

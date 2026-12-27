@@ -193,8 +193,8 @@ impl Workbench {
     pub(super) fn render_status_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let word = |words: String| text(words, 12., look.muted);
-        let errors = self.runner.count(Severity::Error);
-        let warnings = self.runner.count(Severity::Warning);
+        let errors = self.count(Severity::Error, cx);
+        let warnings = self.count(Severity::Warning, cx);
         let problems = row()
             .id("problem-count")
             .role(Role::Button)
@@ -226,6 +226,14 @@ impl Workbench {
                 if *good { look.accent } else { look.bad },
             ),
         };
+        let reading = self.code_status(cx).map(|words| {
+            row()
+                .id("code-status")
+                .role(Role::Button)
+                .aria_label(words.clone())
+                .child(word(words))
+                .on_click(cx.listener(|this, _, window, cx| this.explain_code(window, cx)))
+        });
         let mut file = row().gap(u(16.));
         if let Some(document) = self.active_document() {
             let document = document.read(cx);
@@ -288,6 +296,7 @@ impl Workbench {
                     .on_click(send(Command::Settings)),
             )
             .children(state.map(|words| text(words, 12., color)))
+            .children(reading)
             .child(div().flex_1())
             .child(file)
             .into_any_element()

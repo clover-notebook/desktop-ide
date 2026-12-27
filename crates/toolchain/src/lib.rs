@@ -8,4 +8,4 @@ pub mod language;
 mod objects;
 pub mod options;
 mod outline;
-mod process;
+pub mod process;

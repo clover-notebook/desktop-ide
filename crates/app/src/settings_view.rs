@@ -304,7 +304,27 @@ fn editor() -> SettingPage {
             |values| values.editor.minimap_transparency.into(),
             |values, value| values.editor.minimap_transparency = value as u8,
         ));
-    SettingPage::new("Editor").groups([text, indentation, around])
+    let help = SettingGroup::new()
+        .title("Help while you type")
+        .item(switch(
+            "Offer names",
+            "The rest of what you type. Ctrl and Space ask for it at any time.",
+            |values| values.editor.completion,
+            |values, on| values.editor.completion = on,
+        ))
+        .item(switch(
+            "Explain names",
+            "When the pointer stays on one.",
+            |values| values.editor.hover_info,
+            |values, on| values.editor.hover_info = on,
+        ))
+        .item(switch(
+            "Show mistakes",
+            "Before you build. When this is off, they appear after a build.",
+            |values| values.editor.live_problems,
+            |values, on| values.editor.live_problems = on,
+        ));
+    SettingPage::new("Editor").groups([text, indentation, help, around])
 }
 
 fn files() -> SettingPage {

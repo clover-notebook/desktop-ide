@@ -1,8 +1,9 @@
 //! The open files with their tabs, and the panel below them.
 
 use clover_settings::commands::Command;
-use gpui_kit::component::input::Editor;
+use gpui_kit::component::input::{self, Editor};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::{prelude::*, *};
 
@@ -10,7 +11,7 @@ use super::{Panel, Tab, Workbench};
 use crate::document::{Content, Document};
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
-use crate::preferences::settings;
+use crate::preferences::{Do, settings};
 use crate::widgets::{column, command_button, file_icon, icon, icon_button, row, text};
 
 /// A tab that is being moved.
@@ -312,7 +313,11 @@ impl Workbench {
                                 .bordered(false)
                                 .font(look.code_font.clone())
                                 .h_full()
-                                .aria_label(read.name()),
+                                .aria_label(read.name())
+                                .context_menu({
+                                    let is_code = matches!(read.language, "c" | "cpp");
+                                    move |menu, _, _| editor_menu(menu, is_code)
+                                }),
                         ),
                     )
                     .children(map)
@@ -403,7 +408,7 @@ impl Workbench {
         });
         let terminals: Vec<_> = terminals.collect();
         let active = self.panel == Some(Panel::Problems);
-        let count = self.runner.problems.len();
+        let count = self.problems(cx).len();
         let problems = self
             .panel_tab("problems-tab".into(), active, cx)
             .child(text(
@@ -419,6 +424,16 @@ impl Workbench {
                 )))
             })
             .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Problems, cx)));
+        let uses = self.uses.as_ref().map(|_| {
+            let active = self.panel == Some(Panel::Uses);
+            self.panel_tab("uses-tab".into(), active, cx)
+                .child(text(
+                    "Uses",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Uses, cx)))
+        });
         let hide = icon_button("hide-panel", "chevron-down", "Hide this panel", cx).on_click(
             cx.listener(|this, _, window, cx| {
                 this.panel = None;
@@ -437,6 +452,7 @@ impl Workbench {
                     look.muted,
                 ))
                 .into_any_element(),
+            (Some(Panel::Uses), _) => self.render_uses(cx),
             _ => self.render_problems(cx),
         };
         column()
@@ -453,6 +469,7 @@ impl Workbench {
                     .border_b_1()
                     .border_color(c(look.edge))
                     .child(problems)
+                    .children(uses)
                     .child(
                         row()
                             .id("terminal-tabs")
@@ -492,4 +509,31 @@ impl Workbench {
                 )
             })
     }
+}
+
+/// What a right click in code offers.
+fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
+    let ours = |menu: NativeMenu, commands: &[Command]| {
+        commands.iter().fold(menu, |menu, command| {
+            menu.menu(command.label(), Box::new(Do(*command)))
+        })
+    };
+    let menu = if is_code {
+        ours(
+            menu,
+            &[
+                Command::GoToDefinition,
+                Command::FindReferences,
+                Command::Rename,
+                Command::ShowFixes,
+            ],
+        )
+        .separator()
+    } else {
+        menu
+    };
+    menu.menu("Cut", Box::new(input::Cut))
+        .menu("Copy", Box::new(input::Copy))
+        .menu("Paste", Box::new(input::Paste))
+        .menu("Select all", Box::new(input::SelectAll))
 }

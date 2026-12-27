@@ -2,6 +2,7 @@
 //! together. The parts themselves know nothing about each other.
 
 mod bars;
+mod code;
 mod commands;
 mod files;
 mod problems;
@@ -16,6 +17,7 @@ use clover_settings::commands::Command;
 use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
 
+use crate::code::Code;
 use crate::document::Document;
 use crate::explorer::{Explorer, ExplorerEvent};
 use crate::look::{c, look, zoom};
@@ -75,6 +77,8 @@ enum Side {
 enum Panel {
     Terminal,
     Problems,
+    /// Where a name is used.
+    Uses,
 }
 
 /// Where the cursor was, for going back.
@@ -104,6 +108,8 @@ pub struct Workbench {
     terminals: Vec<Entity<TerminalView>>,
     terminal: usize,
     runner: Runner,
+    code: Entity<Code>,
+    uses: Option<code::Uses>,
     closed: Vec<PathBuf>,
     back: Vec<Place>,
     forward: Vec<Place>,
@@ -118,14 +124,20 @@ impl Workbench {
         let search = cx.new(|cx| SearchPanel::new(window, cx));
         let start_page = cx.new(StartPage::new);
         let settings_view = cx.new(|cx| SettingsView::new(window, cx));
+        let code = cx.new(|_| Code::new());
         let subscriptions = vec![
+            cx.subscribe_in(&code, window, Self::on_code),
+            cx.observe(&code, |_, _, cx| cx.notify()),
             cx.subscribe_in(&explorer, window, Self::on_explorer),
             cx.subscribe_in(&search, window, Self::on_search),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
                 for document in this.documents() {
                     document.update(cx, |document, cx| document.apply_settings(window, cx));
+                    let path = document.read(cx).path.clone();
+                    this.mark_problems(&path, cx);
                 }
+                this.set_up_code(cx);
                 if cx.global::<Preferences>().unsaved.is_some() {
                     let unsaved = cx.global_mut::<Preferences>().unsaved.take();
                     if let Some(error) = unsaved {
@@ -174,6 +186,8 @@ impl Workbench {
             terminals: Vec::new(),
             terminal: 0,
             runner: Runner::default(),
+            code,
+            uses: None,
             closed: Vec::new(),
             back: Vec::new(),
             forward: Vec::new(),
