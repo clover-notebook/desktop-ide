@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
 use clover_toolchain::build::{Outcome, Request, build};
-use clover_toolchain::compiler::{Compiler, find_all};
+use clover_toolchain::compiler::{Compiler, Family, find_all};
 use clover_toolchain::diagnostics::Severity;
 use clover_toolchain::options::{CStandard, CppStandard, Options, Strictness};
 
@@ -345,6 +345,10 @@ fn checks_stop_at_a_mistake_with_memory() {
     };
     let mut caught = 0;
     for compiler in compilers() {
+        // It has no checks for memory there, only for arithmetic.
+        if compiler.family == Family::Gcc && compiler.for_windows {
+            continue;
+        }
         // Some systems install the compiler without its checks.
         match project.build(&compiler, "main.c", &options) {
             Outcome::Failed { problems, .. } if !compiler.included => {
