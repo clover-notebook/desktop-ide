@@ -44,29 +44,7 @@ Write-Host "Setup: $([int]((Get-Item $Setup).Length / 1MB)) MB, installed: $([in
 # A project with C++ and C, in a folder with a space and an accent.
 $project = Join-Path $env:TEMP "Clover $([char]0xE9)t$([char]0xE9)"
 New-Item -ItemType Directory -Force $project | Out-Null
-Set-Content "$project\main.cpp" @'
-#include <fstream>
-#include <iostream>
-#include <string>
-#include <thread>
-#include <vector>
-
-extern "C" int square(int number);
-
-int main() {
-    std::vector<int> numbers{1, 2, 3, 4, 5};
-    int total = 0;
-    std::thread worker([&] {
-        for (int number : numbers) {
-            total += square(number);
-        }
-    });
-    worker.join();
-    std::cout << "The sum of the squares is " << total << ".\n";
-    std::ofstream("result.txt") << total;
-}
-'@
-Set-Content "$project\square.c" 'int square(int number) { return number * number; }'
+Copy-Item "$PSScriptRoot\..\example\*" $project
 
 $app = Start-Process $program "`"$project\main.cpp`"" -PassThru
 Assert (Wait-Until { $app.Refresh(); $app.MainWindowHandle -ne 0 } 60) 'the window opens'

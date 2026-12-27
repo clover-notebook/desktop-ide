@@ -7,6 +7,7 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use clover_run::terminal::Command;
 use clover_toolchain::build::{Outcome, Request, Turns, build};
@@ -22,6 +23,9 @@ use crate::document::Document;
 use crate::places;
 use crate::preferences::settings;
 use crate::terminal_view::{TerminalEvent, TerminalView, took};
+
+/// How often to look whether Apple's installer has finished.
+const APPLE_PAUSE: Duration = Duration::from_secs(5);
 
 /// What the status bar says about building.
 #[derive(Clone, Default, PartialEq)]
@@ -53,6 +57,8 @@ pub struct Runner {
     building: Option<(Arc<AtomicBool>, Task<()>)>,
     /// The program of the last run, for "Run" in a header or another file.
     last: Option<PathBuf>,
+    /// What to do once Apple's compiler is installed.
+    waiting_for_apple: Option<(PathBuf, Goal)>,
 }
 
 impl Runner {
@@ -107,16 +113,18 @@ impl Workbench {
             .spawn(async { compiler::find_all(&places::toolchain()) });
         cx.spawn(async move |this, cx| {
             let found = work.await;
-            let _ = this.update(cx, |this, cx| {
-                this.settings_view.update(cx, |view, cx| {
-                    view.compilers = found.clone();
-                    cx.notify();
-                });
-                this.runner.compilers = Some(found);
-                cx.notify();
-            });
+            let _ = this.update(cx, |this, cx| this.use_compilers(found, cx));
         })
         .detach();
+    }
+
+    fn use_compilers(&mut self, found: Vec<Compiler>, cx: &mut Context<Self>) {
+        self.settings_view.update(cx, |view, cx| {
+            view.compilers = found.clone();
+            cx.notify();
+        });
+        self.runner.compilers = Some(found);
+        cx.notify();
     }
 
     pub(super) fn compiler(&self, cx: &App) -> Option<&Compiler> {
@@ -272,7 +280,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(compiler) = self.compiler(cx).cloned() else {
-            return self.explain_missing_compiler(window, cx);
+            return self.explain_missing_compiler(main, goal, window, cx);
         };
         let mut plan = match self.plan(main) {
             Ok(plan) => plan,
@@ -441,7 +449,13 @@ impl Workbench {
         ask(format!("{name} has no main"), detail, answers, window, cx);
     }
 
-    fn explain_missing_compiler(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn explain_missing_compiler(
+        &mut self,
+        main: PathBuf,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.runner.compilers.is_none() {
             return tell(
                 "Still looking for the compiler. Try again in a moment.",
@@ -449,14 +463,29 @@ impl Workbench {
                 cx,
             );
         }
-        let detail = if cfg!(target_os = "macos") {
-            "Apple's command line tools have the compiler. Write “xcode-select --install” in the terminal, confirm Apple's window, then try again."
-        } else if cfg!(windows) {
+        let this = cx.entity();
+        if cfg!(target_os = "macos") {
+            return ask(
+                "Install Apple's compiler?",
+                "Apple gives it away for free, but doesn't let apps include it. Its installer opens next: choose Install there. It takes a few minutes, and your program starts by itself afterwards.",
+                vec![
+                    Answer::close("Not now"),
+                    Answer::new("Open the installer", move |window, cx| {
+                        this.update(cx, |this, cx| {
+                            this.install_apple_tools(main.clone(), goal, window, cx);
+                        });
+                    })
+                    .main(),
+                ],
+                window,
+                cx,
+            );
+        }
+        let detail = if cfg!(windows) {
             "The compiler that belongs to the app is missing. Install Clover Notebook again."
         } else {
             "Install clang or gcc with the package manager of your system, for example with “sudo apt install clang”, then try again."
         };
-        let this = cx.entity();
         ask(
             "No compiler found",
             detail,
@@ -470,6 +499,53 @@ impl Workbench {
             window,
             cx,
         );
+    }
+
+    /// Opens Apple's installer, waits for it and then does what was asked for.
+    fn install_apple_tools(
+        &mut self,
+        main: PathBuf,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Where Apple's window was closed without installing, this only ends with
+        // the app. Asking again opens the installer again, and one wait is enough.
+        let first = self.runner.waiting_for_apple.is_none();
+        self.runner.waiting_for_apple = Some((main, goal));
+        let timer = cx.background_executor().clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let opened = timer.spawn(async { compiler::install_apple_tools() }).await;
+            if let Err(error) = opened {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    if first {
+                        this.runner.waiting_for_apple = None;
+                    }
+                    failed(format!("Apple's installer can't open: {error}"), window, cx);
+                });
+                return;
+            }
+            if !first {
+                return;
+            }
+            let found = loop {
+                timer.timer(APPLE_PAUSE).await;
+                let found = timer
+                    .spawn(async { compiler::find_all(&places::toolchain()) })
+                    .await;
+                if !found.is_empty() {
+                    break found;
+                }
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.use_compilers(found, cx);
+                if let Some((main, goal)) = this.runner.waiting_for_apple.take() {
+                    tell("The compiler is installed.", window, cx);
+                    this.run_file(main, goal, window, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     fn start_program(

@@ -51,7 +51,13 @@ pub fn toolchain() -> PathBuf {
 
 /// A page with the licenses of everything inside the app. `packaging/` makes it.
 pub fn licenses() -> Option<PathBuf> {
-    let page = installed()?.join("licenses.html");
+    let folder = installed()?;
+    let page = if cfg!(target_os = "macos") {
+        // Beside `MacOS` in the app, where macOS wants everything but programs.
+        folder.parent()?.join("Resources/licenses.html")
+    } else {
+        folder.join("licenses.html")
+    };
     page.is_file().then_some(page)
 }
 

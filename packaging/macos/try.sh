@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Installs the app from its disk image like a person would, runs a program in it, and
+# removes it again:
+#   packaging/macos/try.sh clover-notebook-0.1.0-macos.dmg pictures
+set -euo pipefail
+
+image=$1
+mkdir -p "$2"
+pictures=$(cd "$2" && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+app="/Applications/Clover Notebook.app"
+
+ok() { # words, command
+  if "${@:2}"; then echo "ok: $1"; else echo "NOT ok: $1" >&2; exit 1; fi
+}
+wait_until() { # seconds, command
+  for _ in $(seq $(($1 * 2))); do
+    if "${@:2}"; then return 0; fi
+    sleep 0.5
+  done
+  return 1
+}
+picture() { screencapture -x "$pictures/$1.png" || true; }
+press() { osascript -e "tell application \"System Events\" to $1"; }
+
+disk=$(mktemp -d)
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$disk" "$image"
+ok "the image has a link to Applications" test -L "$disk/Applications"
+cp -R "$disk/Clover Notebook.app" /Applications/
+hdiutil detach -quiet "$disk"
+ok "the app is complete" codesign --verify --strict "$app"
+ok "the licenses are there" test -f "$app/Contents/Resources/licenses.html"
+ok "it is for both kinds of processors" lipo "$app/Contents/MacOS/clover-notebook" -verify_arch arm64 x86_64
+
+# A project with C++ and C, in a folder with a space and an accent.
+project="$(mktemp -d)/Clover été"
+mkdir "$project"
+cp "$here"/../example/* "$project/"
+
+# The way Finder opens a file with it.
+open -a "$app" "$project/main.cpp"
+running() { pgrep -x clover-notebook > /dev/null; }
+closed() { ! running; }
+ok "the app starts" wait_until 30 running
+sleep 10
+picture 1-open
+press 'key code 96 using control down' # Ctrl F5
+sleep 3
+picture 2-trust
+press 'key code 36' # Enter
+ran() { [ -n "$(find "$project" -name result.txt)" ]; }
+ran=0
+wait_until 90 ran || ran=1
+sleep 3
+picture 3-ran
+ok "the program was built and ran" test "$ran" = 0
+ok "the result is right" test "$(cat "$(find "$project" -name result.txt)")" = 55
+ok "the app is still open" running
+press 'keystroke "q" using command down'
+ok "the app closes" wait_until 20 closed
+
+rm -rf "$app"
+ok "the settings of the person stay" test -d "$HOME/Library/Application Support/Clover Notebook"
+ok "the project stays" test -f "$project/main.cpp"

@@ -152,6 +152,19 @@ pub fn apple_tools_installed() -> bool {
         .is_some_and(|answer| answer.status.success())
 }
 
+/// Opens Apple's own installer for them and doesn't wait for it.
+pub fn install_apple_tools() -> std::io::Result<()> {
+    let mut command = process::command(Path::new("/usr/bin/xcode-select"));
+    command.arg("--install");
+    let answer = process::run(command, &AtomicBool::new(false))?;
+    match answer {
+        Some(answer) if !answer.status.success() => {
+            Err(std::io::Error::other(answer.errors.trim().to_owned()))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn describe(text: &str, c: PathBuf, cpp: PathBuf, included: bool) -> Option<Compiler> {
     // "Ubuntu clang version 18.1.3 (1)" or "gcc version 13.3.0 (Ubuntu 13.3.0)".
     let (family, line) = text.lines().find_map(|line| {

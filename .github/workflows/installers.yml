@@ -62,3 +62,83 @@ jobs:
           path: installer
           retention-days: 14
           compression-level: 0
+
+  linux:
+    # The oldest one that GitHub has, because programs built on it run on every newer
+    # system, but not the other way around.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev
+      - run: cargo build --release --locked -p clover-notebook
+      - name: Make the packages
+        run: |
+          mkdir contents
+          cp target/release/clover-notebook contents/
+          cp LICENSE contents/LICENSE.txt
+          ./packaging/licenses.sh x86_64-unknown-linux-gnu contents/licenses.html
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "clover-notebook").version')
+          ./packaging/linux/package.sh contents "$version" packages
+      - name: Install them on fresh systems and run a program
+        run: |
+          try() { # system, kind of package
+            echo "::group::$2 on $1"
+            docker run --rm -v "$PWD:/repository" -w /repository "$1" \
+              bash -c "packaging/linux/try.sh packages/*.$2 'pictures/${1/:/-} $2'"
+            echo "::endgroup::"
+          }
+          try ubuntu:22.04 deb
+          try ubuntu:26.04 deb
+          try debian:13 deb
+          try debian:12 tar.xz
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-linux
+          path: pictures
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-linux
+          path: packages
+          retention-days: 14
+          compression-level: 0
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo build --release --locked -p clover-notebook --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Make the disk image
+        run: |
+          mkdir contents
+          lipo -create -output contents/clover-notebook target/{aarch64,x86_64}-apple-darwin/release/clover-notebook
+          cp LICENSE contents/LICENSE.txt
+          ./packaging/licenses.sh aarch64-apple-darwin contents/licenses.html
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "clover-notebook").version')
+          ./packaging/macos/package.sh contents "$version" packages
+      - name: Install it and run a program
+        run: ./packaging/macos/try.sh packages/*.dmg pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-macos
+          path: pictures
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-macos
+          path: packages
+          retention-days: 14
+          compression-level: 0

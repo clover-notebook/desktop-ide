@@ -30,4 +30,4 @@ assets=$root/crates/app/assets
   add "JetBrains Mono" "SIL Open Font License" "$assets/fonts/JetBrainsMono-OFL.txt"
   add "Lucide" "ISC License" "$assets/icons/LICENSE"
 } > "$work/more.html"
-sed -e "/<!-- more -->/{r $work/more.html" -e 'd}' "$work/parts.html" > "$page"
+awk -v more="$work/more.html" '/<!-- more -->/ { while ((getline line < more) > 0) print line; next } { print }' "$work/parts.html" > "$page"

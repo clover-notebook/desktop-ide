@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Installs a package like a person would, runs a program in the app, and removes it
+# again. It is for a fresh system without anything installed, such as a container:
+#   packaging/linux/try.sh clover-notebook-0.1.0-linux-x64.deb pictures
+# It also takes the .tar.xz archive.
+set -euo pipefail
+
+package=$(realpath "$1")
+mkdir -p "$2"
+pictures=$(realpath "$2")
+here=$(cd "$(dirname "$0")" && pwd)
+export DEBIAN_FRONTEND=noninteractive
+
+ok() { # words, command
+  if "${@:2}"; then echo "ok: $1"; else echo "NOT ok: $1" >&2; exit 1; fi
+}
+wait_until() { # seconds, command
+  for _ in $(seq $(($1 * 2))); do
+    if "${@:2}"; then return 0; fi
+    sleep 0.5
+  done
+  return 1
+}
+absent() { [ ! -e "$1" ]; }
+
+apt-get update -qq
+case $package in
+  *.deb)
+    # Before anything else, so that a dependency that the package forgot is noticed.
+    apt-get install -y -qq "$package" > "$pictures/install.log"
+    program=/usr/bin/clover-notebook
+    installed=/usr/lib/clover-notebook
+    entry=/usr/share/applications/clover-notebook.desktop
+    remove() { apt-get remove -y -qq clover-notebook > /dev/null; }
+    ;;
+  *)
+    apt-get install -y -qq xz-utils g++ libfontconfig1 libxkbcommon-x11-0 mesa-vulkan-drivers > "$pictures/install.log"
+    unpacked=$(mktemp -d)
+    tar -xf "$package" -C "$unpacked"
+    "$unpacked"/*/install.sh
+    program=$HOME/.local/bin/clover-notebook
+    installed=$HOME/.local/lib/clover-notebook
+    entry=$HOME/.local/share/applications/clover-notebook.desktop
+    remove() { "$unpacked"/*/install.sh --remove; }
+    ;;
+esac
+ok "the program is there" test -x "$program"
+ok "the licenses are there" test -f "$installed/licenses.html"
+ok "every library is found" sh -c "! ldd '$installed/clover-notebook' | grep 'not found'"
+
+apt-get install -y -qq xvfb xdotool imagemagick desktop-file-utils > /dev/null
+ok "the menu entry is right" desktop-file-validate "$entry"
+
+# A project with C++ and C, in a folder with a space and an accent.
+project="$(mktemp -d)/Clover été"
+mkdir "$project"
+cp "$here"/../example/* "$project/"
+
+export DISPLAY=:7
+Xvfb :7 -screen 0 1440x900x24 -noreset > /dev/null 2>&1 &
+ok "there is a screen" wait_until 20 sh -c 'xdotool getdisplaygeometry > /dev/null 2>&1'
+picture() { import -window root "$pictures/$1.png"; }
+
+"$program" "$project/main.cpp" > "$pictures/app.log" 2>&1 &
+app=$!
+window() { xdotool search --onlyvisible --name "Clover Notebook" > /dev/null 2>&1; }
+ok "the window opens" wait_until 60 window
+sleep 5
+picture 1-open
+xdotool key ctrl+F5
+sleep 3
+picture 2-trust
+xdotool key Return
+ran() { [ -n "$(find "$project" -name result.txt)" ]; }
+ran=0
+wait_until 90 ran || ran=1
+sleep 3
+picture 3-ran
+ok "the program was built and ran" test "$ran" = 0
+ok "the result is right" test "$(cat "$(find "$project" -name result.txt)")" = 55
+ok "the app is still open" kill -0 "$app"
+# In the terminal, Ctrl Q belongs to the shell.
+xdotool mousemove 800 300 click 1 key ctrl+q
+closed() { ! kill -0 "$app" 2> /dev/null; }
+ok "the app closes" wait_until 20 closed
+
+remove
+ok "nothing is left of the app" absent "$installed"
+ok "its command is gone" absent "$program"
+ok "the settings of the person stay" test -d "$HOME/.config/clover-notebook"
+ok "the project stays" test -f "$project/main.cpp"

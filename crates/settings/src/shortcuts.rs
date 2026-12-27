@@ -182,6 +182,35 @@ mod tests {
     }
 
     #[test]
+    fn leaves_the_keys_of_macos_alone() {
+        // Reading the screen aloud, changing window, hiding, Spotlight, changing app.
+        let taken = [
+            "cmd-f5",
+            "cmd-`",
+            "cmd-shift-`",
+            "cmd-h",
+            "cmd-m",
+            "cmd-space",
+            "cmd-tab",
+        ];
+        for set in ShortcutSet::ALL {
+            let shortcuts = Shortcuts {
+                set,
+                custom: BTreeMap::new(),
+            };
+            for &command in Command::ALL {
+                for keys in shortcuts.keys(command) {
+                    let keys = for_system(&keys, true);
+                    assert!(
+                        !taken.contains(&keys.as_str()),
+                        "{set:?} {command:?} {keys}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn commands_have_their_own_ids() {
         for &command in Command::ALL {
             assert_eq!(Command::find(command.id()), Some(command));

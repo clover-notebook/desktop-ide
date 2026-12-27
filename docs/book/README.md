@@ -2,7 +2,7 @@
 
 What Clover Notebook for the desktop will be, in which order it gets built, and why.
 
-> **State: version 0.1 is being built, 27 December 2026.** The app opens, edits, builds and runs C and C++ on Linux, and Windows has a first installer that is not published yet. [Chapter 2](2-features.md#01-write-and-run) says what works. The pictures in the other chapters were drawn before the app existed: their code, names, versions and numbers are examples.
+> **State: version 0.1 is being built, 27 December 2026.** The app opens, edits, builds and runs C and C++ on Linux, and there are installers for the three systems that are not published yet. [Chapter 2](2-features.md#01-write-and-run) says what works. The pictures in the other chapters were drawn before the app existed: their code, names, versions and numbers are examples.
 
 ## In one minute
 

@@ -80,8 +80,8 @@ commands! {
 
     Palette "view.palette" View "Search everything" ["mod-k mod-shift-p", "mod-shift-p f1", "mod-shift-a"];
     ToggleSidebar "view.sidebar" View "Side panel" ["mod-b", "mod-b", "alt-1"];
-    ToggleTerminal "view.terminal" View "Terminal panel" ["mod-`", "mod-`", "alt-f12"];
-    NewTerminal "view.new-terminal" View "New terminal" ["mod-shift-`", "mod-shift-`", ""];
+    ToggleTerminal "view.terminal" View "Terminal panel" ["ctrl-`", "ctrl-`", "alt-f12"];
+    NewTerminal "view.new-terminal" View "New terminal" ["ctrl-shift-`", "ctrl-shift-`", ""];
     Problems "view.problems" View "Problems" ["mod-shift-m", "mod-shift-m", "alt-6"];
     SplitEditor "view.split" View "Open to the side" ["mod-\\", "mod-\\", ""];
     ChooseTheme "view.theme" View "Choose a theme…" ["", "", ""];
@@ -103,8 +103,8 @@ commands! {
     PreviousTab "go.previous-tab" Go "Previous tab" ["ctrl-shift-tab", "ctrl-shift-tab", "ctrl-shift-tab"];
     NextProblem "go.next-problem" Go "Next problem" ["alt-f8", "f8", "f2"];
 
-    Run "build.run" Build "Run" ["mod-f5 f8", "mod-f5", "shift-f10"];
-    RunChecked "build.run-checked" Build "Run with checks" ["mod-shift-f5", "", ""];
+    Run "build.run" Build "Run" ["ctrl-f5 f8", "ctrl-f5", "shift-f10"];
+    RunChecked "build.run-checked" Build "Run with checks" ["ctrl-shift-f5", "", ""];
     BuildOnly "build.build" Build "Build" ["f7", "mod-shift-b", "mod-f9"];
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];

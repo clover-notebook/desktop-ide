@@ -438,20 +438,30 @@ fn about(window: &mut Window, cx: &mut App) {
 
 /// The menus of the system, which a Mac shows at the top of the screen.
 pub fn system_menus() -> Vec<Menu> {
-    menus()
-        .into_iter()
-        .map(|(group, commands)| Menu {
-            name: group.label().into(),
-            items: commands
-                .into_iter()
-                .map(|command| match command {
-                    Some(command) => MenuItem::action(command.label(), Do(command)),
-                    None => MenuItem::separator(),
-                })
-                .collect(),
-            disabled: false,
-        })
-        .collect()
+    // The first menu of a Mac has the name of the app.
+    let app = Menu {
+        name: "Clover Notebook".into(),
+        items: vec![
+            MenuItem::action(Command::About.label(), Do(Command::About)),
+            MenuItem::separator(),
+            MenuItem::action(Command::Settings.label(), Do(Command::Settings)),
+            MenuItem::separator(),
+            MenuItem::action("Quit Clover Notebook", Do(Command::Quit)),
+        ],
+        disabled: false,
+    };
+    let others = menus().into_iter().map(|(group, commands)| Menu {
+        name: group.label().into(),
+        items: commands
+            .into_iter()
+            .map(|command| match command {
+                Some(command) => MenuItem::action(command.label(), Do(command)),
+                None => MenuItem::separator(),
+            })
+            .collect(),
+        disabled: false,
+    });
+    std::iter::once(app).chain(others).collect()
 }
 
 #[cfg(test)]

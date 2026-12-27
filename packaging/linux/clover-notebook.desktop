@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Clover Notebook
+GenericName=C and C++ IDE
+Comment=Write, build and run C and C++ programs
+Exec=clover-notebook %f
+Icon=clover-notebook
+Terminal=false
+Categories=Development;IDE;
+Keywords=c;cpp;c++;compiler;code;editor;
+MimeType=text/x-csrc;text/x-chdr;text/x-c++src;text/x-c++hdr;
+StartupWMClass=clover-notebook
