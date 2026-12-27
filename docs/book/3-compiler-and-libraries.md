@@ -12,13 +12,17 @@ The promise: install the app, press Run, it works. No second download to find, n
 | LLDB                     | The debugger                                         |
 | CMake and Ninja          | Build projects                                       |
 
-The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. The size of the installer isn't measured yet. We expect some hundreds of megabytes.
+The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 340 MB once installed, and about 60 MB of the download. LLDB, CMake and Ninja join when the app uses them.
 
 Is it the same Clang everywhere? Yes, so a warning on Windows is the same on a Mac.
 
 ### Windows
 
 Complete, without Visual Studio. We build on [llvm-mingw](https://github.com/mstorsjo/llvm-mingw), a Clang toolchain that includes the Windows headers and makes normal Windows programs.
+
+We leave out the programs of llvm-mingw under the GPL, such as BusyBox and Make, and those for other processors. `scripts/toolchain.sh` has the list.
+
+The installer is for one user and needs no administrator. An update replaces the app and its compiler, and removing it leaves your projects and settings.
 
 Its limit: ready-made C++ libraries that were built with Visual Studio don't fit it. Someone who needs those can pick Visual Studio's compiler in the settings, if it is installed.
 
