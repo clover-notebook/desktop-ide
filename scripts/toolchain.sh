@@ -20,6 +20,11 @@ if [ "$actual" != "$checksum" ]; then
 fi
 
 unpacked=$(mktemp -d)
-unzip -q "$archive" -d "$unpacked"
+if command -v unzip > /dev/null; then
+  unzip -q "$archive" -d "$unpacked"
+else
+  # Git Bash on Windows has no unzip, but the tar of Windows reads ZIP files.
+  "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$unpacked")"
+fi
 rm -rf "$folder"
 mv "$unpacked/$name" "$folder"
