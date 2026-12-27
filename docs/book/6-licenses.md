@@ -10,14 +10,14 @@ _Decided by Celeste on 26 December 2026: our code MIT, every included part permi
 
 Very little. All the parts we include must have a permissive license: free for any use, also commercial, with no duty to publish your code.
 
-| License                        | Where                              | What it asks                                          |
-| ------------------------------ | ---------------------------------- | ----------------------------------------------------- |
-| MIT, BSD, ISC, Zlib            | Most Rust packages, many libraries | Keep the notice                                       |
-| Apache 2.0                     | GPUI, GPUI Kit, many Rust packages | Keep the notice. Also protects against patent claims  |
-| Apache 2.0 with LLVM exception | Clang, LLD, clangd, LLDB, libc++   | The same, and nothing at all for programs you compile |
-| Unicode, CC0, Boost            | Small packages                     | Keep the notice, or nothing                           |
-| LGPL 2.1                       | About 90 Windows headers from Wine | They stay unchanged. Programs that use them are free  |
-| MPL 2.0                        | Two tools used only while building | Publish changes to those files only. We make none     |
+| License                        | Where                                      | What it asks                                          |
+| ------------------------------ | ------------------------------------------ | ----------------------------------------------------- |
+| MIT, BSD, ISC, Zlib            | Most Rust packages, many libraries         | Keep the notice                                       |
+| Apache 2.0                     | GPUI, GPUI Kit, many Rust packages         | Keep the notice. Also protects against patent claims  |
+| Apache 2.0 with LLVM exception | Clang, LLD, clangd, LLDB, libc++, Wasmtime | The same, and nothing at all for programs you compile |
+| Unicode, CC0, Boost            | Small packages                             | Keep the notice, or nothing                           |
+| LGPL 2.1                       | About 90 Windows headers from Wine         | They stay unchanged. Programs that use them are free  |
+| MPL 2.0                        | Two tools used only while building         | Publish changes to those files only. We make none     |
 
 ## Rules we set
 

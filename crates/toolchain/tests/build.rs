@@ -61,7 +61,7 @@ impl Project {
                 .folder
                 .path()
                 .join("built")
-                .join(format!("{:?}", compiler.family)),
+                .join(format!("{:?} {}", compiler.family, compiler.boxed)),
             stop: &AtomicBool::new(false),
         })
         .unwrap()
@@ -98,7 +98,9 @@ fn output_with(
     };
     let mut path = compiler.library_folders();
     path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+    let (program, arguments) = compiler.launch(program, &Default::default());
     let run = Command::new(program)
+        .args(arguments)
         .env("PATH", std::env::join_paths(path).unwrap())
         .envs(environment)
         .output()
@@ -113,7 +115,12 @@ fn output_with(
 
 fn compilers() -> Vec<Compiler> {
     let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
-    let found = find_all(Path::new(&included));
+    let safe_box = std::env::var_os("CLOVER_SAFE_BOX").unwrap_or_default();
+    let found = find_all(Path::new(&included), Path::new(&safe_box));
+    assert!(
+        safe_box.is_empty() || found.iter().any(|compiler| compiler.boxed),
+        "the safe box doesn't answer"
+    );
     assert!(!found.is_empty(), "the tests need clang or gcc");
     found
 }
@@ -288,51 +295,58 @@ fn builds_every_standard() {
             "#include <cstdio>\nint main() { std::printf(\"%ld\", __cplusplus); return 0; }\n",
         ),
     ]);
-    let compiler = &compilers()[0];
-    for &c_standard in CStandard::ALL {
-        // C90 has no version number, which is an error only there.
-        if c_standard.id().ends_with("90") {
-            continue;
+    let all = compilers();
+    // The best one, and the safe box.
+    for compiler in all
+        .iter()
+        .take(1)
+        .chain(all.iter().skip(1).filter(|one| one.boxed))
+    {
+        for &c_standard in CStandard::ALL {
+            // C90 has no version number, which is an error only there.
+            if c_standard.id().ends_with("90") {
+                continue;
+            }
+            let outcome = project.build(
+                compiler,
+                "main.c",
+                &Options {
+                    c_standard,
+                    ..Options::default()
+                },
+            );
+            let version: u32 = output(compiler, &outcome).parse().unwrap();
+            let year: u32 = c_standard.id()[c_standard.id().len() - 2..]
+                .parse()
+                .unwrap();
+            let expected = if year == 99 {
+                199_901..199_902
+            } else {
+                (2000 + year) * 100..(2001 + year) * 100
+            };
+            // Compilers used a provisional number for C23.
+            assert!(
+                expected.contains(&version) || (year == 23 && version > 201_710),
+                "{c_standard:?}: {version}"
+            );
         }
-        let outcome = project.build(
-            compiler,
-            "main.c",
-            &Options {
-                c_standard,
-                ..Options::default()
-            },
-        );
-        let version: u32 = output(compiler, &outcome).parse().unwrap();
-        let year: u32 = c_standard.id()[c_standard.id().len() - 2..]
-            .parse()
-            .unwrap();
-        let expected = if year == 99 {
-            199_901..199_902
-        } else {
-            (2000 + year) * 100..(2001 + year) * 100
-        };
-        // Compilers used a provisional number for C23.
+        let mut versions = Vec::new();
+        for &cpp_standard in &CppStandard::ALL[..7] {
+            let outcome = project.build(
+                compiler,
+                "main.cpp",
+                &Options {
+                    cpp_standard,
+                    ..Options::default()
+                },
+            );
+            versions.push(output(compiler, &outcome).parse::<u32>().unwrap());
+        }
         assert!(
-            expected.contains(&version) || (year == 23 && version > 201_710),
-            "{c_standard:?}: {version}"
+            versions.is_sorted_by(|newer, older| newer > older),
+            "{versions:?}"
         );
     }
-    let mut versions = Vec::new();
-    for &cpp_standard in &CppStandard::ALL[..7] {
-        let outcome = project.build(
-            compiler,
-            "main.cpp",
-            &Options {
-                cpp_standard,
-                ..Options::default()
-            },
-        );
-        versions.push(output(compiler, &outcome).parse::<u32>().unwrap());
-    }
-    assert!(
-        versions.is_sorted_by(|newer, older| newer > older),
-        "{versions:?}"
-    );
 }
 
 #[test]
@@ -348,7 +362,7 @@ fn checks_stop_at_a_mistake_with_memory() {
     let mut caught = 0;
     for compiler in compilers() {
         // It has no checks for memory there, only for arithmetic.
-        if compiler.family == Family::Gcc && compiler.for_windows {
+        if compiler.family == Family::Gcc && compiler.for_windows || compiler.boxed {
             continue;
         }
         // Some systems install the compiler without its checks.
@@ -373,6 +387,35 @@ fn checks_stop_at_a_mistake_with_memory() {
         caught > 0 || cfg!(windows),
         "no compiler of this computer has the checks"
     );
+}
+
+#[test]
+fn the_safe_box_stops_mistakes_and_keeps_programs_in_their_folder() {
+    let Some(safe_box) = compilers().into_iter().find(|compiler| compiler.boxed) else {
+        return;
+    };
+    let project = Project::new(&[
+        (
+            "sum.c",
+            "#include <stdio.h>\nint main(int count, char **names) {\n  int most = 2147483647;\n  puts(\"before\");\n  most += count;\n  return most;\n}\n",
+        ),
+        (
+            "main.cpp",
+            "#include <fstream>\n#include <iostream>\n#include <stdexcept>\nint main() {\n  std::cout << std::ifstream(\"/etc/hosts\").is_open() << std::ifstream(\"C:/Windows/win.ini\").is_open()\n            << std::ifstream(__FILE__).is_open() << std::endl;\n  throw std::runtime_error(\"nobody catches it\");\n}\n",
+        ),
+    ]);
+    let checked = Options {
+        checks: true,
+        ..Options::default()
+    };
+    let text = output(&safe_box, &project.build(&safe_box, "sum.c", &checked));
+    assert!(text.starts_with("before\n"), "{text}");
+    assert!(text.contains("sum.c:5 in main"), "{text}");
+
+    let outcome = project.build(&safe_box, "main.cpp", &Options::default());
+    let text = output(&safe_box, &outcome);
+    assert!(text.starts_with("000\n"), "{text}");
+    assert!(text.contains("what():  nobody catches it"), "{text}");
 }
 
 #[test]

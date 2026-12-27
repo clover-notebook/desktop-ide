@@ -187,6 +187,15 @@ impl Options {
     }
 
     fn check_flags(&self, compiler: &Compiler) -> Vec<&'static str> {
+        if self.checks && compiler.boxed {
+            // A mistake stops the program, and the box then says where. It has no
+            // checks of memory, but the C++ library looks at every index.
+            return vec![
+                "-fsanitize=undefined",
+                "-fsanitize-trap=undefined",
+                "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE",
+            ];
+        }
         match (self.checks, compiler.family, compiler.for_windows) {
             (false, ..) => Vec::new(),
             // GCC for Windows comes without the libraries for the checks.

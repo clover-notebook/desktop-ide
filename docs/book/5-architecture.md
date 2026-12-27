@@ -41,6 +41,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `workspace` | Files, folders, watching changes, saving safely, recovery, local history, search in files          | 0.1     |
 | `toolchain` | The included compiler, other compilers, options, building                                          | 0.1     |
 | `run`       | Starting programs, terminal, who blocked a program                                                 | 0.1     |
+| `safe-box`  | The program that compiles and runs WebAssembly where Windows blocks new programs                   | 0.1     |
 | `project`   | `clover-project.json`: the programs of a project and how they are built. Later CMake and templates | 0.1     |
 | `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1     |
 | `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1     |

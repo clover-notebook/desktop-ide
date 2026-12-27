@@ -49,6 +49,15 @@ pub fn toolchain() -> PathBuf {
         .unwrap_or_default()
 }
 
+/// Where programs run that Windows blocks. It is a folder of its own, so that it
+/// could also be downloaded later instead of coming with the app.
+pub fn safe_box() -> PathBuf {
+    std::env::var_os("CLOVER_SAFE_BOX")
+        .map(PathBuf::from)
+        .or_else(|| Some(installed()?.join("safe-box")))
+        .unwrap_or_default()
+}
+
 /// A page with the licenses of everything inside the app. `packaging/` makes it.
 pub fn licenses() -> Option<PathBuf> {
     let folder = installed()?;

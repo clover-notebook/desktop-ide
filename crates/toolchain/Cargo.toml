@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 object.workspace = true
 serde.workspace = true
+wasmparser.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

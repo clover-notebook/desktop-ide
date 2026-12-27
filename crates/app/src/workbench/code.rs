@@ -49,7 +49,11 @@ pub struct Use {
 impl Workbench {
     /// Tells clangd what belongs to the open folder and how it is built.
     pub(super) fn set_up_code(&mut self, cx: &mut Context<Self>) {
-        let Some(compiler) = self.compiler(cx).cloned() else {
+        // clangd knows how to ask a compiler of the computer for its headers, but not
+        // the safe box, whose are nearly the same.
+        let own = self.compiler(cx).filter(|compiler| !compiler.boxed);
+        let others = self.runner.compilers.iter().flatten();
+        let Some(compiler) = own.or(others.into_iter().find(|one| !one.boxed)).cloned() else {
             return;
         };
         let user = &settings(cx).build.options;

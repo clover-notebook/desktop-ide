@@ -1,8 +1,11 @@
 //! Finds the compiler: the one that comes with the app first, then the ones
 //! installed on the computer.
 
+use std::collections::BTreeMap;
 use std::env;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
 use crate::language::Language;
@@ -27,9 +30,44 @@ pub struct Compiler {
     /// Such as "x86_64-w64-windows-gnu".
     pub target: String,
     pub for_windows: bool,
+    /// The safe box. Its programs are WebAssembly and only run inside it, so they
+    /// are no new programs for Windows to block. See `crates/safe-box`.
+    pub boxed: bool,
 }
 
 impl Compiler {
+    /// Starts it without options.
+    pub(crate) fn command(&self, language: Language) -> Command {
+        let mut command = process::command(self.for_language(language));
+        if self.boxed {
+            // One program that is both compilers.
+            command.arg(match language {
+                Language::C => "cc",
+                Language::Cpp => "c++",
+            });
+        }
+        command
+    }
+
+    /// What to start to run a program that it built: a file, and what comes
+    /// before the program's own arguments. A program in the box only gets the
+    /// variables given here, none of the computer.
+    pub fn launch(
+        &self,
+        program: &Path,
+        environment: &BTreeMap<String, String>,
+    ) -> (PathBuf, Vec<OsString>) {
+        if !self.boxed {
+            return (program.to_owned(), Vec::new());
+        }
+        let mut arguments = vec!["run".into()];
+        for (name, value) in environment {
+            arguments.extend(["--env".into(), format!("{name}={value}").into()]);
+        }
+        arguments.push(program.into());
+        (self.c.clone(), arguments)
+    }
+
     pub fn for_language(&self, language: Language) -> &Path {
         match language {
             Language::C => &self.c,
@@ -42,7 +80,8 @@ impl Compiler {
             Family::Clang => "Clang",
             Family::Gcc => "GCC",
         };
-        format!("{family} {}", self.version)
+        let place = if self.boxed { " in the safe box" } else { "" };
+        format!("{family} {}{place}", self.version)
     }
 
     /// Folders that programs need in `PATH` to find libraries of the compiler.
@@ -69,14 +108,15 @@ impl Compiler {
             major,
             target: "x86_64-linux-gnu".into(),
             for_windows: false,
+            boxed: false,
         }
     }
 }
 
 /// Every compiler that works, the best one first. It starts each of them once,
-/// so call it away from the window.
-pub fn find_all(included: &Path) -> Vec<Compiler> {
-    let file = |name: &str| format!("{name}{}", env::consts::EXE_SUFFIX);
+/// so call it away from the window. The safe box is the last one, because the
+/// programs of the others can do more.
+pub fn find_all(included: &Path, safe_box: &Path) -> Vec<Compiler> {
     let mut found: Vec<Compiler> = Vec::new();
     let own = included.join("bin");
     let folders = env::var_os("PATH")
@@ -106,7 +146,27 @@ pub fn find_all(included: &Path) -> Vec<Compiler> {
     }
     // Within what the computer has, Clang explains mistakes the way we show them.
     found.sort_by_key(|compiler| (!compiler.included, compiler.family == Family::Gcc));
+    found.extend(find_box(safe_box));
     found
+}
+
+fn find_box(folder: &Path) -> Option<Compiler> {
+    let program = folder.join(file("clover-box"));
+    if !program.is_file() {
+        return None;
+    }
+    let mut command = process::command(&program);
+    command.args(["cc", "-v"]);
+    let text = answer(command)?;
+    let found = describe(&text, program.clone(), program, true)?;
+    Some(Compiler {
+        boxed: true,
+        ..found
+    })
+}
+
+fn file(name: &str) -> String {
+    format!("{name}{}", env::consts::EXE_SUFFIX)
 }
 
 /// Programs opened from the desktop often get a shorter `PATH` than a terminal.
@@ -135,12 +195,13 @@ fn ask(c: PathBuf, cpp: PathBuf, included: bool) -> Option<Compiler> {
     if cfg!(target_os = "macos") && c.starts_with("/usr/bin") && !apple_tools_installed() {
         return None;
     }
+    describe(&answer(command)?, c, cpp, included)
+}
+
+fn answer(command: Command) -> Option<String> {
     let answer = process::run(command, &AtomicBool::new(false)).ok()??;
     let text = format!("{}\n{}", answer.output, answer.errors);
-    if !answer.status.success() {
-        return None;
-    }
-    describe(&text, c, cpp, included)
+    answer.status.success().then_some(text)
 }
 
 pub fn apple_tools_installed() -> bool {
@@ -202,6 +263,7 @@ fn describe(text: &str, c: PathBuf, cpp: PathBuf, included: bool) -> Option<Comp
         major,
         for_windows: target.contains("windows") || target.contains("mingw"),
         target,
+        boxed: false,
     })
 }
 
@@ -234,7 +296,7 @@ mod tests {
 
     #[test]
     fn finds_the_compiler_of_this_computer() {
-        let found = find_all(Path::new("/nowhere"));
+        let found = find_all(Path::new("/nowhere"), Path::new("/nowhere"));
         assert!(!found.is_empty(), "the tests need clang or gcc");
         let mut unique = found.clone();
         unique.dedup_by(|a, b| same_file(&a.c, &b.c));

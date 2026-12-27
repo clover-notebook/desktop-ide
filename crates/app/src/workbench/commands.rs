@@ -112,6 +112,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             &[
                 Some(Run),
                 Some(RunChecked),
+                Some(RunBoxed),
                 Some(Stop),
                 None,
                 Some(BuildOnly),
@@ -352,6 +353,7 @@ impl Workbench {
 
             Command::Run => self.run(Goal::Run, window, cx),
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
+            Command::RunBoxed => self.run(Goal::RunBoxed, window, cx),
             Command::BuildOnly => self.run(Goal::Build, window, cx),
             Command::Stop => self.stop(cx),
             Command::CleanBuild => self.clean_build(window, cx),

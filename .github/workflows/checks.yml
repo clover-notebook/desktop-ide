@@ -51,5 +51,17 @@ jobs:
         run: |
           ./scripts/toolchain.sh toolchain
           echo "CLOVER_TOOLCHAIN=$(cygpath -w "$PWD/toolchain")" >> "$GITHUB_ENV"
+      - name: Make the safe box
+        shell: bash
+        run: |
+          cargo build --locked -p clover-box
+          folder=$PWD/safe-box
+          if [ "$RUNNER_OS" = Windows ]; then
+            ./scripts/safe-box.sh target/debug/clover-box.exe safe-box
+            folder=$(cygpath -w "$folder")
+          else
+            ./scripts/safe-box.sh target/debug/clover-box safe-box
+          fi
+          echo "CLOVER_SAFE_BOX=$folder" >> "$GITHUB_ENV"
       - run: cargo clippy --workspace --all-targets --locked
       - run: cargo test --workspace --locked
