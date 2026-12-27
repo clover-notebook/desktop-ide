@@ -19,7 +19,7 @@ use alacritty_terminal::index::{Column, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
 use alacritty_terminal::term::{Config, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
-use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{Child, CommandBuilder, ExitStatus, MasterPty, PtySize, native_pty_system};
 
 use crate::blocked::StartError;
 use crate::ending::Ending;
@@ -254,7 +254,7 @@ impl Terminal {
             terminal.ended.clone(),
         );
         thread::spawn(move || {
-            let status = child.wait();
+            let status = wait_for_end(&mut *child, process);
             ended.store(true, Ordering::Release);
             lock(&writer).take();
             lock(&master).take();
@@ -509,6 +509,33 @@ fn show_output(
         }
         on_event(Event::Changed);
     }
+}
+
+/// On a Mac, a debugger takes the program over as if it had started it. Waiting for
+/// it then fails until the debugger gives it back, although it still runs.
+fn wait_for_end(
+    child: &mut (dyn Child + Send + Sync),
+    process: Option<u32>,
+) -> std::io::Result<ExitStatus> {
+    loop {
+        let status = child.wait();
+        if status.is_ok() || !process.is_some_and(exists) {
+            return status;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[cfg(unix)]
+fn exists(process: u32) -> bool {
+    use rustix::process::{Pid, test_kill_process};
+    let pid = i32::try_from(process).ok().and_then(Pid::from_raw);
+    pid.is_some_and(|pid| test_kill_process(pid).is_ok())
+}
+
+#[cfg(windows)]
+fn exists(_: u32) -> bool {
+    false
 }
 
 #[cfg(unix)]
