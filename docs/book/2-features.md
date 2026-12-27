@@ -111,7 +111,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Input for a cell, find and replace in all cells                  | W    | done  |
 | Notebooks that use the project's code and libraries              | N    | done  |
 | Cells in the search and replace of the whole project             | W V  | done  |
-| Formulas and diagrams in notes                                   | W    | open  |
+| Formulas and diagrams in notes                                   | W    | done  |
 | Charts, pictures and sound from a cell                           | W    | done  |
 | Charts, pictures and sound from any other program                | W    | open  |
 | Completion, Rename and Go to definition in cells                 | W V  | done  |

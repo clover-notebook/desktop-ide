@@ -20,6 +20,14 @@ ignore-dev-dependencies = true
 # Our own code. The page says its license at the top.
 private = { ignore = true }
 
+# Read the CSS in diagrams. The page links to their source, as the license asks.
+[cssparser]
+accepted = ["MPL-2.0"]
+[cssparser-macros]
+accepted = ["MPL-2.0"]
+[dtoa-short]
+accepted = ["MPL-2.0"]
+
 # Only a part that runs while building uses it, so listing it is more than we must.
 [option-ext]
 accepted = ["MPL-2.0"]

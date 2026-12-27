@@ -15,6 +15,7 @@ clover-debug = { path = "crates/debug" }
 clover-git = { path = "crates/git" }
 clover-github = { path = "crates/github" }
 clover-language = { path = "crates/language" }
+clover-markdown = { path = "crates/markdown" }
 clover-project = { path = "crates/project" }
 clover-run = { path = "crates/run" }
 clover-settings = { path = "crates/settings" }
@@ -32,10 +33,15 @@ embed-resource = "3.0.12"
 gpui-kit = { version = "=1.1.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake", "tree-sitter-markdown", "tree-sitter-bash", "tree-sitter-make", "tree-sitter-python", "tree-sitter-yaml", "tree-sitter-toml"] }
 jiff = "1.1.1"
 lsp-types = "0.97"
+merman = "0.14.0"
 notify = "9.0.1"
 portable-pty = "=0.9.0"
 png = "0.18"
 object = { version = "0.39.1", default-features = false, features = ["read"] }
+ratex-layout = "0.1.16"
+ratex-parser = "0.1.16"
+ratex-svg = { version = "0.1.16", features = ["embed-fonts"] }
+ratex-types = "0.1.16"
 regex = "1"
 rustix = { version = "1", features = ["process"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }

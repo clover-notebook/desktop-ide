@@ -1,0 +1,19 @@
+[package]
+name = "clover-markdown"
+description = "Formulas and diagrams of Markdown texts, drawn as pictures"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+merman.workspace = true
+ratex-layout.workspace = true
+ratex-parser.workspace = true
+ratex-svg.workspace = true
+ratex-types.workspace = true
+serde_json.workspace = true

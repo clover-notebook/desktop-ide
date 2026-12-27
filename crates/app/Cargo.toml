@@ -12,6 +12,7 @@ clover-debug.workspace = true
 clover-git.workspace = true
 clover-github.workspace = true
 clover-language.workspace = true
+clover-markdown.workspace = true
 clover-project.workspace = true
 clover-run.workspace = true
 clover-settings.workspace = true

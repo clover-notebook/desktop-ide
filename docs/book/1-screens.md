@@ -61,6 +61,10 @@ Cells know each other and the files of the project: completion, explanations, mi
 
 ![Completion and the parameters of a function from the project, in a cell](../pictures/notebook-help.webp)
 
+Notes can have formulas and Mermaid diagrams, as on GitHub. They follow the colors of the theme, and a mistake is shown with its reason.
+
+![A note with formulas and a diagram](../pictures/notebook-formulas.webp)
+
 ## Git and GitHub
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.

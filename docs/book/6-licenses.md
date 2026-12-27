@@ -2,22 +2,23 @@
 
 **Our code is MIT, all of it.** You can use, change and sell what is built from it, and anything you make with the app is yours.
 
-_Decided by Celeste on 26 December 2026: our code MIT, every included part permissive, never GPL._
+_Decided by Celeste on 26 December 2026: our code MIT, every included part permissive, never GPL. On 27 December 2026: three small parts under Mozilla's license are fine too, unchanged._
 
 **Every part inside the app can't be MIT.** No C or C++ IDE could be. The compiler is the clearest case: Clang, LLD, clangd and LLDB use the Apache 2.0 license with an exception made for compilers.
 
 ## What that changes in practice
 
-Very little. All the parts we include must have a permissive license: free for any use, also commercial, with no duty to publish your code.
+Very little. All the parts we include are free for any use, also commercial, with no duty to publish your code.
 
-| License                        | Where                                      | What it asks                                          |
-| ------------------------------ | ------------------------------------------ | ----------------------------------------------------- |
-| MIT, BSD, ISC, Zlib            | Most Rust packages, many libraries         | Keep the notice                                       |
-| Apache 2.0                     | GPUI, GPUI Kit, many Rust packages         | Keep the notice. Also protects against patent claims  |
-| Apache 2.0 with LLVM exception | Clang, LLD, clangd, LLDB, libc++, Wasmtime | The same, and nothing at all for programs you compile |
-| Unicode, CC0, Boost            | Small packages                             | Keep the notice, or nothing                           |
-| LGPL 2.1                       | About 90 Windows headers from Wine         | They stay unchanged. Programs that use them are free  |
-| MPL 2.0                        | Two tools used only while building         | Publish changes to those files only. We make none     |
+| License                        | Where                                                          | What it asks                                                       |
+| ------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| MIT, BSD, ISC, Zlib            | Most Rust packages, many libraries                             | Keep the notice                                                    |
+| Apache 2.0                     | GPUI, GPUI Kit, many Rust packages                             | Keep the notice. Also protects against patent claims               |
+| Apache 2.0 with LLVM exception | Clang, LLD, clangd, LLDB, libc++, Wasmtime                     | The same, and nothing at all for programs you compile              |
+| Unicode, CC0, Boost            | Small packages                                                 | Keep the notice, or nothing                                        |
+| LGPL 2.1                       | About 90 Windows headers from Wine                             | They stay unchanged. Programs that use them are free               |
+| MPL 2.0                        | Three parts that read CSS for diagrams, two tools for building | Link to their source, publish changes to their files. We make none |
+| SIL Open Font License          | The fonts for code, texts and formulas                         | Keep the notice and the name of the font                           |
 
 ## Rules we set
 

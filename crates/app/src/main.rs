@@ -32,6 +32,7 @@ mod hints;
 mod history_panel;
 mod line_authors;
 mod look;
+mod markdown;
 mod minimap;
 mod notebook;
 mod palette;
