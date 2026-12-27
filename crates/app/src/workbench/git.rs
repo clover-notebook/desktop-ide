@@ -12,11 +12,13 @@ use gpui_kit::{prelude::*, *};
 
 use super::{Side, Tab, Workbench};
 use crate::ask::{Answer, ask, ask_words, failed, tell};
+use crate::change_marks::{ChangeMarks, ChangeMarksEvent, Source};
 use crate::comparison::Before;
-use crate::document::Stores;
+use crate::document::{Document, Stores};
 use crate::git::{Git, GitEvent};
 use crate::git_panel::{GitPanel, GitPanelEvent};
 use crate::look::{look, u};
+use crate::preferences::settings;
 use crate::widgets::{hint, icon, row, text};
 
 /// A hook can say very much. The terminal shows all of it.
@@ -98,6 +100,7 @@ impl Workbench {
                 });
             }
         }
+        self.follow_all_changes(window, cx);
         // Git has a message ready for a merge.
         let doing = git.read(cx).picture().status.doing;
         if self.git_panel.read(cx).doing != doing {
@@ -177,6 +180,123 @@ impl Workbench {
         }
     }
 
+    pub(super) fn follow_all_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let documents = self.documents();
+        self.changes
+            .retain(|id, _| documents.iter().any(|it| it.entity_id() == *id));
+        for document in documents {
+            self.follow_changes(&document, window, cx);
+        }
+    }
+
+    /// Marks beside the lines of a document what changed since the last commit.
+    pub(super) fn follow_changes(
+        &mut self,
+        document: &Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let id = document.entity_id();
+        let Some(editor) = document.read(cx).editor().cloned() else {
+            return;
+        };
+        let source = self.source_of_changes(document, cx);
+        // A file that is renamed can get a new editor, with other colors.
+        let known = self.changes.get(&id);
+        let known = known.filter(|marks| *marks.read(cx).editor() == editor);
+        let marks = match known {
+            Some(marks) => marks.clone(),
+            None if source.is_none() => {
+                self.changes.remove(&id);
+                return;
+            }
+            None => {
+                let marks = cx.new(|cx| ChangeMarks::new(document, editor, cx));
+                cx.subscribe_in(&marks, window, Self::on_change_marks)
+                    .detach();
+                self.changes.insert(id, marks.clone());
+                marks
+            }
+        };
+        marks.update(cx, |marks, cx| marks.follow(source, cx));
+    }
+
+    fn source_of_changes(&self, document: &Entity<Document>, cx: &App) -> Option<Source> {
+        let document = document.read(cx);
+        if document.untitled || !settings(cx).editor.change_marks {
+            return None;
+        }
+        let git = self.git.read(cx);
+        let status = &git.picture().status;
+        let change = status.changes.iter().find(|it| it.path == document.path);
+        let Before::Committed { repository, name } = self.committed(&document.path, cx)? else {
+            return None;
+        };
+        Some(Source {
+            commit: status.commit.clone()?,
+            committed_name: name?,
+            name: match change {
+                Some(change) => change.name.clone(),
+                None => repository.name_of(&document.path)?,
+            },
+            has_chosen: change.is_some_and(|change| change.chosen.is_some()),
+            is_conflict: change.is_some_and(Change::is_conflict),
+            repository,
+        })
+    }
+
+    fn on_change_marks(
+        &mut self,
+        _: &Entity<ChangeMarks>,
+        event: &ChangeMarksEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ChangeMarksEvent::Choose(choice) = event;
+        let choice = choice.clone();
+        self.git_work(
+            "Choosing",
+            "The choice can't be changed",
+            window,
+            cx,
+            move |git, _| choice.apply(git),
+            |_, (), _, _| {},
+        );
+    }
+
+    /// Does something with one change in the file in front.
+    fn run_change_command(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_forward = command == Command::NextChange;
+        let is_step = is_forward || command == Command::PreviousChange;
+        if let Some(Tab::Comparison(comparison)) = self.active_tab().filter(|_| is_step) {
+            return comparison.update(cx, |comparison, cx| comparison.go(is_forward, cx));
+        }
+        let Some(document) = self.active_document() else {
+            return tell("Open a file first.", window, cx);
+        };
+        let Some(marks) = self.changes.get(&document.entity_id()).cloned() else {
+            return tell("The last commit doesn't have this file.", window, cx);
+        };
+        let done = marks.update(cx, |marks, cx| match command {
+            Command::ChooseChange => marks.choose(cx),
+            Command::UndoChange => marks.undo(window, cx),
+            _ => marks.go(is_forward, window, cx),
+        });
+        if !done {
+            let words = if is_step {
+                "This file is as in the last commit."
+            } else {
+                "Put the cursor in a change first."
+            };
+            tell(words, window, cx);
+        }
+    }
+
     pub(super) fn run_git_command(
         &mut self,
         command: Command,
@@ -205,6 +325,10 @@ impl Workbench {
             Command::Branches => self.show_branches(window, cx),
             Command::NewBranch => self.new_branch(window, cx),
             Command::PutAside => self.put_aside(window, cx),
+            Command::NextChange
+            | Command::PreviousChange
+            | Command::ChooseChange
+            | Command::UndoChange => self.run_change_command(command, window, cx),
             Command::CompareCommitted | Command::UndoFile => {
                 let file = match self.active_tab() {
                     Some(Tab::Document(document)) => document.read(cx).path.clone(),

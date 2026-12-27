@@ -117,9 +117,12 @@ impl LineDecorationProvider for Marks {
 fn line_at(editor: &EditorState, position: Point<Pixels>) -> Option<u32> {
     let hit = editor.hit_test(position)?;
     match hit.area {
-        InputHitArea::Gutter { column, .. } if column != Some(GutterColumn::FoldIcons) => {
-            Some(hit.row? as u32 + 1)
-        }
+        // The marks of changes have clicks of their own.
+        InputHitArea::Gutter {
+            column: Some(GutterColumn::FoldIcons | GutterColumn::Decorations),
+            ..
+        } => None,
+        InputHitArea::Gutter { .. } => Some(hit.row? as u32 + 1),
         _ => None,
     }
 }

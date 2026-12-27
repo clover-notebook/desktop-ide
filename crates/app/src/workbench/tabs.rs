@@ -9,6 +9,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::{Panel, Tab, Workbench};
 use crate::breakpoint_form;
+use crate::change_marks;
 use crate::debug_marks;
 use crate::document::{Content, Document};
 use crate::look::{c, look, u};
@@ -322,6 +323,10 @@ impl Workbench {
                 };
                 let view = view.into_any_element();
                 let view = debug_marks::around(view, document, &self.debugger, options, cx);
+                let view = match self.changes.get(&document.entity_id()) {
+                    Some(marks) => change_marks::around(view, marks),
+                    None => view,
+                };
                 let map = settings(cx).editor.minimap.then(|| minimap(editor, cx));
                 row()
                     .items_stretch()

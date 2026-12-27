@@ -1,8 +1,9 @@
 //! What changed between two texts, line by line.
 
+use std::ops::Range;
 use std::time::Duration;
 
-use similar::{ChangeTag, TextDiff};
+use similar::{ChangeTag, DiffTag, TextDiff};
 
 /// Two long texts with little in common take very long to compare well. After
 /// this, the comparison is still right but shows more lines than needed.
@@ -43,6 +44,59 @@ pub fn patch(before: &str, after: &str) -> Option<String> {
     Some(patch)
 }
 
+/// Lines that differ in one place. Both ranges count from 0, and one of them is
+/// empty where lines are only new or only gone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Part {
+    pub before: Range<usize>,
+    pub after: Range<usize>,
+}
+
+/// Every place where two texts differ, from the top.
+pub fn parts(before: &str, after: &str) -> Vec<Part> {
+    let (before, after) = (lines(before), lines(after));
+    let mut parts: Vec<Part> = Vec::new();
+    for change in compare(&before, &after).ops() {
+        let (tag, before, after) = change.as_tag_tuple();
+        if tag == DiffTag::Equal {
+            continue;
+        }
+        match parts.last_mut() {
+            Some(last) if last.before.end == before.start && last.after.end == after.start => {
+                last.before.end = before.end;
+                last.after.end = after.end;
+            }
+            _ => parts.push(Part { before, after }),
+        }
+    }
+    parts
+}
+
+/// The first text with only some of the changes that lead to the second.
+pub fn with_parts(before: &str, after: &str, wanted: impl Fn(&Part) -> bool) -> String {
+    let parts = parts(before, after);
+    let (before, after) = (lines(before), lines(after));
+    let mut text = String::new();
+    let mut at = 0;
+    for part in parts.iter().filter(|part| wanted(part)) {
+        text.extend(before[at..part.before.start].iter().copied());
+        text.extend(after[part.after.clone()].iter().copied());
+        at = part.before.end;
+    }
+    text.extend(before[at..].iter().copied());
+    text
+}
+
+/// Whether two ranges of lines in the same text are about the same place. An empty
+/// one is between two lines and belongs to both.
+pub fn meet(one: &Range<usize>, other: &Range<usize>) -> bool {
+    if one.is_empty() || other.is_empty() {
+        one.start <= other.end && other.start <= one.end
+    } else {
+        one.start < other.end && other.start < one.end
+    }
+}
+
 /// `similar` would also end a line at a single `\r`, which patches can't express.
 fn lines(text: &str) -> Vec<&str> {
     text.split_inclusive('\n').collect()
@@ -80,6 +134,39 @@ mod tests {
             patch("a\rb\n", "a\rc\n").unwrap(),
             "--- a/file\n+++ b/file\n@@ -1 +1 @@\n-a\rb\n+a\rc\n"
         );
+    }
+
+    #[test]
+    fn finds_the_places_that_differ() {
+        let part = |before, after| Part { before, after };
+        assert_eq!(parts("a\n", "a\n"), []);
+        assert_eq!(
+            parts("a\nb\nc\nd\ne\n", "new\na\nB\nB2\nc\nd"),
+            [part(0..0, 0..1), part(1..2, 2..4), part(3..5, 5..6)]
+        );
+        // The last line only lost its end.
+        assert_eq!(parts("a\nb\n", "a\nb"), [part(1..2, 1..2)]);
+        assert_eq!(parts("", "a\n"), [part(0..0, 0..1)]);
+    }
+
+    #[test]
+    fn takes_some_of_the_changes() {
+        let (before, after) = ("a\nb\nc\nd\ne", "new\na\nB\nc\ne\nf\n");
+        assert_eq!(with_parts(before, after, |_| false), before);
+        assert_eq!(with_parts(before, after, |_| true), after);
+        let one = |line| with_parts(before, after, |part| part.after.start == line);
+        assert_eq!(one(0), "new\na\nb\nc\nd\ne");
+        assert_eq!(one(2), "a\nB\nc\nd\ne");
+        assert_eq!(one(4), "a\nb\nc\ne\nf\n");
+    }
+
+    #[test]
+    fn knows_what_is_in_the_same_place() {
+        assert!(meet(&(2..4), &(3..9)));
+        assert!(!meet(&(2..4), &(4..9)));
+        assert!(meet(&(4..4), &(4..9)));
+        assert!(meet(&(2..4), &(4..4)));
+        assert!(!meet(&(2..4), &(5..5)));
     }
 
     #[test]

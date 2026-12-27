@@ -144,6 +144,19 @@ impl Comparison {
         self.refresh(Duration::ZERO, cx);
     }
 
+    /// Goes to the next change, or to the one before.
+    pub fn go(&self, forward: bool, cx: &mut Context<Self>) {
+        if let Shown::Changes(state, _) = &self.shown {
+            state.update(cx, |state, cx| {
+                if forward {
+                    state.next_change(cx);
+                } else {
+                    state.previous_change(cx);
+                }
+            });
+        }
+    }
+
     /// The file or the last commit is another one now.
     pub fn look_again(&mut self, cx: &mut Context<Self>) {
         self.refresh(Duration::ZERO, cx);

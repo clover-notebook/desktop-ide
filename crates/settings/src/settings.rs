@@ -73,6 +73,8 @@ pub struct Editor {
     pub parameter_hints: bool,
     pub format_on_save: bool,
     pub compare_side_by_side: bool,
+    /// What differs from the last commit, beside the lines.
+    pub change_marks: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,6 +164,7 @@ impl Default for Editor {
             parameter_hints: true,
             format_on_save: false,
             compare_side_by_side: true,
+            change_marks: true,
         }
     }
 }

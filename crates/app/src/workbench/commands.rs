@@ -157,6 +157,11 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Branches),
                 Some(NewBranch),
                 None,
+                Some(NextChange),
+                Some(PreviousChange),
+                Some(ChooseChange),
+                Some(UndoChange),
+                None,
                 Some(CompareCommitted),
                 Some(UndoFile),
                 Some(PutAside),
@@ -427,6 +432,10 @@ impl Workbench {
             | Command::NewBranch
             | Command::CompareCommitted
             | Command::UndoFile
+            | Command::NextChange
+            | Command::PreviousChange
+            | Command::ChooseChange
+            | Command::UndoChange
             | Command::PutAside => self.run_git_command(command, window, cx),
             Command::LookForUpdates => self.look_now(window, cx),
             Command::Licenses => match places::licenses() {
