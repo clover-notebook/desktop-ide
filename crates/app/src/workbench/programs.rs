@@ -1,9 +1,17 @@
-//! The programs of a project: which one Run starts, and what it gets.
+//! The programs of a project: which one Run starts, what it gets, and keeping it
+//! whole when files move.
 
-use std::path::Path;
+use std::cell::Cell;
+use std::fs;
+use std::path::{Path, PathBuf};
 
+use clover_project::includes::Move;
 use clover_project::{FILE_NAME, Program, Project, inside, within};
 use clover_settings::commands::Command;
+
+use clover_toolchain::language;
+use clover_workspace::files::new_path;
+use clover_workspace::text;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -13,7 +21,7 @@ use super::Workbench;
 use super::run::Target;
 use crate::ask::{failed, tell};
 use crate::look::{c, look, u};
-use crate::preferences::Do;
+use crate::preferences::{Do, settings};
 use crate::program_form;
 
 /// How many letters of a program's name fit beside Run.
@@ -228,6 +236,89 @@ impl Workbench {
         {
             failed(format!("{FILE_NAME} can't be changed: {error}"), window, cx);
         }
+    }
+
+    /// Files that include something name its place. After a move, those that would
+    /// not find it anymore get the new one.
+    pub(super) fn repair_includes(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let project = clover_project::load(&folder).unwrap_or_default();
+        let options = project.options(&folder, &settings(cx).build.options);
+        let after: Vec<PathBuf> = options
+            .include_folders
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        let mut before: Vec<_> = after
+            .iter()
+            .map(|path| new_path(path, to, from).unwrap_or(path.clone()))
+            .collect();
+        // This folder counts without being named, until it has another name.
+        if project.include.is_none() && from == folder.join("include") {
+            before.insert(0, from.to_owned());
+        }
+        let change = Move {
+            from: from.to_owned(),
+            to: to.to_owned(),
+            before,
+            after,
+        };
+        let files: Vec<_> = self
+            .files
+            .iter()
+            .filter(|path| language::of_source(path).is_some() || language::is_header(path))
+            .map(|path| new_path(path, from, to).unwrap_or(path.clone()))
+            .collect();
+        // What is written but not saved is only in the editors.
+        let open: Vec<_> = self
+            .documents()
+            .iter()
+            .map(|document| document.read(cx).path.clone())
+            .collect();
+        let looking = change.clone();
+        let work = cx.background_executor().spawn(async move {
+            let needs_repair = |path: &PathBuf| {
+                open.contains(path)
+                    || fs::read(path)
+                        .ok()
+                        .and_then(|bytes| text::decode(&bytes))
+                        .is_some_and(|text| looking.repair(path, &text.source).is_some())
+            };
+            files.into_iter().filter(needs_repair).collect::<Vec<_>>()
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let files = work.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let count = Cell::new(0);
+                let repair = |path: &Path, text: &str| {
+                    let repaired = change.repair(path, text)?;
+                    count.set(count.get() + 1);
+                    Some(repaired)
+                };
+                let failures = this.change_files(&files, repair, window, cx);
+                if !failures.is_empty() {
+                    let words = "The #include lines in these files still name the old place.";
+                    return failed(format!("{words} {}", failures.join(", ")), window, cx);
+                }
+                match count.get() {
+                    0 => {}
+                    1 => tell("Updated the #include lines of 1 file.", window, cx),
+                    count => {
+                        let words = format!("Updated the #include lines of {count} files.");
+                        tell(words, window, cx)
+                    }
+                }
+            });
+        })
+        .detach();
     }
 }
 
