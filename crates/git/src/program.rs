@@ -74,9 +74,23 @@ impl Problem {
         self.says(&["is not fully merged"])
     }
 
+    /// A commit would have nothing in it.
+    pub fn changes_nothing(&self) -> bool {
+        self.says(&[
+            "is now empty",
+            "nothing to commit",
+            "nothing added to commit",
+        ])
+    }
+
     /// Two lines of commits changed the same places.
     pub fn is_conflict(&self) -> bool {
-        self.says(&["CONFLICT", "could not apply", "fix conflicts"])
+        self.says(&[
+            "CONFLICT",
+            "could not apply",
+            "could not revert",
+            "fix conflicts",
+        ])
     }
 }
 

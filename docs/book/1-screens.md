@@ -67,6 +67,10 @@ Marks beside the line numbers show what changed since the last commit: green is 
 
 ![A change shown under its lines](../pictures/change-marks.webp)
 
+Commits opens from the Git panel. Lines show where branches begin and meet. A right click on a commit has everything that can be done with it.
+
+![The commits with their lines](../pictures/commits.webp)
+
 ## Settings
 
 Groups on the left, search on top. Everything can also be edited as a text file and shared between computers. All the fun is in one place, with one switch to turn it off.

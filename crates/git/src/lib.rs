@@ -7,6 +7,7 @@
 
 pub mod branches;
 pub mod changes;
+pub mod graph;
 pub mod log;
 pub mod program;
 pub mod status;

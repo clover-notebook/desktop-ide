@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use clover_git::log::{Commit, Touched};
 use clover_git::program::Repository;
+use clover_git::status::Kind;
 use clover_workspace::compare::{self, Change};
 use clover_workspace::history::Version;
 use clover_workspace::text;
@@ -35,13 +37,19 @@ pub enum Before {
         repository: Arc<Repository>,
         name: Option<String>,
     },
+    /// What one commit changed. The text now doesn't count.
+    Commit {
+        repository: Arc<Repository>,
+        commit: Arc<Commit>,
+        touched: Touched,
+    },
 }
 
 impl Before {
     pub fn version(&self) -> Option<&Version> {
         match self {
             Self::Version(version) => Some(version),
-            Self::Committed { .. } => None,
+            Self::Committed { .. } | Self::Commit { .. } => None,
         }
     }
 
@@ -56,11 +64,35 @@ impl Before {
             Self::Committed {
                 repository,
                 name: Some(name),
-            } => {
-                let bytes = repository.file_at("HEAD", name);
-                decode(&bytes.map_err(|problem| problem.to_string())?)
-            }
+            } => read_at(repository, "HEAD", name),
+            Self::Commit {
+                repository,
+                commit,
+                touched,
+            } => match commit.parents.first() {
+                Some(parent) if touched.kind != Kind::Added => {
+                    let name = touched.before.as_ref().unwrap_or(&touched.name);
+                    read_at(repository, parent, name)
+                }
+                _ => Ok(String::new()),
+            },
         }
+    }
+
+    /// The text after it, if that isn't the one now.
+    fn read_after(&self) -> Option<Result<String, String>> {
+        let Self::Commit {
+            repository,
+            commit,
+            touched,
+        } = self
+        else {
+            return None;
+        };
+        Some(match touched.kind {
+            Kind::Deleted => Ok(String::new()),
+            _ => read_at(repository, &commit.id, &touched.name),
+        })
     }
 }
 
@@ -108,6 +140,7 @@ impl Comparison {
         match &self.before {
             Before::Version(version) => format!("{name}, {}", clock(version.when)),
             Before::Committed { .. } => format!("{name}, changes"),
+            Before::Commit { commit, .. } => format!("{name}, {}", commit.short()),
         }
     }
 
@@ -133,7 +166,8 @@ impl Comparison {
 
     /// Compares with the text of an open file from now on.
     pub fn follow(&mut self, document: Option<&Entity<Document>>, cx: &mut Context<Self>) {
-        self.document = document.map(|document| {
+        let is_about_now = !matches!(self.before, Before::Commit { .. });
+        self.document = document.filter(|_| is_about_now).map(|document| {
             let events = cx.subscribe(document, |this, _, event, cx| {
                 if matches!(event, DocumentEvent::Changed | DocumentEvent::Saved) {
                     this.refresh(WAIT, cx);
@@ -179,6 +213,12 @@ impl Comparison {
             };
             let work = cx.background_executor().spawn(async move {
                 let earlier = before.read()?;
+                if let Some(after) = before.read_after() {
+                    let after = after?;
+                    let shown = if after.is_empty() { &earlier } else { &after };
+                    let language = crate::document::language_name(&file, shown);
+                    return difference(&earlier, &after, language);
+                }
                 let (now, language) = match open {
                     Some((source, language)) => (source, language),
                     // Deleting a file is a change too.
@@ -192,17 +232,9 @@ impl Comparison {
                         (source, language)
                     }
                 };
-                let Some(patch) = compare::patch(&earlier, &now) else {
-                    return Ok(None);
-                };
-                let files = DiffFile::parse(&patch).map_err(|error| error.to_string())?;
-                let files: Vec<_> = files
-                    .into_iter()
-                    .map(|file| file.with_language(language))
-                    .collect();
-                Ok(Some((files, compare::count(&earlier, &now))))
+                difference(&earlier, &now, language)
             });
-            let found: Result<_, String> = work.await;
+            let found = work.await;
             let _ = this.update(cx, |this, cx| {
                 this.shown = match (found, &this.shown) {
                     (Err(error), _) => Shown::Failed(error),
@@ -253,6 +285,7 @@ impl Comparison {
             }
             Before::Committed { name: None, .. } => "New since the last commit".to_owned(),
             Before::Committed { .. } => "Changes since the last commit".to_owned(),
+            Before::Commit { commit, .. } => format!("{}: {}", commit.short(), commit.subject),
         };
         let changes = match &self.shown {
             Shown::Changes(state, change) => Some((state.clone(), *change)),
@@ -320,6 +353,12 @@ impl Comparison {
                             .on_click(event(ComparisonEvent::UndoAll)),
                     )
                 }),
+            Before::Commit { .. } => bar.when(self.file.is_file(), |bar| {
+                bar.child(
+                    quiet_button("open", "pencil", "Open the file", cx)
+                        .on_click(event(ComparisonEvent::ShowFile)),
+                )
+            }),
         }
         .into_any_element()
     }
@@ -333,8 +372,24 @@ fn mode(cx: &App) -> DiffMode {
     }
 }
 
+type Difference = Option<(Vec<DiffFile>, Change)>;
+
+fn difference(before: &str, after: &str, language: &'static str) -> Result<Difference, String> {
+    let Some(patch) = compare::patch(before, after) else {
+        return Ok(None);
+    };
+    let files = DiffFile::parse(&patch).map_err(|error| error.to_string())?;
+    let files = files.into_iter().map(|file| file.with_language(language));
+    Ok(Some((files.collect(), compare::count(before, after))))
+}
+
 fn read(bytes: std::io::Result<Vec<u8>>) -> Result<String, String> {
     decode(&bytes.map_err(|error| error.to_string())?)
+}
+
+fn read_at(repository: &Repository, commit: &str, name: &str) -> Result<String, String> {
+    let bytes = repository.file_at(commit, name);
+    decode(&bytes.map_err(|problem| problem.to_string())?)
 }
 
 fn decode(bytes: &[u8]) -> Result<String, String> {
@@ -355,6 +410,9 @@ impl Render for Comparison {
             Shown::Looking => div().into_any_element(),
             Shown::Same if self.before.is_committed() => {
                 note("The file is the same as in the last commit.".into())
+            }
+            Shown::Same if matches!(self.before, Before::Commit { .. }) => {
+                note("The text is the same. Only its name or its place changed.".into())
             }
             Shown::Same => note("The file is the same as in this version.".into()),
             Shown::Failed(error) => note(format!("This file can't be compared: {error}.")),
