@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use gpui_kit::{App, AssetSource, Result, SharedString};
+use gpui_kit::{AssetSource, Result, SharedString};
 
 /// Icons from Lucide, one file each in `assets/icons`.
 macro_rules! icons {
@@ -46,24 +46,5 @@ impl AssetSource for Assets {
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         gpui_kit::assets::Assets.list(path)
-    }
-}
-
-pub const INTERFACE_FONT: &str = "Inter";
-pub const CODE_FONT: &str = "JetBrains Mono";
-
-pub fn load_fonts(cx: &App) {
-    macro_rules! fonts {
-        ($($name:literal)+) => {
-            vec![$(Cow::Borrowed(include_bytes!(concat!("../assets/fonts/", $name, ".ttf")).as_slice()),)+]
-        };
-    }
-    let fonts = fonts! {
-        "Inter-Regular" "Inter-Medium" "Inter-SemiBold" "Inter-Bold" "JetBrainsMono-Regular"
-        "JetBrainsMono-Italic" "JetBrainsMono-Bold" "JetBrainsMono-BoldItalic"
-    };
-    // Without them the system's own fonts are used, which is no reason to stop.
-    if let Err(error) = cx.text_system().add_fonts(fonts) {
-        eprintln!("The fonts can't be loaded: {error}");
     }
 }

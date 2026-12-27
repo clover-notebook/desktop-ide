@@ -10,7 +10,7 @@ use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::*;
 use serde_json::json;
 
-use crate::assets::{CODE_FONT, INTERFACE_FONT};
+use crate::fonts::{CODE_FONT, INTERFACE_FONT};
 use crate::preferences::Preferences;
 
 /// What drawing needs to know, worked out once for each change of the settings.
@@ -50,9 +50,9 @@ pub fn zoom(cx: &App) -> f32 {
     f32::from(cx.global::<Preferences>().settings.appearance.zoom) / 100.
 }
 
-pub fn code_font(settings: &Settings) -> Font {
+pub fn code_font(settings: &Settings, cx: &App) -> Font {
     let on = u32::from(settings.editor.ligatures);
-    let mut font = font(settings.editor.font.clone());
+    let mut font = font(crate::fonts::existing(&settings.editor.font, cx));
     font.features = FontFeatures(Arc::new(vec![("calt".into(), on), ("liga".into(), on)]));
     font.fallbacks = Some(FontFallbacks::from_fonts(vec![CODE_FONT.into()]));
     font
@@ -66,13 +66,14 @@ pub fn system_is_dark(cx: &App) -> bool {
 }
 
 pub fn apply(settings: &Settings, cx: &mut App) {
+    crate::fonts::load_code_font(&settings.editor.font, cx);
     let system_is_dark = system_is_dark(cx);
     let theme = settings.theme(system_is_dark);
     let palette = settings.palette(system_is_dark);
     let look = Look {
         palette,
         dark: theme.dark,
-        code_font: code_font(settings),
+        code_font: code_font(settings, cx),
         art: settings.appearance.ascii_art,
         motion: match settings.appearance.motion {
             Motion::Off => 0.,
@@ -101,7 +102,7 @@ pub fn apply(settings: &Settings, cx: &mut App) {
     Theme::update(cx, |theme| {
         theme.font_family = INTERFACE_FONT.into();
         theme.font_size = px(16. * zoom);
-        theme.mono_font_family = settings.editor.font.clone().into();
+        theme.mono_font_family = look.code_font.family.clone();
         theme.mono_font_size = px(f32::from(settings.editor.font_size) * zoom);
         theme.radius = px(7.);
         theme.radius_lg = px(14.);

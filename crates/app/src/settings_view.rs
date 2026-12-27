@@ -13,6 +13,7 @@ use gpui_kit::component::setting::{
 };
 use gpui_kit::{prelude::*, *};
 
+use crate::fonts::{self, CODE_FONTS};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{self, change, settings};
 use crate::widgets::{column, heading, quiet_button, row, text};
@@ -232,7 +233,66 @@ fn appearance() -> SettingPage {
         .groups([theme, window])
 }
 
+/// Every font shows itself, because a name says little about it.
+fn font_cards(cx: &mut App) -> Div {
+    fonts::load_all_code_fonts(cx);
+    let look = look(cx).clone();
+    let chosen = settings(cx).editor.font.clone();
+    let cards = CODE_FONTS.iter().map(|font| {
+        let on = chosen == font.name;
+        let hover = c(look.hover);
+        let mut sample = look.code_font.clone();
+        sample.family = font.name.into();
+        column()
+            .id(font.name)
+            .w(u(216.))
+            .p(u(12.))
+            .gap(u(6.))
+            .rounded(u(10.))
+            .border_1()
+            .border_color(c(if on { look.accent } else { look.line }))
+            .when(on, |card| card.bg(c(look.accent).opacity(0.1)))
+            .when(!on, |card| card.hover(move |style| style.bg(hover)))
+            .role(Role::RadioButton)
+            .aria_label(font.name)
+            .child(text("if (a != 0) i -> Il1O0;", 13., look.code).font(sample))
+            .child(
+                row()
+                    .gap(u(8.))
+                    .child(text(font.name, 12., if on { look.fg } else { look.muted }))
+                    .when(font.ligatures, |line| {
+                        line.child(text("ligatures", 11., look.hint))
+                    }),
+            )
+            .on_click(move |_, _, cx| {
+                change(cx, |values| values.editor.font = font.name.into());
+            })
+    });
+    row().flex_wrap().gap(u(10.)).children(cards)
+}
+
 fn editor() -> SettingPage {
+    let font = SettingGroup::new()
+        .title("Font")
+        .item(
+            SettingItem::render(|_, _, cx| font_cards(cx))
+                .keywords(CODE_FONTS.iter().map(|font| font.name)),
+        )
+        .item(item(
+            "Another font",
+            "The name of any font on this computer. Without such a font, JetBrains Mono is used.",
+            SettingField::input(
+                |cx| settings(cx).editor.font.clone().into(),
+                |name: SharedString, cx| {
+                    let name = match name.trim() {
+                        "" => fonts::CODE_FONT,
+                        name => name,
+                    };
+                    change(cx, |values| values.editor.font = name.into());
+                },
+            )
+            .default_value(fonts::CODE_FONT),
+        ));
     let text = SettingGroup::new()
         .title("Text")
         .item(number(
@@ -335,7 +395,7 @@ fn editor() -> SettingPage {
             |values| values.editor.live_problems,
             |values, on| values.editor.live_problems = on,
         ));
-    SettingPage::new("Editor").groups([text, indentation, help, around])
+    SettingPage::new("Editor").groups([font, text, indentation, help, around])
 }
 
 fn files() -> SettingPage {
