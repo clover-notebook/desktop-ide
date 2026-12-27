@@ -86,6 +86,7 @@ commands! {
     ToggleTerminal "view.terminal" View "Terminal panel" ["ctrl-`", "ctrl-`", "alt-f12"];
     History "view.history" View "History of the file" ["", "", ""];
     NewTerminal "view.new-terminal" View "New terminal" ["ctrl-shift-`", "ctrl-shift-`", ""];
+    TerminalWindow "view.terminal-window" View "Terminal in its own window" ["", "", ""];
     Problems "view.problems" View "Problems" ["mod-shift-m", "mod-shift-m", "alt-6"];
     SplitEditor "view.split" View "Open to the side" ["mod-\\", "mod-\\", ""];
     ChooseTheme "view.theme" View "Choose a theme…" ["", "", ""];

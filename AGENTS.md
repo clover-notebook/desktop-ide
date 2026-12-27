@@ -71,7 +71,7 @@ scripts/safe-box.sh target/release/clover-box safe-box
 
 **How the colors work:** `crates/settings/src/themes.rs` has the themes. `colors.rs` beside it lists the few colors that people can change and derives the others from them, so a new color of the interface has to work with all of these choices too. The settings file only has the changed ones, for each theme apart.
 
-**How a terminal works:** `portable-pty` starts the program and `alacritty_terminal` keeps the screen. On Windows, the end of the output only comes once our side of the terminal is closed, so it is closed when the program ends.
+**How a terminal works:** `portable-pty` starts the program and `alacritty_terminal` keeps the screen. On Windows, the end of the output only comes once our side of the terminal is closed, so it is closed when the program ends. `workbench/apart.rs` shows the terminals in a window of their own, which only draws what the main window owns. Commands always run in the main window, so one whose result shows there brings it to the front.
 
 ## Code
 

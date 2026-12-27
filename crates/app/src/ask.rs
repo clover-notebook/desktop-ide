@@ -42,6 +42,14 @@ impl Answer {
     }
 }
 
+/// A question is easy to miss behind another window of the app.
+pub fn come_forward(window: &mut Window, cx: &App) {
+    let other = |active: AnyWindowHandle| active != window.window_handle();
+    if cx.active_window().is_some_and(other) {
+        window.activate_window();
+    }
+}
+
 pub fn ask(
     title: impl Into<SharedString>,
     detail: impl Into<SharedString>,
@@ -49,6 +57,7 @@ pub fn ask(
     window: &mut Window,
     cx: &mut App,
 ) {
+    come_forward(window, cx);
     let (title, detail) = (title.into(), detail.into());
     let focus: Vec<_> = answers
         .iter()

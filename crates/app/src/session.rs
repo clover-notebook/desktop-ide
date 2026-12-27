@@ -22,6 +22,8 @@ pub struct Session {
     pub trusted: Vec<PathBuf>,
     pub sidebar_width: Option<f32>,
     pub panel_height: Option<f32>,
+    /// The width and the height of the window of the terminals.
+    pub terminal_window: Option<(f32, f32)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
