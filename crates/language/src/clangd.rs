@@ -10,9 +10,11 @@ use lsp_types::{
     ClientCapabilities, CodeActionClientCapabilities, CodeActionKind, CodeActionKindLiteralSupport,
     CodeActionLiteralSupport, CompletionClientCapabilities, CompletionItemCapability,
     DocumentSymbolClientCapabilities, GeneralClientCapabilities, HoverClientCapabilities,
-    InitializeParams, MarkupKind, PositionEncodingKind, PublishDiagnosticsClientCapabilities,
-    RenameClientCapabilities, TextDocumentClientCapabilities, Uri, WindowClientCapabilities,
-    WorkspaceClientCapabilities, WorkspaceEditClientCapabilities, WorkspaceFolder,
+    InitializeParams, MarkupKind, ParameterInformationSettings, PositionEncodingKind,
+    PublishDiagnosticsClientCapabilities, RenameClientCapabilities,
+    SignatureHelpClientCapabilities, SignatureInformationSettings, TextDocumentClientCapabilities,
+    Uri, WindowClientCapabilities, WorkspaceClientCapabilities, WorkspaceEditClientCapabilities,
+    WorkspaceFolder,
 };
 
 use crate::server::{Event, Server};
@@ -120,6 +122,16 @@ fn hello(folder: &Path) -> InitializeParams {
         }),
         hover: Some(HoverClientCapabilities {
             content_format: Some(markup),
+            ..Default::default()
+        }),
+        signature_help: Some(SignatureHelpClientCapabilities {
+            signature_information: Some(SignatureInformationSettings {
+                documentation_format: Some(vec![MarkupKind::PlainText]),
+                parameter_information: Some(ParameterInformationSettings {
+                    label_offset_support: Some(true),
+                }),
+                active_parameter_support: Some(true),
+            }),
             ..Default::default()
         }),
         code_action: Some(CodeActionClientCapabilities {

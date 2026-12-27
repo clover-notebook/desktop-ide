@@ -13,6 +13,7 @@ mod document;
 mod edits;
 mod explorer;
 mod fuzzy;
+mod hints;
 mod look;
 mod minimap;
 mod palette;

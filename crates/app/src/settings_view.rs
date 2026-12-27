@@ -14,7 +14,6 @@ use gpui_kit::component::setting::{
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u, zoom};
-use crate::palette::is_available;
 use crate::preferences::{self, change, settings};
 use crate::widgets::{column, heading, quiet_button, row, text};
 
@@ -319,6 +318,12 @@ fn editor() -> SettingPage {
             |values, on| values.editor.hover_info = on,
         ))
         .item(switch(
+            "Show parameters",
+            "What a function wants while you call it. Ctrl, Shift and Space ask for it at any time.",
+            |values| values.editor.parameter_hints,
+            |values, on| values.editor.parameter_hints = on,
+        ))
+        .item(switch(
             "Show mistakes",
             "Before you build. When this is off, they appear after a build.",
             |values| values.editor.live_problems,
@@ -340,6 +345,12 @@ fn files() -> SettingPage {
             ],
             |values| values.files.auto_save,
             |values, when| values.files.auto_save = when,
+        ))
+        .item(switch(
+            "Format C and C++",
+            "Only when you save yourself. The style comes from the project's .clang-format file, if it has one.",
+            |values| values.editor.format_on_save,
+            |values, on| values.editor.format_on_save = on,
         ))
         .item(switch(
             "Remove spaces at the ends of lines",
@@ -490,7 +501,7 @@ fn shortcuts() -> SettingPage {
             let mac = cfg!(target_os = "macos");
             let mut rows = column().w_full();
             let mut group = None;
-            for &command in Command::ALL.iter().filter(|&&command| is_available(command)) {
+            for &command in Command::ALL {
                 let keys = settings(cx).shortcuts.keys(command);
                 if keys.is_empty() {
                     continue;

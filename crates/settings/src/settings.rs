@@ -67,6 +67,7 @@ pub struct Editor {
     pub completion: bool,
     pub hover_info: bool,
     pub live_problems: bool,
+    pub parameter_hints: bool,
     pub format_on_save: bool,
 }
 
@@ -150,6 +151,7 @@ impl Default for Editor {
             completion: true,
             hover_info: true,
             live_problems: true,
+            parameter_hints: true,
             format_on_save: false,
         }
     }

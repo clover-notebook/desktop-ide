@@ -4,6 +4,7 @@
 pub mod clangd;
 pub mod convert;
 pub mod database;
+pub mod format;
 pub mod server;
 
 pub use lsp_types;

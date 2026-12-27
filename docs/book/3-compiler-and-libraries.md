@@ -8,7 +8,7 @@ The promise: install the app, press Run, it works. No second download to find, n
 | ------------------------ | ---------------------------------------------------- |
 | Clang and LLD            | Compile and link C and C++                           |
 | libc++ and the C library | The standard libraries, the same C++ on every system |
-| clangd                   | Completion, errors while typing, rename              |
+| clangd                   | Completion, errors while typing, rename, formatting  |
 | LLDB                     | The debugger                                         |
 | CMake and Ninja          | Build projects                                       |
 

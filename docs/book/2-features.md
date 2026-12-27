@@ -28,7 +28,7 @@ The base has to be excellent, because everything stands on it.
 | Mistakes shown while you type, what a name means under the pointer, corrections with one click                | W V C | done    |
 | The safe box: run a program when Windows refuses it                                                           | N     | open    |
 | Completion, go to definition, find references, rename across files                                            | W V C | done    |
-| Parameter hints, formatting                                                                                   | W V C | open    |
+| Parameter hints, formatting of a file, of some lines or when you save, in the style of the project            | W V C | done    |
 | Search and replace in all files, and search everything with Ctrl K                                            | W V C | done    |
 | The 13 themes, animation speed, plants and scenes                                                             | W     | done    |
 | Your own colors, 9 code fonts, ligatures, liquid glass                                                        | W     | in part |

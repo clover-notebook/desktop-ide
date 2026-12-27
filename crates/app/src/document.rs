@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use clover_language::format::same_letter;
 use clover_settings::settings::AutoSave;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
@@ -493,10 +494,30 @@ impl Document {
 
     /// Puts in another text as an edit that can be undone.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.put(text, same_place, window, cx);
+    }
+
+    /// The same for text that only has other spaces and lines.
+    pub fn set_layout(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.put(text, same_letter, window, cx);
+        let tabs = tabs(&self.source(cx), cx);
+        self.tabs = tabs;
+        if let Some(editor) = self.editor() {
+            editor.update(cx, |editor, cx| editor.set_tab_size(tabs, cx));
+        }
+    }
+
+    fn put(
+        &mut self,
+        text: String,
+        place: fn(&str, &str, usize) -> usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(editor) = self.editor().cloned() {
             editor.update(cx, |editor, cx| {
                 let before = editor.text().to_string();
-                let cursor = same_place(&before, &text, editor.cursor());
+                let cursor = place(&before, &text, editor.cursor());
                 let scroll = editor.scroll_offset();
                 editor.replace_all(text, window, cx);
                 editor.set_selected_range(cursor..cursor, cx);
@@ -599,7 +620,7 @@ fn tell_if_failed(done: std::io::Result<()>, cx: &mut Context<Document>) {
     }
 }
 
-fn tabs(source: &str, cx: &App) -> TabSize {
+pub fn tabs(source: &str, cx: &App) -> TabSize {
     let settings = &settings(cx).editor;
     let width = usize::from(settings.tab_width);
     let usual = if settings.spaces {

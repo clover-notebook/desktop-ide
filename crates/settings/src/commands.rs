@@ -77,6 +77,7 @@ commands! {
     MoveLineDown "edit.move-down" Edit "Move line down" ["alt-down", "alt-down", "alt-shift-down"];
     Format "edit.format" Edit "Format code" ["alt-shift-f", "alt-shift-f", "mod-alt-l"];
     Complete "edit.complete" Edit "Complete name" ["ctrl-space", "ctrl-space", "ctrl-space"];
+    ShowParameters "edit.parameters" Edit "Show parameters" ["ctrl-shift-space", "ctrl-shift-space", "ctrl-shift-space"];
     ShowFixes "edit.fixes" Edit "Show corrections" ["mod-.", "mod-.", "alt-enter"];
     Rename "edit.rename" Edit "Rename symbol" ["f2", "f2", "shift-f6"];
 

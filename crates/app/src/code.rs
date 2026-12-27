@@ -10,8 +10,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use clover_language::format::{self, Style};
 use clover_language::lsp_types::{self, *};
-use clover_language::server::{Event, Server};
+use clover_language::server::{Answer, Event, Server};
 use clover_language::{clangd, convert, database};
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::Diagnostic as Problem;
@@ -32,10 +33,10 @@ use crate::preferences::settings;
 const PAUSE: Duration = Duration::from_millis(120);
 /// Every change sends the whole text, which takes too long for larger files.
 const LARGEST: usize = 2 * 1024 * 1024;
-/// It is started again after a crash, but not forever.
 /// clangd keeps so many files that changed while they were closed. With more, a new
 /// start is quicker.
 const MOST_KEPT: usize = 20;
+/// It is started again after a crash, but not forever.
 const MOST_CRASHES: usize = 3;
 const CRASHES_WITHIN: Duration = Duration::from_secs(300);
 
@@ -587,10 +588,86 @@ impl Code {
         cx: &App,
     ) -> Option<(Rc<Server>, TextDocumentPositionParams)> {
         self.send_all(cx);
+        self.in_document(path, offset, cx)
+    }
+
+    /// The same for a question that is asked at every key press, whose answer the
+    /// other open files hardly change.
+    pub fn in_document(
+        &mut self,
+        path: &Path,
+        offset: usize,
+        cx: &App,
+    ) -> Option<(Rc<Server>, TextDocumentPositionParams)> {
         let (server, uri) = self.send_document(path, cx)?;
         let position = self.open.get(path)?.sent.offset_to_position(offset);
         let place = TextDocumentPositionParams::new(TextDocumentIdentifier::new(uri), position);
         Some((server, place))
+    }
+
+    /// Asks for the layout of an open file, or of a part of it. `style` counts where
+    /// the project has none.
+    pub fn format(
+        &mut self,
+        path: &Path,
+        part: Option<Range<usize>>,
+        style: Style,
+        cx: &App,
+    ) -> std::io::Result<Option<Answer<Option<Vec<TextEdit>>>>> {
+        let Some((server, uri)) = self.send_document(path, cx) else {
+            return Ok(None);
+        };
+        let Some(open) = self.open.get(path) else {
+            return Ok(None);
+        };
+        let part = part.map(|part| {
+            let place = |at| open.sent.offset_to_position(at);
+            lsp_types::Range::new(place(part.start), place(part.end))
+        });
+        if format::own_style(path).is_some() {
+            return Ok(Some(ask_format(&server, uri, part)));
+        }
+        let cpp = open
+            .document
+            .upgrade()
+            .is_some_and(|document| document.read(cx).language == "cpp");
+        let file = format::stand_in(&places::cache(), style, cpp)?;
+        let Some(uri) = clangd::uri(&file) else {
+            return Ok(None);
+        };
+        let language = if cpp { "cpp" } else { "c" };
+        let text = open.sent.to_string();
+        server.notify::<notification::DidOpenTextDocument>(DidOpenTextDocumentParams {
+            text_document: TextDocumentItem::new(uri.clone(), language.into(), 1, text),
+        });
+        let answer = ask_format(&server, uri.clone(), part);
+        server.notify::<notification::DidCloseTextDocument>(DidCloseTextDocumentParams {
+            text_document: TextDocumentIdentifier::new(uri),
+        });
+        Ok(Some(answer))
+    }
+}
+
+fn ask_format(
+    server: &Server,
+    uri: Uri,
+    part: Option<lsp_types::Range>,
+) -> Answer<Option<Vec<TextEdit>>> {
+    let text_document = TextDocumentIdentifier::new(uri);
+    // clangd takes the width of tabs from the style.
+    let options = FormattingOptions::default();
+    match part {
+        Some(range) => server.request::<request::RangeFormatting>(DocumentRangeFormattingParams {
+            text_document,
+            range,
+            options,
+            work_done_progress_params: Default::default(),
+        }),
+        None => server.request::<request::Formatting>(DocumentFormattingParams {
+            text_document,
+            options,
+            work_done_progress_params: Default::default(),
+        }),
     }
 }
 
@@ -809,7 +886,7 @@ pub fn definitions(answer: Option<GotoDefinitionResponse>) -> Vec<LocationLink> 
 pub fn ask_definition(
     server: &Server,
     place: TextDocumentPositionParams,
-) -> clover_language::server::Answer<Option<GotoDefinitionResponse>> {
+) -> Answer<Option<GotoDefinitionResponse>> {
     server.request::<request::GotoDefinition>(GotoDefinitionParams {
         text_document_position_params: place,
         work_done_progress_params: Default::default(),
