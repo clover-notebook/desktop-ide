@@ -64,7 +64,26 @@ pub struct Stop {
     pub thread_id: Option<i64>,
 }
 
+/// Someone or something asked for a pause, in the words of Windows.
+const BREAK: &str = "0x80000003";
+
 impl Stop {
+    /// To pause a program, Windows starts one more thread in it, which only stops. That
+    /// one says nothing about the program, so this shows the thread that was `asked`.
+    fn after_pause(self, asked: Option<i64>) -> Self {
+        match asked {
+            Some(thread) if self.description.contains(BREAK) => Self {
+                reason: "pause".into(),
+                // No thread has this number, so it isn't known which one was meant.
+                thread_id: Some(thread)
+                    .filter(|thread| *thread != 0)
+                    .or(self.thread_id),
+                ..Self::default()
+            },
+            _ => self,
+        }
+    }
+
     /// In words that say what happened.
     pub fn words(&self) -> String {
         let detail = format!("{} {}", self.description, self.text);
@@ -82,6 +101,7 @@ impl Stop {
             ("SIGILL", "It reached code that can't run"),
             ("EXC_BAD_INSTRUCTION", "It reached code that can't run"),
             ("SIGTRAP", "Paused by the program itself"),
+            (BREAK, "Paused by the program itself"),
         ];
         if let Some((_, words)) = crash.iter().find(|(sign, _)| detail.contains(sign)) {
             return (*words).to_owned();
@@ -174,6 +194,9 @@ type Waiting = Arc<Mutex<Option<HashMap<i64, Reply>>>>;
 /// What the debugger can do, from its first answer.
 type Abilities = Arc<Mutex<Json>>;
 
+/// The thread for which someone asked for a pause that hasn't come yet.
+type Pausing = Arc<Mutex<Option<i64>>>;
+
 #[derive(Clone)]
 struct Line {
     outgoing: mpsc::Sender<Json>,
@@ -184,6 +207,7 @@ struct Line {
 pub struct Session {
     line: Line,
     abilities: Abilities,
+    pausing: Pausing,
     child: Option<Child>,
 }
 
@@ -217,6 +241,7 @@ impl Session {
                 next: Arc::new(AtomicI64::new(1)),
             },
             abilities: Arc::new(Mutex::new(Json::Null)),
+            pausing: Pausing::default(),
             child: Some(child),
         };
 
@@ -234,6 +259,14 @@ impl Session {
         );
         let start = start_message(launch);
         let (line, abilities) = (session.line.clone(), session.abilities.clone());
+        let pausing = session.pausing.clone();
+        let on_event = move |event| match event {
+            Event::Stopped(stop) => {
+                let asked = lock(&pausing).take();
+                on_event(Event::Stopped(stop.after_pause(asked)));
+            }
+            other => on_event(other),
+        };
         thread::spawn(move || {
             let mut output = BufReader::new(output);
             let mut hello = Some(hello);
@@ -330,6 +363,7 @@ impl Session {
     }
 
     pub fn pause(&self, thread: i64) {
+        *lock(&self.pausing) = Some(thread);
         drop(
             self.line
                 .ask::<Json>("pause", json!({ "threadId": thread })),
@@ -637,6 +671,30 @@ mod tests {
         assert_eq!(stop("exception", "C++ Throw"), "It threw an exception");
         assert_eq!(stop("other", "something"), "Paused: something");
         assert_eq!(stop("other", ""), "Paused");
+    }
+
+    #[test]
+    fn a_pause_on_windows_is_about_the_program() {
+        let stop = Stop {
+            reason: "exception".into(),
+            description: "Exception 0x80000003 encountered at address 0x7ffcdce80570".into(),
+            text: String::new(),
+            thread_id: Some(9976),
+        };
+        let paused = stop.clone().after_pause(Some(4));
+        assert_eq!(
+            (paused.words().as_str(), paused.thread_id),
+            ("Paused", Some(4))
+        );
+        // Nobody asked, so it was the program.
+        let own = stop.after_pause(None);
+        assert_eq!(own.words(), "Paused by the program itself");
+        assert_eq!(own.thread_id, Some(9976));
+        let crash = Stop {
+            description: "signal SIGSEGV".into(),
+            ..Stop::default()
+        };
+        assert_eq!(crash.clone().after_pause(Some(4)), crash);
     }
 
     #[test]
