@@ -67,6 +67,8 @@ scripts/safe-box.sh target/release/clover-box safe-box
 
 **How the history of a file works:** `crates/workspace/src/history.rs` keeps a version for each save, at most one a minute. Before anything replaces a text that someone may want back, record it with `keep`, which no later version pushes out. `app/src/history_panel.rs` lists the versions, `comparison.rs` shows one beside the text now, and `workbench/history.rs` goes back to one as an edit that can be undone.
 
+**How the app learns of a new version:** `app/src/updates.rs` asks GitHub for the list of releases once a day, with nothing about the user, and `workbench/updates.rs` shows a newer one in the status bar. Its tag must be `v` and three numbers. Nothing is downloaded or installed.
+
 **How the setup window works:** `app/src/setup.rs` opens it after the first new program. Its examples and the warnings they get are in `toolchain/src/advice.rs`, and a test compiles them at every level, so change both together.
 
 **How the code fonts work:** `app/src/fonts.rs` has them all inside the app and gives one to the toolkit only when it is used. `scripts/fonts.py` made the files. Some licenses reserve the name of the font, so those files must stay as their makers published them. A new font also goes in `packaging/licenses.sh`.

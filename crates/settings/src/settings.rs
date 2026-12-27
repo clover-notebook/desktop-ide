@@ -89,6 +89,7 @@ pub enum AutoSave {
 pub struct Files {
     pub auto_save: AutoSave,
     pub reopen: bool,
+    pub look_for_updates: bool,
     pub trim_spaces: bool,
     pub final_line: bool,
 }
@@ -170,6 +171,7 @@ impl Default for Files {
         Self {
             auto_save: AutoSave::default(),
             reopen: true,
+            look_for_updates: true,
             trim_spaces: false,
             final_line: false,
         }

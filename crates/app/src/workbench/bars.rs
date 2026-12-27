@@ -307,6 +307,7 @@ impl Workbench {
             .children(state.map(|words| text(words, 12., color)))
             .children(reading)
             .child(div().flex_1())
+            .children(self.render_update(cx))
             .child(file)
             .into_any_element()
     }

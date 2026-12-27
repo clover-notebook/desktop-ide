@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::updates::Version;
+
 const RECENT: usize = 12;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -23,6 +25,10 @@ pub struct Session {
     /// The program that Run starts in each folder, by its name in the project
     /// file. Without one it is the open file.
     pub programs: BTreeMap<PathBuf, String>,
+    /// When the app last asked for a new version, in seconds since 1970.
+    pub looked_for_updates: u64,
+    /// The newest version that it heard of.
+    pub newest: Option<Version>,
     pub sidebar_width: Option<f32>,
     pub panel_height: Option<f32>,
     /// The width and the height of the window of the terminals.

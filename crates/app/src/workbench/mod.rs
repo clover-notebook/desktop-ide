@@ -11,6 +11,7 @@ mod problems;
 mod programs;
 mod run;
 mod tabs;
+mod updates;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -218,6 +219,7 @@ impl Workbench {
         };
         this.find_compilers(cx);
         this.restore(window, cx);
+        this.look_for_updates(window, cx);
         for problem in problems {
             let message = format!("Your settings file: {problem}");
             // Messages need the window to be complete.

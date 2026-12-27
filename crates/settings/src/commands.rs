@@ -119,6 +119,7 @@ commands! {
     Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];
     Setup "help.setup" Help "Set up C and C++…" ["", "", ""];
     Shortcuts "help.shortcuts" Help "Shortcuts" ["", "", ""];
+    LookForUpdates "help.updates" Help "Look for a new version" ["", "", ""];
     Licenses "help.licenses" Help "Licenses" ["", "", ""];
     About "help.about" Help "About Clover Notebook" ["", "", ""];
 }
