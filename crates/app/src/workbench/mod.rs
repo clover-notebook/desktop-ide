@@ -581,6 +581,12 @@ impl Render for Workbench {
                     this.hints.update(cx, |hints, cx| hints.hide(cx));
                 }
             }))
+            // From the file manager. The files panel copies them instead.
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                for path in paths.paths() {
+                    this.open_path(path, window, cx);
+                }
+            }))
             .relative()
             .size_full()
             .bg(c(look.bg))

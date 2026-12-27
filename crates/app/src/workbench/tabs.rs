@@ -12,7 +12,7 @@ use crate::document::{Content, Document};
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
-use crate::widgets::{column, command_button, file_icon, icon, icon_button, row, text};
+use crate::widgets::{carried, column, command_button, file_icon, icon, icon_button, row, text};
 
 /// A tab that is being moved.
 #[derive(Clone)]
@@ -24,15 +24,7 @@ struct Moving {
 
 impl Render for Moving {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let look = look(cx);
-        row()
-            .h(u(32.))
-            .px(u(13.))
-            .rounded(u(8.))
-            .bg(c(look.panel))
-            .border_1()
-            .border_color(c(look.line))
-            .child(text(self.name.clone(), 13., look.fg))
+        carried(self.name.clone(), cx)
     }
 }
 

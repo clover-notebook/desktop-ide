@@ -13,7 +13,7 @@ use gpui_kit::{prelude::*, *};
 use crate::ask::{Answer, ask, failed};
 use crate::look::{c, look, u};
 use crate::widgets::{
-    column, command_button, file_icon, heading, icon, icon_button, paragraph, row, text,
+    carried, column, command_button, file_icon, heading, icon, icon_button, paragraph, row, text,
 };
 
 pub enum ExplorerEvent {
@@ -39,6 +39,19 @@ enum Naming {
     File(PathBuf),
     Folder(PathBuf),
     Rename(PathBuf),
+}
+
+/// A file or folder that is being moved.
+#[derive(Clone)]
+struct Moving {
+    path: PathBuf,
+    name: SharedString,
+}
+
+impl Render for Moving {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        carried(self.name.clone(), cx)
+    }
 }
 
 pub struct Explorer {
@@ -331,6 +344,95 @@ impl Explorer {
         }
     }
 
+    /// Moves something into a folder of the project.
+    fn move_into(
+        &mut self,
+        folder: &Path,
+        moving: &Moving,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let from = &moving.path;
+        let Some(name) = from.file_name() else { return };
+        // Let go where it already was.
+        if from == folder || from.parent() == Some(folder) {
+            return;
+        }
+        let to = folder.join(name);
+        if let Err(error) = files::rename(from, &to) {
+            let message = format!("“{}” can't be moved: {error}", moving.name);
+            return failed(message, window, cx);
+        }
+        // The folders inside a moved one stay open.
+        let follow = |path: PathBuf| files::new_path(&path, from, &to).unwrap_or(path);
+        self.open = self.open.drain().map(follow).collect();
+        self.open.insert(folder.to_owned());
+        self.selected = Some(to.clone());
+        cx.emit(ExplorerEvent::Moved {
+            from: from.clone(),
+            to,
+        });
+        self.refresh(cx);
+    }
+
+    /// Copies what comes from another program, such as the file manager.
+    fn copy_into(
+        &mut self,
+        folder: &Path,
+        paths: &ExternalPaths,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open.insert(folder.to_owned());
+        let (folder, paths) = (folder.to_owned(), paths.paths().to_vec());
+        // A folder can be large.
+        let copied = cx.background_executor().spawn(async move {
+            let mut last = None;
+            for from in paths {
+                let Some(name) = from.file_name() else {
+                    continue;
+                };
+                let to = files::free_name(&folder.join(name));
+                if let Err(error) = files::copy(&from, &to) {
+                    let name = name.to_string_lossy();
+                    return Err(format!("“{name}” can't be copied: {error}"));
+                }
+                last = Some(to);
+            }
+            Ok(last)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let copied = copied.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                match copied {
+                    Ok(last) => this.selected = last,
+                    Err(message) => failed(message, window, cx),
+                }
+                this.refresh(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Lets people drop something here that belongs in this folder.
+    fn receive(
+        place: Stateful<Div>,
+        folder: PathBuf,
+        accent: Hsla,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let target = folder.clone();
+        place
+            .drag_over::<Moving>(move |style, _, _, _| style.bg(accent.opacity(0.18)))
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(accent.opacity(0.18)))
+            .on_drop(cx.listener(move |this, moving: &Moving, window, cx| {
+                this.move_into(&target, moving, window, cx);
+            }))
+            .on_drop(cx.listener(move |this, paths: &ExternalPaths, window, cx| {
+                this.copy_into(&folder, paths, window, cx);
+            }))
+    }
+
     fn menu(this: &Entity<Self>, entry: Option<&Entry>, menu: PopupMenu) -> PopupMenu {
         type Act = fn(&mut Explorer, PathBuf, &mut Window, &mut Context<Explorer>);
         let item = |words: &'static str, path: PathBuf, act: Act| {
@@ -490,8 +592,19 @@ impl Explorer {
         };
         let hover = c(look.hover);
         let clicked = entry.clone();
-        row()
-            .id(("file", index))
+        let moving = Moving {
+            path: entry.path.clone(),
+            name: entry.name.clone().into(),
+        };
+        // What is dropped on a file goes beside it.
+        let folder = match entry.path.parent() {
+            Some(parent) if !entry.is_folder => parent.to_owned(),
+            _ => entry.path.clone(),
+        };
+        // Without this, the whole panel would light up as well while something is
+        // held over a row.
+        let place = row().id(("file", index)).block_mouse_except_scroll();
+        Self::receive(place, folder, c(look.accent), cx)
             .h(u(26.))
             .w_full()
             .pl(u(12. + row_.depth as f32 * 14.))
@@ -502,6 +615,7 @@ impl Explorer {
             .aria_label(entry.name.clone())
             .when(selected, |row| row.bg(c(look.pick)))
             .when(!selected, |row| row.hover(move |style| style.bg(hover)))
+            .on_drag(moving, |moving, _, _, cx| cx.new(|_| moving.clone()))
             .child(sign)
             .child(
                 text(
@@ -576,9 +690,8 @@ impl Render for Explorer {
             .size_full()
             .on_key_down(cx.listener(Self::on_key))
             .child(head)
-            .child(if has_root {
-                div()
-                    .id("files-area")
+            .child(if let Some(root) = self.root.clone() {
+                Self::receive(div().id("files-area"), root, c(look.accent).opacity(0.3), cx)
                     .flex_1()
                     .min_h_0()
                     .child(list)
