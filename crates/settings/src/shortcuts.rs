@@ -222,15 +222,15 @@ mod tests {
         let mut shortcuts = Shortcuts::default();
         shortcuts
             .custom
-            .insert("build.run".into(), vec!["f9".into(), "x".into()]);
+            .insert("build.run".into(), vec!["alt-f1".into(), "x".into()]);
         shortcuts
             .custom
-            .insert("edit.find".into(), vec!["f9".into()]);
-        assert_eq!(shortcuts.keys(Command::Run), ["f9"]);
+            .insert("edit.find".into(), vec!["alt-f1".into()]);
+        assert_eq!(shortcuts.keys(Command::Run), ["alt-f1"]);
         let conflicts = shortcuts.conflicts();
         assert_eq!(
             conflicts,
-            [("f9".to_owned(), vec![Command::Find, Command::Run])]
+            [("alt-f1".to_owned(), vec![Command::Find, Command::Run])]
         );
     }
 

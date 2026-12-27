@@ -37,7 +37,7 @@ Pick what you want to make. The app writes an ordinary CMake project, with tests
 
 ## Debugger
 
-The values show beside the code. The controls float in glass over the editor and can be moved.
+The values show beside the code, and under the pointer. The panel has the variables, the expressions you watch, the functions that called each other, the threads and the breakpoints. The controls float over the editor.
 
 ![Debugger stopped at a breakpoint](../pictures/debugger.webp)
 

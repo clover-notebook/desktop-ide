@@ -46,7 +46,8 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1     |
 | `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1     |
 | `language`  | Talks to clangd                                                                                    | 0.1     |
-| `debug`     | Talks to LLDB                                                                                      | planned |
+| `debug`     | Talks to LLDB: breakpoints, steps, values                                                          | 0.3     |
+| `wire`      | The form of the messages that clangd and LLDB share                                                | 0.3     |
 | `notebook`  | Cells, sessions, charts, pictures, sound                                                           | planned |
 | `libraries` | Search, download, check, add, remove                                                               | planned |
 | `git`       | Git and GitHub                                                                                     | planned |

@@ -8,6 +8,8 @@ use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::{prelude::*, *};
 
 use super::{Panel, Tab, Workbench};
+use crate::breakpoint_form;
+use crate::debug_marks;
 use crate::document::{Content, Document};
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
@@ -297,24 +299,27 @@ impl Workbench {
         let read = document.read(cx);
         let content = match &read.content {
             Content::Text(editor) => {
+                let view = Editor::new(editor)
+                    .appearance(false)
+                    .bordered(false)
+                    .font(look.code_font.clone())
+                    .h_full()
+                    .aria_label(read.name())
+                    .context_menu({
+                        let is_code = matches!(read.language, "c" | "cpp");
+                        move |menu, _, _| editor_menu(menu, is_code)
+                    });
+                let debugger = self.debugger.clone();
+                let options = move |breakpoint, window: &mut Window, cx: &mut App| {
+                    breakpoint_form::open(debugger.clone(), breakpoint, window, cx);
+                };
+                let view = view.into_any_element();
+                let view = debug_marks::around(view, document, &self.debugger, options, cx);
                 let map = settings(cx).editor.minimap.then(|| minimap(editor, cx));
                 row()
                     .items_stretch()
                     .size_full()
-                    .child(
-                        div().flex_1().min_w_0().h_full().child(
-                            Editor::new(editor)
-                                .appearance(false)
-                                .bordered(false)
-                                .font(look.code_font.clone())
-                                .h_full()
-                                .aria_label(read.name())
-                                .context_menu({
-                                    let is_code = matches!(read.language, "c" | "cpp");
-                                    move |menu, _, _| editor_menu(menu, is_code)
-                                }),
-                        ),
-                    )
+                    .child(div().flex_1().min_w_0().h_full().child(view))
                     .children(map)
                     .into_any_element()
             }
@@ -442,6 +447,18 @@ impl Workbench {
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Uses, cx)))
         });
+        let has_console = !self.debugger.read(cx).console.is_empty();
+        let has_console = has_console || self.panel == Some(Panel::Console);
+        let console = has_console.then(|| {
+            let active = self.panel == Some(Panel::Console);
+            self.panel_tab("console-tab".into(), active, cx)
+                .child(text(
+                    "Debug console",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Console, cx)))
+        });
         let hide = icon_button("hide-panel", "chevron-down", "Hide this panel", cx).on_click(
             cx.listener(|this, _, window, cx| {
                 this.panel = None;
@@ -471,6 +488,7 @@ impl Workbench {
                 ))
                 .into_any_element(),
             (Some(Panel::Uses), _) => self.render_uses(cx),
+            (Some(Panel::Console), _) => self.debug_console.clone().into_any_element(),
             _ => self.render_problems(cx),
         };
         column()
@@ -488,6 +506,7 @@ impl Workbench {
                     .border_color(c(look.edge))
                     .child(problems)
                     .children(uses)
+                    .children(console)
                     .children(terminals)
                     .child(div().flex_1())
                     .children(apart)

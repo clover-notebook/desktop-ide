@@ -343,6 +343,7 @@ impl Workbench {
         self.code.update(cx, |code, cx| code.follow(&document, cx));
         self.hints
             .update(cx, |hints, cx| hints.follow(&document, window, cx));
+        self.follow_breakpoints(&document, cx);
         let path = document.read(cx).path.clone();
         self.add_tab(Tab::Document(document), window, cx);
         self.follow_in_comparisons(&path, cx);
@@ -397,6 +398,7 @@ impl Workbench {
                     self.runner.mark_outdated(&path);
                 }
                 self.code.update(cx, |code, cx| code.changed(&path, cx));
+                self.move_breakpoints(document, cx);
             }
             DocumentEvent::KeepFailed(error) => ask::not_kept(error, window, cx),
             DocumentEvent::Saved => {
@@ -526,6 +528,7 @@ impl Workbench {
             _ => self.folder.clone().unwrap_or_else(places::home),
         };
         let answer = cx.prompt_for_new_path(&folder, Some(&read.name()));
+        let before = read.path.clone();
         cx.spawn_in(window, async move |this, cx| {
             let path = match answer.await {
                 Ok(Ok(Some(path))) => path,
@@ -546,6 +549,9 @@ impl Workbench {
                 if saved {
                     this.session.opened_file(&path);
                     this.files_changed(window, cx);
+                    this.debugger.update(cx, |debugger, cx| {
+                        debugger.moved(&before, &path, cx);
+                    });
                     if close {
                         this.remove_document(&document, window, cx);
                     }
@@ -704,6 +710,8 @@ impl Workbench {
         self.move_history(from, to, cx);
         self.follow_in_project(from, to, window, cx);
         self.repair_includes(from, to, window, cx);
+        self.debugger
+            .update(cx, |debugger, cx| debugger.moved(from, to, cx));
         let stores = cx.global::<Stores>().clone();
         for document in self.documents() {
             document.update(cx, |document, cx| {
@@ -714,6 +722,7 @@ impl Workbench {
                 document.moved(path, window, cx);
             });
             self.code.update(cx, |code, cx| code.follow(&document, cx));
+            self.follow_breakpoints(&document, cx);
         }
         self.files_changed(window, cx);
     }
@@ -725,6 +734,8 @@ impl Workbench {
                 self.remove_document(&document, window, cx);
             }
         }
+        self.debugger
+            .update(cx, |debugger, cx| debugger.deleted(path, cx));
         self.list_files(cx);
     }
 

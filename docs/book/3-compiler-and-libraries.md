@@ -12,7 +12,7 @@ The promise: install the app, press Run, it works. No second download to find, n
 | LLDB                     | The debugger                                         |
 | CMake and Ninja          | Build projects                                       |
 
-The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 340 MB once installed, and most of the 58 MB to download. LLDB, CMake and Ninja join when the app uses them.
+The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 380 MB once installed. CMake and Ninja join when the app uses them.
 
 On macOS and Linux, version 0.1 uses the compiler of the system instead, as described below. So a warning can differ a little between systems.
 

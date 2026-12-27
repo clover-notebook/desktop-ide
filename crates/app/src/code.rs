@@ -10,6 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use clover_debug::expression;
 use clover_language::format::{self, Style};
 use clover_language::lsp_types::{self, *};
 use clover_language::server::{Answer, Event, Server};
@@ -25,6 +26,7 @@ use gpui_kit::component::input::{
 };
 use gpui_kit::{prelude::*, *};
 
+use crate::debugger::Debugger;
 use crate::document::Document;
 use crate::places;
 use crate::preferences::settings;
@@ -91,6 +93,8 @@ struct Kept {
 }
 
 pub struct Code {
+    /// Knows the values of the program that is stopped.
+    debugger: Entity<Debugger>,
     setup: Option<Setup>,
     files: Arc<Vec<PathBuf>>,
     pub status: Status,
@@ -107,8 +111,9 @@ pub struct Code {
 impl EventEmitter<CodeEvent> for Code {}
 
 impl Code {
-    pub fn new() -> Self {
+    pub fn new(debugger: Entity<Debugger>) -> Self {
         Self {
+            debugger,
             setup: None,
             files: Arc::default(),
             status: Status::Idle,
@@ -330,6 +335,7 @@ impl Code {
         let text = editor.read(cx).text().clone();
         let helper = Rc::new(Helper {
             code: cx.weak_entity(),
+            debugger: self.debugger.clone(),
             document: document.downgrade(),
             corrected: Cell::new(0),
         });
@@ -685,6 +691,7 @@ fn change(server: &Server, uri: &Uri, version: i32, text: String) {
 /// Answers the questions of one editor.
 struct Helper {
     code: WeakEntity<Code>,
+    debugger: Entity<Debugger>,
     document: WeakEntity<Document>,
     /// The state of the texts that the last corrections are for.
     corrected: Cell<u64>,
@@ -790,12 +797,57 @@ impl HoverProvider for Helper {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<anyhow::Result<Option<Hover>>> {
-        let Some((server, place)) = self.at(text, offset, cx) else {
-            return Task::ready(Ok(None));
-        };
+        let value = self.value_at(text, offset, cx);
+        let explained = self.explain(text, offset, cx);
+        cx.background_executor().spawn(async move {
+            let Some(value) = value else {
+                return explained.await;
+            };
+            let Some(value) = value.await else {
+                return explained.await;
+            };
+            // The value answers what someone wants to know while debugging. What
+            // clangd says about the name comes after it.
+            let explained = explained.await.ok().flatten();
+            let mut words = value;
+            if let Some(HoverContents::Markup(more)) = explained.map(|hover| hover.contents) {
+                words += &format!("\n\n---\n\n{}", more.value);
+            }
+            Ok(Some(Hover {
+                contents: HoverContents::Markup(MarkupContent {
+                    kind: MarkupKind::Markdown,
+                    value: words,
+                }),
+                range: None,
+            }))
+        })
+    }
+}
+
+impl Helper {
+    fn value_at(&self, text: &Rope, offset: usize, cx: &App) -> Option<Task<Option<String>>> {
+        let debugger = self.debugger.read(cx);
+        if !debugger.is_stopped() {
+            return None;
+        }
+        let row = text.offset_to_position(offset).line as usize;
+        let line = text.slice_line(row).to_string();
+        let expression = expression::at(&line, offset - text.line_start_offset(row))?;
+        debugger.explain(expression, cx)
+    }
+
+    fn explain(
+        &self,
+        text: &Rope,
+        offset: usize,
+        cx: &mut App,
+    ) -> Task<anyhow::Result<Option<Hover>>> {
         if !settings(cx).editor.hover_info {
             return Task::ready(Ok(None));
         }
+        let Some((server, place)) = self.at(text, offset, cx) else {
+            return Task::ready(Ok(None));
+        };
         let cpp = self
             .document
             .upgrade()

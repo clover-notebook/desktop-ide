@@ -123,6 +123,27 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             ],
         ),
         menu(
+            Group::Debug,
+            &[
+                Some(Debug),
+                Some(Continue),
+                Some(PauseProgram),
+                Some(RestartDebug),
+                None,
+                Some(StepOver),
+                Some(StepInto),
+                Some(StepOut),
+                Some(RunToCursor),
+                None,
+                Some(ToggleBreakpoint),
+                Some(BreakpointOptions),
+                Some(RemoveBreakpoints),
+                None,
+                Some(DebugPanel),
+                Some(DebugConsole),
+            ],
+        ),
+        menu(
             Group::Help,
             &[
                 Some(Tutorial),
@@ -364,6 +385,19 @@ impl Workbench {
             Command::Stop => self.stop(cx),
             Command::CleanBuild => self.clean_build(window, cx),
             Command::ProgramOptions => self.program_options(window, cx),
+            Command::Debug
+            | Command::Continue
+            | Command::PauseProgram
+            | Command::RestartDebug
+            | Command::StepOver
+            | Command::StepInto
+            | Command::StepOut
+            | Command::RunToCursor
+            | Command::ToggleBreakpoint
+            | Command::BreakpointOptions
+            | Command::RemoveBreakpoints
+            | Command::DebugPanel
+            | Command::DebugConsole => self.run_debug_command(command, window, cx),
             Command::LookForUpdates => self.look_now(window, cx),
             Command::Licenses => match places::licenses() {
                 Some(page) => cx.open_with_system(&page),

@@ -1,0 +1,730 @@
+//! One run of a program under the debugger.
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::{self, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+use std::thread;
+use std::time::Duration;
+
+use clover_toolchain::process;
+use clover_wire::{read, write};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value as Json, json};
+
+use crate::breakpoints::Breakpoint;
+use crate::values::{Frame, Scope, Thread, Value, Variable};
+
+/// How long the debugger may take to end the program and itself.
+const PATIENCE: Duration = Duration::from_secs(3);
+
+/// The program to look at.
+#[derive(Clone, Debug, Default)]
+pub struct Launch {
+    pub program: PathBuf,
+    pub arguments: Vec<String>,
+    pub folder: PathBuf,
+    pub environment: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// The debugger wants to hear where to stop. The program starts once
+    /// [`Session::begin`] was called.
+    Ready,
+    /// The program needs a terminal. The number belongs into the answer.
+    Terminal {
+        number: i64,
+        arguments: Vec<String>,
+        environment: BTreeMap<String, String>,
+    },
+    Stopped(Stop),
+    /// It runs again.
+    Continued,
+    /// It found out more about a place to stop.
+    Placed(Placed),
+    /// Something that the debugger or a message of a breakpoint says.
+    Said(String),
+    /// The program can't be started or looked at, and why.
+    Failed(String),
+    /// The program ended, or the debugger let go of it.
+    Ended,
+}
+
+/// Why and where it stopped.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Stop {
+    pub reason: String,
+    pub description: String,
+    pub text: String,
+    pub thread_id: Option<i64>,
+}
+
+/// Someone or something asked for a pause, in the words of Windows.
+const BREAK: &str = "0x80000003";
+
+impl Stop {
+    /// To pause a program, Windows starts one more thread in it, which only stops. That
+    /// one says nothing about the program, so this shows the thread that was `asked`.
+    fn after_pause(self, asked: Option<i64>) -> Self {
+        match asked {
+            Some(thread) if self.description.contains(BREAK) => Self {
+                reason: "pause".into(),
+                // No thread has this number, so it isn't known which one was meant.
+                thread_id: Some(thread)
+                    .filter(|thread| *thread != 0)
+                    .or(self.thread_id),
+                ..Self::default()
+            },
+            _ => self,
+        }
+    }
+
+    /// In words that say what happened.
+    pub fn words(&self) -> String {
+        let detail = format!("{} {}", self.description, self.text);
+        let crash = [
+            ("SIGSEGV", "It used memory that isn't its own"),
+            ("EXC_BAD_ACCESS", "It used memory that isn't its own"),
+            ("0xc0000005", "It used memory that isn't its own"),
+            ("Access violation", "It used memory that isn't its own"),
+            ("SIGBUS", "It used memory that doesn't exist"),
+            ("SIGFPE", "It divided by zero"),
+            ("EXC_ARITHMETIC", "It divided by zero"),
+            ("0xc0000094", "It divided by zero"),
+            ("0xc00000fd", "Too many functions called each other"),
+            ("SIGABRT", "It ended itself with abort"),
+            ("SIGILL", "It reached code that can't run"),
+            ("EXC_BAD_INSTRUCTION", "It reached code that can't run"),
+            ("SIGTRAP", "Paused by the program itself"),
+            (BREAK, "Paused by the program itself"),
+        ];
+        if let Some((_, words)) = crash.iter().find(|(sign, _)| detail.contains(sign)) {
+            return (*words).to_owned();
+        }
+        match self.reason.as_str() {
+            "breakpoint" | "function breakpoint" => "Paused at a breakpoint".into(),
+            "step" | "pause" | "goto" | "entry" => "Paused".into(),
+            // Clang and GCC both name the function that throws.
+            "exception" if detail.contains("Throw") || detail.contains("throw") => {
+                "It threw an exception".into()
+            }
+            // This is how LLDB stops a program that was asked to pause.
+            "exception" | "signal" if detail.contains("SIGSTOP") => "Paused".into(),
+            _ => match self.description.trim() {
+                "" => "Paused".into(),
+                other => format!("Paused: {other}"),
+            },
+        }
+    }
+
+    /// The program did something that it can't go on after.
+    pub fn is_crash(&self) -> bool {
+        self.words().starts_with("It ") || self.words().starts_with("Too")
+    }
+}
+
+/// What became of a breakpoint.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Placed {
+    pub id: Option<i64>,
+    /// There is code at this place.
+    pub verified: bool,
+    pub line: Option<u32>,
+    pub message: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// The debugger has ended.
+    Gone,
+    /// It can't answer, and says why.
+    Refused(String),
+}
+
+/// Clang names a file that nobody has, as in `<user expression 5>:1:1: use of …`.
+fn plain_problem(reason: &str) -> &str {
+    let after_name = reason.strip_prefix("<user expression ");
+    let message = after_name.and_then(|rest| rest.splitn(4, ':').nth(3));
+    message.unwrap_or(reason).trim()
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self::Gone => formatter.write_str("the debugger has stopped"),
+            Self::Refused(reason) => formatter.write_str(plain_problem(reason)),
+        }
+    }
+}
+
+impl std::error::Error for Failure {}
+
+/// How a program goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Go {
+    On,
+    /// To the next line, past the functions that this one calls.
+    Over,
+    Into,
+    /// To where this function was called.
+    Out,
+}
+
+/// The sort of question, which decides what LLDB does with the words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// An expression that the user keeps an eye on.
+    Watch,
+    /// What the pointer is at. It must not change anything.
+    Hover,
+    /// An expression, or a command of LLDB such as `register read`.
+    Console,
+}
+
+type Reply = async_channel::Sender<Result<Json, Failure>>;
+/// `None` once the debugger has ended, so that nobody waits for it any more.
+type Waiting = Arc<Mutex<Option<HashMap<i64, Reply>>>>;
+
+/// What the debugger can do, from its first answer.
+type Abilities = Arc<Mutex<Json>>;
+
+/// The thread for which someone asked for a pause that hasn't come yet.
+type Pausing = Arc<Mutex<Option<i64>>>;
+
+#[derive(Clone)]
+struct Line {
+    outgoing: mpsc::Sender<Json>,
+    waiting: Waiting,
+    next: Arc<AtomicI64>,
+}
+
+pub struct Session {
+    line: Line,
+    abilities: Abilities,
+    pausing: Pausing,
+    child: Option<Child>,
+}
+
+impl Session {
+    /// `on_event` is called from another thread.
+    pub fn start(
+        debugger: &Path,
+        launch: &Launch,
+        on_event: impl Fn(Event) + Send + 'static,
+    ) -> io::Result<Self> {
+        let mut child = process::command(debugger)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err(io::Error::other("the debugger has no input or output"));
+        };
+        let (outgoing, messages) = mpsc::channel::<Json>();
+        thread::spawn(move || {
+            for message in messages {
+                if write(&mut input, &message).is_err() {
+                    return;
+                }
+            }
+        });
+        let session = Self {
+            line: Line {
+                outgoing,
+                waiting: Arc::new(Mutex::new(Some(HashMap::new()))),
+                next: Arc::new(AtomicI64::new(1)),
+            },
+            abilities: Arc::new(Mutex::new(Json::Null)),
+            pausing: Pausing::default(),
+            child: Some(child),
+        };
+
+        let hello = session.line.ask(
+            "initialize",
+            json!({
+                "clientID": "clover-notebook",
+                "adapterID": "lldb",
+                "linesStartAt1": true,
+                "columnsStartAt1": true,
+                "pathFormat": "path",
+                "supportsVariableType": true,
+                "supportsRunInTerminalRequest": true,
+            }),
+        );
+        let start = start_message(launch);
+        let (line, abilities) = (session.line.clone(), session.abilities.clone());
+        let pausing = session.pausing.clone();
+        let on_event = move |event| match event {
+            Event::Stopped(stop) => {
+                let asked = lock(&pausing).take();
+                on_event(Event::Stopped(stop.after_pause(asked)));
+            }
+            other => on_event(other),
+        };
+        thread::spawn(move || {
+            let mut output = BufReader::new(output);
+            let mut hello = Some(hello);
+            let mut started = None;
+            while let Some(message) = read(&mut output) {
+                receive(message, &line, &on_event);
+                if let Some(answer) = hello.as_ref().and_then(Answer::<Json>::now) {
+                    hello = None;
+                    *lock(&abilities) = answer.unwrap_or_default();
+                    started = Some(line.ask::<Json>("launch", start.clone()));
+                }
+                if let Some(answer) = started.as_ref().and_then(Answer::<Json>::now) {
+                    started = None;
+                    if let Err(error) = answer {
+                        on_event(Event::Failed(error.to_string()));
+                    }
+                }
+            }
+            lock(&line.waiting).take();
+            on_event(Event::Ended);
+        });
+        Ok(session)
+    }
+
+    /// Tells it that the program was started in a terminal, or why it wasn't.
+    pub fn in_terminal(&self, number: i64, started: Result<Option<u32>, String>) {
+        let (worked, body, message) = match started {
+            Ok(process) => (true, json!({ "processId": process }), Json::Null),
+            Err(problem) => (false, Json::Null, problem.into()),
+        };
+        self.line.send(json!({
+            "type": "response", "request_seq": number, "command": "runInTerminal",
+            "success": worked, "body": body, "message": message,
+        }));
+    }
+
+    /// Replaces the places to stop in one file. The answer has one entry for each
+    /// that isn't switched off, in the same order.
+    pub fn stop_in_file<'a>(
+        &self,
+        file: &Path,
+        breakpoints: impl Iterator<Item = &'a Breakpoint>,
+    ) -> Answer<BreakpointsAnswer> {
+        let wanted: Vec<_> = breakpoints
+            .filter(|breakpoint| !breakpoint.off)
+            .map(|breakpoint| {
+                let mut wanted = json!({ "line": breakpoint.line });
+                let more = [
+                    ("condition", &breakpoint.condition),
+                    ("hitCondition", &breakpoint.hits),
+                    ("logMessage", &breakpoint.message),
+                ];
+                for (name, value) in more {
+                    if !value.is_empty() {
+                        wanted[name] = value.as_str().into();
+                    }
+                }
+                wanted
+            })
+            .collect();
+        let source =
+            json!({ "path": file, "name": file.file_name().map(|name| name.to_string_lossy()) });
+        let body = json!({ "source": source, "breakpoints": wanted, "sourceModified": false });
+        self.line.ask("setBreakpoints", body)
+    }
+
+    /// Stops when C++ throws an exception, also one that is caught later.
+    pub fn stop_at_exceptions(&self, on: bool) {
+        // LLDB and GDB name it differently.
+        let abilities = lock(&self.abilities);
+        let known = abilities["exceptionBreakpointFilters"].as_array();
+        let known = known.into_iter().flatten();
+        let filters: Vec<_> = known
+            .filter_map(|filter| filter["filter"].as_str())
+            .filter(|name| on && matches!(*name, "cpp_throw" | "throw"))
+            .collect();
+        let body = json!({ "filters": filters });
+        drop(self.line.ask::<Json>("setExceptionBreakpoints", body));
+    }
+
+    /// Everything is said, so the program can start.
+    pub fn begin(&self) {
+        drop(self.line.ask::<Json>("configurationDone", json!({})));
+    }
+
+    pub fn go(&self, how: Go, thread: i64) -> Answer<Json> {
+        let command = match how {
+            Go::On => "continue",
+            Go::Over => "next",
+            Go::Into => "stepIn",
+            Go::Out => "stepOut",
+        };
+        self.line.ask(command, json!({ "threadId": thread }))
+    }
+
+    pub fn pause(&self, thread: i64) {
+        *lock(&self.pausing) = Some(thread);
+        drop(
+            self.line
+                .ask::<Json>("pause", json!({ "threadId": thread })),
+        );
+    }
+
+    pub fn threads(&self) -> Answer<ThreadsAnswer> {
+        self.line.ask("threads", json!({}))
+    }
+
+    /// The functions of a thread, the running one first, and at most `most`.
+    pub fn frames(&self, thread: i64, most: usize) -> Answer<FramesAnswer> {
+        let body = json!({ "threadId": thread, "startFrame": 0, "levels": most });
+        self.line.ask("stackTrace", body)
+    }
+
+    pub fn scopes(&self, frame: i64) -> Answer<ScopesAnswer> {
+        self.line.ask("scopes", json!({ "frameId": frame }))
+    }
+
+    /// The variables of a scope, or the parts of a variable. A large array has
+    /// more than anyone reads, so only some of them are asked for.
+    pub fn variables(&self, reference: i64, most: usize) -> Answer<VariablesAnswer> {
+        let body = json!({ "variablesReference": reference, "start": 0, "count": most });
+        self.line.ask("variables", body)
+    }
+
+    pub fn evaluate(&self, expression: &str, frame: Option<i64>, ask: Ask) -> Answer<Value> {
+        let context = match ask {
+            Ask::Watch => "watch",
+            Ask::Hover => "hover",
+            Ask::Console => "repl",
+        };
+        let mut body = json!({ "expression": expression, "context": context });
+        if let Some(frame) = frame {
+            body["frameId"] = frame.into();
+        }
+        self.line.ask("evaluate", body)
+    }
+
+    /// Changes a variable, which is one of the parts of `parent`.
+    pub fn change(&self, parent: i64, name: &str, value: &str) -> Answer<Json> {
+        let body = json!({ "variablesReference": parent, "name": name, "value": value });
+        self.line.ask("setVariable", body)
+    }
+
+    /// Ends the program. [`Event::Ended`] follows.
+    pub fn stop(&self) {
+        let body = json!({ "restart": false, "terminateDebuggee": true });
+        drop(self.line.ask::<Json>("disconnect", body));
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.stop();
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        thread::spawn(move || {
+            for _ in 0..PATIENCE.as_millis() / 50 {
+                if !matches!(child.try_wait(), Ok(None)) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+        });
+    }
+}
+
+fn start_message(launch: &Launch) -> Json {
+    let environment: Vec<_> = launch
+        .environment
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    json!({
+        "program": launch.program,
+        "args": launch.arguments,
+        "cwd": launch.folder,
+        "env": environment,
+        // Up to version 20, and since then.
+        "runInTerminal": true,
+        "console": "integratedTerminal",
+        // Shows a structure as its parts, `{x:1, y:2}`. Unlike the values that
+        // need functions of the program, this runs none of its code.
+        "enableAutoVariableSummaries": true,
+        "stopOnEntry": false,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BreakpointsAnswer {
+    #[serde(default)]
+    pub breakpoints: Vec<Placed>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ThreadsAnswer {
+    #[serde(default)]
+    pub threads: Vec<Thread>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FramesAnswer {
+    #[serde(default)]
+    pub stack_frames: Vec<Frame>,
+    /// How many there are, if the debugger counted them.
+    #[serde(default)]
+    pub total_frames: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ScopesAnswer {
+    #[serde(default)]
+    pub scopes: Vec<Scope>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct VariablesAnswer {
+    #[serde(default)]
+    pub variables: Vec<Variable>,
+}
+
+/// What the debugger will say, in the end.
+pub struct Answer<T> {
+    result: async_channel::Receiver<Result<Json, Failure>>,
+    kind: std::marker::PhantomData<fn() -> T>,
+}
+
+impl<T: DeserializeOwned> Answer<T> {
+    fn read(result: Result<Json, Failure>) -> Result<T, Failure> {
+        serde_json::from_value(result?).map_err(|error| Failure::Refused(error.to_string()))
+    }
+
+    fn now(&self) -> Option<Result<T, Failure>> {
+        match self.result.try_recv() {
+            Ok(result) => Some(Self::read(result)),
+            Err(async_channel::TryRecvError::Empty) => None,
+            Err(async_channel::TryRecvError::Closed) => Some(Err(Failure::Gone)),
+        }
+    }
+
+    pub async fn get(self) -> Result<T, Failure> {
+        let result = self.result.recv().await;
+        Self::read(result.unwrap_or(Err(Failure::Gone)))
+    }
+
+    /// For tests and threads that have nothing else to do.
+    pub fn wait(self) -> Result<T, Failure> {
+        let result = self.result.recv_blocking();
+        Self::read(result.unwrap_or(Err(Failure::Gone)))
+    }
+}
+
+impl Line {
+    fn send(&self, mut message: Json) {
+        message["seq"] = self.next.fetch_add(1, Ordering::Relaxed).into();
+        let _ = self.outgoing.send(message);
+    }
+
+    fn ask<T>(&self, command: &str, arguments: Json) -> Answer<T> {
+        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let (reply, result) = async_channel::bounded(1);
+        if let Some(waiting) = lock(&self.waiting).as_mut() {
+            waiting.insert(number, reply);
+            let _ = self.outgoing.send(json!({
+                "seq": number, "type": "request", "command": command, "arguments": arguments,
+            }));
+        }
+        Answer {
+            result,
+            kind: std::marker::PhantomData,
+        }
+    }
+}
+
+/// A thread that stopped in the middle doesn't make the list wrong.
+fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn receive(mut message: Json, line: &Line, on_event: &impl Fn(Event)) {
+    let body = message["body"].take();
+    match message["type"].as_str() {
+        Some("response") => {
+            let number = message["request_seq"].as_i64();
+            let reply = number.and_then(|number| lock(&line.waiting).as_mut()?.remove(&number));
+            let result = if message["success"].as_bool() == Some(true) {
+                Ok(body)
+            } else {
+                let detail = body["error"]["format"].as_str();
+                let detail = detail.or(message["message"].as_str());
+                Err(Failure::Refused(clean(detail.unwrap_or("no reason"))))
+            };
+            if let Some(reply) = reply {
+                let _ = reply.try_send(result);
+            }
+        }
+        Some("event") => {
+            if let Some(event) = event(message["event"].as_str().unwrap_or_default(), body) {
+                on_event(event);
+            }
+        }
+        Some("request") => {
+            let number = message["seq"].as_i64().unwrap_or_default();
+            let command = message["command"].as_str().unwrap_or_default().to_owned();
+            if command == "runInTerminal" {
+                on_event(terminal(number, &message["arguments"]));
+            } else {
+                line.send(json!({
+                    "type": "response", "request_seq": number, "command": command,
+                    "success": false, "message": "not supported",
+                }));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn terminal(number: i64, wanted: &Json) -> Event {
+    let text = |value: &Json| value.as_str().unwrap_or_default().to_owned();
+    let environment = wanted["env"].as_object().into_iter().flatten();
+    Event::Terminal {
+        number,
+        arguments: wanted["args"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(text)
+            .collect(),
+        environment: environment
+            .map(|(name, value)| (name.clone(), text(value)))
+            .collect(),
+    }
+}
+
+fn event(name: &str, mut body: Json) -> Option<Event> {
+    Some(match name {
+        "initialized" => Event::Ready,
+        "stopped" => Event::Stopped(serde_json::from_value(body).unwrap_or_default()),
+        "continued" => Event::Continued,
+        "breakpoint" => {
+            Event::Placed(serde_json::from_value(body["breakpoint"].take()).unwrap_or_default())
+        }
+        "output" => {
+            // The program writes into its terminal. This is only the debugger, and
+            // its statistics are for nobody.
+            let about = body["category"].as_str().unwrap_or("console");
+            if about == "telemetry" {
+                return None;
+            }
+            Event::Said(body["output"].as_str()?.to_owned())
+        }
+        "terminated" => Event::Ended,
+        _ => return None,
+    })
+}
+
+/// Messages of LLDB start with "error: " and can have several lines.
+fn clean(message: &str) -> String {
+    let message = message.trim();
+    message
+        .strip_prefix("error: ")
+        .unwrap_or(message)
+        .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_problems_without_a_file_that_nobody_has() {
+        let reason = "<user expression 5>:1:1: use of undeclared identifier 'a::b'";
+        let shown = Failure::Refused(reason.into()).to_string();
+        assert_eq!(shown, "use of undeclared identifier 'a::b'");
+        let other = Failure::Refused("invalid thread".into());
+        assert_eq!(other.to_string(), "invalid thread");
+    }
+
+    #[test]
+    fn says_why_it_stopped() {
+        let stop = |reason: &str, description: &str| {
+            Stop {
+                reason: reason.into(),
+                description: description.into(),
+                ..Stop::default()
+            }
+            .words()
+        };
+        assert_eq!(
+            stop("breakpoint", "breakpoint 1.1"),
+            "Paused at a breakpoint"
+        );
+        assert_eq!(stop("step", "step over"), "Paused");
+        assert_eq!(
+            stop("exception", "signal SIGSEGV: address not mapped"),
+            "It used memory that isn't its own"
+        );
+        assert_eq!(stop("exception", "signal SIGSTOP"), "Paused");
+        assert_eq!(stop("exception", "C++ Throw"), "It threw an exception");
+        assert_eq!(stop("other", "something"), "Paused: something");
+        assert_eq!(stop("other", ""), "Paused");
+    }
+
+    #[test]
+    fn a_pause_on_windows_is_about_the_program() {
+        let stop = Stop {
+            reason: "exception".into(),
+            description: "Exception 0x80000003 encountered at address 0x7ffcdce80570".into(),
+            text: String::new(),
+            thread_id: Some(9976),
+        };
+        let paused = stop.clone().after_pause(Some(4));
+        assert_eq!(
+            (paused.words().as_str(), paused.thread_id),
+            ("Paused", Some(4))
+        );
+        // Nobody asked, so it was the program.
+        let own = stop.after_pause(None);
+        assert_eq!(own.words(), "Paused by the program itself");
+        assert_eq!(own.thread_id, Some(9976));
+        let crash = Stop {
+            description: "signal SIGSEGV".into(),
+            ..Stop::default()
+        };
+        assert_eq!(crash.clone().after_pause(Some(4)), crash);
+    }
+
+    #[test]
+    fn reads_events() {
+        let body = json!({"reason": "breakpoint", "threadId": 7, "allThreadsStopped": true});
+        let Some(Event::Stopped(stop)) = event("stopped", body) else {
+            panic!();
+        };
+        assert_eq!(stop.thread_id, Some(7));
+        let body =
+            json!({"reason": "changed", "breakpoint": {"id": 2, "verified": true, "line": 9}});
+        let Some(Event::Placed(placed)) = event("breakpoint", body) else {
+            panic!();
+        };
+        assert_eq!((placed.id, placed.line), (Some(2), Some(9)));
+        assert_eq!(event("module", json!({})), None);
+        assert_eq!(
+            event("output", json!({"category": "telemetry", "output": "x"})),
+            None
+        );
+        let wanted = json!({"args": ["/lldb-dap", "--launch-target", "/été"], "env": {"A": "1"}});
+        let Event::Terminal {
+            arguments,
+            environment,
+            ..
+        } = terminal(4, &wanted)
+        else {
+            panic!();
+        };
+        assert_eq!(arguments[2], "/été");
+        assert_eq!(environment["A"], "1");
+    }
+}

@@ -8,6 +8,7 @@ pub enum Group {
     View,
     Go,
     Build,
+    Debug,
     Help,
 }
 
@@ -19,6 +20,7 @@ impl Group {
             Self::View => "View",
             Self::Go => "Go",
             Self::Build => "Build",
+            Self::Debug => "Debug",
             Self::Help => "Help",
         }
     }
@@ -115,6 +117,20 @@ commands! {
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
     ProgramOptions "build.options" Build "Arguments and options…" ["", "", ""];
+
+    Debug "debug.start" Debug "Debug" ["f5", "f5", "shift-f9"];
+    Continue "debug.continue" Debug "Continue" ["", "", "f9"];
+    PauseProgram "debug.pause" Debug "Pause" ["f6", "f6", ""];
+    RestartDebug "debug.restart" Debug "Start again" ["", "ctrl-shift-f5", ""];
+    StepOver "debug.over" Debug "Step over" ["f10", "f10", "f8"];
+    StepInto "debug.into" Debug "Step into" ["f11", "f11", "f7"];
+    StepOut "debug.out" Debug "Step out" ["shift-f11", "shift-f11", "shift-f8"];
+    RunToCursor "debug.to-cursor" Debug "Run to the cursor" ["ctrl-f10", "ctrl-f10", "alt-f9"];
+    ToggleBreakpoint "debug.breakpoint" Debug "Breakpoint" ["f9", "f9", "mod-f8"];
+    BreakpointOptions "debug.breakpoint-options" Debug "Breakpoint with a condition…" ["shift-f9", "shift-f9", "mod-shift-f8"];
+    RemoveBreakpoints "debug.remove-breakpoints" Debug "Remove all breakpoints" ["", "mod-shift-f9", ""];
+    DebugPanel "debug.panel" Debug "Values and breakpoints" ["mod-shift-d", "mod-shift-d", "alt-5"];
+    DebugConsole "debug.console" Debug "Debug console" ["mod-shift-y", "mod-shift-y", ""];
 
     Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];
     Setup "help.setup" Help "Set up C and C++…" ["", "", ""];

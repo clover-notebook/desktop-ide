@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Puts the compiler that the app includes on Windows into a folder:
 #   scripts/toolchain.sh toolchain
-# It is llvm-mingw, less what the app doesn't use: Clang, LLD, clangd, libc++ and
-# the Windows headers, for 64-bit Windows.
+# It is llvm-mingw, less what the app doesn't use: Clang, LLD, LLDB, clangd, libc++
+# and the Windows headers, for 64-bit Windows.
 set -euo pipefail
 
 version=20261215
@@ -34,8 +34,8 @@ fi
 from=$unpacked/$name
 rm -rf "$folder"
 mkdir -p "$folder/bin" "$folder/lib/clang"
-programs=(clang clang++ clang-23 clangd ld.lld llvm-ar llvm-symbolizer)
-libraries=(libLLVM-23 libclang-cpp libc++ libunwind libwinpthread-1 libomp libclang_rt.asan_dynamic-x86_64)
+programs=(clang clang++ clang-23 clangd ld.lld llvm-ar llvm-symbolizer lldb-dap lldb-server)
+libraries=(liblldb libpython3.14 libLLVM-23 libclang-cpp libc++ libunwind libwinpthread-1 libomp libclang_rt.asan_dynamic-x86_64)
 for program in "${programs[@]}"; do mv "$from/bin/$program.exe" "$folder/bin/"; done
 for library in "${libraries[@]}"; do mv "$from/bin/$library.dll" "$folder/bin/"; done
 # The options that make Clang use its own libraries and linker.
@@ -44,11 +44,24 @@ mv "$from/include" "$from/x86_64-w64-mingw32" "$from/LICENSE.TXT" "$folder/"
 mv "$from"/lib/clang/* "$folder/lib/clang/"
 rm -rf "$folder"/lib/clang/*/lib/linux
 find "$folder"/lib/clang/*/lib/windows -type f ! -name '*x86_64*' -delete
+# LLDB starts Python, whose library it looks for in this place. It needs only the
+# base of it: no tools for making packages, no windows and no documentation.
+mkdir -p "$folder/python/lib"
+mv "$from/python/lib/python3.14" "$folder/python/lib/"
+(
+  cd "$folder/python/lib/python3.14"
+  rm -rf config-3.14 ensurepip idlelib pydoc_data test tkinter turtle.py turtledemo venv
+  # They need libraries that aren't here.
+  rm -f lib-dynload/_ctypes* lib-dynload/_ssl* lib-dynload/_hashlib* lib-dynload/_sqlite3*
+  # A second copy of liblldb.dll, under a name that Windows never looks for.
+  rm -f site-packages/lldb/native/_lldb.*.so
+)
 # Only widl reads these.
 find "$folder/include" -name '*.idl' -delete
 # A copy of GCC's own header, under the GPL. Clang has its own and never reads it.
 rm "$folder/include/stdarg.h"
-if grep -rlI 'GNU General Public License' "$folder"; then
+# The license of Python mentions the GPL, but says that Python isn't under it.
+if grep -rlI --exclude-dir=python 'GNU General Public License' "$folder"; then
   echo "These files are under the GPL, which must not come with the app" >&2
   exit 1
 fi

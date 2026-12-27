@@ -4,26 +4,32 @@ use std::borrow::Cow;
 
 use gpui_kit::{AssetSource, Result, SharedString};
 
-/// Icons from Lucide, one file each in `assets/icons`.
-macro_rules! icons {
-    ($($name:literal)+) => {
-        fn icon(name: &str) -> Option<&'static [u8]> {
+macro_rules! pictures {
+    ($find:ident $folder:literal: $($name:literal)+) => {
+        fn $find(name: &str) -> Option<&'static [u8]> {
             match name {
-                $($name => Some(include_bytes!(concat!("../assets/icons/", $name, ".svg"))),)+
+                $($name => Some(include_bytes!(concat!("../assets/", $folder, "/", $name, ".svg"))),)+
                 _ => None,
             }
         }
     };
 }
 
-icons! {
-    "arrow-left" "arrow-right" "bug" "check" "chevron-down" "chevron-right" "chevron-up" "chevrons-down-up"
+// Beside the lines of the code. They are our own.
+pictures! {
+    mark "marks":
+    "breakpoint" "breakpoint-if" "breakpoint-message" "breakpoint-off" "here" "here-breakpoint"
+}
+
+// From Lucide.
+pictures! {
+    icon "icons":
+    "arrow-down-to-dot" "arrow-left" "arrow-right" "arrow-up-from-dot" "bug" "check" "chevron-down" "chevron-right" "chevron-up" "chevrons-down-up"
     "circle-check" "circle-x" "clock" "columns-2" "command" "copy" "dot" "ellipsis" "file" "file-braces"
     "file-cog" "file-plus-corner" "file-text" "files" "folder" "folder-open" "folder-plus" "gauge"
     "graduation-cap" "hammer" "image" "info" "keyboard" "list-checks" "minus" "palette" "panel-bottom"
-    "picture-in-picture-2" "play"
-    "plus" "refresh-cw" "rotate-ccw" "rows-2" "save" "save-all" "scroll-text" "search" "settings"
-    "shield-alert" "shield-check" "square" "square-terminal" "sun-moon" "trash" "triangle-alert"
+    "pause" "pencil" "picture-in-picture-2" "play" "plus" "redo-dot" "refresh-cw" "rotate-ccw" "rows-2" "save" "save-all" "scroll-text" "search" "settings"
+    "shield-alert" "shield-check" "square" "square-terminal" "step-forward" "sun-moon" "trash" "triangle-alert"
     "type" "x" "zoom-in"
 }
 
@@ -35,9 +41,14 @@ impl AssetSource for Assets {
             "clover/c.svg" => Some(include_bytes!("../assets/clover/c.svg")),
             "clover/hearts.svg" => Some(include_bytes!("../assets/clover/hearts.svg")),
             "clover/leaf.svg" => Some(include_bytes!("../assets/clover/leaf.svg")),
-            path => path
-                .strip_prefix("icons/")
-                .and_then(|name| icon(name.strip_suffix(".svg")?)),
+            path => path.strip_suffix(".svg").and_then(|path| {
+                let (folder, name) = path.split_once('/')?;
+                match folder {
+                    "icons" => icon(name),
+                    "marks" => mark(name),
+                    _ => None,
+                }
+            }),
         };
         match ours {
             Some(bytes) => Ok(Some(Cow::Borrowed(bytes))),

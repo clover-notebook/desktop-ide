@@ -1164,11 +1164,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-debug"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "clover-run",
+ "clover-toolchain",
+ "clover-wire",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "clover-language"
 version = "0.1.0"
 dependencies = [
  "async-channel",
  "clover-toolchain",
+ "clover-wire",
  "clover-workspace",
  "lsp-types",
  "serde",
@@ -1183,6 +1197,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "clover-debug",
  "clover-language",
  "clover-project",
  "clover-run",
@@ -1241,6 +1256,13 @@ dependencies = [
  "serde",
  "tempfile",
  "wasmparser",
+]
+
+[[package]]
+name = "clover-wire"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

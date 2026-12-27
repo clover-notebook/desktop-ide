@@ -133,6 +133,10 @@ impl Workbench {
             .flex_none()
             .child(command_button("shield-check", Command::RunChecked, cx))
             .children(self.render_programs(cx))
+            .children(
+                (!self.debugger.read(cx).is_active())
+                    .then(|| command_button("bug", Command::Debug, cx)),
+            )
             .child(button)
             .into_any_element()
     }
@@ -160,6 +164,7 @@ impl Workbench {
         let files = side("files", "Files", Side::Files, cx);
         let search = side("search", "Search in all files", Side::Search, cx);
         let history = side("clock", "History of the file", Side::History, cx);
+        let debug = side("bug", "Debug", Side::Debug, cx);
         let problems = rail_button(
             "list-checks",
             "Problems",
@@ -190,6 +195,7 @@ impl Workbench {
             .border_color(c(look.edge))
             .child(files)
             .child(search)
+            .child(debug)
             .child(history)
             .child(problems)
             .child(terminal)
@@ -227,7 +233,12 @@ impl Workbench {
             (_, Some(compiler)) => compiler.name(),
             (_, None) => "No compiler".to_owned(),
         };
+        let debugging = self.debugger.read(cx).status();
         let (state, color) = match &self.runner.state {
+            _ if debugging.is_some() => {
+                let (words, good) = debugging.unwrap_or_default();
+                (Some(words), if good { look.accent } else { look.bad })
+            }
             State::Idle => (None, look.muted),
             State::Building => (Some("Building…".to_owned()), look.accent),
             State::Done(words, good) => (
