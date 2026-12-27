@@ -26,7 +26,7 @@ use crate::ask::{Answer, ask, ask_words, failed, tell};
 use crate::code::{Asked, Code, CodeEvent, Setup, Status, ask_definition, definitions};
 use crate::document::{Document, language_name, replace_text, tabs};
 use crate::look::{c, look, u};
-use crate::notebook::{cell_name, cell_of};
+use crate::notebook::{cell_of, file_of};
 use crate::preferences::settings;
 use crate::widgets::{column, icon, row, text as words};
 
@@ -161,7 +161,7 @@ impl Workbench {
     }
 
     /// Opens a file, or a notebook at one of its cells.
-    fn open_place(
+    pub(super) fn open_place(
         &mut self,
         path: &Path,
         window: &mut Window,
@@ -214,7 +214,7 @@ impl Workbench {
     }
 
     /// The text of everything that is open, with each cell of a notebook apart.
-    fn open_texts(&self, cx: &App) -> HashMap<PathBuf, String> {
+    pub(super) fn open_texts(&self, cx: &App) -> HashMap<PathBuf, String> {
         let mut texts = HashMap::new();
         for document in self.documents() {
             let document = document.read(cx);
@@ -223,9 +223,8 @@ impl Workbench {
                 continue;
             };
             let view = view.read(cx);
-            for (cell, code) in view.code(cx) {
-                let name = cell_name(cell, view.is_cpp());
-                texts.insert(document.path.join(name), code);
+            for (name, text) in view.texts(cx) {
+                texts.insert(document.path.join(name), text);
             }
         }
         texts
@@ -556,10 +555,7 @@ impl Workbench {
         let failures = self.change_files(&paths, new, window, cx);
         if failures.is_empty() {
             // The cells of a notebook are one file.
-            let files = paths.iter().map(|path| match cell_of(path) {
-                Some((notebook, _)) => notebook,
-                None => path.as_path(),
-            });
+            let files = paths.iter().map(|path| file_of(path));
             return Some(files.collect::<BTreeSet<_>>().len());
         }
         failed(
