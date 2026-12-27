@@ -160,13 +160,25 @@ impl Options {
             if !self.checks {
                 flags.push("-static".to_owned());
             } else if needs_pdb(compiler) {
-                flags.push("-Wl,--pdb=".to_owned());
+                // Without its folder, whose accents Windows reads wrongly.
+                flags.push("-Wl,--pdb=,-Xlink=-pdbaltpath:%_PDB%".to_owned());
             }
         } else {
             flags.push("-lm".to_owned());
         }
         flags.extend(self.libraries.iter().map(|library| format!("-l{library}")));
         flags
+    }
+
+    /// Variables that a program built with these options runs with.
+    pub fn environment(&self, compiler: &Compiler) -> Vec<(&'static str, &'static str)> {
+        if self.checks && needs_pdb(compiler) {
+            // Windows itself then finds the lines. The tool of the compiler
+            // finds none in folders with accents, and can't read a PDB.
+            vec![("ASAN_OPTIONS", "external_symbolizer_path=")]
+        } else {
+            Vec::new()
+        }
     }
 
     fn check_flags(&self, compiler: &Compiler) -> Vec<&'static str> {

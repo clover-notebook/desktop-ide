@@ -83,6 +83,14 @@ impl Project {
 }
 
 fn output(compiler: &Compiler, outcome: &Outcome) -> String {
+    output_with(compiler, outcome, Vec::new())
+}
+
+fn output_with(
+    compiler: &Compiler,
+    outcome: &Outcome,
+    environment: Vec<(&'static str, &'static str)>,
+) -> String {
     let Outcome::Built { program, .. } = outcome else {
         panic!("not built: {outcome:#?}")
     };
@@ -90,6 +98,7 @@ fn output(compiler: &Compiler, outcome: &Outcome) -> String {
     path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
     let run = Command::new(program)
         .env("PATH", std::env::join_paths(path).unwrap())
+        .envs(environment)
         .output()
         .unwrap();
     format!(
@@ -345,7 +354,7 @@ fn checks_stop_at_a_mistake_with_memory() {
                 );
             }
             outcome => {
-                let text = output(&compiler, &outcome);
+                let text = output_with(&compiler, &outcome, options.environment(&compiler));
                 assert!(
                     text.contains("heap-buffer-overflow") && text.contains("main.c:4"),
                     "{text}"
