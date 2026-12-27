@@ -283,6 +283,28 @@ fn stops_steps_and_shows_values() {
     }
 }
 
+/// A Mac lost typed words in some of the runs only, so this needs several.
+#[test]
+fn passes_on_what_is_typed() {
+    for _ in 0..12 {
+        let Some(mut run) = start("main.cpp", PROGRAM, &[(22, "")]) else {
+            return;
+        };
+        let stop = run.stopped();
+        let terminal = run.terminal.take().unwrap();
+        assert!(terminal.is_running());
+        let thread = stop.thread_id.unwrap();
+        run.session.go(Go::On, thread).wait().unwrap();
+        terminal.write("hé\r".into());
+        run.wait(|event| matches!(event, Event::Ended));
+        let until = Instant::now() + PATIENCE;
+        while !terminal.all_text().contains("sum 20 hé") {
+            assert!(Instant::now() < until, "{:?}", terminal.all_text());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
 #[test]
 fn stops_where_a_program_crashes() {
     let Some(mut run) = start("crash.c", CRASH, &[]) else {
