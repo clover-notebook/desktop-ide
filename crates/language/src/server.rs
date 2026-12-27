@@ -2,20 +2,19 @@
 //! that VS Code made (LSP). Nothing here is about C or C++.
 
 use std::collections::HashMap;
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use clover_wire::{read, write};
 use lsp_types::notification::{self, Notification};
 use lsp_types::request::{self, Request};
 use lsp_types::{InitializeParams, ProgressParams, PublishDiagnosticsParams, ServerCapabilities};
 use serde_json::{Value, json};
 
-/// One answer can hold all places of a common name, but not this much.
-const LARGEST_MESSAGE: usize = 256 * 1024 * 1024;
 /// How long a server may take to say goodbye.
 const PATIENCE: Duration = Duration::from_secs(2);
 
@@ -228,35 +227,6 @@ fn write_all(mut input: impl Write, messages: &mpsc::Receiver<Value>, ready: &mp
     }
 }
 
-fn write(output: &mut impl Write, message: &Value) -> io::Result<()> {
-    let text = message.to_string();
-    write!(output, "Content-Length: {}\r\n\r\n{text}", text.len())?;
-    output.flush()
-}
-
-/// `None` at the end, and for anything that isn't a message.
-fn read(input: &mut impl BufRead) -> Option<Value> {
-    let mut length = None;
-    loop {
-        let mut line = String::new();
-        if input.read_line(&mut line).ok()? == 0 {
-            return None;
-        }
-        let line = line.trim_end();
-        if line.is_empty() {
-            break;
-        }
-        if let Some((name, value)) = line.split_once(':')
-            && name.eq_ignore_ascii_case("content-length")
-        {
-            length = value.trim().parse::<usize>().ok();
-        }
-    }
-    let mut text = vec![0; length.filter(|&length| length <= LARGEST_MESSAGE)?];
-    input.read_exact(&mut text).ok()?;
-    serde_json::from_slice(&text).ok()
-}
-
 fn receive(
     mut message: Value,
     waiting: &Waiting,
@@ -306,34 +276,5 @@ fn receive(
             }
         }
         (None, None) => {}
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_what_it_writes() {
-        let mut bytes = Vec::new();
-        for text in ["été 🍀", ""] {
-            write(&mut bytes, &json!({ "text": text })).unwrap();
-        }
-        let mut input = bytes.as_slice();
-        assert_eq!(read(&mut input).unwrap()["text"], "été 🍀");
-        assert_eq!(read(&mut input).unwrap()["text"], "");
-        assert_eq!(read(&mut input), None);
-    }
-
-    #[test]
-    fn stops_at_nonsense() {
-        for text in [
-            "hello",
-            "\r\n\r\n",
-            "Content-Length: 99999999999\r\n\r\n{}",
-            "Content-Length: 9\r\n\r\n{}",
-        ] {
-            assert_eq!(read(&mut text.as_bytes()), None, "{text:?}");
-        }
     }
 }

@@ -45,6 +45,8 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/toolchain` | Finds compilers, turns choices into options, finds the source files of a program, diagnostics |
 | `crates/run`       | Terminals, how programs end, who blocked one                                                  |
 | `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
+| `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line        |
+| `crates/wire`      | The form of the messages that clangd and LLDB share                                           |
 | `crates/safe-box`  | The program `clover-box`: compiles and runs WebAssembly where Windows blocks new programs     |
 | `crates/project`   | `clover-project.json`, the same file as in the web IDE                                        |
 | `crates/settings`  | Settings and their file, themes, the list of commands, shortcuts                              |
@@ -64,6 +66,8 @@ scripts/safe-box.sh target/release/clover-box safe-box
 ```
 
 **How the app understands code:** clangd does the thinking, as a program of its own. `crates/language` speaks its protocol and writes the list of files and options in the cache folder, never in the project. `app/src/code.rs` keeps clangd in step with the editors, answers their questions and starts it again after a crash. clangd reads closed files only once, so the app also opens those there that changed on the disk. `app/src/workbench/code.rs` has the commands, such as Rename, and joins its mistakes with those of the last build. `app/src/hints.rs` shows the parameters of a call. clangd also formats: without a `.clang-format` file in the project, `crates/language/src/format.rs` shows it the text under a name in the cache folder, beside our own style. The options of a project only count once its folder is trusted.
+
+**How the debugger works:** LLDB runs as a program of its own, `lldb-dap`, and speaks the protocol of VS Code. `crates/debug` starts it and asks it. The program runs in a terminal of ours, which LLDB asks for, so that input and colors work. `app/src/debugger.rs` keeps the breakpoints, also while no program runs, and moves them with the text. After each stop it asks for everything at once and shows it only when it is complete, so that the panel never flickers. `debug_marks.rs` draws the signs beside the line numbers and the values after the code. Every start gets its own build without optimization, in a folder apart. Values are only read: showing them must never run code of the program. On Windows LLDB brings Python, which it can't start without.
 
 **How the history of a file works:** `crates/workspace/src/history.rs` keeps a version for each save, at most one a minute. Before anything replaces a text that someone may want back, record it with `keep`, which no later version pushes out. `app/src/history_panel.rs` lists the versions, `comparison.rs` shows one beside the text now, and `workbench/history.rs` goes back to one as an edit that can be undone.
 

@@ -9,11 +9,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use clover_run::blocked::StartError;
 use clover_run::terminal::Command;
 use clover_toolchain::build::{Outcome, Request, Turns, build};
 use clover_toolchain::compiler::{self, Compiler};
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::language;
+use clover_toolchain::options::Options;
 use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
@@ -49,6 +51,8 @@ pub enum Goal {
     RunChecked,
     /// Where no protection of the computer can block it.
     RunBoxed,
+    /// Step by step.
+    Debug,
     Build,
 }
 
@@ -93,6 +97,12 @@ impl Runner {
         }
     }
 
+    /// What ran last, if its file is still there.
+    pub fn last_target(&self) -> Option<Target> {
+        let last = self.last.clone();
+        last.filter(|target| target.main.is_file())
+    }
+
     pub fn is_building(&self) -> bool {
         self.building.is_some()
     }
@@ -103,31 +113,32 @@ impl Runner {
 }
 
 /// Everything about a program that is decided before it is built.
-struct Plan {
+pub(super) struct Plan {
     target: Target,
-    title: String,
-    folder: PathBuf,
-    arguments: Vec<String>,
+    pub title: String,
+    pub folder: PathBuf,
+    pub arguments: Vec<String>,
     /// Where it runs.
-    place: PathBuf,
-    environment: BTreeMap<String, String>,
-    input: Option<PathBuf>,
-    compiler: Compiler,
+    pub place: PathBuf,
+    pub environment: BTreeMap<String, String>,
+    pub input: Option<PathBuf>,
+    pub compiler: Compiler,
 }
 
-/// A folder for the compiled files of a program, apart for builds with checks and
-/// for the safe box, so that changing between them doesn't compile everything
+/// A folder for the compiled files of a program, apart for builds with checks, for
+/// the debugger and for the safe box, so that changing between them doesn't compile everything
 /// again.
-fn output_folder(main: &Path, checks: bool, boxed: bool) -> PathBuf {
+fn output_folder(main: &Path, options: &Options, boxed: bool) -> PathBuf {
     let mut hasher = DefaultHasher::new();
     main.hash(&mut hasher);
     let name = main.file_stem().unwrap_or_default().to_string_lossy();
-    let kind = match (checks, boxed) {
-        (false, false) => "",
-        (true, false) => "-checked",
-        (false, true) => "-boxed",
-        (true, true) => "-boxed-checked",
-    };
+    let kinds = [
+        (boxed, "-boxed"),
+        (options.checks, "-checked"),
+        (options.debugged, "-debug"),
+    ];
+    let kinds = kinds.iter().filter(|(on, _)| *on);
+    let kind: String = kinds.map(|(_, name)| *name).collect();
     places::cache()
         .join("build")
         .join(format!("{name}-{:016x}{kind}", hasher.finish()))
@@ -186,10 +197,9 @@ impl Workbench {
             .active_document()
             .map(|document| document.read(cx).path.clone());
         let source = active.filter(|path| language::of_source(path).is_some());
-        source.map(Target::from).or_else(|| {
-            let last = self.runner.last.clone();
-            last.filter(|target| target.main.is_file())
-        })
+        source
+            .map(Target::from)
+            .or_else(|| self.runner.last_target())
     }
 
     fn plan(&self, target: Target, compiler: Compiler) -> Result<Plan, String> {
@@ -342,6 +352,10 @@ impl Workbench {
         let Some(compiler) = compiler.cloned() else {
             return self.explain_missing_compiler(target, goal, window, cx);
         };
+        if goal == Goal::Debug && compiler.boxed {
+            let words = "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.";
+            return failed(words, window, cx);
+        }
         let mut plan = match self.plan(target, compiler.clone()) {
             Ok(plan) => plan,
             Err(problem) => return failed(problem, window, cx),
@@ -352,6 +366,7 @@ impl Workbench {
         };
         let mut options = project.options(&plan.folder, &settings(cx).build.options);
         options.checks |= goal == Goal::RunChecked;
+        options.debugged = goal == Goal::Debug;
         for (name, value) in options.environment(&compiler) {
             plan.environment
                 .entry(name.to_owned())
@@ -364,7 +379,7 @@ impl Workbench {
         self.runner.state = State::Building;
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, turns) = (stop.clone(), self.runner.turns.clone());
-        let output = output_folder(&plan.target.main, options.checks, compiler.boxed);
+        let output = output_folder(&plan.target.main, &options, compiler.boxed);
         let started = std::time::Instant::now();
         let (built_main, folder) = (plan.target.main.clone(), plan.folder.clone());
         let work = cx.background_executor().spawn(async move {
@@ -451,11 +466,11 @@ impl Workbench {
         self.runner.details = details;
         self.show_problems(problems, cx);
         match outcome {
-            Ok(Outcome::Built { program, .. }) => {
-                if goal != Goal::Build {
-                    self.start_program(program, plan, window, cx);
-                }
-            }
+            Ok(Outcome::Built { program, .. }) => match goal {
+                Goal::Build => {}
+                Goal::Debug => self.start_debugging(program, plan, window, cx),
+                _ => self.start_program(program, plan, window, cx),
+            },
             Ok(Outcome::Failed { .. }) => self.show_panel(Panel::Problems, cx),
             Ok(Outcome::Stopped) => {}
             Ok(Outcome::NoMain { programs }) => {
@@ -646,23 +661,7 @@ impl Workbench {
             search,
             input: plan.input,
         };
-        // A program that runs again takes the place of its last run.
-        let known = self.terminals.iter().position(|terminal| {
-            let terminal = terminal.read(cx);
-            terminal.is_program && terminal.title == title
-        });
-        self.terminal = known.unwrap_or_else(|| {
-            self.add_terminal(title, true, cx);
-            self.terminals.len() - 1
-        });
-        let terminal = self.terminals[self.terminal].clone();
-        let clear = settings(cx).terminal.clear;
-        let started = terminal.update(cx, |terminal, cx| {
-            if clear {
-                terminal.clear(cx);
-            }
-            terminal.start(&command, cx)
-        });
+        let started = self.start_program_terminal(title, &command, cx);
         if let Err(error) = started {
             let title = error
                 .blocked
@@ -689,6 +688,32 @@ impl Workbench {
             return ask(title, detail, answers, window, cx);
         }
         self.reveal_terminal(window, cx);
+    }
+
+    /// Starts a program in its own tab. One that runs again takes the place of its
+    /// last run.
+    pub(super) fn start_program_terminal(
+        &mut self,
+        title: String,
+        command: &Command,
+        cx: &mut Context<Self>,
+    ) -> Result<(), StartError> {
+        let known = self.terminals.iter().position(|terminal| {
+            let terminal = terminal.read(cx);
+            terminal.is_program && terminal.title == title
+        });
+        self.terminal = known.unwrap_or_else(|| {
+            self.add_terminal(title, true, cx);
+            self.terminals.len() - 1
+        });
+        let terminal = self.terminals[self.terminal].clone();
+        let clear = settings(cx).terminal.clear;
+        terminal.update(cx, |terminal, cx| {
+            if clear {
+                terminal.clear(cx);
+            }
+            terminal.start(command, cx)
+        })
     }
 
     fn add_terminal(&mut self, title: String, is_program: bool, cx: &mut Context<Self>) {
@@ -762,6 +787,7 @@ impl Workbench {
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
         self.runner.stop();
+        self.debugger.update(cx, |debugger, cx| debugger.stop(cx));
         if let Some(terminal) = self.running_program(cx) {
             terminal.read(cx).stop();
         }

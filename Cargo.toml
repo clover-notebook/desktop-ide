@@ -10,11 +10,13 @@ repository = "https://github.com/clover-notebook/desktop-ide"
 publish = false
 
 [workspace.dependencies]
+clover-debug = { path = "crates/debug" }
 clover-language = { path = "crates/language" }
 clover-project = { path = "crates/project" }
 clover-run = { path = "crates/run" }
 clover-settings = { path = "crates/settings" }
 clover-toolchain = { path = "crates/toolchain" }
+clover-wire = { path = "crates/wire" }
 clover-workspace = { path = "crates/workspace" }
 
 alacritty_terminal = "=0.26.0"

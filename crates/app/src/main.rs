@@ -8,9 +8,14 @@
 mod art;
 mod ask;
 mod assets;
+mod breakpoint_form;
 mod code;
 mod color_settings;
 mod comparison;
+mod debug_console;
+mod debug_marks;
+mod debug_panel;
+mod debugger;
 mod document;
 mod edits;
 mod explorer;

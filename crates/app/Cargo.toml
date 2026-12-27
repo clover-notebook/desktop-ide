@@ -7,6 +7,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+clover-debug.workspace = true
 clover-language.workspace = true
 clover-project.workspace = true
 clover-run.workspace = true

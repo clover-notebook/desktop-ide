@@ -46,6 +46,9 @@ $project = Join-Path $env:TEMP "Clover $([char]0xE9)t$([char]0xE9)"
 New-Item -ItemType Directory -Force $project | Out-Null
 Copy-Item "$PSScriptRoot\..\example\*" $project
 
+& "$folder\toolchain\bin\lldb-dap.exe" --version | Out-Null
+Assert ($LASTEXITCODE -eq 0) 'the debugger starts'
+
 # The safe box, as the app uses it.
 $box = "$folder\safe-box\clover-box.exe"
 Copy-Item "$PSScriptRoot\boxed.cpp" $project

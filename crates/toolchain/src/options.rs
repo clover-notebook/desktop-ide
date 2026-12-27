@@ -115,6 +115,10 @@ pub struct Options {
     pub libraries: Vec<String>,
     /// Anything else, one option each.
     pub extra: Vec<String>,
+    /// The debugger will look at it. A build has this for one run, so no file
+    /// keeps it.
+    #[serde(skip)]
+    pub debugged: bool,
 }
 
 impl Options {
@@ -124,12 +128,23 @@ impl Options {
             Language::C => self.c_standard.id(),
             Language::Cpp => self.cpp_standard.id(),
         };
+        // In optimized code, lines run in another order and variables are gone.
+        let optimization = if self.debugged {
+            Optimization::None
+        } else {
+            self.optimization
+        };
         let mut flags = vec![
             format!("-std={}", known_standard(compiler, standard)),
-            format!("-O{}", self.optimization.id()),
+            format!("-O{}", optimization.id()),
             // Names and lines for the debugger and for the reports of checks.
             "-g".to_owned(),
         ];
+        if self.debugged && compiler.family == Family::Clang {
+            // Without it, Clang leaves out what it expects in the C++ library's
+            // own debug information, and a std::string can't be shown.
+            flags.push("-fstandalone-debug".to_owned());
+        }
         flags.extend(self.strictness.flags().iter().map(|&flag| flag.to_owned()));
         flags.extend(self.check_flags(compiler).into_iter().map(str::to_owned));
         if self.checks {
@@ -252,6 +267,20 @@ mod tests {
             "c++26"
         );
         assert_eq!(known_standard(&compiler(Family::Clang, 22), "c23"), "c23");
+    }
+
+    #[test]
+    fn debugs_code_as_it_was_written() {
+        let options = Options {
+            optimization: Optimization::Fast,
+            debugged: true,
+            ..Options::default()
+        };
+        let clang = options.compile_flags(&compiler(Family::Clang, 22), Language::Cpp);
+        assert_eq!(clang[1..4], ["-O0", "-g", "-fstandalone-debug"]);
+        let gcc = options.compile_flags(&compiler(Family::Gcc, 14), Language::Cpp);
+        assert_eq!(gcc[1..3], ["-O0", "-g"]);
+        assert!(!gcc.contains(&"-fstandalone-debug".to_owned()));
     }
 
     #[test]

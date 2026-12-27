@@ -27,8 +27,9 @@ assets=$root/crates/app/assets
 {
   if [ -n "$toolchain" ]; then
     echo "<h2>The compiler</h2>"
-    add "Clang, LLD, clangd and libc++" "Apache License 2.0 with LLVM Exceptions" "$toolchain/LICENSE.TXT"
+    add "Clang, LLD, LLDB, clangd and libc++" "Apache License 2.0 with LLVM Exceptions" "$toolchain/LICENSE.TXT"
     add "MinGW-w64" "Several free licenses" "$root/packaging/windows/mingw-w64-license.txt"
+    add "Python, which LLDB uses" "Python Software Foundation License" "$toolchain/python/lib/python3.14/LICENSE.txt"
   fi
   if [ -n "$safe_box" ]; then
     echo "<h2>The safe box</h2>"

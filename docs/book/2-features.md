@@ -60,16 +60,20 @@ The base has to be excellent, because everything stands on it.
 
 ## 0.3 Debugger
 
-| Feature                                                                            | From  |
-| ---------------------------------------------------------------------------------- | ----- |
-| Breakpoints, also with conditions, counts, messages, on functions, on data         | V C   |
-| Step, run to the cursor, restart, attach to a running program                      | V C   |
-| Values beside the code, variables, watches, changing a value                       | W V C |
-| Call stack, threads, stopping at crashes and exceptions                            | V C   |
-| Containers such as `std::vector` and `std::map` shown clearly                      | V C   |
-| Memory, registers, disassembly                                                     | V C   |
-| The visualizer of the web IDE: pointers and structures as a drawing, for debugging | W     |
-| Class layout: size, gaps and offsets                                               | C     |
+| Feature                                                                            | From  | State |
+| ---------------------------------------------------------------------------------- | ----- | ----- |
+| Breakpoints, also with conditions, counts and messages                             | V C   | done  |
+| Breakpoints on functions and on data                                               | V C   | open  |
+| Step, run to the cursor, pause, start again                                        | V C   | done  |
+| Attach to a program that already runs                                              | V C   | open  |
+| Values beside the code and under the pointer, variables, watches, changing a value | W V C | done  |
+| Call stack, threads, stopping at crashes and exceptions                            | V C   | done  |
+| Containers such as `std::vector` and `std::map` shown clearly                      | V C   | done  |
+| A console for questions and commands to LLDB                                       | V C   | done  |
+| Registers                                                                          | V C   | done  |
+| Memory and disassembly                                                             | V C   | open  |
+| The visualizer of the web IDE: pointers and structures as a drawing, for debugging | W     | open  |
+| Class layout: size, gaps and offsets                                               | C     | open  |
 
 ## 0.4 Git and GitHub
 

@@ -5,6 +5,7 @@ mod apart;
 mod bars;
 mod code;
 mod commands;
+mod debug;
 mod files;
 mod history;
 mod problems;
@@ -13,6 +14,7 @@ mod run;
 mod tabs;
 mod updates;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,6 +25,9 @@ use gpui_kit::{prelude::*, *};
 
 use crate::code::Code;
 use crate::comparison::Comparison;
+use crate::debug_console::DebugConsole;
+use crate::debug_panel::DebugPanel;
+use crate::debugger::Debugger;
 use crate::document::Document;
 use crate::explorer::{Explorer, ExplorerEvent};
 use crate::hints::Hints;
@@ -80,6 +85,7 @@ enum Side {
     Files,
     Search,
     History,
+    Debug,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -88,6 +94,8 @@ enum Panel {
     Problems,
     /// Where a name is used.
     Uses,
+    /// What the debugger says.
+    Console,
 }
 
 /// Where the cursor was, for going back.
@@ -123,6 +131,12 @@ pub struct Workbench {
     runner: Runner,
     code: Entity<Code>,
     hints: Entity<Hints>,
+    debugger: Entity<Debugger>,
+    debug_panel: Entity<DebugPanel>,
+    debug_console: Entity<DebugConsole>,
+    debugged: Option<debug::Debugged>,
+    /// Editors that show breakpoints.
+    marked: HashSet<EntityId>,
     uses: Option<code::Uses>,
     closed: Vec<PathBuf>,
     back: Vec<Place>,
@@ -139,9 +153,22 @@ impl Workbench {
         let history = cx.new(|_| HistoryPanel::default());
         let start_page = cx.new(StartPage::new);
         let settings_view = cx.new(|cx| SettingsView::new(window, cx));
-        let code = cx.new(|_| Code::new());
+        let session = Session::load(&Self::session_path());
+        let debugger = cx.new(|_| {
+            Debugger::new(
+                session.breakpoints.clone(),
+                session.watches.clone(),
+                session.stops_at_exceptions,
+            )
+        });
+        let debug_panel = cx.new(|cx| DebugPanel::new(debugger.clone(), window, cx));
+        let debug_console = cx.new(|cx| DebugConsole::new(debugger.clone(), window, cx));
+        let code = cx.new(|_| Code::new(debugger.clone()));
         let hints = cx.new(|_| Hints::new(code.clone()));
         let subscriptions = vec![
+            cx.subscribe_in(&debugger, window, Self::on_debugger),
+            cx.observe(&debugger, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&debug_panel, window, Self::on_debug_panel),
             cx.subscribe_in(&code, window, Self::on_code),
             cx.observe(&code, |_, _, cx| cx.notify()),
             cx.subscribe_in(&explorer, window, Self::on_explorer),
@@ -188,7 +215,7 @@ impl Workbench {
         window.focus(&focus, cx);
         let mut this = Self {
             focus,
-            session: Session::load(&Self::session_path()),
+            session,
             folder: None,
             files: Arc::default(),
             panes: vec![Pane::default()],
@@ -209,6 +236,11 @@ impl Workbench {
             runner: Runner::default(),
             code,
             hints,
+            debugger,
+            debug_panel,
+            debug_console,
+            debugged: None,
+            marked: HashSet::new(),
             uses: None,
             closed: Vec::new(),
             back: Vec::new(),
@@ -261,6 +293,7 @@ impl Workbench {
             terminal.read(cx).stop();
         }
         self.runner.stop();
+        self.debugger.update(cx, |debugger, cx| debugger.stop(cx));
         self.dock_terminals(cx);
     }
 
@@ -519,7 +552,9 @@ impl Render for Workbench {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .child(self.render_panes(window, cx)),
+                    .relative()
+                    .child(self.render_panes(window, cx))
+                    .children(self.render_debug_bar(cx)),
             )
             .when(panel.is_some(), |work| {
                 work.child(
@@ -546,6 +581,7 @@ impl Render for Workbench {
         let side_view = side.map(|side| match side {
             Side::Search => self.search.clone().into_any_element(),
             Side::History => self.history.clone().into_any_element(),
+            Side::Debug => self.debug_panel.clone().into_any_element(),
             Side::Files => self.explorer.clone().into_any_element(),
         });
         let middle = row()
@@ -678,6 +714,8 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::ToggleTerminal => this.panel == Some(Panel::Terminal) || this.is_apart(),
         Command::TerminalWindow => this.is_apart(),
         Command::Problems => this.panel == Some(Panel::Problems),
+        Command::DebugPanel => this.side == Some(Side::Debug),
+        Command::DebugConsole => this.panel == Some(Panel::Console),
         Command::ToggleWrap => settings.editor.wrap,
         Command::ToggleMinimap => settings.editor.minimap,
         Command::FocusMode => this.focus_mode,
