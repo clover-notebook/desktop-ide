@@ -32,7 +32,7 @@ Homepage: https://clover-notebook.net
 Section: devel
 Priority: optional
 Installed-Size: $(du -sk "$root/usr" | cut -f 1)
-Depends: libc6 (>= $libc), libgcc-s1, libfontconfig1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, clang | g++
+Depends: libc6 (>= $libc), libgcc-s1, libfontconfig1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libasound2t64 | libasound2, clang | g++
 Recommends: clangd, git, lldb, mesa-vulkan-drivers | vulkan-icd, libvulkan1, xdg-desktop-portal
 Description: IDE for C and C++
  Write, build and run C and C++ programs. It finds the files that belong to a

@@ -37,6 +37,8 @@ assets=$root/crates/app/assets
     add "The C and C++ libraries for WebAssembly" "Apache License 2.0" "$safe_box/licenses/libraries.txt"
     add "C23_compat" "MIT No Attribution" "$safe_box/licenses/c23.txt"
   fi
+  echo "<h2>Libraries for your programs</h2>"
+  add "plot, picture, sound and stats" "MIT" "$root/libraries/clover/LICENSE"
   echo "<h2>Fonts and icons</h2>"
   add "Inter" "SIL Open Font License" "$assets/fonts/Inter-OFL.txt"
   add "JetBrains Mono" "SIL Open Font License" "$assets/fonts/JetBrainsMono-OFL.txt"

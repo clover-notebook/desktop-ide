@@ -23,7 +23,7 @@ impl Session {
         format!(
             "{SUPPORT_START}static const int clover_replayed = {replayed};\n\
              static const long long clover_past[] = {{ {}0 }};\n\
-             static const int clover_past_count = {};\n{SUPPORT}",
+             static const int clover_past_count = {};\n{SUPPORT}{DRAWINGS}",
             times
                 .iter()
                 .map(|time| format!("{time}, "))
@@ -37,6 +37,7 @@ impl Session {
 /// gives no warnings.
 const SUPPORT_START: &str = "# 1 \"clover-support.c\" 3\n";
 const SUPPORT: &str = include_str!("support.c");
+const DRAWINGS: &str = include_str!("drawings.c");
 
 /// Names that programs find under another one, where the support file can't take
 /// their place directly.
@@ -59,10 +60,12 @@ pub fn plain_message(message: &str) -> String {
     message.replace("clover_taken_", "")
 }
 
-/// The options that rename them.
+/// The options that rename them, and tell the libraries of Clover Notebook that they
+/// are in a notebook.
 pub fn definitions(is_boxed: bool) -> Vec<String> {
     let names = renamed(is_boxed).iter();
     names
         .map(|name| format!("{name}=clover_taken_{name}"))
+        .chain(["CLOVER_NOTEBOOK".to_owned()])
         .collect()
 }

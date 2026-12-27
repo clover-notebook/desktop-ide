@@ -165,6 +165,11 @@ impl Options {
                 .map(|folder| format!("-I{folder}")),
         );
         flags.extend(self.extra.iter().cloned());
+        if let Some(headers) = &compiler.headers {
+            // After all other folders, so that files of the project come first.
+            flags.push("-idirafter".to_owned());
+            flags.push(headers.display().to_string());
+        }
         flags
     }
 

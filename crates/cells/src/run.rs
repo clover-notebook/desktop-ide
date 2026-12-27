@@ -9,6 +9,12 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
+
+use crate::media::{Picture, Sound};
+use crate::recorder::{Drawn, Media, Recorder};
+
 /// More text than this isn't shown.
 pub const MOST_TEXT: usize = 1024 * 1024;
 /// A program can leave others behind that keep its output open.
@@ -29,13 +35,17 @@ pub struct Launch {
     pub input: Vec<u8>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// This step starts now. Its number counts all steps, also the silent ones.
     Step(usize),
     Text(String),
     /// More was written than is shown.
     TooMuch,
+    /// All charts of the step that ran until now.
+    Drawn(Drawn),
+    Picture(Picture),
+    Sound(Sound),
     Ended(Ending),
 }
 
@@ -44,6 +54,8 @@ pub struct Ending {
     /// Every cell came to its end, so the session can go on from here.
     pub is_complete: bool,
     pub stopped: bool,
+    /// Why it had to end, if it drew something that makes no sense.
+    pub refused: Option<String>,
     pub code: Option<i32>,
     /// On Linux and macOS, what ended it, such as a wrong pointer.
     pub signal: Option<i32>,
@@ -134,6 +146,8 @@ impl Running {
                 quiet_from,
                 step: None,
                 shown: 0,
+                recorder: Recorder::default(),
+                refused: None,
                 times: past,
                 on_event: Box::new(on_event),
             };
@@ -146,7 +160,7 @@ impl Running {
                         thread::sleep(Duration::from_millis(5));
                     }
                 }
-                if stop.load(Ordering::Acquire) {
+                if stop.load(Ordering::Acquire) || listener.refused.is_some() {
                     let _ = child.kill();
                     break child.wait();
                 }
@@ -160,10 +174,13 @@ impl Running {
                 listener.read(&part);
             }
             listener.finish();
+            listener.show_charts();
             let status = status.ok();
             let ending = Ending {
                 is_complete: listener.step == Some(steps)
-                    && status.is_some_and(|status| status.success()),
+                    && status.is_some_and(|status| status.success())
+                    && listener.refused.is_none(),
+                refused: listener.refused.take(),
                 stopped: stop.load(Ordering::Acquire),
                 code: status.and_then(|status| status.code()),
                 signal: status.and_then(signal),
@@ -222,6 +239,9 @@ struct Listener {
     quiet_from: usize,
     step: Option<usize>,
     shown: usize,
+    recorder: Recorder,
+    /// Nothing counts anymore after it.
+    refused: Option<String>,
     times: Vec<i64>,
     on_event: Box<dyn Fn(Event) + Send>,
 }
@@ -239,12 +259,16 @@ impl Listener {
 
     fn tell(&mut self, found: Vec<Word>) {
         for word in found {
+            if self.refused.is_some() {
+                return;
+            }
             // What a program writes before the first cell, such as a report of the
             // checks, belongs to what runs now.
             let step = self.step.unwrap_or(0);
             let is_silent = step < self.replayed || step >= self.quiet_from;
             match word {
                 Word::Step(step) => {
+                    self.show_charts();
                     self.step = Some(step);
                     if step >= self.replayed {
                         (self.on_event)(Event::Step(step));
@@ -258,8 +282,23 @@ impl Listener {
                         (self.on_event)(Event::TooMuch);
                     }
                 }
-                Word::Time(_) | Word::Text(_) => {}
+                Word::Drawing(what, message) if !is_silent => {
+                    match self.recorder.read(what, &message) {
+                        Ok(None) => {}
+                        Ok(Some(Media::Picture(one))) => (self.on_event)(Event::Picture(one)),
+                        Ok(Some(Media::Sound(one))) => (self.on_event)(Event::Sound(one)),
+                        Err(problem) => self.refused = Some(problem),
+                    }
+                }
+                Word::Time(_) | Word::Text(_) | Word::Drawing(..) => {}
             }
+        }
+    }
+
+    fn show_charts(&mut self) {
+        let drawn = self.recorder.take();
+        if drawn != Drawn::default() {
+            (self.on_event)(Event::Drawn(drawn));
         }
     }
 }
@@ -269,6 +308,8 @@ enum Word {
     Step(usize),
     Time(i64),
     Text(String),
+    /// Something for the recorder.
+    Drawing(char, Vec<u8>),
 }
 
 const START: &[u8] = b"\x1b]clover;";
@@ -277,6 +318,9 @@ const START: &[u8] = b"\x1b]clover;";
 #[derive(Default)]
 struct Words {
     rest: Vec<u8>,
+    /// So much of it is known to have no end of a mark. A picture has millions of
+    /// letters and comes in small parts.
+    searched: usize,
 }
 
 impl Words {
@@ -289,21 +333,19 @@ impl Words {
                 .windows(START.len())
                 .position(|part| part == START);
             let Some(at) = at else { break };
-            let Some(length) = self.rest[at..].iter().position(|&byte| byte == b'\x07') else {
+            let from = self.searched.max(at);
+            let length = self.rest[from..].iter().position(|&byte| byte == b'\x07');
+            let Some(length) = length.map(|length| from - at + length) else {
                 // The rest of it comes with the next part.
                 let text: Vec<_> = self.rest.drain(..at).collect();
                 add_text(&mut found, &text);
+                self.searched = self.rest.len();
                 return found;
             };
+            self.searched = 0;
             let part: Vec<_> = self.rest.drain(..=at + length).collect();
             add_text(&mut found, &part[..at]);
-            let told = String::from_utf8_lossy(&part[at + START.len()..part.len() - 1]);
-            let word = match told.split_once(';') {
-                Some(("c", step)) => step.parse().ok().map(Word::Step),
-                Some(("t", time)) => time.parse().ok().map(Word::Time),
-                _ => None,
-            };
-            found.extend(word);
+            found.extend(read_word(&part[at + START.len()..part.len() - 1]));
         }
         // Something at the end may only be the beginning of a mark or a letter.
         let keep = (1..START.len().min(self.rest.len() + 1))
@@ -320,6 +362,21 @@ impl Words {
         let mut found = Vec::new();
         add_text(&mut found, &std::mem::take(&mut self.rest));
         found
+    }
+}
+
+/// A letter says what it is about, and capital ones are drawings.
+fn read_word(told: &[u8]) -> Option<Word> {
+    let (what, told) = told.split_at_checked(2)?;
+    let number = || str::from_utf8(told).ok();
+    match what {
+        b"c;" => number()?.parse().ok().map(Word::Step),
+        b"t;" => number()?.parse().ok().map(Word::Time),
+        [kind @ b'A'..=b'Z', b';'] => {
+            let message = BASE64_STANDARD.decode(told).ok()?;
+            Some(Word::Drawing(char::from(*kind), message))
+        }
+        _ => None,
     }
 }
 
@@ -351,7 +408,8 @@ mod tests {
 
     #[test]
     fn separates_marks_from_text() {
-        let whole = "a\x1b]clover;c;0\x07é\x1b[1mb\x1b]clover;t;-5\x07".as_bytes();
+        let whole =
+            "a\x1b]clover;c;0\x07é\x1b[1mb\x1b]clover;t;-5\x07\x1b]clover;P;AQI=\x07".as_bytes();
         // Wherever the pipe cuts it, the result is the same.
         for size in 1..whole.len() {
             let mut words = Words::default();
@@ -368,7 +426,13 @@ mod tests {
                 }
             }
             let text = |words: &str| Word::Text(words.into());
-            let wanted = [text("a"), Word::Step(0), text("é\x1b[1mb"), Word::Time(-5)];
+            let wanted = [
+                text("a"),
+                Word::Step(0),
+                text("é\x1b[1mb"),
+                Word::Time(-5),
+                Word::Drawing('P', vec![1, 2]),
+            ];
             assert_eq!(joined, wanted, "in parts of {size}");
         }
     }

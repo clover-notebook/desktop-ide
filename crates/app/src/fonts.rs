@@ -9,6 +9,10 @@ use gpui_kit::*;
 pub const INTERFACE_FONT: &str = "Inter";
 pub const CODE_FONT: &str = "JetBrains Mono";
 
+/// The renderer of SVG pictures only knows the fonts of the system and these two.
+pub const CODE_IN_PICTURES: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
+pub const TITLE_IN_PICTURES: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
+
 pub struct CodeFont {
     pub name: &'static str,
     /// It can draw pairs such as `!=` as one symbol.

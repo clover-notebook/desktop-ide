@@ -1,7 +1,9 @@
 //! An open notebook: its cells, and everything that changes them. `running.rs` has
 //! what happens while cells run, and `render.rs` how it all looks.
 
+mod chart_view;
 mod finding;
+mod media_view;
 mod render;
 mod running;
 
@@ -18,7 +20,9 @@ use gpui_kit::{prelude::*, *};
 
 use crate::document;
 use crate::preferences::settings;
+use chart_view::ChartView;
 use finding::Finder;
+use media_view::{PictureView, SoundView};
 use running::Run;
 pub use running::{cell_number, messages};
 
@@ -34,6 +38,13 @@ pub enum NotebookEvent {
     Say(String),
 }
 
+/// What an output shows beside its text.
+#[derive(Clone, Default)]
+struct Drawings {
+    charts: Vec<Entity<ChartView>>,
+    pictures: Vec<Entity<PictureView>>,
+}
+
 pub struct Cell {
     /// Stays when the cell moves.
     pub id: u64,
@@ -45,6 +56,10 @@ pub struct Cell {
     output: Option<Output>,
     /// The output as text that people can select.
     shown: Option<Entity<EditorState>>,
+    /// Its charts and pictures, made when they are seen first.
+    drawings: Option<Drawings>,
+    /// No file keeps them.
+    sounds: Vec<Entity<SoundView>>,
     /// The output is from this session, not from the file.
     is_fresh: bool,
     /// Markdown shows as text while it is changed.
@@ -73,6 +88,8 @@ impl Cell {
             _changes: None,
             output: cell.output,
             shown: None,
+            drawings: None,
+            sounds: Vec::new(),
             is_fresh: false,
             is_edited: false,
             is_folded: false,
@@ -98,6 +115,14 @@ impl Cell {
             kind: self.kind,
             source: self.source(cx),
         }
+    }
+
+    /// Shows another output, or none.
+    fn set_output(&mut self, output: Option<Output>) {
+        self.output = output;
+        self.shown = None;
+        self.drawings = None;
+        self.sounds.clear();
     }
 
     fn mark_stale(&mut self) {
@@ -194,8 +219,7 @@ impl NotebookView {
             let known = known.and_then(|at| old.drain(..=at).next_back());
             cells.push(match known {
                 Some((_, mut known)) => {
-                    known.output = cell.output;
-                    known.shown = None;
+                    known.set_output(cell.output);
                     known.is_fresh = false;
                     known
                 }
@@ -649,8 +673,7 @@ impl NotebookView {
         cell.text = cell.source(cx);
         cell.editor = None;
         cell.kind = kind;
-        cell.output = None;
-        cell.shown = None;
+        cell.set_output(None);
         cell.problems.clear();
         cell.is_folded = false;
         cell.is_closed = false;
@@ -694,16 +717,14 @@ impl NotebookView {
 
     fn clear_output(&mut self, id: u64, cx: &mut Context<Self>) {
         if let Some(index) = self.index_of(id) {
-            self.cells[index].output = None;
-            self.cells[index].shown = None;
+            self.cells[index].set_output(None);
             self.changed(cx);
         }
     }
 
     pub fn clear_outputs(&mut self, cx: &mut Context<Self>) {
         for cell in &mut self.cells {
-            cell.output = None;
-            cell.shown = None;
+            cell.set_output(None);
         }
         self.changed(cx);
     }

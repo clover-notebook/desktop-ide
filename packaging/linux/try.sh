@@ -34,7 +34,7 @@ case $package in
     remove() { apt-get remove -y -qq clover-notebook > /dev/null; }
     ;;
   *)
-    apt-get install -y -qq xz-utils g++ libfontconfig1 libxkbcommon-x11-0 mesa-vulkan-drivers > "$pictures/install.log"
+    apt-get install -y -qq xz-utils g++ libfontconfig1 libxkbcommon-x11-0 libasound2 mesa-vulkan-drivers > "$pictures/install.log"
     unpacked=$(mktemp -d)
     tar -xf "$package" -C "$unpacked"
     "$unpacked"/*/install.sh

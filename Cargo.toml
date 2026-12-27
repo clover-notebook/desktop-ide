@@ -25,6 +25,8 @@ clover-workspace = { path = "crates/workspace" }
 alacritty_terminal = "=0.26.0"
 anyhow = "1"
 async-channel = "2"
+base64 = "0.22"
+cpal = { version = "0.18.2", default-features = false }
 cpp_demangle = "0.5"
 embed-resource = "3.0.12"
 gpui-kit = { version = "=1.1.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake", "tree-sitter-markdown", "tree-sitter-bash", "tree-sitter-make", "tree-sitter-python", "tree-sitter-yaml", "tree-sitter-toml"] }
@@ -32,6 +34,7 @@ jiff = "1.1.1"
 lsp-types = "0.97"
 notify = "9.0.1"
 portable-pty = "=0.9.0"
+png = "0.18"
 object = { version = "0.39.1", default-features = false, features = ["read"] }
 regex = "1"
 rustix = { version = "1", features = ["process"] }
