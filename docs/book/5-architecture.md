@@ -34,24 +34,23 @@ The number of packages is far from "only the most needed ones". Nearly all come 
 
 ## Our own parts
 
-Each is separate, has its own tests, and knows nothing about windows. Only the last two draw.
+Each is separate and has its own tests. Only `app` knows about windows.
 
-| Part        | Job                                                            |
-| ----------- | -------------------------------------------------------------- |
-| `text`      | Text of a file, undo, cursors, very long files                 |
-| `workspace` | Files, folders, watching changes, saving safely, local history |
-| `project`   | CMake and other projects, templates, what to run               |
-| `toolchain` | The included compiler, other compilers, building               |
-| `run`       | Starting programs, terminal, the safe box, who blocked it      |
-| `language`  | Talks to clangd                                                |
-| `debug`     | Talks to LLDB                                                  |
-| `notebook`  | Cells, sessions, charts, pictures, sound                       |
-| `libraries` | Search, download, check, add, remove                           |
-| `git`       | Git and GitHub                                                 |
-| `settings`  | Settings, themes, shortcuts, languages                         |
-| `commands`  | The list of everything the app can do                          |
-| `ui`        | Our buttons, panels, glass and ASCII scenes                    |
-| `app`       | Puts it together                                               |
+| Part        | Job                                                                                                | Since   |
+| ----------- | -------------------------------------------------------------------------------------------------- | ------- |
+| `workspace` | Files, folders, watching changes, saving safely, recovery, local history, search in files          | 0.1     |
+| `toolchain` | The included compiler, other compilers, options, building                                          | 0.1     |
+| `run`       | Starting programs, terminal, who blocked a program                                                 | 0.1     |
+| `project`   | `clover-project.json`: the programs of a project and how they are built. Later CMake and templates | 0.1     |
+| `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1     |
+| `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1     |
+| `language`  | Talks to clangd                                                                                    | planned |
+| `debug`     | Talks to LLDB                                                                                      | planned |
+| `notebook`  | Cells, sessions, charts, pictures, sound                                                           | planned |
+| `libraries` | Search, download, check, add, remove                                                               | planned |
+| `git`       | Git and GitHub                                                                                     | planned |
+
+The text itself, with undo, many cursors and very long files, is the editor of [GPUI Kit](https://crates.io/crates/gpui-kit), and colors come from Tree-sitter. The terminal uses [portable-pty](https://crates.io/crates/portable-pty) to start programs and [alacritty_terminal](https://crates.io/crates/alacritty_terminal) for the screen.
 
 clangd and LLDB run as separate programs and speak standard protocols (LSP and DAP). If one crashes, the app restarts it and your work isn't touched. IDEs for other languages can later share everything except the parts for C and C++.
 

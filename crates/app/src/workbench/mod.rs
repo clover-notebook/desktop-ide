@@ -1,0 +1,608 @@
+//! The window: which files are open, which panels show, and how the parts work
+//! together. The parts themselves know nothing about each other.
+
+mod bars;
+mod commands;
+mod files;
+mod problems;
+mod run;
+mod tabs;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use clover_settings::commands::Command;
+use clover_workspace::watch::Watch;
+use gpui_kit::{prelude::*, *};
+
+use crate::document::Document;
+use crate::explorer::{Explorer, ExplorerEvent};
+use crate::look::{c, look, zoom};
+use crate::palette::{Mode, Palette, PaletteEvent};
+use crate::places;
+use crate::preferences::{Do, Preferences};
+use crate::search_panel::{SearchEvent, SearchPanel};
+use crate::session::Session;
+use crate::settings_view::SettingsView;
+use crate::start_page::{StartEvent, StartPage};
+use crate::terminal_view::TerminalView;
+use crate::widgets::{column, row};
+
+pub use commands::system_menus;
+use run::Runner;
+
+/// Opens a file from a part that doesn't know the window.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = clover, no_json, no_register)]
+pub struct OpenPath(pub PathBuf);
+
+/// Changes by other programs are collected for this long.
+const SETTLE: Duration = Duration::from_millis(250);
+/// More files than this are not a project but a whole disk.
+const MOST_FILES: usize = 50_000;
+
+#[derive(Clone)]
+pub enum Tab {
+    Document(Entity<Document>),
+    Settings(Entity<SettingsView>),
+}
+
+impl Tab {
+    fn document(&self) -> Option<&Entity<Document>> {
+        match self {
+            Self::Document(document) => Some(document),
+            Self::Settings(_) => None,
+        }
+    }
+}
+
+/// A group of tabs. There are two when files are side by side.
+#[derive(Default)]
+pub struct Pane {
+    tabs: Vec<Tab>,
+    active: usize,
+    scroll: ScrollHandle,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Files,
+    Search,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Panel {
+    Terminal,
+    Problems,
+}
+
+/// Where the cursor was, for going back.
+#[derive(Clone, PartialEq)]
+struct Place {
+    path: PathBuf,
+    line: u32,
+    column: u32,
+}
+
+pub struct Workbench {
+    focus: FocusHandle,
+    session: Session,
+    folder: Option<PathBuf>,
+    /// Every file of the folder.
+    files: Arc<Vec<PathBuf>>,
+    panes: Vec<Pane>,
+    pane: usize,
+    side: Option<Side>,
+    panel: Option<Panel>,
+    focus_mode: bool,
+    explorer: Entity<Explorer>,
+    search: Entity<SearchPanel>,
+    start_page: Entity<StartPage>,
+    settings_view: Entity<SettingsView>,
+    palette: Option<(Entity<Palette>, Subscription)>,
+    terminals: Vec<Entity<TerminalView>>,
+    terminal: usize,
+    runner: Runner,
+    closed: Vec<PathBuf>,
+    back: Vec<Place>,
+    forward: Vec<Place>,
+    watch: Option<Watch>,
+    watching: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Workbench {
+    pub fn new(problems: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let explorer = cx.new(Explorer::new);
+        let search = cx.new(|cx| SearchPanel::new(window, cx));
+        let start_page = cx.new(StartPage::new);
+        let settings_view = cx.new(|cx| SettingsView::new(window, cx));
+        let subscriptions = vec![
+            cx.subscribe_in(&explorer, window, Self::on_explorer),
+            cx.subscribe_in(&search, window, Self::on_search),
+            cx.subscribe_in(&start_page, window, Self::on_start_page),
+            cx.observe_global_in::<Preferences>(window, |this, window, cx| {
+                for document in this.documents() {
+                    document.update(cx, |document, cx| document.apply_settings(window, cx));
+                }
+                if cx.global::<Preferences>().unsaved.is_some() {
+                    let unsaved = cx.global_mut::<Preferences>().unsaved.take();
+                    if let Some(error) = unsaved {
+                        let advice = "They are used until you close the app.";
+                        crate::ask::failed(
+                            format!("Your settings can't be saved: {error}. {advice}"),
+                            window,
+                            cx,
+                        );
+                    }
+                }
+                cx.notify();
+            }),
+            cx.observe_window_appearance(window, |_, _, cx| {
+                // Applying changes a global, which this window observes.
+                cx.defer(crate::preferences::apply);
+            }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.refresh_documents(window, cx);
+                }
+            }),
+        ];
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            let _ = this.update(cx, |this, cx| this.before_closing(cx));
+            true
+        });
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let mut this = Self {
+            focus,
+            session: Session::load(&Self::session_path()),
+            folder: None,
+            files: Arc::default(),
+            panes: vec![Pane::default()],
+            pane: 0,
+            side: Some(Side::Files),
+            panel: None,
+            focus_mode: false,
+            explorer,
+            search,
+            start_page,
+            settings_view,
+            palette: None,
+            terminals: Vec::new(),
+            terminal: 0,
+            runner: Runner::default(),
+            closed: Vec::new(),
+            back: Vec::new(),
+            forward: Vec::new(),
+            watch: None,
+            watching: None,
+            _subscriptions: subscriptions,
+        };
+        this.find_compilers(cx);
+        this.restore(window, cx);
+        for problem in problems {
+            let message = format!("Your settings file: {problem}");
+            // Messages need the window to be complete.
+            window.defer(cx, |window, cx| crate::ask::failed(message, window, cx));
+        }
+        this
+    }
+
+    fn session_path() -> PathBuf {
+        places::data().join("session.json")
+    }
+
+    fn save_session(&mut self, cx: &App) {
+        let key = self.folder.clone().unwrap_or_default();
+        let active = self
+            .active_document()
+            .map(|document| document.read(cx).path.clone());
+        let files = self.documents().into_iter().filter_map(|document| {
+            let document = document.read(cx);
+            (!document.untitled).then(|| document.path.clone())
+        });
+        let open = crate::session::OpenTabs {
+            files: files.collect(),
+            active,
+        };
+        self.session.tabs.insert(key, open);
+        if let Err(error) = self.session.save(&Self::session_path()) {
+            eprintln!("The open files can't be remembered: {error}");
+        }
+    }
+
+    /// Nothing is asked here: unsaved text comes back with the next start.
+    pub fn before_closing(&mut self, cx: &mut Context<Self>) {
+        for document in self.documents() {
+            document.read(cx).keep_now(cx);
+        }
+        self.save_session(cx);
+        for terminal in &self.terminals {
+            terminal.read(cx).stop();
+        }
+        self.runner.stop();
+    }
+
+    fn documents(&self) -> Vec<Entity<Document>> {
+        let tabs = self.panes.iter().flat_map(|pane| &pane.tabs);
+        tabs.filter_map(|tab| tab.document().cloned()).collect()
+    }
+
+    fn active_tab(&self) -> Option<&Tab> {
+        let pane = &self.panes[self.pane];
+        pane.tabs.get(pane.active)
+    }
+
+    fn active_document(&self) -> Option<Entity<Document>> {
+        self.active_tab()?.document().cloned()
+    }
+
+    /// Gives the keyboard to the open file, or to the window without one.
+    fn focus_editor(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = self
+            .active_document()
+            .and_then(|document| document.read(cx).editor().cloned());
+        match editor {
+            Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
+            None => window.focus(&self.focus, cx),
+        }
+    }
+
+    /// Paths as people read them, from the open folder.
+    /// Such as "src/list.c:12". A file outside the open folder is mostly a header
+    /// of the compiler, whose long path says less than its name.
+    fn problem_place(&self, path: &Path, line: u32) -> String {
+        let is_inside = self
+            .folder
+            .as_ref()
+            .is_some_and(|root| path.starts_with(root));
+        let shown = match (path.parent().and_then(Path::file_name), path.file_name()) {
+            (Some(folder), Some(name)) if !is_inside => Path::new(folder).join(name),
+            _ => path.to_owned(),
+        };
+        format!("{}:{line}", self.short_path(&shown))
+    }
+
+    fn short_path(&self, path: &Path) -> String {
+        let root = self.folder.as_deref().unwrap_or(Path::new(""));
+        let path = path.strip_prefix(root).unwrap_or(path);
+        path.to_string_lossy().replace('\\', "/")
+    }
+
+    fn open_palette(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+        let recent = self.session.recent_files.iter();
+        let recent: Vec<_> = recent.filter(|path| self.files.contains(path)).collect();
+        let others = self.files.iter().filter(|path| !recent.contains(path));
+        let named = recent.iter().copied().chain(others);
+        let named = named.map(|path| (path.clone(), self.short_path(path)));
+        let files = Arc::new(named.collect());
+        let palette = cx.new(|cx| Palette::new(mode, files, window, cx));
+        let events = cx.subscribe_in(&palette, window, |this, _, event, window, cx| {
+            // The event may open another search, so this one goes first.
+            this.palette = None;
+            this.focus_editor(window, cx);
+            cx.notify();
+            match event {
+                PaletteEvent::Close => {}
+                PaletteEvent::Run(command) => this.run_command(*command, window, cx),
+                PaletteEvent::Open(path) => {
+                    this.open_file(path, window, cx);
+                }
+                PaletteEvent::GoTo(line, column) => {
+                    if let Some(document) = this.active_document() {
+                        this.remember_place(cx);
+                        document.update(cx, |document, cx| {
+                            document.go_to(*line, *column, window, cx);
+                        });
+                    }
+                }
+            }
+        });
+        self.palette = Some((palette, events));
+        cx.notify();
+    }
+
+    fn on_explorer(
+        &mut self,
+        _: &Entity<Explorer>,
+        event: &ExplorerEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            ExplorerEvent::Open(path) => {
+                self.open_file(path, window, cx);
+            }
+            ExplorerEvent::Look(path) => {
+                self.open_file(path, window, cx);
+                window.focus(&self.explorer.focus_handle(cx), cx);
+            }
+            ExplorerEvent::Moved { from, to } => self.moved(from, to, window, cx),
+            ExplorerEvent::Deleted(path) => self.deleted(path, window, cx),
+        }
+    }
+
+    fn on_search(
+        &mut self,
+        search: &Entity<SearchPanel>,
+        event: &SearchEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            SearchEvent::Prepare => {
+                let open = self.documents().into_iter().filter_map(|document| {
+                    let document = document.read(cx);
+                    document.editor()?;
+                    Some((document.path.clone(), document.source(cx)))
+                });
+                let open: std::collections::HashMap<_, _> = open.collect();
+                let mut files = self.files.to_vec();
+                files.extend(
+                    open.keys()
+                        .filter(|path| !self.files.contains(path))
+                        .cloned(),
+                );
+                let root = self.folder.clone();
+                search.update(cx, |search, _| {
+                    search.files = Arc::new(files);
+                    search.open = open;
+                    search.root = root;
+                });
+            }
+            SearchEvent::Open(path, range) => {
+                self.remember_place(cx);
+                if let Some(document) = self.open_file(path, window, cx)
+                    && let Some(editor) = document.read(cx).editor().cloned()
+                {
+                    editor.update(cx, |editor, cx| {
+                        let text = editor.text().clone();
+                        let start = range.start.min(text.len());
+                        let end = range.end.min(text.len());
+                        editor.set_selected_range(start..end, cx);
+                    });
+                }
+            }
+            SearchEvent::Replace {
+                query,
+                replacement,
+                files,
+            } => self.replace_in_files(query, replacement, files.clone(), window, cx),
+        }
+    }
+
+    fn on_start_page(
+        &mut self,
+        _: &Entity<StartPage>,
+        event: &StartEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            StartEvent::NewProgram { cpp } => self.new_program(*cpp, window, cx),
+            StartEvent::Tutorial => self.open_tutorial(window, cx),
+            StartEvent::OpenFolder(path) => self.open_folder(path, window, cx),
+            StartEvent::OpenFile(path) => {
+                self.open_file(path, window, cx);
+            }
+        }
+    }
+
+    fn show_side(&mut self, side: Side, cx: &mut Context<Self>) {
+        self.side = Some(side);
+        self.focus_mode = false;
+        cx.notify();
+    }
+
+    fn show_panel(&mut self, panel: Panel, cx: &mut Context<Self>) {
+        self.panel = Some(panel);
+        self.focus_mode = false;
+        cx.notify();
+    }
+}
+
+/// An edge that people drag to change a size.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Edge {
+    Side,
+    Panel,
+}
+
+/// What is under the pointer while an edge is dragged: nothing.
+struct NoPicture;
+
+impl Render for NoPicture {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+impl Workbench {
+    fn render_edge(&self, edge: Edge, cx: &mut Context<Self>) -> impl IntoElement {
+        let accent = c(look(cx).accent).opacity(0.5);
+        let handle = div().id(match edge {
+            Edge::Side => "edge-side",
+            Edge::Panel => "edge-panel",
+        });
+        let handle = match edge {
+            Edge::Side => handle
+                .top_0()
+                .bottom_0()
+                .right(px(-3.))
+                .w(px(5.))
+                .cursor_ew_resize(),
+            Edge::Panel => handle
+                .left_0()
+                .right_0()
+                .top(px(-2.))
+                .h(px(5.))
+                .cursor_ns_resize(),
+        };
+        handle
+            .absolute()
+            .occlude()
+            .hover(move |style| style.bg(accent))
+            .on_drag(edge, |_, _, _, cx| cx.new(|_| NoPicture))
+            // A double click brings the usual size back.
+            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                if event.click_count() == 2 {
+                    match edge {
+                        Edge::Side => this.session.sidebar_width = None,
+                        Edge::Panel => this.session.panel_height = None,
+                    }
+                    cx.notify();
+                }
+            }))
+    }
+}
+
+impl Focusable for Workbench {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for Workbench {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = look(cx).clone();
+        let zoom = zoom(cx);
+        let side = self.side.filter(|_| !self.focus_mode);
+        let panel = self.panel.filter(|_| !self.focus_mode);
+        let side_width = self.session.sidebar_width.unwrap_or(248.) * zoom;
+        let panel_height = self.session.panel_height.unwrap_or(240.) * zoom;
+
+        let work = column()
+            .size_full()
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(self.render_panes(window, cx)),
+            )
+            .when(panel.is_some(), |work| {
+                work.child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .w_full()
+                        .h(px(panel_height))
+                        // The code above always keeps some room, also in a small window.
+                        .max_h(relative(0.8))
+                        .child(self.render_panel(cx))
+                        .child(self.render_edge(Edge::Panel, cx)),
+                )
+            })
+            .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<Edge>, _, cx| {
+                if *drag.drag(cx) == Edge::Panel {
+                    let most = f32::from(drag.bounds.size.height) * 0.8;
+                    let height = f32::from(drag.bounds.bottom() - drag.event.position.y);
+                    let height = height.min(most) / crate::look::zoom(cx);
+                    this.session.panel_height = Some(height.max(90.));
+                    cx.notify();
+                }
+            }));
+        let side_view = side.map(|side| match side {
+            Side::Search => self.search.clone().into_any_element(),
+            Side::Files => self.explorer.clone().into_any_element(),
+        });
+        let middle = row()
+            .size_full()
+            .items_stretch()
+            .when_some(side_view, |middle, view| {
+                middle.child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .h_full()
+                        .w(px(side_width))
+                        .max_w(relative(0.6))
+                        .bg(c(look.side))
+                        .child(view)
+                        .child(self.render_edge(Edge::Side, cx)),
+                )
+            })
+            .child(div().flex_1().min_w_0().h_full().child(work))
+            .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<Edge>, _, cx| {
+                if *drag.drag(cx) == Edge::Side {
+                    let most = f32::from(drag.bounds.size.width) * 0.6;
+                    let width = f32::from(drag.event.position.x - drag.bounds.left());
+                    let width = width.min(most) / crate::look::zoom(cx);
+                    this.session.sidebar_width = Some(width.max(170.));
+                    cx.notify();
+                }
+            }));
+
+        column()
+            .id("workbench")
+            .key_context("Workbench")
+            .track_focus(&self.focus)
+            .relative()
+            .size_full()
+            .bg(c(look.bg))
+            .text_color(c(look.fg))
+            .child(self.render_title_bar(cx))
+            .child(
+                row()
+                    .items_stretch()
+                    .flex_1()
+                    .min_h_0()
+                    .when(!self.focus_mode, |row| row.child(self.render_rail(cx)))
+                    .child(div().flex_1().min_w_0().h_full().child(middle)),
+            )
+            .when(!self.focus_mode, |window| {
+                window.child(self.render_status_bar(cx))
+            })
+            .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
+    }
+}
+
+type Act = Box<dyn FnOnce(&mut Workbench, &mut Window, &mut Context<Workbench>)>;
+
+/// Commands can come from a menu or a shortcut while anything has the focus, so
+/// the whole app listens and passes them to the window.
+pub fn listen(window: AnyWindowHandle, workbench: WeakEntity<Workbench>, cx: &mut App) {
+    let pass = move |cx: &mut App, act: Act| {
+        let workbench = workbench.clone();
+        // The window is busy while it hands out an action.
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = workbench.update(cx, |this, cx| act(this, window, cx));
+            });
+        });
+    };
+    let open = pass.clone();
+    cx.on_action(move |action: &Do, cx| {
+        let Do(command) = *action;
+        pass(
+            cx,
+            Box::new(move |this, window, cx| this.run_command(command, window, cx)),
+        );
+    });
+    cx.on_action(move |action: &OpenPath, cx| {
+        let OpenPath(path) = action.clone();
+        open(
+            cx,
+            Box::new(move |this, window, cx| {
+                this.open_file(&path, window, cx);
+            }),
+        );
+    });
+}
+
+/// The words of a button for a command that depends on the state.
+fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
+    let settings = crate::preferences::settings(cx);
+    match command {
+        Command::ToggleSidebar => this.side.is_some(),
+        Command::ToggleTerminal => this.panel == Some(Panel::Terminal),
+        Command::Problems => this.panel == Some(Panel::Problems),
+        Command::ToggleWrap => settings.editor.wrap,
+        Command::ToggleMinimap => settings.editor.minimap,
+        Command::FocusMode => this.focus_mode,
+        _ => false,
+    }
+}

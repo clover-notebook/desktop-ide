@@ -29,6 +29,10 @@ cargo fmt --all
 cargo deny check licenses bans sources
 ```
 
+On Linux the window needs `sudo apt install libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev`, or what these are called elsewhere.
+
+`cargo run -p clover-notebook -- folder` opens the app. Set `CLOVER_NOTEBOOK_HOME` to an empty folder first, so that your tests don't touch the settings and unsaved text of your own app. Without a screen, use `Xvfb :11 -noreset`, `GPUI_X11_SCALE_FACTOR=2` and `xdotool`, and look at the screenshots.
+
 GitHub runs all of these on the three systems for every pull request. On Windows it also downloads the compiler that the app includes (`scripts/toolchain.sh`). Set `CLOVER_TOOLCHAIN` to its folder to test with it.
 
 ## Find your way around
@@ -40,8 +44,9 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/run`       | Terminals, how programs end, who blocked one                                                  |
 | `crates/project`   | `clover-project.json`, the same file as in the web IDE                                        |
 | `crates/settings`  | Settings and their file, themes, the list of commands, shortcuts                              |
+| `crates/app`       | The window, made with GPUI Kit: editor, panels, terminal, start page, settings page           |
 
-None of these knows anything about windows, so each can be tested alone. Keep it that way.
+Only `app` knows anything about windows, so every other part can be tested alone. Keep it that way.
 
 **How a program is built:** `build.rs` compiles the file to run and reads which names the object file still needs. `outline.rs` finds the source files that could define them without compiling, and only those are compiled and checked. So nobody has to list files, and unrelated broken files don't matter. Compiled files are kept with a record of everything they were made from.
 
@@ -55,6 +60,7 @@ None of these knows anything about windows, so each can be tested alone. Keep it
 - Errors tell the user what to do next. Don't swallow failures.
 - Add a dependency only when it clearly beats writing the code. Check its maintenance and license. Never GPL: `deny.toml` has the list.
 - A new setting needs a default. Never rename a setting, a command id or a field of a saved file.
+- Tests in `app` need `use core::prelude::v1::test;`, because the window toolkit has a `test` of its own.
 - Paths can have spaces, accents and, on Windows, backslashes. Tests use such folders on purpose.
 - A bug fix needs a test that fails without it. Never weaken or skip a test to get a pass.
 - Texts are plain and short. Write the name Clover Notebook in full.

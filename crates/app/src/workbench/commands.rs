@@ -1,0 +1,478 @@
+//! What every command does.
+
+use std::path::{Path, PathBuf};
+
+use clover_settings::commands::{Command, Group};
+use clover_toolchain::language;
+use gpui_kit::component::WindowExt;
+use gpui_kit::component::input;
+use gpui_kit::{prelude::*, *};
+
+use super::run::Goal;
+use super::{Panel, Side, Tab, Workbench};
+use crate::ask::{self, tell};
+use crate::edits;
+use crate::look::{look, u, zoom};
+use crate::palette::{Mode, is_available};
+use crate::preferences::{Do, change, settings};
+use crate::settings_view::Page;
+use crate::widgets::{column, logo, paragraph, row, text};
+
+/// The menus, in the order of the bar. `None` is a line between groups.
+pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
+    use Command::*;
+    let menu = |group, commands: &[Option<Command>]| (group, commands.to_vec());
+    vec![
+        menu(
+            Group::File,
+            &[
+                Some(NewFile),
+                Some(NewFolder),
+                None,
+                Some(OpenFile),
+                Some(OpenFolder),
+                Some(CloseFolder),
+                None,
+                Some(Save),
+                Some(SaveAs),
+                Some(SaveAll),
+                None,
+                Some(CloseTab),
+                Some(ReopenTab),
+                None,
+                Some(Settings),
+                Some(Quit),
+            ],
+        ),
+        menu(
+            Group::Edit,
+            &[
+                Some(Undo),
+                Some(Redo),
+                None,
+                Some(Find),
+                Some(FindInFiles),
+                None,
+                Some(ToggleComment),
+                Some(DuplicateLine),
+                Some(MoveLineUp),
+                Some(MoveLineDown),
+            ],
+        ),
+        menu(
+            Group::View,
+            &[
+                Some(Palette),
+                None,
+                Some(ToggleSidebar),
+                Some(ToggleTerminal),
+                Some(Problems),
+                Some(NewTerminal),
+                None,
+                Some(SplitEditor),
+                Some(FocusMode),
+                Some(ToggleWrap),
+                Some(ToggleMinimap),
+                None,
+                Some(ChooseTheme),
+                Some(ZoomIn),
+                Some(ZoomOut),
+                Some(ZoomReset),
+            ],
+        ),
+        menu(
+            Group::Go,
+            &[
+                Some(GoToFile),
+                Some(GoToLine),
+                Some(SwitchHeader),
+                Some(NextProblem),
+                None,
+                Some(Back),
+                Some(Forward),
+                None,
+                Some(NextTab),
+                Some(PreviousTab),
+            ],
+        ),
+        menu(
+            Group::Build,
+            &[
+                Some(Run),
+                Some(RunChecked),
+                Some(Stop),
+                None,
+                Some(BuildOnly),
+                Some(CleanBuild),
+            ],
+        ),
+        menu(Group::Help, &[Some(Tutorial), Some(Shortcuts), Some(About)]),
+    ]
+}
+
+/// The other file of a pair such as `list.c` and `list.h`: the one beside it
+/// first, then one anywhere in the project.
+fn counterpart(path: &Path, files: &[PathBuf]) -> Option<PathBuf> {
+    let from_source = language::of_source(path).is_some();
+    let fits = |other: &&PathBuf| {
+        other.file_stem() == path.file_stem()
+            && if from_source {
+                language::is_header(other)
+            } else {
+                language::of_source(other).is_some()
+            }
+    };
+    let found: Vec<_> = files.iter().filter(fits).collect();
+    let beside = found.iter().find(|other| other.parent() == path.parent());
+    beside.or(found.first()).map(|&other| other.clone())
+}
+
+impl Workbench {
+    pub(super) fn run_command(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if window.has_active_dialog(cx) && command != Command::Quit {
+            return;
+        }
+        match command {
+            Command::NewFile if self.folder.is_some() => {
+                self.show_side(Side::Files, cx);
+                self.explorer
+                    .update(cx, |explorer, cx| explorer.new_file(window, cx));
+            }
+            Command::NewFile => self.new_program(false, window, cx),
+            Command::NewFolder if self.folder.is_some() => {
+                self.show_side(Side::Files, cx);
+                self.explorer
+                    .update(cx, |explorer, cx| explorer.new_folder(window, cx));
+            }
+            Command::NewFolder => tell("Open a folder first.", window, cx),
+            Command::OpenFile => self.ask_for_path(false, window, cx),
+            Command::OpenFolder => self.ask_for_path(true, window, cx),
+            Command::Save => {
+                if let Some(document) = self.active_document() {
+                    self.save(&document, window, cx);
+                }
+            }
+            Command::SaveAs => {
+                if let Some(document) = self.active_document() {
+                    self.save_as(document, false, window, cx);
+                }
+            }
+            Command::SaveAll => self.save_all(cx).detach(),
+            Command::CloseTab => {
+                let (pane, tab) = (self.pane, self.panes[self.pane].active);
+                self.close_tab(pane, tab, window, cx);
+            }
+            Command::ReopenTab => self.reopen_tab(window, cx),
+            Command::CloseFolder => self.close_folder(window, cx),
+            Command::Settings => self.open_settings(Page::Appearance, window, cx),
+            Command::Rename if self.explorer.focus_handle(cx).contains_focused(window, cx) => {
+                self.explorer
+                    .update(cx, |explorer, cx| explorer.rename_selected(window, cx));
+            }
+            Command::Tutorial => self.open_tutorial(window, cx),
+            Command::Shortcuts => self.open_settings(Page::Shortcuts, window, cx),
+            Command::Quit => {
+                self.before_closing(cx);
+                cx.quit();
+            }
+
+            Command::Undo => self.pass_to_editor(Box::new(input::Undo), window, cx),
+            Command::Redo => self.pass_to_editor(Box::new(input::Redo), window, cx),
+            Command::Find => {
+                if let Some(editor) = self
+                    .active_document()
+                    .and_then(|document| document.read(cx).editor().cloned())
+                {
+                    editor.update(cx, |editor, cx| {
+                        editor.focus(window, cx);
+                        editor.open_search(true, cx);
+                    });
+                }
+            }
+            Command::FindInFiles => {
+                let chosen = self.selected_text(cx);
+                self.show_side(Side::Search, cx);
+                self.search
+                    .update(cx, |search, cx| search.focus(chosen, window, cx));
+            }
+            Command::ToggleComment => {
+                if let Some(document) = self.active_document() {
+                    let sign = match document.read(cx).language {
+                        "cmake" | "make" | "bash" | "python" | "yaml" | "toml" => "#",
+                        _ => "//",
+                    };
+                    self.edit(window, cx, |text, at| {
+                        Some(edits::toggle_comment(text, at, sign))
+                    });
+                }
+            }
+            Command::DuplicateLine => {
+                self.edit(window, cx, |text, at| Some(edits::duplicate(text, at)))
+            }
+            Command::MoveLineUp => {
+                self.edit(window, cx, |text, at| edits::move_lines(text, at, false))
+            }
+            Command::MoveLineDown => {
+                self.edit(window, cx, |text, at| edits::move_lines(text, at, true))
+            }
+
+            Command::Palette => self.open_palette(Mode::Everything, window, cx),
+            Command::GoToFile => self.open_palette(Mode::Files, window, cx),
+            Command::GoToLine => self.open_palette(Mode::Line, window, cx),
+            Command::ChooseTheme => self.open_palette(Mode::Themes, window, cx),
+            Command::ToggleSidebar => {
+                self.side = if self.side.is_some() {
+                    None
+                } else {
+                    Some(Side::Files)
+                };
+                self.focus_mode = false;
+                if self.side.is_none() {
+                    self.focus_editor(window, cx);
+                }
+            }
+            Command::ToggleTerminal if self.panel == Some(Panel::Terminal) => {
+                self.panel = None;
+                self.focus_editor(window, cx);
+            }
+            Command::ToggleTerminal => match self.terminals.get(self.terminal).cloned() {
+                Some(terminal) => {
+                    self.show_panel(Panel::Terminal, cx);
+                    terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
+                }
+                None => self.new_terminal(window, cx),
+            },
+            Command::Problems if self.panel == Some(Panel::Problems) => {
+                self.panel = None;
+                self.focus_editor(window, cx);
+            }
+            Command::Problems => self.show_panel(Panel::Problems, cx),
+            Command::NewTerminal => self.new_terminal(window, cx),
+            Command::SplitEditor => self.split(window, cx),
+            Command::ToggleWrap => change(cx, |values| values.editor.wrap ^= true),
+            Command::ToggleMinimap => change(cx, |values| values.editor.minimap ^= true),
+            Command::ZoomIn | Command::ZoomOut | Command::ZoomReset => {
+                let steps = match command {
+                    Command::ZoomIn => 1,
+                    Command::ZoomOut => -1,
+                    _ => 0,
+                };
+                let zoom = settings(cx).zoomed(steps);
+                change(cx, |values| values.appearance.zoom = zoom);
+            }
+            Command::FocusMode => {
+                self.focus_mode ^= true;
+                self.focus_editor(window, cx);
+            }
+
+            Command::SwitchHeader => {
+                let Some(document) = self.active_document() else {
+                    return;
+                };
+                let path = document.read(cx).path.clone();
+                let beside = path.parent().map(std::fs::read_dir).and_then(Result::ok);
+                let beside = beside
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|entry| entry.path());
+                let files: Vec<_> = self.files.iter().cloned().chain(beside).collect();
+                match counterpart(&path, &files) {
+                    Some(other) => drop(self.open_file(&other, window, cx)),
+                    None => tell(
+                        "This file has no source or header with the same name.",
+                        window,
+                        cx,
+                    ),
+                }
+            }
+            Command::Back => self.travel(true, window, cx),
+            Command::Forward => self.travel(false, window, cx),
+            Command::NextTab | Command::PreviousTab => {
+                let pane = &self.panes[self.pane];
+                let count = pane.tabs.len();
+                if count > 1 {
+                    let step = if command == Command::NextTab {
+                        1
+                    } else {
+                        count - 1
+                    };
+                    self.activate(self.pane, (pane.active + step) % count, window, cx);
+                }
+            }
+            Command::NextProblem => self.next_problem(window, cx),
+
+            Command::Run => self.run(Goal::Run, window, cx),
+            Command::RunChecked => self.run(Goal::RunChecked, window, cx),
+            Command::BuildOnly => self.run(Goal::Build, window, cx),
+            Command::Stop => self.stop(cx),
+            Command::CleanBuild => self.clean_build(window, cx),
+            Command::About => about(window, cx),
+            Command::Format
+            | Command::Rename
+            | Command::GoToDefinition
+            | Command::FindReferences => {
+                debug_assert!(!is_available(command));
+            }
+        }
+        cx.notify();
+    }
+
+    fn edit(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        make: impl FnOnce(&str, std::ops::Range<usize>) -> Option<edits::Edit>,
+    ) {
+        if let Some(document) = self.active_document() {
+            document.update(cx, |document, cx| document.edit(window, cx, make));
+        }
+    }
+
+    /// Undo and the like belong to the field with the keyboard, or to the file.
+    fn pass_to_editor(&self, action: Box<dyn Action>, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.has_focused_input(cx) {
+            self.focus_editor(window, cx);
+        }
+        window.dispatch_action(action, cx);
+    }
+
+    /// The selection, if it is short enough to look for.
+    fn selected_text(&self, cx: &App) -> Option<String> {
+        let document = self.active_document()?;
+        let document = document.read(cx);
+        let range = document.editor()?.read(cx).selected_range();
+        let text = document.source(cx).get(range)?.to_owned();
+        Some(text).filter(|text| !text.is_empty() && !text.contains('\n'))
+    }
+
+    fn open_settings(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_view
+            .update(cx, |view, cx| view.show(page, cx));
+        for (pane, tabs) in self.panes.iter().enumerate() {
+            let found = tabs
+                .tabs
+                .iter()
+                .position(|tab| matches!(tab, Tab::Settings(_)));
+            if let Some(tab) = found {
+                return self.activate(pane, tab, window, cx);
+            }
+        }
+        self.add_tab(Tab::Settings(self.settings_view.clone()), window, cx);
+    }
+
+    fn ask_for_path(&mut self, folder: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: !folder,
+            directories: folder,
+            multiple: !folder,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.await;
+            let _ = this.update_in(cx, |this, window, cx| match answer {
+                Ok(Ok(Some(paths))) if folder => {
+                    if let Some(path) = paths.first() {
+                        this.open_folder(path, window, cx);
+                    }
+                }
+                Ok(Ok(Some(paths))) => {
+                    for path in paths {
+                        this.open_file(&path, window, cx);
+                    }
+                }
+                Ok(Err(error)) => {
+                    ask::no_file_window(&error, window, cx);
+                }
+                _ => {}
+            });
+        })
+        .detach();
+    }
+}
+
+fn about(window: &mut Window, cx: &mut App) {
+    window.open_dialog(cx, |dialog, _, cx| {
+        let look = look(cx);
+        dialog.w(px(400. * zoom(cx))).child(
+            column()
+                .items_center()
+                .gap(u(10.))
+                .py(u(14.))
+                .child(logo(64., cx))
+                .child(text("Clover Notebook", 21., look.fg).font_weight(FontWeight::BOLD))
+                .child(text(
+                    format!("Version {}", env!("CARGO_PKG_VERSION")),
+                    13.,
+                    look.muted,
+                ))
+                .child(
+                    paragraph(
+                        "A free and open source IDE for C and C++, by Simon Céleste VANDAMME.",
+                        13.,
+                        look.soft,
+                    )
+                    .text_center(),
+                )
+                .child(row().child(text("MIT license", 12., look.hint))),
+        )
+    });
+}
+
+/// The menus of the system, which a Mac shows at the top of the screen.
+pub fn system_menus() -> Vec<Menu> {
+    menus()
+        .into_iter()
+        .map(|(group, commands)| Menu {
+            name: group.label().into(),
+            items: commands
+                .into_iter()
+                .map(|command| match command {
+                    Some(command) => MenuItem::action(command.label(), Do(command)),
+                    None => MenuItem::separator(),
+                })
+                .collect(),
+            disabled: false,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn finds_the_header() {
+        let files = [
+            "/a/x/list.h",
+            "/a/src/list.hpp",
+            "/a/src/list.c",
+            "/a/src/main.c",
+        ];
+        let files = files.map(PathBuf::from);
+        let of = |path| counterpart(Path::new(path), &files);
+        assert_eq!(of("/a/src/list.c"), Some("/a/src/list.hpp".into()));
+        assert_eq!(of("/a/x/list.h"), Some("/a/src/list.c".into()));
+        assert_eq!(of("/a/src/main.c"), None);
+    }
+
+    #[test]
+    fn every_command_is_in_a_menu() {
+        let menus = menus();
+        for &command in Command::ALL
+            .iter()
+            .filter(|&&command| is_available(command))
+        {
+            let found = menus
+                .iter()
+                .any(|(_, commands)| commands.contains(&Some(command)));
+            assert!(found, "{}", command.id());
+        }
+    }
+}

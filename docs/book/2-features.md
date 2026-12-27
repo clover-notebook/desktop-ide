@@ -2,31 +2,41 @@
 
 Each version must be stable and useful alone before the next one starts. Where a feature comes from: **W** web IDE, **V** VS Code, **C** CLion, **N** new.
 
-The web IDE keeps growing. This list follows it as it was on 26 December 2026, and whatever it gains is added here.
+The web IDE keeps growing. This list follows it as it was on 27 December 2026, and whatever it gains is added here.
 
 ## 0.1 Write and run
 
 The base has to be excellent, because everything stands on it.
 
-| Feature                                                                                                                     | From  |
-| --------------------------------------------------------------------------------------------------------------------------- | ----- |
-| Installers for Windows, macOS and Linux                                                                                     | N     |
-| Editor: very long files, many cursors, block selection, folding, bracket pairs, indentation, find and replace with patterns | W V C |
-| Colors for C, C++, CMake, Make, JSON, Markdown and other common files                                                       | W V   |
-| Tabs, side-by-side editors, breadcrumbs, minimap, focus view, zoom                                                          | W V C |
-| Files panel: folders, many files at once, drag and drop, changes made outside the app                                       | W V   |
-| The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                                | W C N |
-| Run, stop, build, arguments, working folder, environment variables. It finds the source files a program needs               | W C   |
-| A real terminal with your own shell, in tabs or its own window                                                              | V C   |
-| Errors in the code, with a plain explanation of who blocked a program                                                       | W N   |
-| The safe box: run a program when Windows refuses it                                                                         | N     |
-| Completion, parameter hints, go to definition, find references, rename, formatting                                          | W V C |
-| Search in all files, and search everything with Ctrl K                                                                      | W V C |
-| The 13 themes, your own colors, 9 code fonts, ligatures, liquid glass, animation speed, plants and scenes                   | W     |
-| Local history of every file, automatic saving, recovery after a crash                                                       | W C   |
-| Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets                            | V C   |
-| Start page, first-use setup, both tutorials                                                                                 | W     |
-| Warning before running a stranger's code                                                                                    | W V   |
+**State** says what the app already has on 27 December 2026. It was tried by hand on Linux only. On Windows and macOS, automatic tests build and run programs, but nobody has used the window yet.
+
+| Feature                                                                                                       | From  | State   |
+| ------------------------------------------------------------------------------------------------------------- | ----- | ------- |
+| Installers for Windows, macOS and Linux                                                                       | N     | open    |
+| Editor: very long files, many cursors, folding, bracket pairs, indentation, find and replace with patterns    | W V C | done    |
+| Block selection                                                                                               | V C   | open    |
+| Colors for C, C++, CMake, Make, JSON, Markdown and other common files                                         | W V   | done    |
+| Tabs, side-by-side editors, breadcrumbs, minimap, focus view, zoom, back and forward, from source to header   | W V C | done    |
+| Files panel: folders, drag and drop, changes made outside the app                                             | W V   | in part |
+| The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                  | W C N | in part |
+| Run, stop, build, arguments, working folder, environment variables. It finds the source files a program needs | W C   | done    |
+| **Run with checks**: stops at a mistake with memory or arithmetic and names the line                          | W C   | done    |
+| Several programs in one project, each with its arguments, from the same `clover-project.json` as on the web   | W C   | in part |
+| A real terminal with your own shell, in tabs                                                                  | V C   | done    |
+| The terminal in its own window                                                                                | V C   | open    |
+| Errors in the code after a build, with a plain explanation of who blocked a program                           | W N   | done    |
+| Mistakes shown while you type, what a name means under the pointer, corrections with one click                | W V C | open    |
+| The safe box: run a program when Windows refuses it                                                           | N     | open    |
+| Completion, parameter hints, go to definition, find references, rename, formatting                            | W V C | open    |
+| Search and replace in all files, and search everything with Ctrl K                                            | W V C | done    |
+| The 13 themes, animation speed, plants and scenes                                                             | W     | done    |
+| Your own colors, 9 code fonts, ligatures, liquid glass                                                        | W     | in part |
+| Automatic saving, recovery after a crash                                                                      | W C   | done    |
+| Local history of every file, which is already kept, with a view to go back                                    | W C   | in part |
+| Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets              | V C   | done    |
+| Start page and the source file tutorial                                                                       | W     | done    |
+| First-use setup, guided tour                                                                                  | W     | open    |
+| Warning before building or running a stranger's code                                                          | W V   | done    |
 
 ## 0.2 Projects and libraries
 
@@ -42,6 +52,7 @@ The base has to be excellent, because everything stands on it.
 | Your own libraries, and the ones made for Clover Notebook                                | W    |
 | Open work from the web IDE                                                               | N    |
 | Renaming a file updates everything that refers to it                                     | W C  |
+| Project settings: programs, options, folders and libraries, without editing a file       | W C  |
 | Use another compiler: Visual Studio, GCC, Apple's Clang, WSL                             | V C  |
 
 ## 0.3 Debugger
@@ -63,7 +74,7 @@ The base has to be excellent, because everything stands on it.
 | ------------------------------------------------------------------------------- | ----- |
 | Sign in to GitHub in the browser. The key stays in the system's own safe        | W V C |
 | Open or create a repository from a list, never an address                       | W     |
-| Commit, part of a file, amend, undo, put aside, branches, tags                  | W V C |
+| Commit, part of a file, amend, undo one file or all, put aside, branches, tags  | W V C |
 | Changes in the editor, side by side, who wrote a line, history as a graph       | W V C |
 | Conflicts solved with three versions in view                                    | V C   |
 | Pull requests and issues: read, review, open, merge                             | V C   |
@@ -80,6 +91,7 @@ The base has to be excellent, because everything stands on it.
 | Notebooks that use the project's code and libraries                    | N    |
 | Debug a cell                                                           | V    |
 | Export to PDF, web page or source file                                 | W V  |
+| The notebook tutorial                                                  | W    |
 
 ## 0.6 Tests and quality
 
