@@ -1,6 +1,7 @@
 //! The window: which files are open, which panels show, and how the parts work
 //! together. The parts themselves know nothing about each other.
 
+mod apart;
 mod bars;
 mod code;
 mod commands;
@@ -114,6 +115,9 @@ pub struct Workbench {
     palette: Option<(Entity<Palette>, Subscription)>,
     terminals: Vec<Entity<TerminalView>>,
     terminal: usize,
+    terminal_place: apart::Place,
+    /// The main window itself.
+    window: AnyWindowHandle,
     runner: Runner,
     code: Entity<Code>,
     hints: Entity<Hints>,
@@ -198,6 +202,8 @@ impl Workbench {
             palette: None,
             terminals: Vec::new(),
             terminal: 0,
+            terminal_place: apart::Place::default(),
+            window: window.window_handle(),
             runner: Runner::default(),
             code,
             hints,
@@ -252,6 +258,7 @@ impl Workbench {
             terminal.read(cx).stop();
         }
         self.runner.stop();
+        self.dock_terminals(cx);
     }
 
     fn documents(&self) -> Vec<Entity<Document>> {
@@ -659,7 +666,8 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
     let settings = crate::preferences::settings(cx);
     match command {
         Command::ToggleSidebar => this.side.is_some(),
-        Command::ToggleTerminal => this.panel == Some(Panel::Terminal),
+        Command::ToggleTerminal => this.panel == Some(Panel::Terminal) || this.is_apart(),
+        Command::TerminalWindow => this.is_apart(),
         Command::Problems => this.panel == Some(Panel::Problems),
         Command::ToggleWrap => settings.editor.wrap,
         Command::ToggleMinimap => settings.editor.minimap,

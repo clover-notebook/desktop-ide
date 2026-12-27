@@ -77,6 +77,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(ToggleTerminal),
                 Some(Problems),
                 Some(NewTerminal),
+                Some(TerminalWindow),
                 None,
                 Some(SplitEditor),
                 Some(FocusMode),
@@ -157,6 +158,11 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         if window.has_active_dialog(cx) && command != Command::Quit {
+            crate::ask::come_forward(window, cx);
+            return;
+        }
+        if self.run_apart(command, window, cx) {
+            cx.notify();
             return;
         }
         match command {
@@ -279,13 +285,8 @@ impl Workbench {
                 self.panel = None;
                 self.focus_editor(window, cx);
             }
-            Command::ToggleTerminal => match self.terminals.get(self.terminal).cloned() {
-                Some(terminal) => {
-                    self.show_panel(Panel::Terminal, cx);
-                    terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
-                }
-                None => self.new_terminal(window, cx),
-            },
+            Command::ToggleTerminal if self.terminals.is_empty() => self.new_terminal(window, cx),
+            Command::ToggleTerminal => self.reveal_terminal(window, cx),
             Command::Problems if self.panel == Some(Panel::Problems) => {
                 self.panel = None;
                 self.focus_editor(window, cx);
@@ -297,6 +298,7 @@ impl Workbench {
             }
             Command::History => self.show_side(Side::History, cx),
             Command::NewTerminal => self.new_terminal(window, cx),
+            Command::TerminalWindow => self.move_terminals(window, cx),
             Command::SplitEditor => self.split(window, cx),
             Command::ToggleWrap => change(cx, |values| values.editor.wrap ^= true),
             Command::ToggleMinimap => change(cx, |values| values.editor.minimap ^= true),

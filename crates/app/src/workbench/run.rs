@@ -654,8 +654,7 @@ impl Workbench {
             }
             return ask(title, detail, answers, window, cx);
         }
-        self.show_panel(Panel::Terminal, cx);
-        terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
+        self.reveal_terminal(window, cx);
     }
 
     fn add_terminal(&mut self, title: String, is_program: bool, cx: &mut Context<Self>) {
@@ -691,8 +690,7 @@ impl Workbench {
                 cx,
             );
         }
-        self.show_panel(Panel::Terminal, cx);
-        terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
+        self.reveal_terminal(window, cx);
     }
 
     pub(super) fn close_terminal(
@@ -706,10 +704,18 @@ impl Workbench {
         if self.terminal > index || self.terminal >= self.terminals.len() {
             self.terminal = self.terminal.saturating_sub(1);
         }
-        if self.terminals.is_empty() {
-            self.panel = None;
+        if self.is_apart() {
+            if self.terminals.is_empty() {
+                self.dock_terminals(cx);
+            } else {
+                self.reveal_terminal(window, cx);
+            }
+        } else {
+            if self.terminals.is_empty() {
+                self.panel = None;
+            }
+            self.focus_editor(window, cx);
         }
-        self.focus_editor(window, cx);
         cx.notify();
     }
 

@@ -23,7 +23,7 @@ The base has to be excellent, because everything stands on it.
 | **Run with checks**: stops at a mistake with memory or arithmetic and names the line                          | W C   | done    |
 | Several programs in one project, each with its arguments, from the same `clover-project.json` as on the web   | W C   | in part |
 | A real terminal with your own shell, in tabs                                                                  | V C   | done    |
-| The terminal in its own window                                                                                | V C   | open    |
+| The terminal in its own window                                                                                | V C   | done    |
 | Errors in the code after a build, with a plain explanation of who blocked a program                           | W N   | done    |
 | Mistakes shown while you type, what a name means under the pointer, corrections with one click                | W V C | done    |
 | The safe box: run a program when Windows refuses it                                                           | N     | done    |

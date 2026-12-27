@@ -373,11 +373,16 @@ impl Workbench {
             .into_any_element()
     }
 
-    pub(super) fn render_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// The tabs of the terminals. One of them is marked if a terminal is shown.
+    pub(super) fn render_terminal_tabs(
+        &self,
+        shown: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let look = look(cx).clone();
         let terminals = self.terminals.iter().enumerate().map(|(index, terminal)| {
             let terminal = terminal.read(cx);
-            let active = self.panel == Some(Panel::Terminal) && self.terminal == index;
+            let active = shown && self.terminal == index;
             let sign = if terminal.is_program {
                 "play"
             } else {
@@ -404,12 +409,20 @@ impl Workbench {
                 .child(close)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.terminal = index;
-                    this.show_panel(Panel::Terminal, cx);
-                    let terminal = this.terminals[index].clone();
-                    terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
+                    this.reveal_terminal(window, cx);
+                    cx.notify();
                 }))
         });
-        let terminals: Vec<_> = terminals.collect();
+        row()
+            .id("terminal-tabs")
+            .h_full()
+            .min_w_0()
+            .overflow_x_scroll()
+            .children(terminals.collect::<Vec<_>>())
+    }
+
+    pub(super) fn render_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
         let active = self.panel == Some(Panel::Problems);
         let count = self.problems(cx).len();
         let problems = self
@@ -444,6 +457,16 @@ impl Workbench {
                 cx.notify();
             }),
         );
+        let shown = self.panel == Some(Panel::Terminal);
+        let terminals = (!self.is_apart()).then(|| {
+            row()
+                .h_full()
+                .min_w_0()
+                .child(self.render_terminal_tabs(shown, cx))
+                .child(command_button("plus", Command::NewTerminal, cx))
+        });
+        let apart =
+            shown.then(|| command_button("picture-in-picture-2", Command::TerminalWindow, cx));
         let content = match (self.panel, self.terminals.get(self.terminal)) {
             (Some(Panel::Terminal), Some(terminal)) => terminal.clone().into_any_element(),
             (Some(Panel::Terminal), None) => row()
@@ -473,16 +496,9 @@ impl Workbench {
                     .border_color(c(look.edge))
                     .child(problems)
                     .children(uses)
-                    .child(
-                        row()
-                            .id("terminal-tabs")
-                            .h_full()
-                            .min_w_0()
-                            .overflow_x_scroll()
-                            .children(terminals),
-                    )
-                    .child(command_button("plus", Command::NewTerminal, cx))
+                    .children(terminals)
                     .child(div().flex_1())
+                    .children(apart)
                     .child(hide),
             )
             .child(div().flex_1().min_h_0().child(content))
