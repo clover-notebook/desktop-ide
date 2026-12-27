@@ -67,7 +67,9 @@ window() { xdotool search --onlyvisible --name "Clover Notebook" > /dev/null 2>&
 ok "the window opens" wait_until 60 window
 sleep 5
 picture 1-open
-xdotool key ctrl+F5
+# Ctrl F5, by the number of the key: from its name, xdotool also presses Alt on new
+# systems.
+xdotool key ctrl+71
 sleep 3
 picture 2-trust
 xdotool key Return

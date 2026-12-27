@@ -638,11 +638,17 @@ mod tests {
     use super::*;
     use core::prelude::v1::test;
 
-    #[cfg(unix)]
     #[test]
     fn reads_the_address_of_a_file() {
-        let path = path_of("file:///Users/ada/%C3%A9t%C3%A9/my%20list.c");
-        assert_eq!(path, Some("/Users/ada/été/my list.c".into()));
+        let (url, path) = if cfg!(windows) {
+            ("file:///C:/%C3%A9t%C3%A9/my%20list.c", r"C:\été\my list.c")
+        } else {
+            (
+                "file:///Users/ada/%C3%A9t%C3%A9/my%20list.c",
+                "/Users/ada/été/my list.c",
+            )
+        };
+        assert_eq!(path_of(url), Some(path.into()));
         assert_eq!(path_of("https://clover-notebook.net/list.c"), None);
     }
 }
