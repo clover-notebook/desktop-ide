@@ -111,6 +111,7 @@ commands! {
 
     Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];
     Shortcuts "help.shortcuts" Help "Shortcuts" ["", "", ""];
+    Licenses "help.licenses" Help "Licenses" ["", "", ""];
     About "help.about" Help "About Clover Notebook" ["", "", ""];
 }
 

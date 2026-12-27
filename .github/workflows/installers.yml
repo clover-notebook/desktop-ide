@@ -1,0 +1,64 @@
+name: Installers
+
+# Makes the installers, and installs and tries each. They are kept for two weeks at
+# the end of the run's page. Nothing is published.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - packaging/**
+      - scripts/toolchain.sh
+      - .cargo/**
+      - .github/workflows/installers.yml
+      - Cargo.lock
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - run: cargo build --release --locked -p clover-notebook
+      - name: Gather what belongs to the app
+        run: |
+          mkdir contents
+          cp target/release/clover-notebook.exe contents/
+          cp LICENSE contents/LICENSE.txt
+          ./scripts/toolchain.sh contents/toolchain
+          ./packaging/licenses.sh x86_64-pc-windows-msvc contents/licenses.html contents/toolchain
+      - name: Make the installer
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "clover-notebook").version')
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DVersion=$version" \
+            "/DContents=$(cygpath -w "$PWD/contents")" "/O$(cygpath -w "$PWD/installer")" packaging/windows/installer.iss
+      - name: Install it and run a program
+        shell: powershell
+        run: packaging\windows\try.ps1 (Get-Item installer\*.exe).FullName pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-windows
+          path: pictures
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-windows
+          path: installer
+          retention-days: 14
+          compression-level: 0

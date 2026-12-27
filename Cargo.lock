@@ -1121,6 +1121,7 @@ dependencies = [
  "clover-settings",
  "clover-toolchain",
  "clover-workspace",
+ "embed-resource",
  "gpui-kit",
  "serde",
  "serde_json",

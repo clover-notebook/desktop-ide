@@ -14,6 +14,7 @@ use crate::ask::{self, tell};
 use crate::edits;
 use crate::look::{look, u, zoom};
 use crate::palette::{Mode, is_available};
+use crate::places;
 use crate::preferences::{Do, change, settings};
 use crate::settings_view::Page;
 use crate::widgets::{column, logo, paragraph, row, text};
@@ -106,7 +107,10 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(CleanBuild),
             ],
         ),
-        menu(Group::Help, &[Some(Tutorial), Some(Shortcuts), Some(About)]),
+        menu(
+            Group::Help,
+            &[Some(Tutorial), Some(Shortcuts), Some(Licenses), Some(About)],
+        ),
     ]
 }
 
@@ -312,6 +316,14 @@ impl Workbench {
             Command::BuildOnly => self.run(Goal::Build, window, cx),
             Command::Stop => self.stop(cx),
             Command::CleanBuild => self.clean_build(window, cx),
+            Command::Licenses => match places::licenses() {
+                Some(page) => cx.open_with_system(&page),
+                None => tell(
+                    "The list of licenses is part of the installed app. This one was built from source.",
+                    window,
+                    cx,
+                ),
+            },
             Command::About => about(window, cx),
             Command::Format
             | Command::Rename

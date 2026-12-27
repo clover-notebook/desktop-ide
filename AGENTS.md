@@ -35,6 +35,8 @@ On Linux the window needs `sudo apt install libfontconfig-dev libxkbcommon-dev l
 
 GitHub runs all of these on the three systems for every pull request. On Windows it also downloads the compiler that the app includes (`scripts/toolchain.sh`). Set `CLOVER_TOOLCHAIN` to its folder to test with it.
 
+`.github/workflows/installers.yml` makes the installer for Windows with what is in `packaging/`, installs it and runs a program in it (`try.ps1`). It runs when these files change, or by hand. Its page keeps the installer and pictures of the window. **Publishing one needs Celeste's yes.**
+
 ## Find your way around
 
 | Part               | Responsibility                                                                                |

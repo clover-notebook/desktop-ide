@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Writes the page behind Help > Licenses:
+#   packaging/licenses.sh x86_64-pc-windows-msvc licenses.html [toolchain]
+# It needs cargo-about. With the folder of the included compiler, that is listed too.
+set -euo pipefail
+
+target=$1
+page=$2
+toolchain=${3:-}
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+
+cargo about generate --locked --fail --target "$target" \
+  --manifest-path "$root/crates/app/Cargo.toml" --config "$root/packaging/about.toml" \
+  "$root/packaging/licenses.hbs" > "$work/parts.html"
+
+add() { # title, license, file
+  echo "<details><summary>$1 <span>· $2</span></summary>"
+  echo "<pre>$(sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' "$3")</pre></details>"
+}
+assets=$root/crates/app/assets
+{
+  if [ -n "$toolchain" ]; then
+    echo "<h2>The compiler</h2>"
+    add "Clang, LLD, clangd and libc++" "Apache License 2.0 with LLVM Exceptions" "$toolchain/LICENSE.TXT"
+    add "MinGW-w64" "Several free licenses" "$root/packaging/windows/mingw-w64-license.txt"
+  fi
+  echo "<h2>Fonts and icons</h2>"
+  add "Inter" "SIL Open Font License" "$assets/fonts/Inter-OFL.txt"
+  add "JetBrains Mono" "SIL Open Font License" "$assets/fonts/JetBrainsMono-OFL.txt"
+  add "Lucide" "ISC License" "$assets/icons/LICENSE"
+} > "$work/more.html"
+sed -e "/<!-- more -->/{r $work/more.html" -e 'd}' "$work/parts.html" > "$page"
