@@ -98,6 +98,8 @@ pub struct Files {
 pub struct Build {
     /// The path of a compiler, or nothing for the best one found.
     pub compiler: String,
+    /// The setup window was shown, so it doesn't open by itself again.
+    pub setup_done: bool,
     #[serde(flatten)]
     pub options: Options,
 }

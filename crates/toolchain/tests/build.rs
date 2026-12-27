@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
+use clover_toolchain::advice::Sample;
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, Family, find_all};
 use clover_toolchain::diagnostics::Severity;
+use clover_toolchain::language::Language;
 use clover_toolchain::options::{CStandard, CppStandard, Options, Strictness};
 
 struct Project {
@@ -400,5 +402,39 @@ fn has_functions_of_the_system_in_every_standard() {
             "{outcome:#?}"
         );
         assert_eq!(output(&compiler, &outcome), "3.14 ok");
+    }
+}
+
+/// The setup window shows these messages, so they have to be true.
+#[test]
+fn the_examples_get_exactly_the_warnings_that_the_app_shows() {
+    let compilers = compilers();
+    let Some(clang) = compilers.iter().find(|one| one.family == Family::Clang) else {
+        return;
+    };
+    for (language, name) in [(Language::C, "main.c"), (Language::Cpp, "main.cpp")] {
+        let sample = Sample::of(language);
+        let code = format!("{}\n", sample.code);
+        let project = Project::new(&[(name, &code)]);
+        for &strictness in Strictness::ALL {
+            let options = Options {
+                strictness,
+                ..Options::default()
+            };
+            let Outcome::Built { warnings, .. } = project.build(clang, name, &options) else {
+                panic!("{name} doesn't build");
+            };
+            let mut found: Vec<_> = warnings
+                .iter()
+                .map(|one| (one.line, one.message.as_str()))
+                .collect();
+            let mut shown: Vec<_> = sample
+                .findings(strictness)
+                .map(|one| (one.line as _, one.message))
+                .collect();
+            found.sort_unstable();
+            shown.sort_unstable();
+            assert_eq!(found, shown, "{name}, {strictness:?}");
+        }
     }
 }

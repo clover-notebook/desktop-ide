@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use clover_settings::commands::{Command, Group};
-use clover_toolchain::language;
+use clover_toolchain::language::{self, Language};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input;
 use gpui_kit::{prelude::*, *};
@@ -17,6 +17,7 @@ use crate::palette::Mode;
 use crate::places;
 use crate::preferences::{Do, change, settings};
 use crate::settings_view::Page;
+use crate::setup;
 use crate::widgets::{column, logo, paragraph, row, text};
 
 /// The menus, in the order of the bar. `None` is a line between groups.
@@ -119,7 +120,13 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
         ),
         menu(
             Group::Help,
-            &[Some(Tutorial), Some(Shortcuts), Some(Licenses), Some(About)],
+            &[
+                Some(Tutorial),
+                Some(Setup),
+                Some(Shortcuts),
+                Some(Licenses),
+                Some(About),
+            ],
         ),
     ]
 }
@@ -196,6 +203,16 @@ impl Workbench {
                     .update(cx, |explorer, cx| explorer.rename_selected(window, cx));
             }
             Command::Tutorial => self.open_tutorial(window, cx),
+            Command::Setup => {
+                let language = self
+                    .active_document()
+                    .map(|document| document.read(cx).language);
+                let language = match language {
+                    Some("cpp") => Language::Cpp,
+                    _ => Language::C,
+                };
+                setup::open(language, window, cx);
+            }
             Command::Shortcuts => self.open_settings(Page::Shortcuts, window, cx),
             Command::Quit => {
                 self.before_closing(cx);

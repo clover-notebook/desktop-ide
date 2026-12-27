@@ -26,6 +26,7 @@ mod preferences;
 mod search_panel;
 mod session;
 mod settings_view;
+mod setup;
 mod start_page;
 mod terminal_view;
 mod widgets;
