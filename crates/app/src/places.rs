@@ -45,6 +45,17 @@ fn folder(variable: &str, usual: &str) -> PathBuf {
 pub fn toolchain() -> PathBuf {
     std::env::var_os("CLOVER_TOOLCHAIN")
         .map(PathBuf::from)
-        .or_else(|| Some(std::env::current_exe().ok()?.parent()?.join("toolchain")))
+        .or_else(|| Some(installed()?.join("toolchain")))
         .unwrap_or_default()
+}
+
+/// A page with the licenses of everything inside the app. `packaging/` makes it.
+pub fn licenses() -> Option<PathBuf> {
+    let page = installed()?.join("licenses.html");
+    page.is_file().then_some(page)
+}
+
+/// The folder of the program, where the installer puts what belongs to it.
+fn installed() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.to_path_buf())
 }

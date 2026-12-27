@@ -1,0 +1,4 @@
+# The app must start on a Windows where nothing else was installed, so it brings the
+# C library of Microsoft inside the program.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Puts the compiler that the app includes on Windows into a folder:
 #   scripts/toolchain.sh toolchain
-# It is llvm-mingw: Clang, LLD, clangd, LLDB, libc++ and the Windows headers.
+# It is llvm-mingw, less what the app doesn't use: Clang, LLD, clangd, libc++ and
+# the Windows headers, for 64-bit Windows.
 set -euo pipefail
 
 version=20261215
@@ -26,5 +27,28 @@ else
   # Git Bash on Windows has no unzip, but the tar of Windows reads ZIP files.
   "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$unpacked")"
 fi
+
+# Only named programs are taken, for two reasons. The archive also has some under
+# the GPL, such as BusyBox, Make and widl, which must not come with the app. And
+# it is three times larger, mostly because it builds for four kinds of processors.
+from=$unpacked/$name
 rm -rf "$folder"
-mv "$unpacked/$name" "$folder"
+mkdir -p "$folder/bin" "$folder/lib/clang"
+programs=(clang clang++ clang-23 clangd ld.lld llvm-ar llvm-symbolizer)
+libraries=(libLLVM-23 libclang-cpp libc++ libunwind libwinpthread-1 libomp libclang_rt.asan_dynamic-x86_64)
+for program in "${programs[@]}"; do mv "$from/bin/$program.exe" "$folder/bin/"; done
+for library in "${libraries[@]}"; do mv "$from/bin/$library.dll" "$folder/bin/"; done
+# The options that make Clang use its own libraries and linker.
+mv "$from"/bin/{mingw32-common,x86_64-w64-windows-gnu,x86_64-pc-windows-gnu}.cfg "$folder/bin/"
+mv "$from/include" "$from/x86_64-w64-mingw32" "$from/LICENSE.TXT" "$folder/"
+mv "$from"/lib/clang/* "$folder/lib/clang/"
+rm -rf "$folder"/lib/clang/*/lib/linux
+find "$folder"/lib/clang/*/lib/windows -type f ! -name '*x86_64*' -delete
+# Only widl reads these.
+find "$folder/include" -name '*.idl' -delete
+# A copy of GCC's own header, under the GPL. Clang has its own and never reads it.
+rm "$folder/include/stdarg.h"
+if grep -rlI 'GNU General Public License' "$folder"; then
+  echo "These files are under the GPL, which must not come with the app" >&2
+  exit 1
+fi
