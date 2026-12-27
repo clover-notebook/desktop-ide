@@ -56,6 +56,7 @@ impl Workbench {
         let content = match tabs.tabs.get(tabs.active) {
             None => return self.start_page.clone().into_any_element(),
             Some(Tab::Settings(view)) => view.clone().into_any_element(),
+            Some(Tab::Comparison(view)) => view.clone().into_any_element(),
             Some(Tab::Document(document)) => self.render_document(pane, document, cx),
         };
         column()
@@ -82,6 +83,7 @@ impl Workbench {
                     let document = document.read(cx);
                     (document.name(), document.dirty)
                 }
+                Tab::Comparison(comparison) => (comparison.read(cx).name(), false),
                 Tab::Settings(_) => ("Settings".to_owned(), false),
             };
             self.render_tab(pane, index, name, dirty, cx)
@@ -140,6 +142,7 @@ impl Workbench {
         let active = self.panes[pane].active == index;
         let front = active && self.pane == pane;
         let sign = match self.panes[pane].tabs[index] {
+            Tab::Comparison(_) => icon("clock", 14., look.muted).into_any_element(),
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
             _ => file_icon(&name, 15., cx),
         };

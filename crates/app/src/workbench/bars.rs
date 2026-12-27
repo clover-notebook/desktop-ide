@@ -143,13 +143,16 @@ impl Workbench {
                 this.focus_mode = false;
                 if this.side == Some(Side::Search) {
                     this.search
-                        .update(cx, |search, cx| search.focus(None, window, cx));
+                        .update(cx, |search, cx| search.focus(None, window, cx))
+                } else {
+                    this.focus_editor(window, cx);
                 }
                 cx.notify();
             }))
         };
         let files = side("files", "Files", Side::Files, cx);
         let search = side("search", "Search in all files", Side::Search, cx);
+        let history = side("clock", "History of the file", Side::History, cx);
         let problems = rail_button(
             "list-checks",
             "Problems",
@@ -180,6 +183,7 @@ impl Workbench {
             .border_color(c(look.edge))
             .child(files)
             .child(search)
+            .child(history)
             .child(problems)
             .child(terminal)
             .child(div().flex_1())

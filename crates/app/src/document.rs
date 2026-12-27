@@ -281,6 +281,11 @@ impl Document {
             .unwrap_or_default()
     }
 
+    /// What saving would write.
+    pub fn bytes(&self, cx: &App) -> Vec<u8> {
+        text::encode(&self.source(cx), &self.format)
+    }
+
     /// Takes over settings that changed.
     pub fn apply_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let settings = settings(cx).editor.clone();
@@ -389,7 +394,7 @@ impl Document {
             if number == 1
                 && let Ok(original) = fs::read(&path)
             {
-                let _ = stores.history.record(&path, &original);
+                let _ = stores.history.keep(&path, &original);
             }
             disk.stamp = Some(save::write(&path, &bytes).map_err(SaveError::Failed)?);
             disk.written = number;

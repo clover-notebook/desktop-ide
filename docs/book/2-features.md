@@ -33,7 +33,7 @@ The base has to be excellent, because everything stands on it.
 | The 13 themes, animation speed, plants and scenes                                                             | W     | done    |
 | Your own colors, 9 code fonts, ligatures, liquid glass                                                        | W     | in part |
 | Automatic saving, recovery after a crash                                                                      | W C   | done    |
-| Local history of every file, which is already kept, with a view to go back                                    | W C   | in part |
+| Local history of every file, with a view to compare and go back                                               | W C   | done    |
 | Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets              | V C   | done    |
 | Start page and the source file tutorial                                                                       | W     | done    |
 | First-use setup, guided tour                                                                                  | W     | open    |

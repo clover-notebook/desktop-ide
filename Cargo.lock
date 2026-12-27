@@ -1139,6 +1139,7 @@ dependencies = [
  "clover-workspace",
  "embed-resource",
  "gpui-kit",
+ "jiff 1.1.1",
  "serde",
  "serde_json",
  "tempfile",
@@ -1195,6 +1196,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "similar",
  "tempfile",
 ]
 

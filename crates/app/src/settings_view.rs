@@ -291,6 +291,12 @@ fn editor() -> SettingPage {
             |values, on| values.editor.show_spaces = on,
         ))
         .item(switch(
+            "Compare side by side",
+            "An earlier version on the left and the text now on the right. When this is off, they share one column.",
+            |values| values.editor.compare_side_by_side,
+            |values, on| values.editor.compare_side_by_side = on,
+        ))
+        .item(switch(
             "Minimap",
             "A small picture of the file beside the scrollbar.",
             |values| values.editor.minimap,

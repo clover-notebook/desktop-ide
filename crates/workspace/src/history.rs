@@ -20,6 +20,8 @@ pub struct History {
 pub struct Version {
     pub when: SystemTime,
     path: PathBuf,
+    /// Never dropped because of a version soon after it.
+    kept: bool,
 }
 
 impl Version {
@@ -46,9 +48,13 @@ impl History {
         let mut versions: Vec<_> = entries
             .filter_map(|entry| {
                 let path = entry.ok()?.path();
-                let milliseconds = path.file_name()?.to_str()?.strip_suffix(".version")?;
+                let name = path.file_name()?.to_str()?.strip_suffix(".version")?;
+                let (milliseconds, kept) = match name.strip_suffix(".kept") {
+                    Some(milliseconds) => (milliseconds, true),
+                    None => (name, false),
+                };
                 let when = UNIX_EPOCH + Duration::from_millis(milliseconds.parse().ok()?);
-                Some(Version { when, path })
+                Some(Version { when, path, kept })
             })
             .collect();
         versions.sort_by_key(|version| std::cmp::Reverse(version.when));
@@ -56,19 +62,34 @@ impl History {
     }
 
     pub fn record(&self, file: &Path, contents: &[u8]) -> io::Result<()> {
-        self.record_at(file, contents, SystemTime::now())
+        self.record_at(file, contents, false, SystemTime::now())
     }
 
-    fn record_at(&self, file: &Path, contents: &[u8], now: SystemTime) -> io::Result<()> {
+    /// Records a version that something else is about to replace. It stays, also
+    /// when the next one comes within the same minute.
+    pub fn keep(&self, file: &Path, contents: &[u8]) -> io::Result<()> {
+        self.record_at(file, contents, true, SystemTime::now())
+    }
+
+    fn record_at(
+        &self,
+        file: &Path,
+        contents: &[u8],
+        keep: bool,
+        now: SystemTime,
+    ) -> io::Result<()> {
         let mut versions = self.versions(file);
-        if versions
-            .first()
-            .is_some_and(|last| last.read().is_ok_and(|earlier| earlier == contents))
+        if let Some(last) = versions.first()
+            && last.read().is_ok_and(|earlier| earlier == contents)
         {
-            return Ok(());
+            return if keep && !last.kept {
+                fs::rename(&last.path, last.path.with_extension("kept.version"))
+            } else {
+                Ok(())
+            };
         }
         let since = |version: &Version| now.duration_since(version.when).unwrap_or_default();
-        if versions.len() >= 2 && since(&versions[1]) < APART {
+        if versions.len() >= 2 && !versions[0].kept && since(&versions[1]) < APART {
             fs::remove_file(versions.remove(0).path)?;
         }
         let folder = self.folder_of(file);
@@ -79,7 +100,11 @@ impl History {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis();
-        crate::save::write(&folder.join(format!("{milliseconds}.version")), contents)?;
+        let kept = if keep { ".kept" } else { "" };
+        crate::save::write(
+            &folder.join(format!("{milliseconds}{kept}.version")),
+            contents,
+        )?;
         for (index, version) in versions.iter().enumerate() {
             if index + 1 >= KEPT_PER_FILE || since(version) > KEPT_FOR {
                 let _ = fs::remove_file(&version.path);
@@ -140,14 +165,16 @@ mod tests {
         for step in 0..18 {
             let text = format!("{step}");
             history
-                .record_at(file, text.as_bytes(), seconds(step * 10))
+                .record_at(file, text.as_bytes(), false, seconds(step * 10))
                 .unwrap();
         }
         assert_eq!(
             texts(&history, file),
             ["17", "15", "10", "5", "0"].map(String::from)
         );
-        history.record_at(file, b"17", seconds(9999)).unwrap();
+        history
+            .record_at(file, b"17", false, seconds(9999))
+            .unwrap();
         assert_eq!(history.versions(file).len(), 5);
     }
 
@@ -158,13 +185,18 @@ mod tests {
         let file = Path::new("/project/main.c");
         for step in 0..70 {
             history
-                .record_at(file, format!("{step}").as_bytes(), seconds(step * 100))
+                .record_at(
+                    file,
+                    format!("{step}").as_bytes(),
+                    false,
+                    seconds(step * 100),
+                )
                 .unwrap();
         }
         let kept = texts(&history, file);
         assert_eq!((kept.len(), kept[0].as_str()), (KEPT_PER_FILE, "69"));
         history
-            .record_at(file, b"new", seconds(200 * 24 * 60 * 60))
+            .record_at(file, b"new", false, seconds(200 * 24 * 60 * 60))
             .unwrap();
         assert_eq!(texts(&history, file), ["new"]);
     }
@@ -174,9 +206,31 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let history = History::new(folder.path().to_owned());
         let (old, new) = (Path::new("/p/a.c"), Path::new("/p/b.c"));
-        history.record_at(old, b"1", seconds(0)).unwrap();
+        history.record_at(old, b"1", false, seconds(0)).unwrap();
         history.renamed(old, new).unwrap();
         assert!(history.versions(old).is_empty());
         assert_eq!(texts(&history, new), ["1"]);
+    }
+
+    #[test]
+    fn keeps_what_is_about_to_be_replaced() {
+        let folder = tempfile::tempdir().unwrap();
+        let history = History::new(folder.path().to_owned());
+        let file = Path::new("/project/main.c");
+        let record = |text: &str, keep, at| {
+            history
+                .record_at(file, text.as_bytes(), keep, seconds(at))
+                .unwrap();
+        };
+        record("old", false, 0);
+        record("mine", false, 10);
+        // Someone goes back to "old", and types on right after.
+        record("mine", true, 20);
+        record("old", false, 21);
+        record("old+", false, 25);
+        assert_eq!(
+            texts(&history, file),
+            ["old+", "mine", "old"].map(String::from)
+        );
     }
 }
