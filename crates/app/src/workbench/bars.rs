@@ -3,14 +3,14 @@
 use clover_settings::commands::Command;
 use clover_toolchain::diagnostics::Severity;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{Sizable, TitleBar};
 use gpui_kit::{prelude::*, *};
 
 use super::commands::menus;
 use super::run::State;
 use super::{Panel, Side, Workbench, is_on};
-use crate::look::{c, look, u};
+use crate::look::{c, look, u, zoom};
 use crate::preferences::{Do, settings, shortcut};
 use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
 
@@ -18,40 +18,38 @@ fn send(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
     move |_, window, cx| window.dispatch_action(Box::new(Do(command)), cx)
 }
 
+/// The width that the menus, the search field and Run need beside each other.
+const ROOM_FOR_MENUS: f32 = 980.;
+
+fn filled(
+    menu: PopupMenu,
+    commands: &[Option<Command>],
+    workbench: &Entity<Workbench>,
+    cx: &App,
+) -> PopupMenu {
+    commands.iter().fold(menu, |menu, command| match command {
+        None => menu.separator(),
+        Some(command) => menu.item(
+            PopupMenuItem::new(command.label())
+                .checked(is_on(workbench.read(cx), *command, cx))
+                .action(Box::new(Do(*command))),
+        ),
+    })
+}
+
 impl Workbench {
-    pub(super) fn render_title_bar(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let this = cx.entity();
         // A Mac has its menus at the top of the screen.
-        let bar = (!cfg!(target_os = "macos")).then(|| {
-            row()
-                .gap(u(1.))
-                .children(menus().into_iter().map(|(group, commands)| {
-                    let this = this.clone();
-                    Button::new(group.label())
-                        .ghost()
-                        .small()
-                        .label(group.label())
-                        .text_size(u(13.))
-                        .text_color(c(look.soft))
-                        .dropdown_menu(move |mut menu, _, cx| {
-                            for command in &commands {
-                                menu = match command {
-                                    None => menu.separator(),
-                                    Some(command) => {
-                                        let on = is_on(this.read(cx), *command, cx);
-                                        menu.item(
-                                            PopupMenuItem::new(command.label())
-                                                .checked(on)
-                                                .action(Box::new(Do(*command))),
-                                        )
-                                    }
-                                };
-                            }
-                            menu
-                        })
-                }))
-        });
+        let width = f32::from(window.viewport_size().width) / zoom(cx);
+        let bar = if cfg!(target_os = "macos") {
+            None
+        } else if width < ROOM_FOR_MENUS {
+            Some(self.render_one_menu(cx))
+        } else {
+            Some(self.render_menus(cx))
+        };
         let keys = shortcut(Command::Palette, cx).unwrap_or_default();
         let hover = c(look.hover);
         let search = row()
@@ -85,7 +83,11 @@ impl Workbench {
             .border_color(c(look.edge))
             .child(
                 row()
-                    .size_full()
+                    .h_full()
+                    // It takes the width that is there. With one of its own, it
+                    // grows past a narrow window and takes Run with it.
+                    .w_0()
+                    .flex_1()
                     .gap(u(10.))
                     .pr(u(8.))
                     .child(logo(23., cx))
@@ -95,6 +97,47 @@ impl Workbench {
                     .child(div().flex_1())
                     .child(self.render_run(cx)),
             )
+            .into_any_element()
+    }
+
+    fn render_menus(&self, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let this = cx.entity();
+        row()
+            .gap(u(1.))
+            .flex_none()
+            .children(menus().into_iter().map(|(group, commands)| {
+                let this = this.clone();
+                Button::new(group.label())
+                    .ghost()
+                    .small()
+                    .label(group.label())
+                    .text_size(u(13.))
+                    .text_color(c(look.soft))
+                    .dropdown_menu(move |menu, _, cx| filled(menu, &commands, &this, cx))
+            }))
+            .into_any_element()
+    }
+
+    /// All menus behind one button, for a narrow window or a large zoom.
+    fn render_one_menu(&self, cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.entity();
+        Button::new("menus")
+            .ghost()
+            .small()
+            .label("Menu")
+            .dropdown_caret(true)
+            .text_size(u(13.))
+            .text_color(c(look(cx).soft))
+            .dropdown_menu(move |mut menu, window, cx| {
+                for (group, commands) in menus() {
+                    let this = this.clone();
+                    menu = menu.submenu(group.label(), window, cx, move |menu, _, cx| {
+                        filled(menu, &commands, &this, cx)
+                    });
+                }
+                menu
+            })
             .into_any_element()
     }
 
