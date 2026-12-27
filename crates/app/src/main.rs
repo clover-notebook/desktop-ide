@@ -23,6 +23,7 @@ mod minimap;
 mod palette;
 mod places;
 mod preferences;
+mod program_form;
 mod search_panel;
 mod session;
 mod settings_view;

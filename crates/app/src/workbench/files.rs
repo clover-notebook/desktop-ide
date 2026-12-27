@@ -174,7 +174,7 @@ impl Workbench {
         window.focus(&self.focus, cx);
     }
 
-    fn list_files(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn list_files(&mut self, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
             return;
         };
@@ -702,6 +702,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         self.move_history(from, to, cx);
+        self.follow_in_project(from, to, window, cx);
         let stores = cx.global::<Stores>().clone();
         for document in self.documents() {
             document.update(cx, |document, cx| {

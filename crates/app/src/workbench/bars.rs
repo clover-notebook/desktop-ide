@@ -132,6 +132,7 @@ impl Workbench {
             .gap(u(6.))
             .flex_none()
             .child(command_button("shield-check", Command::RunChecked, cx))
+            .children(self.render_programs(cx))
             .child(button)
             .into_any_element()
     }

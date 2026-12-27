@@ -114,6 +114,7 @@ commands! {
     BuildOnly "build.build" Build "Build" ["f7", "mod-shift-b", "mod-f9"];
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
+    ProgramOptions "build.options" Build "Arguments and options…" ["", "", ""];
 
     Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];
     Setup "help.setup" Help "Set up C and C++…" ["", "", ""];

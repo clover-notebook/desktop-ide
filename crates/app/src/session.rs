@@ -20,6 +20,9 @@ pub struct Session {
     pub tabs: BTreeMap<PathBuf, OpenTabs>,
     /// Folders whose code the user decided to run.
     pub trusted: Vec<PathBuf>,
+    /// The program that Run starts in each folder, by its name in the project
+    /// file. Without one it is the open file.
+    pub programs: BTreeMap<PathBuf, String>,
     pub sidebar_width: Option<f32>,
     pub panel_height: Option<f32>,
     /// The width and the height of the window of the terminals.

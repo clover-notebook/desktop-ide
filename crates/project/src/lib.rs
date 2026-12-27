@@ -7,11 +7,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use clover_toolchain::options::Options;
+use clover_workspace::files::new_path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 mod arguments;
-pub use arguments::split as split_arguments;
+pub use arguments::{join as join_arguments, split as split_arguments};
 
 pub const FILE_NAME: &str = "clover-project.json";
 
@@ -38,6 +39,10 @@ pub struct Program {
     /// As people type them in a terminal.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub arguments: String,
+    /// The file it reads in place of the keyboard, from the folder of the project
+    /// file.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub input: String,
     /// Where it runs, from the folder of the project file. Only the desktop app
     /// knows this field and the next one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -96,8 +101,66 @@ impl Project {
         let programs = self.programs.iter().flatten();
         programs
             .into_iter()
-            .find(|program| folder.join(&program.main) == main)
+            .find(|program| inside(folder, &program.main) == main)
     }
+
+    pub fn program(&self, name: &str) -> Option<&Program> {
+        let programs = self.programs.iter().flatten();
+        programs.into_iter().find(|program| program.name == name)
+    }
+
+    /// Puts a program in the place of the one that was called `before`, or adds it.
+    pub fn put(&mut self, before: Option<&str>, program: Program) {
+        let programs = self.programs.get_or_insert_default();
+        let old = before.and_then(|name| programs.iter().position(|old| old.name == name));
+        match old {
+            Some(index) => programs[index] = program,
+            None => programs.push(program),
+        }
+    }
+
+    pub fn remove(&mut self, name: &str) {
+        if let Some(programs) = &mut self.programs {
+            programs.retain(|program| program.name != name);
+        }
+    }
+
+    /// Follows a file or folder of the project that has another place now. Tells
+    /// whether anything changed.
+    pub fn moved(&mut self, folder: &Path, from: &Path, to: &Path) -> bool {
+        let mut changed = false;
+        let mut follow = |path: &mut String| {
+            if path.is_empty() {
+                return;
+            }
+            let new = new_path(&inside(folder, path), from, to);
+            if let Some(new) = new.and_then(|new| within(folder, &new)) {
+                *path = new;
+                changed = true;
+            }
+        };
+        for program in self.programs.iter_mut().flatten() {
+            follow(&mut program.main);
+            follow(&mut program.input);
+            follow(&mut program.folder);
+        }
+        self.include.iter_mut().flatten().for_each(follow);
+        changed
+    }
+}
+
+/// Where a path of the project file is. Those have slashes on every system.
+pub fn inside(folder: &Path, path: &str) -> PathBuf {
+    folder.join(path).components().collect()
+}
+
+/// How the project file names a place, if it is in the project.
+pub fn within(folder: &Path, path: &Path) -> Option<String> {
+    let parts = path.strip_prefix(folder).ok()?.components();
+    let parts: Vec<_> = parts
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect();
+    Some(parts.join("/"))
 }
 
 /// What to start, with everything it needs.
@@ -107,17 +170,27 @@ pub struct Launch {
     pub arguments: Vec<String>,
     pub folder: PathBuf,
     pub environment: BTreeMap<String, String>,
+    pub input: Option<PathBuf>,
 }
 
 impl Program {
     pub fn launch(&self, folder: &Path) -> Result<Launch, String> {
+        let input = (!self.input.is_empty()).then(|| inside(folder, &self.input));
+        if let Some(missing) = input.as_ref().filter(|input| !input.is_file()) {
+            return Err(format!(
+                "“{}” reads its input from {}, which doesn't exist.",
+                self.name,
+                missing.display()
+            ));
+        }
         Ok(Launch {
-            main: folder.join(&self.main),
+            main: inside(folder, &self.main),
+            input,
             arguments: split_arguments(&self.arguments)?,
             folder: if self.folder.is_empty() {
                 folder.to_owned()
             } else {
-                folder.join(&self.folder)
+                inside(folder, &self.folder)
             },
             environment: self.environment.clone(),
         })
@@ -151,15 +224,46 @@ mod tests {
         let app = project
             .program_of(folder.path(), &folder.path().join("src/main.c"))
             .unwrap();
-        assert_eq!(
-            app.launch(folder.path()).unwrap().arguments,
-            ["--size", "20", "a b"]
-        );
+        let missing = app.launch(folder.path()).unwrap_err();
+        assert!(missing.contains("numbers.txt"), "{missing}");
+        fs::create_dir(folder.path().join("data")).unwrap();
+        fs::write(folder.path().join("data/numbers.txt"), "1").unwrap();
+        let launch = app.launch(folder.path()).unwrap();
+        assert_eq!(launch.arguments, ["--size", "20", "a b"]);
+        assert_eq!(launch.input, Some(folder.path().join("data/numbers.txt")));
 
         save(folder.path(), &project).unwrap();
         assert_eq!(load(folder.path()).unwrap(), project);
         let saved = fs::read_to_string(folder.path().join(FILE_NAME)).unwrap();
         assert!(saved.contains("\"later\"") && saved.contains("data/numbers.txt"));
+    }
+
+    #[test]
+    fn changes_its_programs() {
+        let program = |name: &str, main: &str| Program {
+            name: name.into(),
+            main: main.into(),
+            ..Program::default()
+        };
+        let mut project = Project::default();
+        project.put(None, program("app", "src/main.c"));
+        project.put(None, program("tests", "tests/run.c"));
+        project.put(Some("app"), program("game", "src/main.c"));
+        let names = |project: &Project| -> Vec<_> {
+            let programs = project.programs.iter().flatten();
+            programs.map(|program| program.name.clone()).collect()
+        };
+        assert_eq!(names(&project), ["game", "tests"]);
+
+        let folder = Path::new("/p");
+        assert!(project.moved(folder, Path::new("/p/src"), Path::new("/p/code/app")));
+        assert_eq!(project.program("game").unwrap().main, "code/app/main.c");
+        assert!(!project.moved(folder, Path::new("/p/other"), Path::new("/p/x")));
+        // What left the project keeps its old name, so that people can find it.
+        assert!(!project.moved(folder, Path::new("/p/tests"), Path::new("/q")));
+
+        project.remove("game");
+        assert_eq!(names(&project), ["tests"]);
     }
 
     #[test]

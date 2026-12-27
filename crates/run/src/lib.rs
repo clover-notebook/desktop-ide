@@ -3,6 +3,7 @@
 
 pub mod blocked;
 pub mod ending;
+mod input;
 pub mod keys;
 pub mod screen;
 pub mod terminal;
