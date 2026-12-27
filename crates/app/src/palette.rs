@@ -56,11 +56,6 @@ pub struct Palette {
 
 impl EventEmitter<PaletteEvent> for Palette {}
 
-/// Commands whose feature isn't in this version yet.
-pub fn is_available(command: Command) -> bool {
-    command != Command::Format
-}
-
 /// "12" or "12:5".
 fn read_line(text: &str) -> Option<(u32, u32)> {
     let text = text.trim().trim_start_matches(':');
@@ -123,7 +118,7 @@ impl Palette {
             let all = Command::ALL
                 .iter()
                 .copied()
-                .filter(|&command| is_available(command) && command != Command::Palette);
+                .filter(|&command| command != Command::Palette);
             fuzzy::sort(query, all, |command| command.label())
                 .into_iter()
                 .map(Item::Command)

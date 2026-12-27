@@ -2,9 +2,12 @@
 //! from both clangd and the last build.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
+use clover_language::format::Style;
 use clover_language::lsp_types::{
     self, Hover, HoverContents, HoverParams, Location, ReferenceContext, ReferenceParams,
     RenameParams, TextDocumentPositionParams, TextEdit, WorkspaceEdit, request,
@@ -19,10 +22,13 @@ use gpui_kit::{prelude::*, *};
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, ask_words, failed, tell};
 use crate::code::{Code, CodeEvent, Setup, Status, ask_definition, definitions};
-use crate::document::{Document, language_name};
+use crate::document::{Document, language_name, tabs};
 use crate::look::{c, look, u};
 use crate::preferences::settings;
 use crate::widgets::{column, icon, row, text as words};
+
+/// The layout of even a large file takes less.
+const LONGEST_FORMAT: Duration = Duration::from_secs(5);
 
 /// Where a name is used.
 pub struct Uses {
@@ -466,6 +472,99 @@ impl Workbench {
         None
     }
 
+    pub(super) fn can_format(&self, document: &Entity<Document>, cx: &App) -> bool {
+        matches!(document.read(cx).language, "c" | "cpp")
+    }
+
+    /// The command: the selected lines, or else the whole file.
+    pub(super) fn format_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.active_document() else {
+            return;
+        };
+        if !self.can_format(&document, cx) {
+            return tell("Only C and C++ can be formatted.", window, cx);
+        }
+        let editor = document.read(cx).editor();
+        let selected = editor.map(|editor| editor.read(cx).selected_range());
+        let selected = selected.filter(|part| !part.is_empty());
+        let formatted = self.format(&document, selected, window, cx);
+        cx.spawn_in(window, async move |_, cx| {
+            let words = match formatted.await {
+                Ok(true) => return,
+                Ok(false) => "The layout is already right.".to_owned(),
+                Err(why) => format!("The code wasn't formatted. {why}"),
+            };
+            let _ = cx.update(|window, cx| tell(words, window, cx));
+        })
+        .detach();
+    }
+
+    /// Whether something changed, or why it can't be done.
+    pub(super) fn format(
+        &mut self,
+        document: &Entity<Document>,
+        part: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<bool, String>> {
+        let (path, source) = {
+            let document = document.read(cx);
+            (document.path.clone(), document.source(cx))
+        };
+        let tabs = tabs(&source, cx);
+        let style = Style {
+            width: tabs.tab_size,
+            tabs: tabs.hard_tabs,
+        };
+        let asked = self
+            .code
+            .update(cx, |code, cx| code.format(&path, part, style, cx));
+        let answer = match asked {
+            Ok(Some(answer)) => answer,
+            Ok(None) => return Task::ready(Err(explain(&self.code.read(cx).status).into())),
+            Err(error) => return Task::ready(Err(error.to_string())),
+        };
+        let document = document.downgrade();
+        // Someone who saves shouldn't wait for a clangd that hangs.
+        let (send, first) = async_channel::bounded(1);
+        let late = send.clone();
+        let timer = cx.background_executor().timer(LONGEST_FORMAT);
+        cx.background_executor()
+            .spawn(async move {
+                timer.await;
+                let _ = late.try_send(None);
+            })
+            .detach();
+        let waiting = cx.background_executor().spawn(async move {
+            let _ = send.try_send(Some(answer.get().await));
+        });
+        cx.spawn_in(window, async move |_, cx| {
+            let answer = first.recv().await.ok().flatten();
+            drop(waiting);
+            let edits = match answer {
+                Some(Ok(edits)) => edits.unwrap_or_default(),
+                Some(Err(error)) => return Err(error.to_string()),
+                None => return Err("It took too long.".into()),
+            };
+            let new = convert::apply(&source, &edits);
+            if new == source {
+                return Ok(false);
+            }
+            let done = document.update_in(cx, |document, window, cx| {
+                let same = document.source(cx) == source;
+                if same {
+                    document.set_layout(new, window, cx);
+                }
+                same
+            });
+            match done {
+                Ok(true) => Ok(true),
+                Ok(false) => Err("It changed in the meantime.".into()),
+                Err(_) => Err("It was closed.".into()),
+            }
+        })
+    }
+
     pub(super) fn render_uses(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let Some(uses) = &self.uses else {
@@ -618,13 +717,13 @@ fn why_not_renamed(reason: &str) -> String {
 fn explain(status: &Status) -> &'static str {
     match status {
         Status::Missing if cfg!(target_os = "linux") => {
-            "Completion, renaming and mistakes while you type need clangd. Install it with the package manager of your system, for example with “sudo apt install clangd”."
+            "Completion, renaming, formatting and mistakes while you type need clangd. Install it with the package manager of your system, for example with “sudo apt install clangd”."
         }
         Status::Missing if cfg!(target_os = "macos") => {
-            "Completion, renaming and mistakes while you type need clangd, which comes with Apple's command line tools. Run a program first: the app offers to install them."
+            "Completion, renaming, formatting and mistakes while you type need clangd, which comes with Apple's command line tools. Run a program first: the app offers to install them."
         }
         Status::Missing => {
-            "Completion, renaming and mistakes while you type need clangd, which belongs to the app but is missing. Install Clover Notebook again."
+            "Completion, renaming, formatting and mistakes while you type need clangd, which belongs to the app but is missing. Install Clover Notebook again."
         }
         Status::Stopped => {
             "clangd, which reads your code, stopped several times. Your files are safe, and running programs still works."

@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use clover_language::format::{Style, stand_in};
 use clover_language::server::{Event, Failure, Server};
-use clover_language::{clangd, database};
+use clover_language::{clangd, convert, database};
 use clover_toolchain::compiler;
 use clover_toolchain::options::Options;
-use lsp_types::notification::{DidChangeTextDocument, DidOpenTextDocument};
+use lsp_types::notification::{DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument};
 use lsp_types::*;
 
 const MAIN: &str = "#include <vector>\n#include \"shape.h\"\n\nint main() {\n    std::vector<int> été{1, 2};\n    return area(été.size(), 3);\n}\n";
@@ -289,4 +290,71 @@ fn says_when_a_program_is_no_server() {
     assert!(matches!(event, Event::Ended), "{event:?}");
     let answer = server.request::<request::Shutdown>(()).wait();
     assert_eq!(answer, Err(Failure::Gone));
+}
+
+#[test]
+fn explains_the_parameters_of_a_call() {
+    let Some(project) = open() else { return };
+    let text = MAIN.replace("int main() {", "int main() {\n    area(1, ");
+    project.show("call.cpp", "cpp", &text);
+    let row = text[..text.find("area(1, ").unwrap()].matches('\n').count() as u32;
+    let ask = || {
+        project
+            .server
+            .request::<request::SignatureHelpRequest>(SignatureHelpParams {
+                context: None,
+                text_document_position_params: project.at("call.cpp", row, 12),
+                work_done_progress_params: Default::default(),
+            })
+    };
+    let found = convert::signatures(ask().wait().unwrap().expect("an answer"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    let parameter = found[0].parameter.clone().expect("a parameter");
+    assert_eq!(&found[0].text[parameter], "int height");
+}
+
+#[test]
+fn formats_with_our_style_or_that_of_the_project() {
+    let Some(project) = open() else { return };
+    let code = "#include <stdio.h>\n#include <assert.h>\nint  main( ){\nif(1){puts(\"é\");}\n}\n";
+    let format = |file: &Path| {
+        let document = || TextDocumentIdentifier::new(clangd::uri(file).unwrap());
+        let uri = document().uri;
+        let shown = TextDocumentItem::new(uri, "c".into(), 1, code.into());
+        project
+            .server
+            .notify::<DidOpenTextDocument>(DidOpenTextDocumentParams {
+                text_document: shown,
+            });
+        let answer = project
+            .server
+            .request::<request::Formatting>(DocumentFormattingParams {
+                text_document: document(),
+                options: Default::default(),
+                work_done_progress_params: Default::default(),
+            });
+        project
+            .server
+            .notify::<DidCloseTextDocument>(DidCloseTextDocumentParams {
+                text_document: document(),
+            });
+        convert::apply(code, &answer.wait().unwrap().unwrap_or_default())
+    };
+    let body = |indent: &str| {
+        format!(
+            "#include <stdio.h>\n#include <assert.h>\nint main() {{\n{indent}if (1) {{\n\
+             {indent}{indent}puts(\"é\");\n{indent}}}\n}}\n"
+        )
+    };
+    let data = project.folder.with_file_name("data");
+    for (tabs, indent) in [(false, "    "), (true, "\t")] {
+        let style = Style { width: 4, tabs };
+        let file = stand_in(&data, style, false).unwrap();
+        // Twice, because the second time clangd knows the name.
+        assert_eq!(format(&file), body(indent));
+        assert_eq!(format(&file), body(indent));
+    }
+    let style = "BasedOnStyle: LLVM\nIndentWidth: 1\nSortIncludes: Never\n";
+    fs::write(project.folder.join(".clang-format"), style).unwrap();
+    assert_eq!(format(&project.folder.join("other.c")), body(" "));
 }

@@ -526,6 +526,7 @@ fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
                 Command::FindReferences,
                 Command::Rename,
                 Command::ShowFixes,
+                Command::Format,
             ],
         )
         .separator()

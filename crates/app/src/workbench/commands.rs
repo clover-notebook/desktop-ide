@@ -13,7 +13,7 @@ use super::{Panel, Side, Tab, Workbench};
 use crate::ask::{self, tell};
 use crate::edits;
 use crate::look::{look, u, zoom};
-use crate::palette::{Mode, is_available};
+use crate::palette::Mode;
 use crate::places;
 use crate::preferences::{Do, change, settings};
 use crate::settings_view::Page;
@@ -55,8 +55,10 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(FindInFiles),
                 None,
                 Some(Complete),
+                Some(ShowParameters),
                 Some(Rename),
                 Some(ShowFixes),
+                Some(Format),
                 None,
                 Some(ToggleComment),
                 Some(DuplicateLine),
@@ -173,7 +175,14 @@ impl Workbench {
                     self.save_as(document, false, window, cx);
                 }
             }
-            Command::SaveAll => self.save_all(cx).detach(),
+            Command::SaveAll => {
+                for document in self.documents() {
+                    let read = document.read(cx);
+                    if read.dirty && !read.untitled {
+                        self.save(&document, window, cx);
+                    }
+                }
+            }
             Command::CloseTab => {
                 let (pane, tab) = (self.pane, self.panes[self.pane].active);
                 self.close_tab(pane, tab, window, cx);
@@ -343,7 +352,14 @@ impl Workbench {
             Command::Rename => self.rename(window, cx),
             Command::GoToDefinition => self.go_to_definition(window, cx),
             Command::FindReferences => self.find_uses(window, cx),
-            Command::Format => debug_assert!(!is_available(command)),
+            Command::ShowParameters => {
+                self.focus_editor(window, cx);
+                if let Some(document) = self.active_document() {
+                    let document = document.downgrade();
+                    self.hints.update(cx, |hints, cx| hints.ask(&document, cx));
+                }
+            }
+            Command::Format => self.format_code(window, cx),
         }
         cx.notify();
     }
@@ -500,10 +516,7 @@ mod tests {
     #[test]
     fn every_command_is_in_a_menu() {
         let menus = menus();
-        for &command in Command::ALL
-            .iter()
-            .filter(|&&command| is_available(command))
-        {
+        for &command in Command::ALL.iter() {
             let found = menus
                 .iter()
                 .any(|(_, commands)| commands.contains(&Some(command)));

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use lsp_types::{
-    DiagnosticSeverity, DocumentChangeOperation, DocumentChanges, NumberOrString, OneOf, Position,
-    TextEdit, WorkspaceEdit,
+    DiagnosticSeverity, DocumentChangeOperation, DocumentChanges, Documentation, NumberOrString,
+    OneOf, ParameterLabel, Position, SignatureHelp, TextEdit, WorkspaceEdit,
 };
 
 use crate::clangd;
@@ -190,9 +190,102 @@ pub fn apply(text: &str, edits: &[TextEdit]) -> String {
     result + &text[done..]
 }
 
+/// One way to call a function.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Signature {
+    pub text: String,
+    /// The bytes of `text` with the parameter that the cursor is at.
+    pub parameter: Option<Range<usize>>,
+    pub comment: String,
+}
+
+/// Every way to call the function around the cursor, the most likely one first.
+pub fn signatures(help: SignatureHelp) -> Vec<Signature> {
+    let first = help.active_signature.unwrap_or(0) as usize;
+    let mut found: Vec<_> = help
+        .signatures
+        .into_iter()
+        .map(|signature| {
+            let at = signature.active_parameter.or(help.active_parameter);
+            let parameters = signature.parameters.unwrap_or_default();
+            let parameter = at.and_then(|at| parameters.get(at as usize));
+            let parameter = parameter.and_then(|parameter| match &parameter.label {
+                ParameterLabel::LabelOffsets([from, to]) => {
+                    let place = |letters| bytes(&signature.label, letters);
+                    Some(place(*from)..place(*to))
+                }
+                ParameterLabel::Simple(words) => {
+                    let at = signature.label.find(words)?;
+                    Some(at..at + words.len())
+                }
+            });
+            Signature {
+                parameter: parameter.filter(|range| range.start < range.end),
+                comment: match signature.documentation {
+                    Some(Documentation::String(words)) => words,
+                    Some(Documentation::MarkupContent(words)) => words.value,
+                    None => String::new(),
+                },
+                text: signature.label,
+            }
+        })
+        .collect();
+    if first < found.len() {
+        found[..=first].rotate_right(1);
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lsp_types::{ParameterInformation, SignatureInformation};
+
+    #[test]
+    fn reads_the_ways_to_call_a_function() {
+        let way = |label: &str, parameters: Vec<ParameterLabel>| SignatureInformation {
+            label: label.into(),
+            documentation: Some(Documentation::String("Why.".into())),
+            parameters: Some(
+                parameters
+                    .into_iter()
+                    .map(|label| ParameterInformation {
+                        label,
+                        documentation: None,
+                    })
+                    .collect(),
+            ),
+            active_parameter: None,
+        };
+        let found = signatures(SignatureHelp {
+            signatures: vec![
+                way("f() -> int", vec![]),
+                way(
+                    "f(été a, int b)",
+                    vec![
+                        ParameterLabel::LabelOffsets([2, 7]),
+                        ParameterLabel::LabelOffsets([9, 14]),
+                    ],
+                ),
+                way(
+                    "f(int a, int c)",
+                    vec![
+                        ParameterLabel::Simple("int a".into()),
+                        ParameterLabel::Simple("int c".into()),
+                    ],
+                ),
+            ],
+            active_signature: Some(1),
+            active_parameter: Some(1),
+        });
+        let shown = |signature: &Signature| {
+            let range = signature.parameter.clone();
+            range.map(|range| signature.text[range].to_owned())
+        };
+        let shown: Vec<_> = found.iter().map(shown).collect();
+        assert_eq!(shown, [Some("int b".into()), None, Some("int c".into())]);
+        assert_eq!(found[0].comment, "Why.");
+    }
 
     fn edit(from: (u32, u32), to: (u32, u32), text: &str) -> TextEdit {
         let place = |(line, letter)| Position::new(line, letter);

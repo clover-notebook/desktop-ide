@@ -338,6 +338,8 @@ impl Workbench {
             .detach();
         cx.observe(&document, |_, _, cx| cx.notify()).detach();
         self.code.update(cx, |code, cx| code.follow(&document, cx));
+        self.hints
+            .update(cx, |hints, cx| hints.follow(&document, window, cx));
         self.add_tab(Tab::Document(document), window, cx);
     }
 
@@ -463,6 +465,28 @@ impl Workbench {
 
     /// Saves as the user asked for it, so it also tidies up.
     pub(super) fn save(
+        &mut self,
+        document: &Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if settings(cx).editor.format_on_save && self.can_format(document, cx) {
+            let document = document.clone();
+            let formatted = self.format(&document, None, window, cx);
+            cx.spawn_in(window, async move |this, cx| {
+                // Work is saved also when its layout stays as it is.
+                let _ = formatted.await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.save_as_it_is(&document, window, cx);
+                });
+            })
+            .detach();
+        } else {
+            self.save_as_it_is(document, window, cx);
+        }
+    }
+
+    fn save_as_it_is(
         &mut self,
         document: &Entity<Document>,
         window: &mut Window,

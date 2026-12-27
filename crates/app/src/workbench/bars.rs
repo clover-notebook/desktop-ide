@@ -12,7 +12,6 @@ use super::run::State;
 use super::{Panel, Side, Workbench, is_on};
 use crate::document::Content;
 use crate::look::{c, look, u};
-use crate::palette::is_available;
 use crate::preferences::{Do, settings, shortcut};
 use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
 
@@ -40,7 +39,6 @@ impl Workbench {
                             for command in &commands {
                                 menu = match command {
                                     None => menu.separator(),
-                                    Some(command) if !is_available(*command) => menu,
                                     Some(command) => {
                                         let on = is_on(this.read(cx), *command, cx);
                                         menu.item(

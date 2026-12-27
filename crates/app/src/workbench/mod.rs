@@ -20,6 +20,7 @@ use gpui_kit::{prelude::*, *};
 use crate::code::Code;
 use crate::document::Document;
 use crate::explorer::{Explorer, ExplorerEvent};
+use crate::hints::Hints;
 use crate::look::{c, look, zoom};
 use crate::palette::{Mode, Palette, PaletteEvent};
 use crate::places;
@@ -109,6 +110,7 @@ pub struct Workbench {
     terminal: usize,
     runner: Runner,
     code: Entity<Code>,
+    hints: Entity<Hints>,
     uses: Option<code::Uses>,
     closed: Vec<PathBuf>,
     back: Vec<Place>,
@@ -125,6 +127,7 @@ impl Workbench {
         let start_page = cx.new(StartPage::new);
         let settings_view = cx.new(|cx| SettingsView::new(window, cx));
         let code = cx.new(|_| Code::new());
+        let hints = cx.new(|_| Hints::new(code.clone()));
         let subscriptions = vec![
             cx.subscribe_in(&code, window, Self::on_code),
             cx.observe(&code, |_, _, cx| cx.notify()),
@@ -187,6 +190,7 @@ impl Workbench {
             terminal: 0,
             runner: Runner::default(),
             code,
+            hints,
             uses: None,
             closed: Vec::new(),
             back: Vec::new(),
@@ -554,6 +558,11 @@ impl Render for Workbench {
             .id("workbench")
             .key_context("Workbench")
             .track_focus(&self.focus)
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" {
+                    this.hints.update(cx, |hints, cx| hints.hide(cx));
+                }
+            }))
             .relative()
             .size_full()
             .bg(c(look.bg))
@@ -570,6 +579,7 @@ impl Render for Workbench {
             .when(!self.focus_mode, |window| {
                 window.child(self.render_status_bar(cx))
             })
+            .child(self.hints.clone())
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
     }
 }

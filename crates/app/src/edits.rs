@@ -135,7 +135,8 @@ pub enum Indentation {
     Spaces(usize),
 }
 
-/// Finds it from the first lines that are indented. `None` if there are none.
+/// Finds it from the first lines that are indented. `None` if there are none, or if
+/// they don't agree.
 pub fn indentation(source: &str) -> Option<Indentation> {
     let mut widths = [0usize; 9];
     let (mut tabs, mut before) = (0, 0);
@@ -154,15 +155,16 @@ pub fn indentation(source: &str) -> Option<Indentation> {
         }
         before = width;
     }
-    let (width, count) = widths
-        .iter()
-        .enumerate()
-        .max_by_key(|(width, count)| (**count, std::cmp::Reverse(*width)))?;
-    match (tabs, *count) {
-        (0, 0) => None,
-        (tabs, count) if tabs > count => Some(Indentation::Tabs),
-        _ => Some(Indentation::Spaces(width)),
+    let votes = tabs + widths.iter().sum::<usize>();
+    let agree = |count: usize| count * 2 > votes;
+    if agree(tabs) {
+        return Some(Indentation::Tabs);
     }
+    // Nobody indents by 6 on purpose.
+    [2, 3, 4, 8]
+        .into_iter()
+        .find(|width| agree(widths[*width]))
+        .map(Indentation::Spaces)
 }
 
 #[cfg(test)]
@@ -176,6 +178,17 @@ mod tests {
         assert!(text.is_char_boundary(edit.selection.start));
         assert!(text.is_char_boundary(edit.selection.end));
         text
+    }
+
+    #[test]
+    fn an_untidy_file_has_no_indentation() {
+        let untidy = "f() {\n      a;\n}\ng() {\n    b;\n}\nh() {\n  c;\n}\n";
+        assert_eq!(indentation(untidy), None);
+        assert_eq!(indentation("f() {\n      a;\n}\n"), None);
+        assert_eq!(
+            indentation("f() {\n  a;\n  b(1,\n      2);\n  if (c) {\n    d;\n  }\n}\n"),
+            Some(Indentation::Spaces(2))
+        );
     }
 
     #[test]
