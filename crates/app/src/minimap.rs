@@ -6,14 +6,14 @@ use gpui_kit::{prelude::*, *};
 
 use clover_settings::themes::Color;
 
-use crate::look::{c, look, zoom};
+use crate::look::{Look, c, look, zoom};
 use crate::preferences::settings;
 
-const WIDTH: f32 = 92.;
-const LINE: f32 = 3.;
+pub const WIDTH: f32 = 92.;
+pub const LINE: f32 = 3.;
 const LETTER: f32 = 1.1;
 /// Longer lines are cut, because they don't fit.
-const LONGEST: usize = 120;
+pub const LONGEST: usize = 120;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -131,31 +131,109 @@ fn words(line: &str) -> Vec<(usize, usize, Kind)> {
 }
 
 /// Which line is at the top of the minimap, so that long files move along.
-fn first_line(lines: usize, fitting: usize, scrolled: f64) -> usize {
+pub fn first_line(lines: usize, fitting: usize, scrolled: f64) -> usize {
     (lines.saturating_sub(fitting) as f64 * scrolled.clamp(0., 1.)) as usize
 }
 
-pub fn minimap(editor: &Entity<EditorState>, cx: &App) -> impl IntoElement {
-    let zoom = zoom(cx);
-    let opacity = 1. - f32::from(settings(cx).editor.minimap_transparency) / 100.;
-    let look = look(cx).clone();
-    let color = move |kind| -> Color {
-        match kind {
+/// Draws lines at this size, in the colors of the theme.
+pub struct Brush {
+    look: Look,
+    zoom: f32,
+    opacity: f32,
+}
+
+impl Brush {
+    pub fn new(cx: &App) -> Self {
+        Self {
+            look: look(cx).clone(),
+            zoom: zoom(cx),
+            opacity: 1. - f32::from(settings(cx).editor.minimap_transparency) / 100.,
+        }
+    }
+
+    /// The height of a line.
+    pub fn height(&self) -> f32 {
+        LINE * self.zoom
+    }
+
+    /// `corner` is where the line starts, and `right` where the map ends.
+    fn paint(
+        &self,
+        corner: Point<Pixels>,
+        right: Pixels,
+        words: impl Iterator<Item = (usize, usize, Color)>,
+        window: &mut Window,
+    ) {
+        for (start, length, color) in words {
+            let left = corner.x + px((6. + start as f32 * LETTER) * self.zoom);
+            let width = px(length as f32 * LETTER * self.zoom).min(right - left);
+            if width > px(0.) {
+                let size = size(width, px((LINE - 1.) * self.zoom));
+                let place = Bounds::new(point(left, corner.y), size);
+                window.paint_quad(fill(place, c(color).opacity(0.62 * self.opacity)));
+            }
+        }
+    }
+
+    pub fn code(&self, line: &str, corner: Point<Pixels>, right: Pixels, window: &mut Window) {
+        let look = &self.look;
+        let color = |kind| match kind {
             Kind::Plain => look.code,
             Kind::Keyword => look.keyword,
             Kind::String => look.string,
             Kind::Number => look.number,
             Kind::Comment => look.comment,
             Kind::Meta => look.meta,
+        };
+        let words = words(line).into_iter();
+        let words = words.map(|(start, length, kind)| (start, length, color(kind)));
+        self.paint(corner, right, words, window);
+    }
+
+    /// A line in one color.
+    pub fn plain(
+        &self,
+        line: &str,
+        color: Color,
+        corner: Point<Pixels>,
+        right: Pixels,
+        window: &mut Window,
+    ) {
+        let words = words(line).into_iter();
+        let words = words.map(|(start, length, _)| (start, length, color));
+        self.paint(corner, right, words, window);
+    }
+}
+
+/// Moves to where someone clicks in the map or drags to.
+pub fn on_point(
+    hitbox: Hitbox,
+    window: &mut Window,
+    go: impl Fn(Pixels, &mut App) + Clone + 'static,
+) {
+    let (inside, drag) = (hitbox.clone(), go.clone());
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        if phase.bubble() && event.button == MouseButton::Left && inside.is_hovered(window) {
+            go(event.position.y, cx);
         }
-    };
-    let shade = c(crate::look::look(cx).fg).opacity(0.09);
+    });
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+        if phase.bubble() && event.dragging() && hitbox.is_hovered(window) {
+            drag(event.position.y, cx);
+        }
+    });
+}
+
+pub fn minimap(editor: &Entity<EditorState>, cx: &App) -> impl IntoElement {
+    let brush = Brush::new(cx);
+    let zoom = zoom(cx);
+    let shade = c(look(cx).fg).opacity(0.09);
     let state = editor.clone();
     let editor = editor.clone();
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {
-            let height = LINE * zoom;
+            let height = brush.height();
             let fitting = (bounds.size.height / px(height)) as usize;
             let state = state.read(cx);
             let text = state.text();
@@ -170,17 +248,7 @@ pub fn minimap(editor: &Entity<EditorState>, cx: &App) -> impl IntoElement {
                 let y = bounds.top() + px(index as f32 * height);
                 let slice = text.slice_line(line);
                 let line: String = slice.chars().take(LONGEST).collect();
-                for (start, length, kind) in words(&line) {
-                    let x = px((6. + start as f32 * LETTER) * zoom);
-                    let width = px(length as f32 * LETTER * zoom).min(bounds.size.width - x);
-                    if width > px(0.) {
-                        let place = Bounds::new(
-                            point(bounds.left() + x, y),
-                            size(width, px((LINE - 1.) * zoom)),
-                        );
-                        window.paint_quad(fill(place, c(color(kind)).opacity(0.62 * opacity)));
-                    }
-                }
+                brush.code(&line, point(bounds.left(), y), bounds.right(), window);
             }
             // The part of the file that the editor shows.
             let top = (scrolled / line_height - first as f64) as f32 * height;
@@ -200,19 +268,7 @@ pub fn minimap(editor: &Entity<EditorState>, cx: &App) -> impl IntoElement {
                     cx.notify();
                 });
             };
-            let drag = go.clone();
-            let inside = hitbox.clone();
-            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                if phase.bubble() && event.button == MouseButton::Left && inside.is_hovered(window)
-                {
-                    go(event.position.y, cx);
-                }
-            });
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase.bubble() && event.dragging() && hitbox.is_hovered(window) {
-                    drag(event.position.y, cx);
-                }
-            });
+            on_point(hitbox, window, go);
         },
     )
     .w(px(WIDTH * zoom))

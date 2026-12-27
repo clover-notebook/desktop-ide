@@ -3,6 +3,7 @@
 
 mod chart_view;
 mod finding;
+mod map;
 mod media_view;
 mod render;
 mod running;

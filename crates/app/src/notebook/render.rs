@@ -6,12 +6,15 @@ use clover_settings::commands::Command;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Editor, EditorState, Input, MoveDown, MoveUp, RopeExt};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
+use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size, WindowExt};
 use gpui_kit::{prelude::*, *};
 
+use super::map::map;
 use super::{Cell, Drawings, NotebookView};
 use crate::look::{Look, c, look, u};
+use crate::preferences::settings;
 use crate::widgets::{column, hint, hint_of, icon, icon_button, row, text};
 
 /// Longer output scrolls in its place, so that the next cell stays near.
@@ -841,6 +844,24 @@ impl Render for NotebookView {
             self.list.clone(),
             cx.processor(|this, index, window, cx| this.render_row(index, window, cx)),
         );
+        let scroll = self.scroll(cx);
+        let has_map = settings(cx).editor.minimap;
+        let map = has_map.then(|| map(cx.entity(), scroll.clone(), cx));
+        let rows = row()
+            .items_stretch()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(rows.size_full())
+                    .vertical_scrollbar(&scroll),
+            )
+            .children(map);
         column()
             .id("notebook")
             .key_context("Notebook")
@@ -856,6 +877,6 @@ impl Render for NotebookView {
             .on_key_down(cx.listener(Self::on_key))
             .child(self.render_bar(cx))
             .children(self.render_finder(cx))
-            .child(rows.flex_1().min_h_0().w_full())
+            .child(rows)
     }
 }
