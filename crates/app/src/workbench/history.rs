@@ -10,9 +10,9 @@ use gpui_kit::{prelude::*, *};
 
 use super::{Side, Tab, Workbench};
 use crate::ask::{failed, tell};
-use crate::comparison::Comparison;
+use crate::comparison::{Before, Comparison, ComparisonEvent};
 use crate::document::Stores;
-use crate::history_panel::{HistoryEvent, Subject, clock, day};
+use crate::history_panel::{HistoryEvent, HistoryPanel, Subject, clock, day};
 
 impl Workbench {
     /// Keeps the panel about the file in front. Runs after every change here.
@@ -32,11 +32,12 @@ impl Workbench {
             }
             Some(Tab::Comparison(comparison)) => {
                 let comparison = comparison.read(cx);
+                let version = comparison.before.version();
                 let document = self.document_at(&comparison.file, cx);
                 Subject {
                     file: Some(comparison.file.clone()),
                     dirty: document.is_some_and(|document| document.read(cx).dirty),
-                    compared: Some(comparison.version.when),
+                    compared: version.map(|version| version.when),
                 }
             }
             Some(Tab::Settings(_)) | None => Subject::default(),
@@ -65,55 +66,91 @@ impl Workbench {
         }
     }
 
-    pub(super) fn on_history<T>(
+    pub(super) fn on_history(
         &mut self,
-        _: &Entity<T>,
+        _: &Entity<HistoryPanel>,
         event: &HistoryEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match event {
-            HistoryEvent::Compare(file, version) => self.compare(file, version, window, cx),
-            HistoryEvent::GoBack(file, version) => self.go_back_to(file, version, window, cx),
-            HistoryEvent::Copy(file, version) => {
-                if let Some(source) = read(version, window, cx) {
-                    let extension = file.extension().unwrap_or_default().to_string_lossy();
-                    self.new_untitled(&extension, &source, window, cx);
-                }
+            HistoryEvent::Compare(file, version) => {
+                self.compare(file, Before::Version(version.clone()), window, cx);
             }
+            HistoryEvent::GoBack(file, version) => self.go_back_to(file, version, window, cx),
+            HistoryEvent::Copy(file, version) => self.copy_version(file, version, window, cx),
             HistoryEvent::ShowFile(file) => {
                 self.open_file(file, window, cx);
             }
         }
     }
 
-    /// Each file has one tab for this, so that looking through its versions
-    /// doesn't leave a tab for each.
-    fn compare(
+    fn on_comparison(
+        &mut self,
+        _: &Entity<Comparison>,
+        event: &ComparisonEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            ComparisonEvent::GoBack(file, version) => self.go_back_to(file, version, window, cx),
+            ComparisonEvent::Copy(file, version) => self.copy_version(file, version, window, cx),
+            ComparisonEvent::ShowFile(file) => {
+                self.open_file(file, window, cx);
+            }
+            ComparisonEvent::UndoAll(file) => self.undo_file(file, window, cx),
+        }
+    }
+
+    fn copy_version(
         &mut self,
         file: &Path,
         version: &Version,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(source) = read(version, window, cx) {
+            let extension = file.extension().unwrap_or_default().to_string_lossy();
+            self.new_untitled(&extension, &source, window, cx);
+        }
+    }
+
+    /// Looking through the versions of a file, or through all changes since the
+    /// last commit, doesn't leave a tab for each.
+    pub(super) fn compare(
+        &mut self,
+        file: &Path,
+        before: Before,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let document = self.document_at(file, cx);
         for (pane, tabs) in self.panes.iter().enumerate() {
             for (tab, content) in tabs.tabs.iter().enumerate() {
-                if let Tab::Comparison(comparison) = content
-                    && comparison.read(cx).file == file
-                {
+                let Tab::Comparison(comparison) = content else {
+                    continue;
+                };
+                let other = comparison.read(cx);
+                let fits = match (&other.before, &before) {
+                    (Before::Committed { .. }, Before::Committed { .. }) => true,
+                    (Before::Version(_), Before::Version(_)) => other.file == file,
+                    _ => false,
+                };
+                if fits {
                     comparison.update(cx, |comparison, cx| {
-                        comparison.set_version(version.clone(), cx);
+                        comparison.show(file.to_owned(), before);
+                        comparison.follow(document.as_ref(), cx);
+                        cx.notify();
                     });
                     return self.activate(pane, tab, window, cx);
                 }
             }
         }
-        let comparison = cx.new(|_| Comparison::new(file.to_owned(), version.clone()));
-        let document = self.document_at(file, cx);
+        let comparison = cx.new(|_| Comparison::new(file.to_owned(), before));
         comparison.update(cx, |comparison, cx| {
             comparison.follow(document.as_ref(), cx);
         });
-        cx.subscribe_in(&comparison, window, Self::on_history)
+        cx.subscribe_in(&comparison, window, Self::on_comparison)
             .detach();
         self.add_tab(Tab::Comparison(comparison), window, cx);
     }

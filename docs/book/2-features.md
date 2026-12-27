@@ -77,16 +77,28 @@ The base has to be excellent, because everything stands on it.
 
 ## 0.4 Git and GitHub
 
-| Feature                                                                         | From  |
-| ------------------------------------------------------------------------------- | ----- |
-| Sign in to GitHub in the browser. The key stays in the system's own safe        | W V C |
-| Open or create a repository from a list, never an address                       | W     |
-| Commit, part of a file, amend, undo one file or all, put aside, branches, tags  | W V C |
-| Changes in the editor, side by side, who wrote a line, history as a graph       | W V C |
-| Conflicts solved with three versions in view                                    | V C   |
-| Pull requests and issues: read, review, open, merge                             | V C   |
-| Worktrees and submodules                                                        | V C   |
-| Sync workspaces and settings between computers, through your private repository | W V   |
+The app uses the Git of the computer, as VS Code and CLion do. Later it offers to download one on Windows.
+
+| Feature                                                                          | From  | State |
+| -------------------------------------------------------------------------------- | ----- | ----- |
+| Commit all changes or chosen files, replace the last commit                      | W V C | done  |
+| Commit a part of a file                                                          | W V C | open  |
+| Undo the changes of one file or all. The history of the app keeps what was there | W V C | done  |
+| Put changes aside and bring them back                                            | W V C | done  |
+| Branches: switch, create, rename, delete, merge                                  | W V C | done  |
+| Tags                                                                             | V C   | open  |
+| Pull, also when both sides went on, and push, with any server                    | W V C | done  |
+| What changed in a file since the last commit, in one or two columns              | W V C | done  |
+| Changes marked in the editor, who wrote a line                                   | W V C | open  |
+| The history as a graph, and what each commit changed                             | W V C | open  |
+| Conflicts: take one side, or edit the file                                       | V C   | done  |
+| Conflicts solved with three versions in view                                     | V C   | open  |
+| Colors in the files panel for what is new or changed                             | V C   | done  |
+| Sign in to GitHub in the browser. The key stays in the system's own safe         | W V C | open  |
+| Open or create a repository from a list, never an address                        | W     | open  |
+| Pull requests and issues: read, review, open, merge                              | V C   | open  |
+| Worktrees and submodules                                                         | V C   | open  |
+| Sync workspaces and settings between computers, through your private repository  | W V   | open  |
 
 ## 0.5 Notebooks
 

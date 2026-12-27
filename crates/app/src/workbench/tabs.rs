@@ -135,8 +135,15 @@ impl Workbench {
         let look = look(cx).clone();
         let active = self.panes[pane].active == index;
         let front = active && self.pane == pane;
-        let sign = match self.panes[pane].tabs[index] {
-            Tab::Comparison(_) => icon("clock", 14., look.muted).into_any_element(),
+        let sign = match &self.panes[pane].tabs[index] {
+            Tab::Comparison(comparison) => {
+                let sign = if comparison.read(cx).before.is_committed() {
+                    "git-commit-horizontal"
+                } else {
+                    "clock"
+                };
+                icon(sign, 14., look.muted).into_any_element()
+            }
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
             _ => file_icon(&name, 15., cx),
         };

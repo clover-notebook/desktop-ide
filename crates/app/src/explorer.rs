@@ -11,6 +11,8 @@ use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 use gpui_kit::{prelude::*, *};
 
 use crate::ask::{Answer, ask, failed};
+use crate::git::Git;
+use crate::git_panel::color_of;
 use crate::look::{c, look, u};
 use crate::widgets::{
     carried, column, command_button, file_icon, heading, icon, icon_button, paragraph, row, text,
@@ -55,6 +57,7 @@ impl Render for Moving {
 }
 
 pub struct Explorer {
+    git: Entity<Git>,
     root: Option<PathBuf>,
     open: HashSet<PathBuf>,
     rows: Vec<Row>,
@@ -88,8 +91,10 @@ fn visible(folder: &Path, open: &HashSet<PathBuf>, depth: usize, rows: &mut Vec<
 }
 
 impl Explorer {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(git: Entity<Git>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&git, |_, _, cx| cx.notify()).detach();
         Self {
+            git,
             root: None,
             open: HashSet::new(),
             rows: Vec::new(),
@@ -590,6 +595,12 @@ impl Explorer {
         } else {
             row().pl(u(18.)).child(file_icon(&entry.name, 15., cx))
         };
+        let kind = self.git.read(cx).kind_of(&entry.path);
+        let color = match kind {
+            Some(kind) => color_of(kind, &look),
+            None if selected => look.fg,
+            None => look.soft,
+        };
         let hover = c(look.hover);
         let clicked = entry.clone();
         let moving = Moving {
@@ -618,13 +629,18 @@ impl Explorer {
             .on_drag(moving, |moving, _, _, cx| cx.new(|_| moving.clone()))
             .child(sign)
             .child(
-                text(
-                    entry.name.clone(),
-                    13.,
-                    if selected { look.fg } else { look.soft },
-                )
-                .truncate(),
+                text(entry.name.clone(), 13., color)
+                    .flex_1()
+                    .min_w_0()
+                    .truncate(),
             )
+            .when_some(kind.filter(|_| !entry.is_folder), |row, kind| {
+                row.child(
+                    text(kind.letter(), 11., color)
+                        .flex_none()
+                        .font(look.code_font.clone()),
+                )
+            })
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 this.click(&clicked, event.click_count() < 2, window, cx);
             }))

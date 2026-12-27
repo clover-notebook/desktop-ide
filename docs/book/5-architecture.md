@@ -48,9 +48,9 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `language`  | Talks to clangd                                                                                    | 0.1     |
 | `debug`     | Talks to LLDB: breakpoints, steps, values                                                          | 0.3     |
 | `wire`      | The form of the messages that clangd and LLDB share                                                | 0.3     |
+| `git`       | Runs the Git of the computer: changes, commits, branches, servers. Later GitHub                    | 0.4     |
 | `notebook`  | Cells, sessions, charts, pictures, sound                                                           | planned |
 | `libraries` | Search, download, check, add, remove                                                               | planned |
-| `git`       | Git and GitHub                                                                                     | planned |
 
 The text itself, with undo, many cursors and very long files, is the editor of [GPUI Kit](https://crates.io/crates/gpui-kit), and colors come from Tree-sitter. The terminal uses [portable-pty](https://crates.io/crates/portable-pty) to start programs and [alacritty_terminal](https://crates.io/crates/alacritty_terminal) for the screen.
 

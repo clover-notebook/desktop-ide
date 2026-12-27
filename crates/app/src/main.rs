@@ -21,6 +21,8 @@ mod edits;
 mod explorer;
 mod fonts;
 mod fuzzy;
+mod git;
+mod git_panel;
 mod hints;
 mod history_panel;
 mod look;

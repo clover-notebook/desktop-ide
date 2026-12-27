@@ -59,6 +59,10 @@ Sign in once, pick a repository from a list, never handle an address. Changes, c
 
 ![Git panel with changes and history](../pictures/git.webp)
 
+The app already has this much of it: the branch, the changes, what is new in a file, and the commit.
+
+![The Git panel of the app](../pictures/git-changes.webp)
+
 ## Settings
 
 Groups on the left, search on top. Everything can also be edited as a text file and shared between computers. All the fun is in one place, with one switch to turn it off.

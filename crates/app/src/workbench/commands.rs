@@ -144,6 +144,25 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             ],
         ),
         menu(
+            Group::Git,
+            &[
+                Some(GitPanel),
+                Some(Commit),
+                Some(CommitAndPush),
+                None,
+                Some(Pull),
+                Some(Push),
+                Some(Fetch),
+                None,
+                Some(Branches),
+                Some(NewBranch),
+                None,
+                Some(CompareCommitted),
+                Some(UndoFile),
+                Some(PutAside),
+            ],
+        ),
+        menu(
             Group::Help,
             &[
                 Some(Tutorial),
@@ -398,6 +417,17 @@ impl Workbench {
             | Command::RemoveBreakpoints
             | Command::DebugPanel
             | Command::DebugConsole => self.run_debug_command(command, window, cx),
+            Command::GitPanel
+            | Command::Commit
+            | Command::CommitAndPush
+            | Command::Pull
+            | Command::Push
+            | Command::Fetch
+            | Command::Branches
+            | Command::NewBranch
+            | Command::CompareCommitted
+            | Command::UndoFile
+            | Command::PutAside => self.run_git_command(command, window, cx),
             Command::LookForUpdates => self.look_now(window, cx),
             Command::Licenses => match places::licenses() {
                 Some(page) => cx.open_with_system(&page),

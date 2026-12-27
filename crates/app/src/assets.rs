@@ -24,13 +24,13 @@ pictures! {
 // From Lucide.
 pictures! {
     icon "icons":
-    "arrow-down-to-dot" "arrow-left" "arrow-right" "arrow-up-from-dot" "bug" "check" "chevron-down" "chevron-right" "chevron-up" "chevrons-down-up"
-    "circle-check" "circle-x" "clock" "columns-2" "command" "copy" "dot" "ellipsis" "file" "file-braces"
-    "file-cog" "file-plus-corner" "file-text" "files" "folder" "folder-open" "folder-plus" "gauge"
+    "archive" "archive-restore" "arrow-down" "arrow-down-to-dot" "arrow-left" "arrow-right" "arrow-up" "arrow-up-from-dot" "bug" "check" "chevron-down" "chevron-right" "chevron-up" "chevrons-down-up"
+    "circle-check" "circle-x" "clock" "cloud-upload" "columns-2" "command" "copy" "dot" "ellipsis" "file" "file-braces"
+    "file-cog" "file-plus-corner" "file-text" "files" "folder" "folder-open" "folder-plus" "gauge" "git-branch" "git-branch-plus" "git-commit-horizontal" "git-merge"
     "graduation-cap" "hammer" "image" "info" "keyboard" "list-checks" "minus" "palette" "panel-bottom"
     "pause" "pencil" "picture-in-picture-2" "play" "plus" "redo-dot" "refresh-cw" "rotate-ccw" "rows-2" "save" "save-all" "scroll-text" "search" "settings"
     "shield-alert" "shield-check" "square" "square-terminal" "step-forward" "sun-moon" "trash" "triangle-alert"
-    "type" "x" "zoom-in"
+    "type" "undo-2" "x" "zoom-in"
 }
 
 pub struct Assets;
