@@ -56,6 +56,7 @@ impl Workbench {
         let Some(compiler) = own.or(others.into_iter().find(|one| !one.boxed)).cloned() else {
             return;
         };
+        self.follow_folder(cx);
         let user = &settings(cx).build.options;
         let folder = self.folder.clone();
         // A stranger's project can't choose options before someone trusts it.

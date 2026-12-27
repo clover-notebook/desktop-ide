@@ -1,0 +1,358 @@
+//! What the window knows about the repository of the open folder, and the queue of
+//! what Git has to do.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use clover_git::branches::Branch;
+use clover_git::changes::Lines;
+use clover_git::program::{Problem, Repository, find, root_around};
+use clover_git::status::{Kind, Status};
+use gpui_kit::{prelude::*, *};
+
+type Job = Box<dyn FnOnce() + Send>;
+
+/// Why there is something to show, or what is missing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum State {
+    #[default]
+    NoFolder,
+    /// This computer has no Git.
+    NoGit,
+    /// The folder belongs to a repository, but nobody trusts it yet.
+    Untrusted(PathBuf),
+    NoRepository,
+    Looking,
+    Ready,
+    Failed(String),
+}
+
+/// Everything that one look at the repository finds.
+#[derive(Clone, Default)]
+pub struct Picture {
+    pub status: Status,
+    pub branches: Vec<Branch>,
+    /// What was put aside, newest first.
+    pub aside: Vec<String>,
+    pub lines: Lines,
+    pub has_server: bool,
+    kinds: HashMap<PathBuf, Kind>,
+}
+
+pub enum GitEvent {
+    /// There is a new picture. The flag says whether the last commit is another one.
+    Looked { other_commit: bool },
+}
+
+struct Waiting {
+    number: usize,
+    words: &'static str,
+    stop: Arc<AtomicBool>,
+}
+
+pub struct Git {
+    folder: Option<PathBuf>,
+    is_trusted: bool,
+    program: Option<PathBuf>,
+    repository: Option<Arc<Repository>>,
+    state: State,
+    picture: Arc<Picture>,
+    /// What runs or waits, the oldest first.
+    tasks: Vec<Waiting>,
+    number: usize,
+    queue: async_channel::Sender<Job>,
+    looking: Option<Task<()>>,
+    look_again: bool,
+}
+
+impl EventEmitter<GitEvent> for Git {}
+
+impl Git {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        // One after the other, because Git refuses to do two things at once.
+        let (queue, jobs) = async_channel::unbounded::<Job>();
+        cx.background_executor()
+            .spawn(async move {
+                while let Ok(job) = jobs.recv().await {
+                    job();
+                }
+            })
+            .detach();
+        Self {
+            folder: None,
+            is_trusted: false,
+            program: None,
+            repository: None,
+            state: State::NoFolder,
+            picture: Arc::default(),
+            tasks: Vec::new(),
+            number: 0,
+            queue,
+            looking: None,
+            look_again: false,
+        }
+    }
+
+    pub fn state(&self) -> &State {
+        &self.state
+    }
+
+    pub fn picture(&self) -> &Arc<Picture> {
+        &self.picture
+    }
+
+    pub fn repository(&self) -> Option<&Arc<Repository>> {
+        self.repository.as_ref()
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.state == State::Ready
+    }
+
+    /// What Git is busy with, in words such as "Pushing".
+    pub fn busy(&self) -> Option<&'static str> {
+        self.tasks.first().map(|task| task.words)
+    }
+
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
+        for task in &self.tasks {
+            task.stop.store(true, Ordering::Relaxed);
+        }
+        cx.notify();
+    }
+
+    /// How a file differs from the last commit. A folder has the kind of what is
+    /// inside.
+    pub fn kind_of(&self, path: &Path) -> Option<Kind> {
+        self.picture.kinds.get(path).copied()
+    }
+
+    /// The open folder changed, or whether its code is trusted.
+    pub fn open(&mut self, folder: Option<PathBuf>, is_trusted: bool, cx: &mut Context<Self>) {
+        if self.folder == folder && self.is_trusted == is_trusted {
+            return;
+        }
+        self.folder = folder;
+        self.is_trusted = is_trusted;
+        self.look_from_the_start(cx);
+    }
+
+    /// Also finds a Git or a repository that wasn't there before.
+    pub fn look_from_the_start(&mut self, cx: &mut Context<Self>) {
+        self.repository = None;
+        self.picture = Arc::default();
+        self.looking = None;
+        self.state = match &self.folder {
+            None => State::NoFolder,
+            Some(folder) => match root_around(folder) {
+                Some(root) if !self.is_trusted => State::Untrusted(root.to_owned()),
+                Some(_) => State::Looking,
+                None => State::NoRepository,
+            },
+        };
+        if self.state == State::Looking {
+            self.look(cx);
+        }
+        cx.emit(GitEvent::Looked { other_commit: true });
+        cx.notify();
+    }
+
+    /// Something may have changed.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        match self.state {
+            // Someone may have made a repository in a terminal.
+            State::NoRepository | State::NoGit => {
+                let folder = self.folder.as_deref();
+                if folder.and_then(root_around).is_some() {
+                    self.look_from_the_start(cx);
+                }
+            }
+            State::NoFolder | State::Untrusted(_) => {}
+            // It looks when the work is done.
+            _ if !self.tasks.is_empty() => {}
+            _ => self.look(cx),
+        }
+    }
+
+    fn look(&mut self, cx: &mut Context<Self>) {
+        if self.looking.is_some() {
+            self.look_again = true;
+            return;
+        }
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let (program, repository) = (self.program.clone(), self.repository.clone());
+        let work = cx.background_executor().spawn(async move {
+            let Some(program) = program.or_else(find) else {
+                return (None, None, Ok(Picture::default()));
+            };
+            let repository =
+                repository.or_else(|| Repository::around(&program, &folder).map(Arc::new));
+            let picture = repository
+                .as_ref()
+                .map_or_else(|| Err(cannot_read()), |repository| draw(repository));
+            (Some(program), repository, picture)
+        });
+        self.looking = Some(cx.spawn(async move |this, cx| {
+            let (program, repository, picture) = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.looking = None;
+                let before = this.picture.status.commit.clone();
+                this.state = match picture {
+                    _ if program.is_none() => State::NoGit,
+                    Ok(picture) => {
+                        this.picture = Arc::new(picture);
+                        State::Ready
+                    }
+                    Err(problem) => State::Failed(problem.to_string()),
+                };
+                this.program = program;
+                this.repository = repository;
+                if std::mem::take(&mut this.look_again) {
+                    this.look(cx);
+                }
+                let other_commit = this.picture.status.commit != before;
+                cx.emit(GitEvent::Looked { other_commit });
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Lets Git do something after everything that already waits. It gets a flag
+    /// that says when someone wants it to stop.
+    pub fn work<T: Send + 'static>(
+        &mut self,
+        words: &'static str,
+        job: impl FnOnce(&Repository, &AtomicBool) -> Result<T, Problem> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<T, Problem>> {
+        let Some(repository) = self.repository.clone() else {
+            return Task::ready(Err(cannot_read()));
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        self.number += 1;
+        let number = self.number;
+        self.tasks.push(Waiting {
+            number,
+            words,
+            stop: stop.clone(),
+        });
+        let (sender, answer) = async_channel::bounded(1);
+        let job = move || {
+            let result = if stop.load(Ordering::Relaxed) {
+                Err(Problem::Stopped)
+            } else {
+                job(&repository, &stop)
+            };
+            let _ = sender.try_send(result);
+        };
+        let _ = self.queue.try_send(Box::new(job));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = answer.recv().await.unwrap_or(Err(Problem::Stopped));
+            let _ = this.update(cx, |this, cx| {
+                this.tasks.retain(|task| task.number != number);
+                this.refresh(cx);
+                cx.notify();
+            });
+            result
+        })
+    }
+
+    /// Makes a repository of the open folder.
+    pub fn create(&mut self, cx: &mut Context<Self>) -> Task<Result<(), Problem>> {
+        let (Some(folder), program) = (self.folder.clone(), self.program.clone()) else {
+            return Task::ready(Ok(()));
+        };
+        let work = cx.background_executor().spawn(async move {
+            let program = program.or_else(find).ok_or_else(no_git)?;
+            Repository::create(&program, &folder).map(|_| ())
+        });
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
+            let _ = this.update(cx, |this, cx| this.look_from_the_start(cx));
+            result
+        })
+    }
+}
+
+fn cannot_read() -> Problem {
+    Problem::Refused("Git can't read this repository.".into())
+}
+
+fn no_git() -> Problem {
+    Problem::Refused("This computer has no Git.".into())
+}
+
+fn draw(repository: &Repository) -> Result<Picture, Problem> {
+    let status = repository.status()?;
+    Ok(Picture {
+        branches: repository.branches()?,
+        aside: if status.put_aside > 0 {
+            repository.aside()?
+        } else {
+            Vec::new()
+        },
+        lines: repository.count_lines(&status),
+        has_server: !repository.remotes()?.is_empty(),
+        kinds: kinds(&status, &repository.root),
+        status,
+    })
+}
+
+fn kinds(status: &Status, root: &Path) -> HashMap<PathBuf, Kind> {
+    let mut kinds = HashMap::new();
+    for change in &status.changes {
+        let kind = change.kind();
+        kinds.insert(change.path.clone(), kind);
+        let folders = change.path.ancestors().skip(1);
+        for folder in folders.take_while(|folder| *folder != root) {
+            let inside = if kind == Kind::Conflict {
+                kind
+            } else {
+                Kind::Changed
+            };
+            let known = kinds.entry(folder.to_owned()).or_insert(inside);
+            if inside == Kind::Conflict {
+                *known = inside;
+            }
+        }
+    }
+    kinds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clover_git::status::Change;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn folders_show_what_is_inside() {
+        let root = Path::new("/project");
+        let change = |name: &str, kind| Change {
+            path: root.join(name),
+            name: name.into(),
+            before: None,
+            chosen: None,
+            open: Some(kind),
+        };
+        let status = Status {
+            changes: vec![
+                change("a/b/new.c", Kind::New),
+                change("a/both.c", Kind::Conflict),
+                change("a/other.c", Kind::Changed),
+            ],
+            ..Status::default()
+        };
+        let kinds = kinds(&status, root);
+        let of = |name: &str| kinds.get(&root.join(name)).copied();
+        assert_eq!(of("a/b/new.c"), Some(Kind::New));
+        assert_eq!(of("a/b"), Some(Kind::Changed));
+        assert_eq!(of("a"), Some(Kind::Conflict));
+        assert_eq!(kinds.get(root), None);
+    }
+}

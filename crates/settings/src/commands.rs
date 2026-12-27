@@ -9,6 +9,7 @@ pub enum Group {
     Go,
     Build,
     Debug,
+    Git,
     Help,
 }
 
@@ -21,6 +22,7 @@ impl Group {
             Self::Go => "Go",
             Self::Build => "Build",
             Self::Debug => "Debug",
+            Self::Git => "Git",
             Self::Help => "Help",
         }
     }
@@ -131,6 +133,18 @@ commands! {
     RemoveBreakpoints "debug.remove-breakpoints" Debug "Remove all breakpoints" ["", "mod-shift-f9", ""];
     DebugPanel "debug.panel" Debug "Values and breakpoints" ["mod-shift-d", "mod-shift-d", "alt-5"];
     DebugConsole "debug.console" Debug "Debug console" ["mod-shift-y", "mod-shift-y", ""];
+
+    GitPanel "git.panel" Git "Changes" ["mod-shift-g", "ctrl-shift-g", "alt-0"];
+    Commit "git.commit" Git "Commit" ["", "", "mod-k"];
+    CommitAndPush "git.commit-and-push" Git "Commit and push" ["", "", "mod-alt-k"];
+    Pull "git.pull" Git "Pull" ["", "", "mod-t"];
+    Push "git.push" Git "Push" ["", "", "mod-shift-k"];
+    Fetch "git.fetch" Git "Look for new commits" ["", "", ""];
+    Branches "git.branches" Git "Branches" ["", "", "ctrl-shift-`"];
+    NewBranch "git.new-branch" Git "New branch…" ["", "", ""];
+    CompareCommitted "git.compare" Git "Show what changed in this file" ["", "", ""];
+    UndoFile "git.undo-file" Git "Undo the changes of this file" ["", "", "mod-alt-z"];
+    PutAside "git.put-aside" Git "Put all changes aside…" ["", "", ""];
 
     Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];
     Setup "help.setup" Help "Set up C and C++…" ["", "", ""];

@@ -7,6 +7,7 @@ mod code;
 mod commands;
 mod debug;
 mod files;
+mod git;
 mod history;
 mod problems;
 mod programs;
@@ -30,6 +31,8 @@ use crate::debug_panel::DebugPanel;
 use crate::debugger::Debugger;
 use crate::document::Document;
 use crate::explorer::{Explorer, ExplorerEvent};
+use crate::git::Git;
+use crate::git_panel::GitPanel;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
 use crate::look::{c, look, zoom};
@@ -84,6 +87,7 @@ pub struct Pane {
 enum Side {
     Files,
     Search,
+    Git,
     History,
     Debug,
 }
@@ -135,6 +139,8 @@ pub struct Workbench {
     debug_panel: Entity<DebugPanel>,
     debug_console: Entity<DebugConsole>,
     debugged: Option<debug::Debugged>,
+    git: Entity<Git>,
+    git_panel: Entity<GitPanel>,
     /// Editors that show breakpoints.
     marked: HashSet<EntityId>,
     uses: Option<code::Uses>,
@@ -148,7 +154,9 @@ pub struct Workbench {
 
 impl Workbench {
     pub fn new(problems: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let explorer = cx.new(Explorer::new);
+        let git = cx.new(Git::new);
+        let git_panel = cx.new(|cx| GitPanel::new(git.clone(), window, cx));
+        let explorer = cx.new(|cx| Explorer::new(git.clone(), cx));
         let search = cx.new(|cx| SearchPanel::new(window, cx));
         let history = cx.new(|_| HistoryPanel::default());
         let start_page = cx.new(StartPage::new);
@@ -169,12 +177,18 @@ impl Workbench {
             cx.subscribe_in(&debugger, window, Self::on_debugger),
             cx.observe(&debugger, |_, _, cx| cx.notify()),
             cx.subscribe_in(&debug_panel, window, Self::on_debug_panel),
+            cx.subscribe_in(&git, window, Self::on_git),
+            cx.observe(&git, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&git_panel, window, Self::on_git_panel),
             cx.subscribe_in(&code, window, Self::on_code),
             cx.observe(&code, |_, _, cx| cx.notify()),
             cx.subscribe_in(&explorer, window, Self::on_explorer),
             cx.subscribe_in(&search, window, Self::on_search),
             cx.subscribe_in(&history, window, Self::on_history),
-            cx.observe_self(|this, cx| this.follow_history(cx)),
+            cx.observe_self(|this, cx| {
+                this.follow_history(cx);
+                this.follow_git(cx);
+            }),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
                 for document in this.documents() {
@@ -203,6 +217,7 @@ impl Workbench {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.refresh_documents(window, cx);
+                    this.git.update(cx, |git, cx| git.refresh(cx));
                 }
             }),
         ];
@@ -240,6 +255,8 @@ impl Workbench {
             debug_panel,
             debug_console,
             debugged: None,
+            git,
+            git_panel,
             marked: HashSet::new(),
             uses: None,
             closed: Vec::new(),
@@ -580,6 +597,7 @@ impl Render for Workbench {
             }));
         let side_view = side.map(|side| match side {
             Side::Search => self.search.clone().into_any_element(),
+            Side::Git => self.git_panel.clone().into_any_element(),
             Side::History => self.history.clone().into_any_element(),
             Side::Debug => self.debug_panel.clone().into_any_element(),
             Side::Files => self.explorer.clone().into_any_element(),
@@ -714,6 +732,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::ToggleTerminal => this.panel == Some(Panel::Terminal) || this.is_apart(),
         Command::TerminalWindow => this.is_apart(),
         Command::Problems => this.panel == Some(Panel::Problems),
+        Command::GitPanel => this.side == Some(Side::Git),
         Command::DebugPanel => this.side == Some(Side::Debug),
         Command::DebugConsole => this.panel == Some(Panel::Console),
         Command::ToggleWrap => settings.editor.wrap,

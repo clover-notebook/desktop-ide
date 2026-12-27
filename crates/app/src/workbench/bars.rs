@@ -163,6 +163,7 @@ impl Workbench {
         };
         let files = side("files", "Files", Side::Files, cx);
         let search = side("search", "Search in all files", Side::Search, cx);
+        let git = side("git-commit-horizontal", "Git", Side::Git, cx);
         let history = side("clock", "History of the file", Side::History, cx);
         let debug = side("bug", "Debug", Side::Debug, cx);
         let problems = rail_button(
@@ -195,6 +196,7 @@ impl Workbench {
             .border_color(c(look.edge))
             .child(files)
             .child(search)
+            .child(git)
             .child(debug)
             .child(history)
             .child(problems)
@@ -304,6 +306,7 @@ impl Workbench {
             .bg(c(look.bar))
             .border_t_1()
             .border_color(c(look.edge))
+            .children(self.render_git_status(cx))
             .child(problems)
             .child(
                 row()

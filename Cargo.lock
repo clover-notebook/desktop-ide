@@ -1177,6 +1177,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-git"
+version = "0.1.0"
+dependencies = [
+ "clover-toolchain",
+ "tempfile",
+]
+
+[[package]]
 name = "clover-language"
 version = "0.1.0"
 dependencies = [
@@ -1198,6 +1206,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "clover-debug",
+ "clover-git",
  "clover-language",
  "clover-project",
  "clover-run",
