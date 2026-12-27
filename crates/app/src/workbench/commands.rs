@@ -128,6 +128,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Tutorial),
                 Some(Setup),
                 Some(Shortcuts),
+                None,
+                Some(LookForUpdates),
                 Some(Licenses),
                 Some(About),
             ],
@@ -362,6 +364,7 @@ impl Workbench {
             Command::Stop => self.stop(cx),
             Command::CleanBuild => self.clean_build(window, cx),
             Command::ProgramOptions => self.program_options(window, cx),
+            Command::LookForUpdates => self.look_now(window, cx),
             Command::Licenses => match places::licenses() {
                 Some(page) => cx.open_with_system(&page),
                 None => tell(

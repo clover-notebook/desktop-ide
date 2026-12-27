@@ -30,6 +30,7 @@ mod settings_view;
 mod setup;
 mod start_page;
 mod terminal_view;
+mod updates;
 mod widgets;
 mod workbench;
 

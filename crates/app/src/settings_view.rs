@@ -437,12 +437,20 @@ fn files() -> SettingPage {
             |values| values.files.final_line,
             |values, on| values.files.final_line = on,
         ));
-    let start = SettingGroup::new().title("Start").item(switch(
-        "Open what was open last time",
-        "",
-        |values| values.files.reopen,
-        |values, on| values.files.reopen = on,
-    ));
+    let start = SettingGroup::new()
+        .title("Start")
+        .item(switch(
+            "Open what was open last time",
+            "",
+            |values| values.files.reopen,
+            |values, on| values.files.reopen = on,
+        ))
+        .item(switch(
+            "Look for a new version",
+            "Asks GitHub once a day and sends nothing about you or your files. Nothing is installed by itself.",
+            |values| values.files.look_for_updates,
+            |values, on| values.files.look_for_updates = on,
+        ));
     SettingPage::new("Files").groups([saving, start])
 }
 
