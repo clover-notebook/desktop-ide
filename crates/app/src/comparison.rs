@@ -1,8 +1,10 @@
-//! An earlier version of a file beside its text now.
+//! An earlier text of a file beside its text now.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
+use clover_git::program::Repository;
 use clover_workspace::compare::{self, Change};
 use clover_workspace::history::Version;
 use clover_workspace::text;
@@ -10,17 +12,67 @@ use gpui_kit::component::diff::{Diff, DiffFile, DiffHunkSeparator, DiffMode, Dif
 use gpui_kit::{prelude::*, *};
 
 use crate::document::{Document, DocumentEvent, Stores};
-use crate::history_panel::{HistoryEvent, clock, day};
+use crate::history_panel::{clock, day};
 use crate::look::{c, look, u};
 use crate::preferences::{change, settings};
 use crate::widgets::{
-    changed_lines, column, file_icon, icon_button, main_button, paragraph, row, text as words,
+    changed_lines, column, file_icon, icon_button, main_button, paragraph, quiet_button, row,
+    text as words,
 };
 
 /// Typing in the file changes the comparison after this pause.
 const WAIT: Duration = Duration::from_millis(300);
 /// Unchanged lines around a change. A click shows the others.
 const AROUND: usize = 4;
+
+/// What the text now is compared with.
+#[derive(Clone)]
+pub enum Before {
+    /// What the app kept.
+    Version(Version),
+    /// The last commit. `name` is what the file was called there, if it was there.
+    Committed {
+        repository: Arc<Repository>,
+        name: Option<String>,
+    },
+}
+
+impl Before {
+    pub fn version(&self) -> Option<&Version> {
+        match self {
+            Self::Version(version) => Some(version),
+            Self::Committed { .. } => None,
+        }
+    }
+
+    pub fn is_committed(&self) -> bool {
+        matches!(self, Self::Committed { .. })
+    }
+
+    fn read(&self) -> Result<String, String> {
+        match self {
+            Self::Version(version) => read(version.read()),
+            Self::Committed { name: None, .. } => Ok(String::new()),
+            Self::Committed {
+                repository,
+                name: Some(name),
+            } => {
+                let bytes = repository.file_at("HEAD", name);
+                decode(&bytes.map_err(|problem| problem.to_string())?)
+            }
+        }
+    }
+}
+
+pub enum ComparisonEvent {
+    GoBack(PathBuf, Version),
+    /// Opens a version as a new file.
+    Copy(PathBuf, Version),
+    /// Opens the file itself.
+    ShowFile(PathBuf),
+    /// Brings the file back as it is in the last commit.
+    UndoAll(PathBuf),
+}
 
 enum Shown {
     Looking,
@@ -31,20 +83,20 @@ enum Shown {
 
 pub struct Comparison {
     pub file: PathBuf,
-    pub version: Version,
+    pub before: Before,
     /// The file in its tab, if it is open. Its text may not be saved.
     document: Option<(WeakEntity<Document>, Subscription)>,
     shown: Shown,
     looking: Option<Task<()>>,
 }
 
-impl EventEmitter<HistoryEvent> for Comparison {}
+impl EventEmitter<ComparisonEvent> for Comparison {}
 
 impl Comparison {
-    pub fn new(file: PathBuf, version: Version) -> Self {
+    pub fn new(file: PathBuf, before: Before) -> Self {
         Self {
             file,
-            version,
+            before,
             document: None,
             shown: Shown::Looking,
             looking: None,
@@ -53,22 +105,27 @@ impl Comparison {
 
     pub fn name(&self) -> String {
         let name = self.file.file_name().unwrap_or_default().to_string_lossy();
-        format!("{name}, {}", clock(self.version.when))
+        match &self.before {
+            Before::Version(version) => format!("{name}, {}", clock(version.when)),
+            Before::Committed { .. } => format!("{name}, changes"),
+        }
     }
 
-    pub fn set_version(&mut self, version: Version, cx: &mut Context<Self>) {
-        self.version = version;
+    /// Shows something else in the same tab.
+    pub fn show(&mut self, file: PathBuf, before: Before) {
+        self.file = file;
+        self.before = before;
         self.shown = Shown::Looking;
-        self.refresh(Duration::ZERO, cx);
-        cx.notify();
     }
 
     /// The file has another name, and with it the places of its versions.
     pub fn moved(&mut self, file: PathBuf, cx: &mut Context<Self>) {
-        let versions = cx.global::<Stores>().history.versions(&file);
-        let same = |version: &Version| version.when == self.version.when;
-        if let Some(version) = versions.into_iter().find(same) {
-            self.version = version;
+        if let Before::Version(kept) = &mut self.before {
+            let versions = cx.global::<Stores>().history.versions(&file);
+            let mut versions = versions.into_iter();
+            if let Some(version) = versions.find(|version| version.when == kept.when) {
+                *kept = version;
+            }
         }
         self.file = file;
         cx.notify();
@@ -87,8 +144,13 @@ impl Comparison {
         self.refresh(Duration::ZERO, cx);
     }
 
+    /// The file or the last commit is another one now.
+    pub fn look_again(&mut self, cx: &mut Context<Self>) {
+        self.refresh(Duration::ZERO, cx);
+    }
+
     fn refresh(&mut self, wait: Duration, cx: &mut Context<Self>) {
-        let (file, version) = (self.file.clone(), self.version.clone());
+        let (file, before) = (self.file.clone(), self.before.clone());
         self.looking = Some(cx.spawn(async move |this, cx| {
             if !wait.is_zero() {
                 cx.background_executor().timer(wait).await;
@@ -103,16 +165,21 @@ impl Comparison {
                 return;
             };
             let work = cx.background_executor().spawn(async move {
-                let before = read(version.read())?;
+                let earlier = before.read()?;
                 let (now, language) = match open {
                     Some((source, language)) => (source, language),
+                    // Deleting a file is a change too.
+                    None if before.is_committed() && !file.exists() => {
+                        let language = crate::document::language_name(&file, &earlier);
+                        (String::new(), language)
+                    }
                     None => {
                         let source = read(std::fs::read(&file))?;
                         let language = crate::document::language_name(&file, &source);
                         (source, language)
                     }
                 };
-                let Some(patch) = compare::patch(&before, &now) else {
+                let Some(patch) = compare::patch(&earlier, &now) else {
                     return Ok(None);
                 };
                 let files = DiffFile::parse(&patch).map_err(|error| error.to_string())?;
@@ -120,7 +187,7 @@ impl Comparison {
                     .into_iter()
                     .map(|file| file.with_language(language))
                     .collect();
-                Ok(Some((files, compare::count(&before, &now))))
+                Ok(Some((files, compare::count(&earlier, &now))))
             });
             let found: Result<_, String> = work.await;
             let _ = this.update(cx, |this, cx| {
@@ -151,16 +218,29 @@ impl Comparison {
     fn render_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let this = cx.entity();
-        let event = |make: fn(PathBuf, Version) -> HistoryEvent| {
+        let event = |make: fn(PathBuf) -> ComparisonEvent| {
             let this = this.clone();
             move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                this.update(cx, |this, cx| cx.emit(make(this.file.clone())));
+            }
+        };
+        let version_event = |version: &Version, make: fn(PathBuf, Version) -> ComparisonEvent| {
+            let (this, version) = (this.clone(), version.clone());
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
                 this.update(cx, |this, cx| {
-                    cx.emit(make(this.file.clone(), this.version.clone()));
+                    cx.emit(make(this.file.clone(), version.clone()));
                 });
             }
         };
         let name = self.file.file_name().unwrap_or_default().to_string_lossy();
-        let (day, time) = (day(self.version.when), clock(self.version.when));
+        let about = match &self.before {
+            Before::Version(version) => {
+                let (day, time) = (day(version.when), clock(version.when));
+                format!("{day}, {time}, compared with now")
+            }
+            Before::Committed { name: None, .. } => "New since the last commit".to_owned(),
+            Before::Committed { .. } => "Changes since the last commit".to_owned(),
+        };
         let changes = match &self.shown {
             Shown::Changes(state, change) => Some((state.clone(), *change)),
             _ => None,
@@ -180,11 +260,7 @@ impl Comparison {
             .border_b_1()
             .border_color(c(look.edge))
             .child(file_icon(&name, 15., cx))
-            .child(
-                words(format!("{day}, {time}, compared with now"), 13., look.fg)
-                    .min_w_0()
-                    .truncate(),
-            )
+            .child(words(about, 13., look.fg).min_w_0().truncate())
             .when_some(changes.as_ref(), |bar, (_, change)| {
                 bar.child(changed_lines(*change, cx))
             })
@@ -205,16 +281,33 @@ impl Comparison {
                     change(cx, |values| values.editor.compare_side_by_side ^= true);
                 }))
             });
-        bar.child(
-            icon_button("copy", "copy", "Open as a new file", cx)
-                .on_click(event(HistoryEvent::Copy)),
-        )
-        .when(!matches!(self.shown, Shown::Same), |bar| {
-            bar.child(
-                main_button("back", "rotate-ccw", "Go back to this version", cx)
-                    .on_click(event(HistoryEvent::GoBack)),
-            )
-        })
+        let is_same = matches!(self.shown, Shown::Same);
+        match &self.before {
+            Before::Version(version) => bar
+                .child(
+                    icon_button("copy", "copy", "Open as a new file", cx)
+                        .on_click(version_event(version, ComparisonEvent::Copy)),
+                )
+                .when(!is_same, |bar| {
+                    bar.child(
+                        main_button("back", "rotate-ccw", "Go back to this version", cx)
+                            .on_click(version_event(version, ComparisonEvent::GoBack)),
+                    )
+                }),
+            Before::Committed { .. } => bar
+                .when(self.file.is_file(), |bar| {
+                    bar.child(
+                        quiet_button("open", "pencil", "Open the file", cx)
+                            .on_click(event(ComparisonEvent::ShowFile)),
+                    )
+                })
+                .when(!is_same, |bar| {
+                    bar.child(
+                        quiet_button("undo", "undo-2", "Undo all", cx)
+                            .on_click(event(ComparisonEvent::UndoAll)),
+                    )
+                }),
+        }
         .into_any_element()
     }
 }
@@ -228,8 +321,11 @@ fn mode(cx: &App) -> DiffMode {
 }
 
 fn read(bytes: std::io::Result<Vec<u8>>) -> Result<String, String> {
-    let bytes = bytes.map_err(|error| error.to_string())?;
-    let text = text::decode(&bytes).ok_or("it is not text")?;
+    decode(&bytes.map_err(|error| error.to_string())?)
+}
+
+fn decode(bytes: &[u8]) -> Result<String, String> {
+    let text = text::decode(bytes).ok_or("it is not text")?;
     Ok(text.source)
 }
 
@@ -244,8 +340,11 @@ impl Render for Comparison {
         };
         let content = match &self.shown {
             Shown::Looking => div().into_any_element(),
+            Shown::Same if self.before.is_committed() => {
+                note("The file is the same as in the last commit.".into())
+            }
             Shown::Same => note("The file is the same as in this version.".into()),
-            Shown::Failed(error) => note(format!("This version can't be compared: {error}.")),
+            Shown::Failed(error) => note(format!("This file can't be compared: {error}.")),
             Shown::Changes(state, _) => {
                 let mode = mode(cx);
                 if state.read(cx).mode() != mode {

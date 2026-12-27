@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 clover-debug = { path = "crates/debug" }
+clover-git = { path = "crates/git" }
 clover-language = { path = "crates/language" }
 clover-project = { path = "crates/project" }
 clover-run = { path = "crates/run" }

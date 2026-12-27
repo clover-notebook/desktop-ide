@@ -11,6 +11,7 @@ use clover_workspace::{files, save, text};
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
+use super::git::is_of_git;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
 use crate::document::{Document, DocumentEvent, SaveError, Stores};
@@ -217,6 +218,11 @@ impl Workbench {
                     paths.extend(more);
                 }
                 let done = this.update_in(cx, |this, window, cx| {
+                    this.git_changed(&paths, cx);
+                    paths.retain(|path| !is_of_git(path));
+                    if paths.is_empty() {
+                        return;
+                    }
                     this.files_changed(window, cx);
                     this.code
                         .update(cx, |code, cx| code.changed_on_disk(paths, cx));
@@ -655,7 +661,7 @@ impl Workbench {
         .detach();
     }
 
-    fn remove_document(
+    pub(super) fn remove_document(
         &mut self,
         document: &Entity<Document>,
         window: &mut Window,
