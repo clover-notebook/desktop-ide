@@ -53,6 +53,22 @@ impl Repository {
         self.run(&["cat-file", "--filters", &format!("{commit}:{name}")])
     }
 
+    /// Puts another text of a file in the next commit than the one in the folder.
+    pub fn choose_text(&self, name: &str, text: &[u8]) -> Result<(), Problem> {
+        let known = self.run(&["--literal-pathspecs", "ls-files", "-s", "-z", "--", name])?;
+        let known = String::from_utf8_lossy(&known);
+        // Such as whether it can be run.
+        let kind = known.split(' ').next().filter(|kind| !kind.is_empty());
+        let kind = kind.ok_or_else(|| Problem::Refused(format!("Git doesn't know {name} yet.")))?;
+        // With the name, the filters turn the line endings into those of the commit.
+        let of_file = format!("--path={name}");
+        let content = self.run_with(&["hash-object", "-w", "--stdin", &of_file], text)?;
+        let content = String::from_utf8_lossy(&content);
+        let entry = format!("{kind} {}\t{name}\0", content.trim());
+        self.run_with(&["update-index", "-z", "--index-info"], entry.as_bytes())
+            .map(|_| ())
+    }
+
     pub fn count_lines(&self, status: &Status) -> Lines {
         let mut lines = Lines::new();
         if status.commit.is_some()

@@ -63,6 +63,10 @@ The app already has this much of it: the branch, the changes, what is new in a f
 
 ![The Git panel of the app](../pictures/git-changes.webp)
 
+Marks beside the line numbers show what changed since the last commit: green is new, yellow is changed, red is gone. A click on one shows what was there. From there it can go into the next commit alone, or be undone.
+
+![A change shown under its lines](../pictures/change-marks.webp)
+
 ## Settings
 
 Groups on the left, search on top. Everything can also be edited as a text file and shared between computers. All the fun is in one place, with one switch to turn it off.

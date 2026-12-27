@@ -144,6 +144,10 @@ commands! {
     NewBranch "git.new-branch" Git "New branch…" ["", "", ""];
     CompareCommitted "git.compare" Git "Show what changed in this file" ["", "", ""];
     UndoFile "git.undo-file" Git "Undo the changes of this file" ["", "", "mod-alt-z"];
+    NextChange "git.next-change" Git "Next change" ["alt-f3", "alt-f3", "ctrl-alt-shift-down"];
+    PreviousChange "git.previous-change" Git "Previous change" ["alt-shift-f3", "alt-shift-f3", "ctrl-alt-shift-up"];
+    ChooseChange "git.choose-change" Git "Put this change in the next commit" ["", "", ""];
+    UndoChange "git.undo-change" Git "Undo this change" ["", "", ""];
     PutAside "git.put-aside" Git "Put all changes aside…" ["", "", ""];
 
     Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];

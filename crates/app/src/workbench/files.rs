@@ -350,6 +350,7 @@ impl Workbench {
         self.hints
             .update(cx, |hints, cx| hints.follow(&document, window, cx));
         self.follow_breakpoints(&document, cx);
+        self.follow_changes(&document, window, cx);
         let path = document.read(cx).path.clone();
         self.add_tab(Tab::Document(document), window, cx);
         self.follow_in_comparisons(&path, cx);
@@ -729,6 +730,7 @@ impl Workbench {
             });
             self.code.update(cx, |code, cx| code.follow(&document, cx));
             self.follow_breakpoints(&document, cx);
+            self.follow_changes(&document, window, cx);
         }
         self.files_changed(window, cx);
     }

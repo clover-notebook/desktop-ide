@@ -15,7 +15,7 @@ mod run;
 mod tabs;
 mod updates;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,6 +24,7 @@ use clover_settings::commands::Command;
 use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
 
+use crate::change_marks::ChangeMarks;
 use crate::code::Code;
 use crate::comparison::Comparison;
 use crate::debug_console::DebugConsole;
@@ -143,6 +144,8 @@ pub struct Workbench {
     git_panel: Entity<GitPanel>,
     /// Editors that show breakpoints.
     marked: HashSet<EntityId>,
+    /// What changed since the last commit, for each open document.
+    changes: HashMap<EntityId, Entity<ChangeMarks>>,
     uses: Option<code::Uses>,
     closed: Vec<PathBuf>,
     back: Vec<Place>,
@@ -197,6 +200,7 @@ impl Workbench {
                     this.mark_problems(&path, cx);
                 }
                 this.set_up_code(cx);
+                this.follow_all_changes(window, cx);
                 if cx.global::<Preferences>().unsaved.is_some() {
                     let unsaved = cx.global_mut::<Preferences>().unsaved.take();
                     if let Some(error) = unsaved {
@@ -258,6 +262,7 @@ impl Workbench {
             git,
             git_panel,
             marked: HashSet::new(),
+            changes: HashMap::new(),
             uses: None,
             closed: Vec::new(),
             back: Vec::new(),
@@ -636,6 +641,9 @@ impl Render for Workbench {
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {
                     this.hints.update(cx, |hints, cx| hints.hide(cx));
+                    for marks in this.changes.values() {
+                        marks.update(cx, |marks, cx| marks.close(cx));
+                    }
                 }
             }))
             // From the file manager. The files panel copies them instead.

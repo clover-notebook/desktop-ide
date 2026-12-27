@@ -72,6 +72,8 @@ scripts/safe-box.sh target/release/clover-box safe-box
 
 **How Git works:** `crates/git` runs the Git of the computer, so hooks, keys and every kind of repository work as in a terminal. A repository can name programs for Git to start, so nothing runs before its folder is trusted. Files go to Git through its input and never as patterns. `app/src/git.rs` does one thing after the other and takes a new picture of the repository after each and after changes on the disk. `workbench/git.rs` saves all files first and has the questions and messages. Before anything replaces a text, it goes to the history with `keep_versions`. Never force a push.
 
+**How changes are marked in the editor:** `app/src/change_marks.rs` compares each open file with the last commit, in the background after every pause in typing (`parts` in `crates/workspace/src/compare.rs`). It reads the committed text only when the commit changes. To put one change in the next commit, `Choice::apply` writes a text with only that change to Git's list and leaves the file alone.
+
 **How the history of a file works:** `crates/workspace/src/history.rs` keeps a version for each save, at most one a minute. Before anything replaces a text that someone may want back, record it with `keep`, which no later version pushes out. `app/src/history_panel.rs` lists the versions, `comparison.rs` shows one beside the text now, and `workbench/history.rs` goes back to one as an edit that can be undone.
 
 **How the app learns of a new version:** `app/src/updates.rs` asks GitHub for the list of releases once a day, with nothing about the user, and `workbench/updates.rs` shows a newer one in the status bar. Its tag must be `v` and three numbers. Nothing is downloaded or installed.

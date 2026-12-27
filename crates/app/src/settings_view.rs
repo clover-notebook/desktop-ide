@@ -358,6 +358,12 @@ fn editor() -> SettingPage {
             |values, on| values.editor.show_spaces = on,
         ))
         .item(switch(
+            "Changes since the last commit",
+            "Green for new lines, yellow for changed ones and red where lines are gone. A click on a mark shows what was there.",
+            |values| values.editor.change_marks,
+            |values, on| values.editor.change_marks = on,
+        ))
+        .item(switch(
             "Compare side by side",
             "An earlier version on the left and the text now on the right. When this is off, they share one column.",
             |values| values.editor.compare_side_by_side,
