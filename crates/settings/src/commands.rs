@@ -82,6 +82,8 @@ commands! {
     ToggleSidebar "view.sidebar" View "Side panel" ["mod-b", "mod-b", "alt-1"];
     ToggleTerminal "view.terminal" View "Terminal panel" ["mod-`", "mod-`", "alt-f12"];
     NewTerminal "view.new-terminal" View "New terminal" ["mod-shift-`", "mod-shift-`", ""];
+    Problems "view.problems" View "Problems" ["mod-shift-m", "mod-shift-m", "alt-6"];
+    SplitEditor "view.split" View "Open to the side" ["mod-\\", "mod-\\", ""];
     ChooseTheme "view.theme" View "Choose a theme…" ["", "", ""];
     ToggleWrap "view.wrap" View "Wrap long lines" ["alt-z", "alt-z", ""];
     ToggleMinimap "view.minimap" View "Minimap" ["", "", ""];
@@ -107,6 +109,7 @@ commands! {
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
 
+    Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];
     Shortcuts "help.shortcuts" Help "Shortcuts" ["", "", ""];
     About "help.about" Help "About Clover Notebook" ["", "", ""];
 }

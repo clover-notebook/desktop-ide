@@ -1,0 +1,403 @@
+//! Search and replace in all files of the folder.
+
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use clover_workspace::search::{FileMatches, Query, find_in_files};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::{prelude::*, *};
+
+use crate::look::{c, look, u};
+use crate::widgets::{column, file_icon, heading, hint, icon, quiet_button, row, text};
+
+/// More results help nobody, and drawing the count of them is honest.
+const MOST: usize = 5000;
+const WAIT: Duration = Duration::from_millis(180);
+
+pub enum SearchEvent {
+    /// The text and files may have changed, so a search asks for them.
+    Prepare,
+    Open(PathBuf, Range<usize>),
+    /// The user wants to replace what was found in these files.
+    Replace {
+        query: Query,
+        replacement: String,
+        files: Vec<PathBuf>,
+    },
+}
+
+pub struct SearchPanel {
+    input: Entity<InputState>,
+    replacement: Entity<InputState>,
+    query: Query,
+    pub files: Arc<Vec<PathBuf>>,
+    /// The text of open files, which may not be saved.
+    pub open: HashMap<PathBuf, String>,
+    pub root: Option<PathBuf>,
+    found: Vec<FileMatches>,
+    folded: HashSet<PathBuf>,
+    problem: Option<String>,
+    running: Option<(Arc<AtomicBool>, Task<()>)>,
+    _events: [Subscription; 2],
+}
+
+impl EventEmitter<SearchEvent> for SearchPanel {}
+
+/// A line of the list: a file, or a match in it.
+#[derive(Clone, Copy)]
+enum Line {
+    File(usize),
+    Match(usize, usize),
+}
+
+impl SearchPanel {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search in all files"));
+        let replacement = cx.new(|cx| InputState::new(window, cx).placeholder("Replace with"));
+        let events = [
+            cx.subscribe(&input, |this, _, event, cx| {
+                if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
+                    this.search(cx);
+                }
+            }),
+            cx.subscribe(&replacement, |_, _, _: &InputEvent, cx| cx.notify()),
+        ];
+        Self {
+            input,
+            replacement,
+            query: Query {
+                text: String::new(),
+                match_case: false,
+                whole_word: false,
+                pattern: false,
+            },
+            files: Arc::default(),
+            open: HashMap::new(),
+            root: None,
+            found: Vec::new(),
+            folded: HashSet::new(),
+            problem: None,
+            running: None,
+            _events: events,
+        }
+    }
+
+    pub fn focus(&self, text: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| {
+            if let Some(text) = text {
+                input.set_value(text, window, cx);
+            }
+            input.focus(window, cx);
+            let length = input.value().len();
+            input.set_selected_range(0..length, cx);
+        });
+    }
+
+    pub fn search(&mut self, cx: &mut Context<Self>) {
+        if let Some((stop, _)) = self.running.take() {
+            stop.store(true, Ordering::Relaxed);
+        }
+        self.query.text = self.input.read(cx).value().to_string();
+        self.problem = None;
+        if self.query.text.is_empty() {
+            self.found.clear();
+            return cx.notify();
+        }
+        let expression = match self.query.compile() {
+            Ok(expression) => expression,
+            Err(problem) => {
+                self.problem = Some(problem);
+                return cx.notify();
+            }
+        };
+        cx.emit(SearchEvent::Prepare);
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(WAIT).await;
+            let Ok((files, open)) =
+                this.update(cx, |this, _| (this.files.clone(), this.open.clone()))
+            else {
+                return;
+            };
+            let work = cx
+                .background_executor()
+                .spawn(async move { find_in_files(&expression, &files, &open, MOST, &stopped) });
+            let found = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.found = found;
+                this.running = None;
+                cx.notify();
+            });
+        });
+        self.running = Some((stop, task));
+        cx.notify();
+    }
+
+    fn lines(&self) -> Vec<Line> {
+        let mut lines = Vec::new();
+        for (index, file) in self.found.iter().enumerate() {
+            lines.push(Line::File(index));
+            if !self.folded.contains(&file.path) {
+                lines.extend((0..file.matches.len()).map(|at| Line::Match(index, at)));
+            }
+        }
+        lines
+    }
+
+    fn toggle_button(
+        &self,
+        id: &'static str,
+        sign: &'static str,
+        words: &'static str,
+        on: bool,
+        change: fn(&mut Query),
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let look = look(cx).clone();
+        let hover = c(look.hover);
+        row()
+            .id(id)
+            .justify_center()
+            .min_w(u(24.))
+            .h(u(22.))
+            .rounded(u(5.))
+            .role(Role::CheckBox)
+            .aria_label(words)
+            .tooltip(hint(words))
+            .hover(move |style| style.bg(hover))
+            .when(on, |button| button.bg(c(look.accent).opacity(0.18)))
+            .child(
+                text(sign, 12., if on { look.accent } else { look.muted })
+                    .font(look.code_font.clone()),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                change(&mut this.query);
+                this.search(cx);
+            }))
+    }
+
+    fn render_line(&self, line: Line, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let hover = c(look.hover);
+        let base = row()
+            .id(("found", index))
+            .h(u(24.))
+            .w_full()
+            .px(u(12.))
+            .gap(u(6.))
+            .overflow_hidden()
+            .hover(move |style| style.bg(hover));
+        match line {
+            Line::File(at) => {
+                let file = &self.found[at];
+                let path = file.path.clone();
+                let name = path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
+                let folder = path
+                    .parent()
+                    .and_then(|folder| folder.strip_prefix(self.root.as_ref()?).ok())
+                    .map(|folder| folder.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let arrow = if self.folded.contains(&path) {
+                    "chevron-right"
+                } else {
+                    "chevron-down"
+                };
+                base.child(icon(arrow, 13., look.hint))
+                    .child(file_icon(&name, 14., cx))
+                    .child(text(name, 13., look.fg))
+                    .child(text(folder, 12., look.hint).flex_1().min_w_0().truncate())
+                    .child(text(file.matches.len().to_string(), 11.5, look.muted))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.folded.remove(&path) {
+                            this.folded.insert(path.clone());
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            }
+            Line::Match(at, number) => {
+                let file = &self.found[at];
+                let found = &file.matches[number];
+                let (path, range) = (file.path.clone(), found.range.clone());
+                let (shown, marked) = shorten(&found.preview, found.in_preview.clone());
+                let style = HighlightStyle {
+                    color: Some(c(look.accent)),
+                    background_color: Some(c(look.accent).opacity(0.14)),
+                    ..Default::default()
+                };
+                base.pl(u(32.))
+                    .child(
+                        div()
+                            .font(look.code_font.clone())
+                            .text_size(u(12.))
+                            .text_color(c(look.soft))
+                            .whitespace_nowrap()
+                            .child(StyledText::new(shown).with_highlights([(marked, style)])),
+                    )
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(SearchEvent::Open(path.clone(), range.clone()));
+                    }))
+                    .into_any_element()
+            }
+        }
+    }
+}
+
+/// Leaves out the indentation and, before a match far to the right, the start.
+fn shorten(line: &str, found: Range<usize>) -> (String, Range<usize>) {
+    let mut start = line.len() - line.trim_start().len();
+    let mut dots = "";
+    if found.start > start + 40 {
+        start = found.start - 24;
+        while !line.is_char_boundary(start) {
+            start += 1;
+        }
+        dots = "…";
+    }
+    let start = start.min(found.start);
+    let mut end = line.len().min(found.end.max(start) + 200);
+    while !line.is_char_boundary(end) {
+        end -= 1;
+    }
+    let shift = |at: usize| at - start + dots.len();
+    let text = format!("{dots}{}", &line[start..end]);
+    (text, shift(found.start)..shift(found.end))
+}
+
+impl Render for SearchPanel {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = look(cx).clone();
+        let field = |input: &Entity<InputState>| {
+            row()
+                .h(u(30.))
+                .pr(u(4.))
+                .gap(u(2.))
+                .rounded(u(7.))
+                .bg(c(look.field))
+                .border_1()
+                .border_color(c(look.line))
+                .child(
+                    Input::new(input)
+                        .appearance(false)
+                        .flex_1()
+                        .text_size(u(13.)),
+                )
+        };
+        let toggles = [
+            self.toggle_button(
+                "case",
+                "Aa",
+                "Match upper and lower case",
+                self.query.match_case,
+                |query| query.match_case ^= true,
+                cx,
+            ),
+            self.toggle_button(
+                "word",
+                "ab|",
+                "Whole words",
+                self.query.whole_word,
+                |query| query.whole_word ^= true,
+                cx,
+            ),
+            self.toggle_button(
+                "pattern",
+                ".*",
+                "Regular expression",
+                self.query.pattern,
+                |query| query.pattern ^= true,
+                cx,
+            ),
+        ];
+        let lines = self.lines();
+        let total: usize = self.found.iter().map(|file| file.matches.len()).sum();
+        let status = match (&self.problem, self.running.is_some(), total) {
+            (Some(problem), ..) => problem.clone(),
+            _ if self.query.text.is_empty() => String::new(),
+            (_, true, 0) => "Searching…".into(),
+            (_, _, 0) => "Nothing found".into(),
+            (_, _, 1) => "1 result".into(),
+            (_, _, MOST..) => format!("The first {total} results"),
+            _ => format!("{total} results in {} files", self.found.len()),
+        };
+        let color = if self.problem.is_some() {
+            look.bad
+        } else {
+            look.muted
+        };
+        let count = lines.len();
+        let list = uniform_list(
+            "results",
+            count,
+            cx.processor(move |this, range: Range<usize>, _, cx| {
+                range
+                    .map(|index| this.render_line(lines[index], index, cx))
+                    .collect()
+            }),
+        )
+        .size_full();
+        let replace = quiet_button("replace", "", "Replace all", cx).on_click(cx.listener(
+            |this, _, _, cx| {
+                cx.emit(SearchEvent::Replace {
+                    query: this.query.clone(),
+                    replacement: this.replacement.read(cx).value().to_string(),
+                    files: this.found.iter().map(|file| file.path.clone()).collect(),
+                });
+            },
+        ));
+        column()
+            .size_full()
+            .child(
+                row()
+                    .h(u(38.))
+                    .flex_none()
+                    .px(u(14.))
+                    .child(heading("Search", cx)),
+            )
+            .child(
+                column()
+                    .flex_none()
+                    .px(u(12.))
+                    .gap(u(7.))
+                    .child(field(&self.input).children(toggles))
+                    .child(
+                        row()
+                            .gap(u(7.))
+                            .child(field(&self.replacement).flex_1())
+                            .when(total > 0, |line| line.child(replace)),
+                    )
+                    .child(row().h(u(26.)).child(text(status, 12., color).truncate())),
+            )
+            .child(div().flex_1().min_h_0().child(list))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn shortens_long_lines() {
+        assert_eq!(
+            shorten("    int é = 1;", 8..10),
+            ("int é = 1;".into(), 4..6)
+        );
+        let line = format!("{}é = find;", "é".repeat(60));
+        let at = line.find("find").unwrap();
+        let (text, found) = shorten(&line, at..at + 4);
+        assert_eq!(&text[found], "find");
+        assert!(text.starts_with('…'));
+        let (text, found) = shorten("   ", 1..2);
+        assert_eq!((text.as_str(), found), ("  ", 0..1));
+    }
+}

@@ -1,0 +1,680 @@
+//! One open file: its editor, what is on the disk, and how both stay in step.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use clover_settings::settings::AutoSave;
+use clover_toolchain::diagnostics::{Diagnostic, Severity};
+use clover_toolchain::language::{self, Language};
+use clover_workspace::history::History;
+use clover_workspace::recovery::Recovery;
+use clover_workspace::save::{self, Stamp};
+use clover_workspace::text::{self, Format};
+use gpui_kit::base::input::{Diagnostic as Mark, DiagnosticSeverity};
+use gpui_kit::component::input::{EditorState, InputEvent, Position, Rope, RopeExt, TabSize};
+use gpui_kit::{prelude::*, *};
+
+use crate::edits::{self, Edit, Indentation};
+use crate::places;
+use crate::preferences::settings;
+
+/// Unsaved text goes to the recovery folder this long after the last letter.
+const KEEP_AFTER: Duration = Duration::from_millis(400);
+const SAVE_AFTER: Duration = Duration::from_millis(1000);
+/// Larger files open, but only as a note that they are too large to edit well.
+const LARGEST: u64 = 64 * 1024 * 1024;
+
+/// Where earlier versions and unsaved text are kept.
+#[derive(Clone)]
+pub struct Stores {
+    pub history: Arc<History>,
+    pub recovery: Arc<Recovery>,
+}
+
+impl Global for Stores {}
+
+impl Stores {
+    pub fn new() -> Self {
+        let data = places::data();
+        Self {
+            history: Arc::new(History::new(data.join("history"))),
+            recovery: Arc::new(Recovery::new(data.join("recovery"))),
+        }
+    }
+}
+
+pub enum Content {
+    Text(Entity<EditorState>),
+    Image,
+    /// Something else, with its size.
+    Other(u64),
+}
+
+#[derive(Debug)]
+pub enum SaveError {
+    /// Another program changed the file since we read it.
+    ChangedOutside,
+    /// It has no place on the disk yet.
+    Untitled,
+    Failed(io::Error),
+}
+
+pub enum DocumentEvent {
+    Changed,
+    Saved,
+    SaveFailed(SaveError),
+    /// Unsaved text is only in this window: a crash would lose it.
+    KeepFailed(String),
+}
+
+/// What is on the disk, shared with the thread that writes.
+#[derive(Default)]
+struct OnDisk {
+    stamp: Option<Stamp>,
+    /// Saves can overtake each other, so each has a number.
+    written: u64,
+}
+
+pub struct Document {
+    /// For a new file, a place in the recovery folder that is never written.
+    pub path: PathBuf,
+    pub untitled: bool,
+    pub content: Content,
+    pub dirty: bool,
+    pub format: Format,
+    pub language: &'static str,
+    pub tabs: TabSize,
+    pub problems: Vec<Diagnostic>,
+    saved: Rope,
+    disk: Arc<Mutex<OnDisk>>,
+    saves: u64,
+    keeping: Option<Task<()>>,
+    saving: Option<Task<()>>,
+    _changes: Option<Subscription>,
+}
+
+impl EventEmitter<DocumentEvent> for Document {}
+
+struct Read {
+    text: Option<text::Text>,
+    length: u64,
+    stamp: Stamp,
+}
+
+fn read(path: &Path) -> io::Result<Read> {
+    let stamp = save::stamp(path)?;
+    let length = fs::metadata(path)?.len();
+    let text = if length > LARGEST {
+        None
+    } else {
+        text::decode(&fs::read(path)?)
+    };
+    Ok(Read {
+        text,
+        length,
+        stamp,
+    })
+}
+
+pub fn is_image(path: &Path) -> bool {
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_ascii_lowercase());
+    extension.is_some_and(|extension| {
+        ["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico"]
+            .iter()
+            .any(|known| extension == *known)
+    })
+}
+
+/// The name of the language for colors.
+pub fn language_name(path: &Path, source: &str) -> &'static str {
+    let of = |language| match language {
+        Language::C => "c",
+        Language::Cpp => "cpp",
+    };
+    if let Some(language) = language::of_source(path) {
+        return of(language);
+    }
+    if language::is_header(path) {
+        return of(language::of_header(path, source));
+    }
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let extension = path.extension().unwrap_or_default().to_string_lossy();
+    match (&*name, extension.to_ascii_lowercase().as_str()) {
+        ("CMakeLists.txt", _) | (_, "cmake") => "cmake",
+        ("Makefile" | "makefile" | "GNUmakefile", _) | (_, "mk") => "make",
+        (_, "json" | "jsonc" | "ccnb" | "cppcnb") => "json",
+        (_, "md" | "markdown") => "markdown",
+        (_, "sh" | "bash" | "zsh") => "bash",
+        (_, "py") => "python",
+        (_, "yml" | "yaml") | (".clang-format" | ".clang-tidy" | ".clangd", _) => "yaml",
+        (_, "toml") => "toml",
+        _ => "text",
+    }
+}
+
+impl Document {
+    pub fn open(path: &Path, window: &mut Window, cx: &mut App) -> io::Result<Entity<Self>> {
+        let read = read(path)?;
+        let recovered = cx.global::<Stores>().recovery.find(path);
+        Ok(cx.new(|cx| {
+            let disk = OnDisk {
+                stamp: Some(read.stamp),
+                written: 0,
+            };
+            let mut this = Self::empty(path.to_owned(), disk);
+            match read.text {
+                Some(text) => {
+                    this.format = text.format;
+                    this.set_up(text.source, window, cx);
+                    if let Some(unsaved) = recovered {
+                        this.recover(unsaved.text, window, cx);
+                    }
+                }
+                None if is_image(path) => this.content = Content::Image,
+                None => this.content = Content::Other(read.length),
+            }
+            this
+        }))
+    }
+
+    /// A file that isn't on the disk yet. `path` only has to be unique.
+    pub fn untitled(
+        path: PathBuf,
+        source: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        cx.new(|cx| {
+            let mut this = Self::empty(path, OnDisk::default());
+            this.untitled = true;
+            this.set_up(String::new(), window, cx);
+            if !source.is_empty() {
+                this.recover(source.to_owned(), window, cx);
+            }
+            this
+        })
+    }
+
+    fn empty(path: PathBuf, disk: OnDisk) -> Self {
+        Self {
+            path,
+            untitled: false,
+            content: Content::Other(0),
+            dirty: false,
+            format: Format::default(),
+            language: "text",
+            tabs: TabSize::default(),
+            problems: Vec::new(),
+            saved: Rope::default(),
+            disk: Arc::new(Mutex::new(disk)),
+            saves: 0,
+            keeping: None,
+            saving: None,
+            _changes: None,
+        }
+    }
+
+    fn set_up(&mut self, source: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.language = language_name(&self.path, &source);
+        self.saved = Rope::from(source.as_str());
+        let tabs = tabs(&source, cx);
+        self.tabs = tabs;
+        let language = self.language;
+        let editor = settings(cx).editor.clone();
+        let state = cx.new(|cx| {
+            EditorState::new(window, cx)
+                .language(language)
+                .line_number(editor.line_numbers)
+                .soft_wrap(editor.wrap)
+                .indent_guides(editor.indent_guides)
+                .show_whitespaces(editor.show_spaces)
+                .folding(true)
+                .tab_size(tabs)
+                .default_value(source)
+        });
+        self._changes =
+            Some(
+                cx.subscribe_in(&state, window, |this, _, event, _, cx| match event {
+                    InputEvent::Change => this.on_change(cx),
+                    InputEvent::Blur if settings(cx).files.auto_save == AutoSave::WhenLeaving => {
+                        this.save_by_itself(cx);
+                    }
+                    _ => {}
+                }),
+            );
+        // The position of the cursor is shown elsewhere in the window.
+        cx.observe(&state, |_, _, cx| cx.notify()).detach();
+        self.content = Content::Text(state);
+    }
+
+    fn recover(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Content::Text(editor) = &self.content {
+            editor.update(cx, |editor, cx| editor.replace_all(text, window, cx));
+            self.on_change(cx);
+        }
+    }
+
+    pub fn name(&self) -> String {
+        self.path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    pub fn editor(&self) -> Option<&Entity<EditorState>> {
+        match &self.content {
+            Content::Text(editor) => Some(editor),
+            _ => None,
+        }
+    }
+
+    pub fn source(&self, cx: &App) -> String {
+        self.editor()
+            .map(|editor| editor.read(cx).text().to_string())
+            .unwrap_or_default()
+    }
+
+    /// Takes over settings that changed.
+    pub fn apply_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let settings = settings(cx).editor.clone();
+        let Some(editor) = self.editor().cloned() else {
+            return;
+        };
+        let tabs = tabs(&self.source(cx), cx);
+        self.tabs = tabs;
+        editor.update(cx, |editor, cx| {
+            editor.set_line_number(settings.line_numbers, window, cx);
+            editor.set_soft_wrap(settings.wrap, window, cx);
+            editor.set_indent_guides(settings.indent_guides, window, cx);
+            editor.set_show_whitespaces(settings.show_spaces, window, cx);
+            editor.set_tab_size(tabs, cx);
+        });
+    }
+
+    fn on_change(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor() else { return };
+        self.dirty = *editor.read(cx).text() != self.saved;
+        self.keeping = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(KEEP_AFTER).await;
+            let kept = this.update(cx, |this, cx| this.keep(cx));
+            if let Ok(work) = kept {
+                let done = work.await;
+                let _ = this.update(cx, |_, cx| tell_if_failed(done, cx));
+            }
+        }));
+        if settings(cx).files.auto_save == AutoSave::AfterTyping {
+            self.saving = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SAVE_AFTER).await;
+                let _ = this.update(cx, |this, cx| this.save_by_itself(cx));
+            }));
+        }
+        cx.emit(DocumentEvent::Changed);
+        cx.notify();
+    }
+
+    /// Puts unsaved text where a crash can't reach it.
+    fn keep(&self, cx: &App) -> Task<std::io::Result<()>> {
+        let recovery = cx.global::<Stores>().recovery.clone();
+        let (path, dirty, text) = (self.path.clone(), self.dirty, self.source(cx));
+        cx.background_executor().spawn(async move {
+            if dirty {
+                recovery.keep(&path, &text)
+            } else {
+                recovery.forget(&path)
+            }
+        })
+    }
+
+    /// The same at once, for the moment the app closes.
+    pub fn keep_now(&self, cx: &App) {
+        if self.dirty {
+            let recovery = &cx.global::<Stores>().recovery;
+            if let Err(error) = recovery.keep(&self.path, &self.source(cx)) {
+                eprintln!("{}: {error}", self.path.display());
+            }
+        }
+    }
+
+    /// The user doesn't want the changes.
+    pub fn discard(&mut self, cx: &App) {
+        self.keeping = None;
+        self.saving = None;
+        self.dirty = false;
+        let _ = cx.global::<Stores>().recovery.forget(&self.path);
+    }
+
+    fn save_by_itself(&mut self, cx: &mut Context<Self>) {
+        if self.dirty && !self.untitled {
+            self.save(false, cx).detach();
+        }
+    }
+
+    /// Saves in the background. With `over`, also when another program changed
+    /// the file. The answer is whether it worked, and errors come as an event.
+    pub fn save(&mut self, over: bool, cx: &mut Context<Self>) -> Task<bool> {
+        if self.untitled {
+            cx.emit(DocumentEvent::SaveFailed(SaveError::Untitled));
+            return Task::ready(false);
+        }
+        let Some(editor) = self.editor() else {
+            return Task::ready(true);
+        };
+        if !self.dirty && !over {
+            return Task::ready(true);
+        }
+        let text = editor.read(cx).text().clone();
+        self.saves += 1;
+        let number = self.saves;
+        let (path, format, disk) = (self.path.clone(), self.format.clone(), self.disk.clone());
+        let stores = cx.global::<Stores>().clone();
+        let written = text.clone();
+        let work = cx.background_executor().spawn(async move {
+            let mut disk = disk.lock().unwrap_or_else(PoisonError::into_inner);
+            if disk.written > number {
+                return Ok(());
+            }
+            let before = save::stamp(&path).ok();
+            if !over && before.is_some() && before != disk.stamp {
+                return Err(SaveError::ChangedOutside);
+            }
+            let bytes = text::encode(&written.to_string(), &format);
+            // What was there before our first save is a version too.
+            if number == 1
+                && let Ok(original) = fs::read(&path)
+            {
+                let _ = stores.history.record(&path, &original);
+            }
+            disk.stamp = Some(save::write(&path, &bytes).map_err(SaveError::Failed)?);
+            disk.written = number;
+            // Losing a version of the history must not stop a save.
+            let _ = stores.history.record(&path, &bytes);
+            Ok(())
+        });
+        cx.spawn(async move |this, cx| {
+            let done = work.await;
+            let worked = done.is_ok();
+            let _ = this.update(cx, |this, cx| {
+                match done {
+                    Ok(()) => {
+                        this.saved = text;
+                        let now = this.editor().map(|editor| editor.read(cx).text());
+                        this.dirty = now.is_some_and(|now| *now != this.saved);
+                        this.keep(cx).detach();
+                        cx.emit(DocumentEvent::Saved);
+                    }
+                    Err(error) => cx.emit(DocumentEvent::SaveFailed(error)),
+                }
+                cx.notify();
+            });
+            worked
+        })
+    }
+
+    /// Gives it a place on the disk, for "Save as" and new files.
+    pub fn save_as(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<bool> {
+        let _ = cx.global::<Stores>().recovery.forget(&self.path);
+        self.untitled = false;
+        self.moved(path, window, cx);
+        self.dirty = true;
+        self.save(true, cx)
+    }
+
+    /// The file has another name now.
+    pub fn moved(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.path = path;
+        let source = self.source(cx);
+        let language = language_name(&self.path, &source);
+        if language != self.language && self.editor().is_some() {
+            // The colors belong to the editor, so a new one takes over the text.
+            let (saved, dirty) = (self.saved.clone(), self.dirty);
+            self.set_up(source, window, cx);
+            (self.saved, self.dirty) = (saved, dirty);
+        }
+        cx.notify();
+    }
+
+    /// Another program may have changed the file. Text that wasn't edited here
+    /// follows it. Returns false if both sides changed.
+    pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.untitled {
+            return true;
+        }
+        let known = {
+            // While a save runs, the change is ours.
+            let Ok(disk) = self.disk.try_lock() else {
+                return true;
+            };
+            disk.stamp
+        };
+        let Ok(stamp) = save::stamp(&self.path) else {
+            return true;
+        };
+        if Some(stamp) == known {
+            return true;
+        }
+        let Ok(Read {
+            text: Some(read),
+            stamp,
+            ..
+        }) = read(&self.path)
+        else {
+            return true;
+        };
+        let same = self.saved == read.source.as_str();
+        if self.dirty && !same {
+            return false;
+        }
+        let mut disk = self.disk.lock().unwrap_or_else(PoisonError::into_inner);
+        disk.stamp = Some(stamp);
+        drop(disk);
+        self.format = read.format;
+        if !same {
+            self.replace(read.source, window, cx);
+        }
+        true
+    }
+
+    /// Throws away the text here for the one on the disk.
+    pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.discard(cx);
+        self.refresh(window, cx);
+    }
+
+    /// Puts in another text as an edit that can be undone.
+    pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = self.editor().cloned() {
+            editor.update(cx, |editor, cx| editor.replace_all(text, window, cx));
+        }
+    }
+
+    fn replace(&mut self, source: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.saved = Rope::from(source.as_str());
+        if let Some(editor) = self.editor().cloned() {
+            editor.update(cx, |editor, cx| {
+                let (cursor, scroll) = (editor.selected_range(), editor.scroll_offset());
+                editor.replace_all(source, window, cx);
+                editor.set_selected_range(cursor, cx);
+                editor.set_scroll_offset(scroll, cx);
+            });
+        }
+        self.dirty = false;
+        cx.notify();
+    }
+
+    /// Runs an edit of whole lines on the selection.
+    pub fn edit(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        make: impl FnOnce(&str, std::ops::Range<usize>) -> Option<Edit>,
+    ) {
+        let Some(editor) = self.editor().cloned() else {
+            return;
+        };
+        let source = self.source(cx);
+        let selection = editor.read(cx).selected_range();
+        let Some(edit) = make(&source, selection) else {
+            return;
+        };
+        editor.update(cx, |editor, cx| {
+            editor.set_selected_range(edit.range, cx);
+            editor.replace(edit.text, window, cx);
+            editor.set_selected_range(edit.selection, cx);
+        });
+    }
+
+    /// Cleans up the spaces at the ends of lines, if the settings ask for it.
+    pub fn tidy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let files = settings(cx).files.clone();
+        let source = self.source(cx);
+        let tidy = edits::tidy(&source, files.trim_spaces, files.final_line);
+        let Some(editor) = self.editor().filter(|_| tidy != source).cloned() else {
+            return;
+        };
+        editor.update(cx, |editor, cx| {
+            let (cursor, scroll) = (editor.cursor_position(), editor.scroll_offset());
+            editor.replace_all(tidy, window, cx);
+            let offset = editor.text().position_to_offset(&cursor);
+            editor.set_selected_range(offset..offset, cx);
+            editor.set_scroll_offset(scroll, cx);
+        });
+    }
+
+    /// Marks what the compiler said in the code.
+    pub fn set_problems(&mut self, problems: Vec<Diagnostic>, cx: &mut Context<Self>) {
+        if self.problems.is_empty() && problems.is_empty() {
+            return;
+        }
+        if let Some(editor) = self.editor().cloned() {
+            editor.update(cx, |editor, cx| {
+                let text = editor.text().clone();
+                let marks: Vec<_> = problems
+                    .iter()
+                    .map(|problem| mark(problem, &text))
+                    .collect();
+                if let Some(shown) = editor.diagnostics_mut() {
+                    shown.reset(&text);
+                    shown.extend(marks);
+                }
+                cx.notify();
+            });
+        }
+        self.problems = problems;
+        cx.notify();
+    }
+
+    /// Goes to a place, counted from 1 with bytes, as compilers do.
+    pub fn go_to(&self, line: u32, column: u32, window: &mut Window, cx: &mut App) {
+        if let Some(editor) = self.editor() {
+            editor.update(cx, |editor, cx| {
+                let offset = offset_of(editor.text(), line, column);
+                let position = editor.text().offset_to_position(offset);
+                editor.set_cursor_position(position, window, cx);
+            });
+        }
+    }
+}
+
+fn tell_if_failed(done: std::io::Result<()>, cx: &mut Context<Document>) {
+    if let Err(error) = done {
+        cx.emit(DocumentEvent::KeepFailed(error.to_string()));
+    }
+}
+
+fn tabs(source: &str, cx: &App) -> TabSize {
+    let settings = &settings(cx).editor;
+    let width = usize::from(settings.tab_width);
+    let usual = if settings.spaces {
+        Indentation::Spaces(width)
+    } else {
+        Indentation::Tabs
+    };
+    match edits::indentation(source).unwrap_or(usual) {
+        Indentation::Tabs => TabSize {
+            tab_size: width,
+            hard_tabs: true,
+        },
+        Indentation::Spaces(width) => TabSize {
+            tab_size: width,
+            hard_tabs: false,
+        },
+    }
+}
+
+fn offset_of(text: &Rope, line: u32, column: u32) -> usize {
+    let row = (line.max(1) as usize - 1).min(text.lines_len().saturating_sub(1));
+    let inside = (column.max(1) as usize - 1).min(text.line_len(row));
+    text.line_start_offset(row) + inside
+}
+
+/// The bytes to underline at a place without an end: the word that starts there,
+/// or one letter. At the end of a line, where a `;` is missing, there is nothing to
+/// underline, so it is the letter before.
+fn word_at(line: &str, start: usize) -> std::ops::Range<usize> {
+    let line = line.trim_end();
+    let Some(first) = line.get(start..).and_then(|rest| rest.chars().next()) else {
+        let last = line.chars().next_back().map_or(0, char::len_utf8);
+        return line.len() - last..line.len();
+    };
+    let word = line[start..]
+        .find(|char: char| !char.is_alphanumeric() && char != '_')
+        .unwrap_or(line.len() - start);
+    start..start + word.max(first.len_utf8())
+}
+
+fn mark(problem: &Diagnostic, text: &Rope) -> Mark {
+    let start = offset_of(text, problem.line, problem.column);
+    let end = problem
+        .end
+        .map(|(line, column)| offset_of(text, line, column))
+        .filter(|&end| end > start);
+    let (start, end) = match end {
+        Some(end) => (start, end),
+        None => {
+            let row = text.offset_to_position(start).line as usize;
+            let begin = text.line_start_offset(row);
+            let word = word_at(&text.slice_line(row).to_string(), start - begin);
+            (begin + word.start, begin + word.end)
+        }
+    };
+    let place = |offset| -> Position { text.offset_to_position(offset) };
+    let severity = match problem.severity {
+        Severity::Error => DiagnosticSeverity::Error,
+        Severity::Warning => DiagnosticSeverity::Warning,
+        Severity::Note => DiagnosticSeverity::Info,
+    };
+    let mut message = problem.message.clone();
+    for note in &problem.notes {
+        message += &format!("\n{}", note.message);
+    }
+    let mark = Mark::new(place(start)..place(end.min(text.len())), message);
+    mark.with_severity(severity)
+}
+
+#[cfg(test)]
+mod tests {
+    use core::prelude::v1::test;
+
+    use super::word_at;
+
+    #[test]
+    fn underlines_something_visible() {
+        assert_eq!(word_at("  total = 1;", 2), 2..7);
+        assert_eq!(word_at("a + b", 2), 2..3);
+        assert_eq!(word_at("spawn(8)\n", 8), 7..8);
+        assert_eq!(word_at("été()", 0), 0..5);
+        assert_eq!(word_at("“”", 0), 0..3);
+        assert_eq!(word_at("", 0), 0..0);
+    }
+}

@@ -1,0 +1,106 @@
+//! What the app remembers from one start to the next, besides the settings.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+const RECENT: usize = 12;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Session {
+    /// The folder that was open last.
+    pub folder: Option<PathBuf>,
+    pub recent_folders: Vec<PathBuf>,
+    pub recent_files: Vec<PathBuf>,
+    /// The open files of each folder. Files without a folder are under "".
+    pub tabs: BTreeMap<PathBuf, OpenTabs>,
+    /// Folders whose code the user decided to run.
+    pub trusted: Vec<PathBuf>,
+    pub sidebar_width: Option<f32>,
+    pub panel_height: Option<f32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OpenTabs {
+    pub files: Vec<PathBuf>,
+    pub active: Option<PathBuf>,
+}
+
+impl Session {
+    /// A damaged file costs the list of recent files, never a start.
+    pub fn load(path: &Path) -> Self {
+        fs::read(path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        clover_workspace::save::write(path, &serde_json::to_vec_pretty(self)?).map(drop)
+    }
+
+    pub fn opened_folder(&mut self, folder: &Path) {
+        remember(&mut self.recent_folders, folder);
+        self.folder = Some(folder.to_owned());
+    }
+
+    pub fn opened_file(&mut self, file: &Path) {
+        remember(&mut self.recent_files, file);
+    }
+
+    pub fn is_trusted(&self, file: &Path) -> bool {
+        self.trusted.iter().any(|folder| file.starts_with(folder))
+    }
+
+    pub fn trust(&mut self, folder: &Path) {
+        if !self.is_trusted(folder) {
+            self.trusted.push(folder.to_owned());
+        }
+    }
+}
+
+fn remember(list: &mut Vec<PathBuf>, path: &Path) {
+    list.retain(|known| known != path);
+    list.insert(0, path.to_owned());
+    list.truncate(RECENT);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    #[test]
+    fn survives_a_restart_and_damage() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("session.json");
+        assert_eq!(Session::load(&path), Session::default());
+        let mut session = Session::default();
+        for i in 0..20 {
+            session.opened_file(Path::new(&format!("/été/{i}.c")));
+        }
+        session.opened_file(Path::new("/été/15.c"));
+        session.opened_folder(Path::new("/été"));
+        session.save(&path).unwrap();
+        let session = Session::load(&path);
+        assert_eq!(session.recent_files.len(), RECENT);
+        assert_eq!(session.recent_files[0], Path::new("/été/15.c"));
+        assert_eq!(session.folder.as_deref(), Some(Path::new("/été")));
+        fs::write(&path, "{").unwrap();
+        assert_eq!(Session::load(&path), Session::default());
+    }
+
+    #[test]
+    fn trusts_what_is_inside_a_folder() {
+        let mut session = Session::default();
+        session.trust(Path::new("/a/project"));
+        assert!(session.is_trusted(Path::new("/a/project/src/main.c")));
+        assert!(!session.is_trusted(Path::new("/a/project-2/main.c")));
+        assert!(!session.is_trusted(Path::new("/a")));
+    }
+}

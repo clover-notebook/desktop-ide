@@ -1,0 +1,668 @@
+//! Building and starting programs.
+
+use std::collections::BTreeMap;
+use std::collections::hash_map::DefaultHasher;
+use std::fs;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use clover_run::terminal::Command;
+use clover_toolchain::build::{Outcome, Request, Turns, build};
+use clover_toolchain::compiler::{self, Compiler};
+use clover_toolchain::diagnostics::{Diagnostic, Severity};
+use clover_toolchain::language;
+use clover_workspace::{files, save};
+use gpui_kit::{prelude::*, *};
+
+use super::{Panel, Workbench};
+use crate::ask::{Answer, ask, failed, tell};
+use crate::document::Document;
+use crate::places;
+use crate::preferences::settings;
+use crate::terminal_view::{TerminalEvent, TerminalView, took};
+
+/// What the status bar says about building.
+#[derive(Clone, Default, PartialEq)]
+pub enum State {
+    #[default]
+    Idle,
+    Building,
+    /// The words, and whether it went well.
+    Done(String, bool),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Goal {
+    Run,
+    RunChecked,
+    Build,
+}
+
+#[derive(Default)]
+pub struct Runner {
+    /// `None` while they are looked for.
+    pub compilers: Option<Vec<Compiler>>,
+    pub state: State,
+    pub problems: Vec<Diagnostic>,
+    /// A file with problems was changed after they were found.
+    pub outdated: bool,
+    pub details: String,
+    turns: Turns,
+    building: Option<(Arc<AtomicBool>, Task<()>)>,
+    /// The program of the last run, for "Run" in a header or another file.
+    last: Option<PathBuf>,
+}
+
+impl Runner {
+    pub fn stop(&mut self) {
+        if let Some((stop, _)) = &self.building {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn is_building(&self) -> bool {
+        self.building.is_some()
+    }
+
+    pub fn mark_outdated(&mut self, changed: &Path) {
+        self.outdated |= self.problems.iter().any(|problem| problem.file == changed);
+    }
+
+    pub fn count(&self, severity: Severity) -> usize {
+        self.problems
+            .iter()
+            .filter(|problem| problem.severity == severity)
+            .count()
+    }
+}
+
+/// Everything about a program that is decided before it is built.
+struct Plan {
+    main: PathBuf,
+    folder: PathBuf,
+    arguments: Vec<String>,
+    /// Where it runs.
+    place: PathBuf,
+    environment: BTreeMap<String, String>,
+}
+
+/// A folder for the compiled files of a program, apart for builds with checks,
+/// so that changing between both doesn't compile everything again.
+fn output_folder(main: &Path, checks: bool) -> PathBuf {
+    let mut hasher = DefaultHasher::new();
+    main.hash(&mut hasher);
+    let name = main.file_stem().unwrap_or_default().to_string_lossy();
+    let kind = if checks { "-checked" } else { "" };
+    places::cache()
+        .join("build")
+        .join(format!("{name}-{:016x}{kind}", hasher.finish()))
+}
+
+impl Workbench {
+    pub(super) fn find_compilers(&mut self, cx: &mut Context<Self>) {
+        let work = cx
+            .background_executor()
+            .spawn(async { compiler::find_all(&places::toolchain()) });
+        cx.spawn(async move |this, cx| {
+            let found = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.settings_view.update(cx, |view, cx| {
+                    view.compilers = found.clone();
+                    cx.notify();
+                });
+                this.runner.compilers = Some(found);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn compiler(&self, cx: &App) -> Option<&Compiler> {
+        let compilers = self.runner.compilers.as_ref()?;
+        let chosen = Path::new(&settings(cx).build.compiler);
+        compilers
+            .iter()
+            .find(|compiler| compiler.c == chosen)
+            .or(compilers.first())
+    }
+
+    /// The file that "Run" means now.
+    fn program(&self, cx: &App) -> Option<PathBuf> {
+        let active = self
+            .active_document()
+            .map(|document| document.read(cx).path.clone());
+        let source = active.filter(|path| language::of_source(path).is_some());
+        source.or_else(|| self.runner.last.clone().filter(|path| path.is_file()))
+    }
+
+    fn plan(&self, main: PathBuf) -> Result<Plan, String> {
+        let inside = self
+            .folder
+            .clone()
+            .filter(|folder| main.starts_with(folder));
+        let folder = inside
+            .or_else(|| main.parent().map(Path::to_owned))
+            .unwrap_or_default();
+        let project = clover_project::load(&folder)?;
+        let launch = project
+            .program_of(&folder, &main)
+            .map(|program| program.launch(&folder));
+        Ok(match launch.transpose()? {
+            Some(launch) => Plan {
+                main,
+                folder,
+                arguments: launch.arguments,
+                place: launch.folder,
+                environment: launch.environment,
+            },
+            None => Plan {
+                main,
+                place: folder.clone(),
+                folder,
+                arguments: Vec::new(),
+                environment: BTreeMap::new(),
+            },
+        })
+    }
+
+    pub(super) fn run(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(main) = self.program(cx) else {
+            return tell(
+                "Open the C or C++ file that has main, then run it.",
+                window,
+                cx,
+            );
+        };
+        self.run_file(main, goal, window, cx);
+    }
+
+    pub(super) fn run_file(
+        &mut self,
+        main: PathBuf,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.runner.is_building() {
+            return;
+        }
+        let untitled = self.documents().into_iter().find(|document| {
+            let document = document.read(cx);
+            document.untitled && document.path == main
+        });
+        // Code that was written here is the user's own. Building asks too: a
+        // project can choose options that make the compiler run its code.
+        if untitled.is_none() && !self.session.is_trusted(&main) {
+            return self.ask_trust(main, goal, window, cx);
+        }
+        if let Some(document) = untitled {
+            // It has no place yet, but the compiler needs a file.
+            let source = document.read(cx).source(cx);
+            let folder = main.parent().map_or(Ok(()), fs::create_dir_all);
+            let written = folder.and_then(|()| save::write(&main, source.as_bytes()));
+            if let Err(error) = written {
+                return failed(format!("The program can't be built: {error}"), window, cx);
+            }
+        }
+        let saved = self.save_all(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            // A failed save already said why.
+            if saved.await {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.start_build(main, goal, window, cx)
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn ask_trust(
+        &mut self,
+        main: PathBuf,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let inside = self
+            .folder
+            .clone()
+            .filter(|folder| main.starts_with(folder));
+        let folder = inside
+            .or_else(|| main.parent().map(Path::to_owned))
+            .unwrap_or_default();
+        let name = folder
+            .file_name()
+            .unwrap_or(folder.as_os_str())
+            .to_string_lossy()
+            .into_owned();
+        let this = cx.entity();
+        ask(
+            format!("Do you trust the code in {name}?"),
+            "A program can do everything that you can on this computer, such as reading and deleting files. Only run code that you wrote or trust. This is asked once for each folder.",
+            vec![
+                Answer::close("Cancel"),
+                Answer::new(
+                    if goal == Goal::Build {
+                        "Trust and build"
+                    } else {
+                        "Trust and run"
+                    },
+                    move |window, cx| {
+                        this.update(cx, |this, cx| {
+                            this.session.trust(&folder);
+                            this.save_session(cx);
+                            this.run_file(main.clone(), goal, window, cx);
+                        });
+                    },
+                )
+                .main(),
+            ],
+            window,
+            cx,
+        );
+    }
+
+    fn start_build(
+        &mut self,
+        main: PathBuf,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(compiler) = self.compiler(cx).cloned() else {
+            return self.explain_missing_compiler(window, cx);
+        };
+        let mut plan = match self.plan(main) {
+            Ok(plan) => plan,
+            Err(problem) => return failed(problem, window, cx),
+        };
+        let project = match clover_project::load(&plan.folder) {
+            Ok(project) => project,
+            Err(problem) => return failed(problem, window, cx),
+        };
+        let mut options = project.options(&plan.folder, &settings(cx).build.options);
+        options.checks |= goal == Goal::RunChecked;
+        for (name, value) in options.environment(&compiler) {
+            plan.environment
+                .entry(name.to_owned())
+                .or_insert(value.to_owned());
+        }
+        let known = self.folder.as_ref() == Some(&plan.folder);
+        let is_untitled = plan.main.starts_with(places::data());
+        let listed = self.files.clone();
+        self.runner.last = Some(plan.main.clone());
+        self.runner.state = State::Building;
+        let stop = Arc::new(AtomicBool::new(false));
+        let (stopped, turns) = (stop.clone(), self.runner.turns.clone());
+        let output = output_folder(&plan.main, options.checks);
+        let started = std::time::Instant::now();
+        let (built_main, folder) = (plan.main.clone(), plan.folder.clone());
+        let work = cx.background_executor().spawn(async move {
+            // New files belong to nothing else. Other files outside the open
+            // folder can use what is beside them.
+            let files = if is_untitled {
+                vec![built_main.clone()]
+            } else if known {
+                // A file that was just made may not be in the list yet.
+                let mut files = listed.to_vec();
+                if !files.contains(&built_main) {
+                    files.push(built_main.clone());
+                }
+                files
+            } else {
+                let beside = files::list(&folder)?.into_iter();
+                beside
+                    .filter(|entry| !entry.is_folder)
+                    .map(|entry| entry.path)
+                    .collect()
+            };
+            turns.take(&output, || {
+                build(&Request {
+                    compiler: &compiler,
+                    options: &options,
+                    main: &built_main,
+                    files: &files,
+                    folder: &folder,
+                    output: &output,
+                    stop: &stopped,
+                })
+            })
+        });
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let outcome = work.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.runner.building = None;
+                this.built(outcome, plan, goal, took(started.elapsed()), window, cx);
+                cx.notify();
+            });
+        });
+        self.runner.building = Some((stop, task));
+        cx.notify();
+    }
+
+    fn built(
+        &mut self,
+        outcome: std::io::Result<Outcome>,
+        plan: Plan,
+        goal: Goal,
+        time: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (problems, details, state) = match &outcome {
+            Ok(Outcome::Built {
+                warnings, sources, ..
+            }) => {
+                let files = match sources.len() {
+                    1 => String::new(),
+                    count => format!(" from {count} files"),
+                };
+                let state = State::Done(format!("Built{files} in {time}"), true);
+                (warnings.clone(), String::new(), state)
+            }
+            Ok(Outcome::Failed { problems, details }) => {
+                let state = State::Done("The build failed".into(), false);
+                (problems.clone(), details.clone(), state)
+            }
+            Ok(Outcome::NoMain { .. }) | Ok(Outcome::Stopped) => {
+                (Vec::new(), String::new(), State::Idle)
+            }
+            Err(_) => (
+                Vec::new(),
+                String::new(),
+                State::Done("The build failed".into(), false),
+            ),
+        };
+        self.runner.state = state;
+        self.runner.details = details;
+        self.show_problems(problems, cx);
+        match outcome {
+            Ok(Outcome::Built { program, .. }) => {
+                if goal != Goal::Build {
+                    self.start_program(program, plan, window, cx);
+                }
+            }
+            Ok(Outcome::Failed { .. }) => self.show_panel(Panel::Problems, cx),
+            Ok(Outcome::Stopped) => {}
+            Ok(Outcome::NoMain { programs }) => {
+                self.choose_program(&plan, programs, goal, window, cx)
+            }
+            Err(error) => failed(format!("The compiler can't start: {error}"), window, cx),
+        }
+    }
+
+    /// Puts what the compiler said into the open files.
+    fn show_problems(&mut self, problems: Vec<Diagnostic>, cx: &mut Context<Self>) {
+        self.runner.problems = problems;
+        self.runner.outdated = false;
+        for document in self.documents() {
+            document.update(cx, |document, cx| {
+                let ours = self.runner.problems.iter();
+                let ours = ours.filter(|problem| problem.file == document.path && problem.line > 0);
+                document.set_problems(ours.cloned().collect(), cx);
+            });
+        }
+        cx.notify();
+    }
+
+    fn choose_program(
+        &mut self,
+        plan: &Plan,
+        programs: Vec<PathBuf>,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = self.short_path(&plan.main);
+        let this = cx.entity();
+        let mut answers = vec![Answer::close("Cancel")];
+        let most = 3;
+        answers.extend(programs.iter().take(most).map(|program| {
+            let (this, program) = (this.clone(), program.clone());
+            let name = format!("Run {}", self.short_path(&program));
+            Answer::new(name, move |window, cx| {
+                this.update(cx, |this, cx| {
+                    this.run_file(program.clone(), goal, window, cx)
+                });
+            })
+        }));
+        let detail = match programs.len() {
+            0 => "Programs start in a function called main, and no file of this folder that uses this one has it.".to_owned(),
+            count if count > most => format!("Programs start in a function called main. {count} programs use this file. Open the one you want and run it."),
+            _ => "Programs start in a function called main. These programs use this file.".to_owned(),
+        };
+        if programs.is_empty() {
+            answers = vec![Answer::close("OK").main()];
+        } else if let Some(last) = answers.pop() {
+            answers.push(last.main());
+        }
+        ask(format!("{name} has no main"), detail, answers, window, cx);
+    }
+
+    fn explain_missing_compiler(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.runner.compilers.is_none() {
+            return tell(
+                "Still looking for the compiler. Try again in a moment.",
+                window,
+                cx,
+            );
+        }
+        let detail = if cfg!(target_os = "macos") {
+            "Apple's command line tools have the compiler. Write “xcode-select --install” in the terminal, confirm Apple's window, then try again."
+        } else if cfg!(windows) {
+            "The compiler that belongs to the app is missing. Install Clover Notebook again."
+        } else {
+            "Install clang or gcc with the package manager of your system, for example with “sudo apt install clang”, then try again."
+        };
+        let this = cx.entity();
+        ask(
+            "No compiler found",
+            detail,
+            vec![
+                Answer::close("Close"),
+                Answer::new("Look again", move |_, cx| {
+                    this.update(cx, |this, cx| this.find_compilers(cx));
+                })
+                .main(),
+            ],
+            window,
+            cx,
+        );
+    }
+
+    fn start_program(
+        &mut self,
+        program: PathBuf,
+        plan: Plan,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let title = plan
+            .main
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let search = self
+            .compiler(cx)
+            .map(Compiler::library_folders)
+            .unwrap_or_default();
+        let command = Command {
+            program,
+            arguments: plan.arguments.into_iter().map(Into::into).collect(),
+            folder: plan.place,
+            environment: plan
+                .environment
+                .into_iter()
+                .map(|(name, value)| (name.into(), value.into()))
+                .collect(),
+            search,
+        };
+        // A program that runs again takes the place of its last run.
+        let known = self.terminals.iter().position(|terminal| {
+            let terminal = terminal.read(cx);
+            terminal.is_program && terminal.title == title
+        });
+        self.terminal = known.unwrap_or_else(|| {
+            self.add_terminal(title, true, cx);
+            self.terminals.len() - 1
+        });
+        let terminal = self.terminals[self.terminal].clone();
+        let clear = settings(cx).terminal.clear;
+        let started = terminal.update(cx, |terminal, cx| {
+            if clear {
+                terminal.clear(cx);
+            }
+            terminal.start(&command, cx)
+        });
+        if let Err(error) = started {
+            let title = error
+                .blocked
+                .map_or("The program can't start", |reason| reason.title());
+            let detail = match error.blocked {
+                Some(reason) => reason.explanation().to_owned(),
+                None => error.message,
+            };
+            let answers = vec![Answer::close("OK").main()];
+            return ask(title, detail, answers, window, cx);
+        }
+        self.show_panel(Panel::Terminal, cx);
+        terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
+    }
+
+    fn add_terminal(&mut self, title: String, is_program: bool, cx: &mut Context<Self>) {
+        let terminal = cx.new(|cx| TerminalView::new(title, is_program, cx));
+        cx.subscribe(&terminal, |_, _, TerminalEvent::Ended, cx| cx.notify())
+            .detach();
+        self.terminals.push(terminal);
+    }
+
+    pub(super) fn new_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = self.folder.clone().unwrap_or_else(places::home);
+        let mut command = Command::shell(folder);
+        let shell = settings(cx).terminal.shell.clone();
+        if !shell.is_empty() {
+            command.program = shell.into();
+            command.arguments.clear();
+        }
+        let name = command
+            .program
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        self.add_terminal(name, false, cx);
+        self.terminal = self.terminals.len() - 1;
+        let terminal = self.terminals[self.terminal].clone();
+        if let Err(error) = terminal.update(cx, |terminal, cx| terminal.start(&command, cx)) {
+            self.terminals.pop();
+            self.terminal = self.terminals.len().saturating_sub(1);
+            return failed(
+                format!("The terminal can't start: {}", error.message),
+                window,
+                cx,
+            );
+        }
+        self.show_panel(Panel::Terminal, cx);
+        terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
+    }
+
+    pub(super) fn close_terminal(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let terminal = self.terminals.remove(index);
+        terminal.read(cx).stop();
+        if self.terminal > index || self.terminal >= self.terminals.len() {
+            self.terminal = self.terminal.saturating_sub(1);
+        }
+        if self.terminals.is_empty() {
+            self.panel = None;
+        }
+        self.focus_editor(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn running_program(&self, cx: &App) -> Option<&Entity<TerminalView>> {
+        self.terminals.iter().find(|terminal| {
+            let terminal = terminal.read(cx);
+            terminal.is_program && terminal.is_running()
+        })
+    }
+
+    pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
+        self.runner.stop();
+        if let Some(terminal) = self.running_program(cx) {
+            terminal.read(cx).stop();
+        }
+    }
+
+    /// Forgets all compiled files, for the rare case that something is wrong
+    /// with them.
+    pub(super) fn clean_build(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.runner.is_building() {
+            return;
+        }
+        let folder = places::cache().join("build");
+        match fs::remove_dir_all(&folder) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                failed(
+                    format!("The compiled files can't be removed: {error}"),
+                    window,
+                    cx,
+                );
+            }
+            _ => self.run(Goal::Build, window, cx),
+        }
+    }
+
+    pub(super) fn next_problem(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let here = self.place(cx);
+        let mut places: Vec<_> = self
+            .runner
+            .problems
+            .iter()
+            .filter(|problem| problem.line > 0)
+            .collect();
+        places.sort_by_key(|problem| (problem.file.clone(), problem.line, problem.column));
+        let next = here.and_then(|here| {
+            let here = (here.path, here.line, here.column);
+            places
+                .iter()
+                .find(|problem| (problem.file.clone(), problem.line, problem.column) > here)
+        });
+        let Some(problem) = next.or(places.first()).map(|&problem| problem.clone()) else {
+            return tell("No problems. Build or run to look for some.", window, cx);
+        };
+        self.open_problem(&problem, window, cx);
+    }
+
+    pub(super) fn open_problem(
+        &mut self,
+        problem: &Diagnostic,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if problem.line == 0 {
+            return;
+        }
+        self.remember_place(cx);
+        let document: Option<Entity<Document>> = self.open_file(&problem.file, window, cx);
+        if let Some(document) = document {
+            let ours = self
+                .runner
+                .problems
+                .iter()
+                .filter(|other| other.file == problem.file);
+            let ours = ours.cloned().collect();
+            document.update(cx, |document, cx| document.set_problems(ours, cx));
+            document.update(cx, |document, cx| {
+                document.go_to(problem.line, problem.column, window, cx);
+            });
+        }
+    }
+}

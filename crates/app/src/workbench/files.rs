@@ -1,0 +1,813 @@
+//! Opening, saving and closing files.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use clover_workspace::search::{self, Query};
+use clover_workspace::watch::Watch;
+use clover_workspace::{files, save, text};
+use gpui_kit::component::input::RopeExt;
+use gpui_kit::{prelude::*, *};
+
+use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
+use crate::ask::{self, Answer, ask, failed, tell};
+use crate::document::{Document, DocumentEvent, SaveError, Stores};
+use crate::explorer::Explorer;
+use crate::places;
+use crate::preferences::{self, settings};
+
+const C_START: &str =
+    "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello!\\n\");\n    return 0;\n}\n";
+const CPP_START: &str = "#include <iostream>\n\nint main() {\n    std::cout << \"Hello!\\n\";\n}\n";
+const TUTORIAL: &str = include_str!("../../assets/tutorial.c");
+
+impl Workbench {
+    fn untitled_folder() -> PathBuf {
+        places::data().join("untitled")
+    }
+
+    pub(super) fn restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The first argument can be a file or folder to open.
+        let asked = std::env::args_os().nth(1).map(PathBuf::from);
+        let asked = asked.and_then(|path| std::path::absolute(path).ok());
+        let reopen = settings(cx).files.reopen;
+        let folder = match &asked {
+            Some(path) if path.is_dir() => Some(path.clone()),
+            Some(_) => None,
+            None => self
+                .session
+                .folder
+                .clone()
+                .filter(|folder| reopen && folder.is_dir()),
+        };
+        match folder {
+            Some(folder) => self.open_folder(&folder, window, cx),
+            None if asked.is_none() && reopen => self.reopen_tabs(window, cx),
+            None => {}
+        }
+        // Text that was never saved comes back whatever the settings say.
+        for unsaved in cx.global::<Stores>().recovery.all() {
+            if unsaved.path.starts_with(Self::untitled_folder()) {
+                let document = Document::untitled(unsaved.path, &unsaved.text, window, cx);
+                self.add_document(document, window, cx);
+            } else if unsaved.path.is_file() {
+                self.open_file(&unsaved.path, window, cx);
+            } else {
+                // Its file is gone, so the text goes on as a new one.
+                let extension = unsaved
+                    .path
+                    .extension()
+                    .unwrap_or_default()
+                    .to_string_lossy();
+                self.new_untitled(&extension, &unsaved.text, window, cx);
+                if let Some(document) = self.active_document() {
+                    document.read(cx).keep_now(cx);
+                    let _ = cx.global::<Stores>().recovery.forget(&unsaved.path);
+                }
+            }
+        }
+        match asked {
+            Some(path) if path.is_file() => {
+                self.open_file(&path, window, cx);
+            }
+            Some(path) if !path.is_dir() => {
+                let message = format!("There is no file or folder {}.", path.display());
+                window.defer(cx, |window, cx| failed(message, window, cx));
+            }
+            _ => {}
+        }
+        self.update_start_page(cx);
+    }
+
+    fn reopen_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let key = self.folder.clone().unwrap_or_default();
+        let Some(open) = self.session.tabs.get(&key).cloned() else {
+            return;
+        };
+        // New files come back from the recovery folder, not from what was
+        // written there to build them.
+        let is_here = |path: &PathBuf| !path.starts_with(Self::untitled_folder()) && path.is_file();
+        for path in open.files.iter().filter(|path| is_here(path)) {
+            self.open_file(path, window, cx);
+        }
+        if let Some(path) = open.active.filter(is_here) {
+            self.open_file(&path, window, cx);
+        }
+    }
+
+    pub(super) fn update_start_page(&self, cx: &mut Context<Self>) {
+        let exists = |paths: &[PathBuf]| {
+            paths
+                .iter()
+                .filter(|path| path.exists())
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let folders = exists(&self.session.recent_folders);
+        let files = exists(&self.session.recent_files);
+        let has_folder = self.folder.is_some();
+        self.start_page.update(cx, |page, cx| {
+            (page.folders, page.files, page.has_folder) = (folders, files, has_folder);
+            cx.notify();
+        });
+    }
+
+    pub(super) fn open_folder(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_all(window, cx);
+        self.folder = Some(path.to_owned());
+        self.session.opened_folder(path);
+        self.explorer.update(cx, |explorer, cx| {
+            explorer.set_root(Some(path.to_owned()), cx);
+        });
+        self.side = Some(Side::Files);
+        self.watch_folder(path, window, cx);
+        self.list_files(cx);
+        if settings(cx).files.reopen {
+            self.reopen_tabs(window, cx);
+        }
+        self.save_session(cx);
+        self.update_start_page(cx);
+        self.focus_editor(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn close_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_all(window, cx);
+        self.folder = None;
+        self.session.folder = None;
+        (self.watch, self.watching) = (None, None);
+        self.files = Arc::default();
+        self.explorer
+            .update(cx, |explorer, cx| explorer.set_root(None, cx));
+        self.save_session(cx);
+        self.update_start_page(cx);
+        cx.notify();
+    }
+
+    /// Remembers the tabs for the next time and saves what isn't saved. New
+    /// files without a name stay open.
+    fn close_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_session(cx);
+        let mut kept = Vec::new();
+        for document in self.documents() {
+            if document.read(cx).untitled {
+                kept.push(Tab::Document(document));
+            } else {
+                document.read(cx).keep_now(cx);
+            }
+        }
+        self.panes = vec![Pane {
+            tabs: kept,
+            ..Pane::default()
+        }];
+        self.pane = 0;
+        self.back.clear();
+        self.forward.clear();
+        window.focus(&self.focus, cx);
+    }
+
+    fn list_files(&mut self, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let work = cx
+            .background_executor()
+            .spawn(async move { (files::all(&folder, MOST_FILES), folder) });
+        cx.spawn(async move |this, cx| {
+            let (files, folder) = work.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.folder.as_ref() == Some(&folder) {
+                    this.files = Arc::new(files);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn watch_folder(&mut self, folder: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let (sender, changes) = async_channel::unbounded();
+        let watch = Watch::start(folder, move |paths| {
+            let _ = sender.try_send(paths);
+        });
+        self.watch = match watch {
+            Ok(watch) => Some(watch),
+            Err(error) => {
+                tell(
+                    format!("Changes by other programs won't show by themselves: {error}"),
+                    window,
+                    cx,
+                );
+                None
+            }
+        };
+        self.watching = Some(cx.spawn_in(window, async move |this, cx| {
+            while changes.recv().await.is_ok() {
+                cx.background_executor().timer(SETTLE).await;
+                while changes.try_recv().is_ok() {}
+                let done = this.update_in(cx, |this, window, cx| this.files_changed(window, cx));
+                if done.is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+
+    pub(super) fn files_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.list_files(cx);
+        self.explorer.update(cx, Explorer::refresh);
+        self.refresh_documents(window, cx);
+    }
+
+    pub(super) fn refresh_documents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for document in self.documents() {
+            let fine = document.update(cx, |document, cx| document.refresh(window, cx));
+            if !fine {
+                self.ask_about_change(document, window, cx);
+            }
+        }
+    }
+
+    /// Both this app and another program changed a file.
+    fn ask_about_change(
+        &mut self,
+        document: Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use gpui_kit::component::WindowExt;
+        if window.has_active_dialog(cx) {
+            return;
+        }
+        let name = document.read(cx).name();
+        let (keep, take) = (document.clone(), document);
+        ask(
+            format!("{name} also changed outside"),
+            "Another program changed this file while it had unsaved changes here. The version you don't choose stays in the history of the file.",
+            vec![
+                Answer::new("Take the other version", move |window, cx| {
+                    take.update(cx, |document, cx| {
+                        let text = document.source(cx);
+                        let history = &cx.global::<Stores>().history;
+                        let _ = history.record(&document.path, text.as_bytes());
+                        document.reload(window, cx);
+                    });
+                }),
+                Answer::new("Keep mine", move |_, cx| {
+                    keep.update(cx, |document, cx| {
+                        if let Ok(theirs) = std::fs::read(&document.path) {
+                            let history = &cx.global::<Stores>().history;
+                            let _ = history.record(&document.path, &theirs);
+                        }
+                        document.save(true, cx).detach();
+                    });
+                })
+                .main(),
+            ],
+            window,
+            cx,
+        );
+    }
+
+    /// Opens a file or goes to its tab.
+    pub(super) fn open_file(
+        &mut self,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<Document>> {
+        for (pane, tab, document) in self.places_of_documents() {
+            if document.read(cx).path == path {
+                self.activate(pane, tab, window, cx);
+                return Some(document);
+            }
+        }
+        match Document::open(path, window, cx) {
+            Ok(document) => {
+                self.session.opened_file(path);
+                self.add_document(document.clone(), window, cx);
+                Some(document)
+            }
+            Err(error) => {
+                let name = self.short_path(path);
+                failed(format!("{name} can't be opened: {error}"), window, cx);
+                None
+            }
+        }
+    }
+
+    pub(super) fn places_of_documents(&self) -> Vec<(usize, usize, Entity<Document>)> {
+        let mut found = Vec::new();
+        for (pane, tabs) in self.panes.iter().enumerate() {
+            for (tab, content) in tabs.tabs.iter().enumerate() {
+                if let Tab::Document(document) = content {
+                    found.push((pane, tab, document.clone()));
+                }
+            }
+        }
+        found
+    }
+
+    pub(super) fn add_document(
+        &mut self,
+        document: Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.subscribe_in(&document, window, Self::on_document)
+            .detach();
+        cx.observe(&document, |_, _, cx| cx.notify()).detach();
+        self.add_tab(Tab::Document(document), window, cx);
+    }
+
+    pub(super) fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
+        let pane = &mut self.panes[self.pane];
+        let at = if pane.tabs.is_empty() {
+            0
+        } else {
+            pane.active + 1
+        };
+        let at = at.min(pane.tabs.len());
+        pane.tabs.insert(at, tab);
+        self.activate(self.pane, at, window, cx);
+    }
+
+    pub(super) fn activate(
+        &mut self,
+        pane: usize,
+        tab: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.pane = pane;
+        self.panes[pane].active = tab;
+        self.panes[pane].scroll.scroll_to_item(tab);
+        if let Some(document) = self.active_document() {
+            let path = document.read(cx).path.clone();
+            self.explorer
+                .update(cx, |explorer, cx| explorer.reveal(&path, cx));
+        }
+        self.focus_editor(window, cx);
+        self.save_session(cx);
+        cx.notify();
+    }
+
+    fn on_document(
+        &mut self,
+        document: &Entity<Document>,
+        event: &DocumentEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            DocumentEvent::Changed => self.runner.mark_outdated(&document.read(cx).path),
+            DocumentEvent::KeepFailed(error) => ask::not_kept(error, window, cx),
+            DocumentEvent::Saved => {
+                if document.read(cx).path == preferences::path() {
+                    cx.defer_in(window, |_, window, cx| {
+                        for problem in preferences::reload(cx) {
+                            failed(format!("Your settings file: {problem}"), window, cx);
+                        }
+                    });
+                }
+            }
+            DocumentEvent::SaveFailed(SaveError::Untitled) => {}
+            DocumentEvent::SaveFailed(SaveError::ChangedOutside) => {
+                self.ask_about_change(document.clone(), window, cx);
+            }
+            DocumentEvent::SaveFailed(SaveError::Failed(error)) => {
+                let name = document.read(cx).name();
+                failed(
+                    format!(
+                        "{name} can't be saved: {error}. Your text is safe in the app. Try “Save as”."
+                    ),
+                    window,
+                    cx,
+                );
+            }
+        }
+    }
+
+    pub(super) fn new_program(&mut self, cpp: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let (extension, start) = if cpp {
+            ("cpp", CPP_START)
+        } else {
+            ("c", C_START)
+        };
+        self.new_untitled(extension, start, window, cx);
+    }
+
+    pub(super) fn open_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = |command| preferences::shortcut(command, cx).unwrap_or_default();
+        use clover_settings::commands::Command;
+        let text = TUTORIAL
+            .replace("{run}", &keys(Command::Run))
+            .replace("{stop}", &keys(Command::Stop))
+            .replace("{checked}", &keys(Command::RunChecked))
+            .replace("{search}", &keys(Command::Palette));
+        self.new_untitled("c", &text, window, cx);
+    }
+
+    fn new_untitled(
+        &mut self,
+        extension: &str,
+        source: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let taken: Vec<PathBuf> = self
+            .documents()
+            .iter()
+            .map(|document| document.read(cx).path.with_extension(""))
+            .collect();
+        let path = (1..)
+            .map(|number| Self::untitled_folder().join(format!("Untitled-{number}")))
+            .find(|path| !taken.contains(path))
+            .expect("numbers don't end");
+        let path = path.with_extension(extension);
+        let document = Document::untitled(path, source, window, cx);
+        self.add_document(document, window, cx);
+    }
+
+    /// Saves as the user asked for it, so it also tidies up.
+    pub(super) fn save(
+        &mut self,
+        document: &Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if document.read(cx).untitled {
+            self.save_as(document.clone(), false, window, cx);
+        } else {
+            document.update(cx, |document, cx| {
+                document.tidy(window, cx);
+                document.save(false, cx).detach();
+            });
+        }
+    }
+
+    /// Asks for a place. With `close`, the tab closes once it is saved.
+    pub(super) fn save_as(
+        &mut self,
+        document: Entity<Document>,
+        close: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let read = document.read(cx);
+        let folder = match read.path.parent() {
+            Some(folder) if !read.untitled => folder.to_owned(),
+            _ => self.folder.clone().unwrap_or_else(places::home),
+        };
+        let answer = cx.prompt_for_new_path(&folder, Some(&read.name()));
+        cx.spawn_in(window, async move |this, cx| {
+            let path = match answer.await {
+                Ok(Ok(Some(path))) => path,
+                Ok(Err(error)) => {
+                    let _ = this.update_in(cx, |_, window, cx| {
+                        ask::no_file_window(&error, window, cx);
+                    });
+                    return;
+                }
+                _ => return,
+            };
+            let saved = document.update_in(cx, |document, window, cx| {
+                document.save_as(path.clone(), window, cx)
+            });
+            let Ok(saved) = saved else { return };
+            let saved = saved.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if saved {
+                    this.session.opened_file(&path);
+                    this.files_changed(window, cx);
+                    if close {
+                        this.remove_document(&document, window, cx);
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Saves every file that has a name. The answer is whether all worked.
+    pub(super) fn save_all(&mut self, cx: &mut Context<Self>) -> Task<bool> {
+        let mut saves = Vec::new();
+        for document in self.documents() {
+            if !document.read(cx).untitled {
+                saves.push(document.update(cx, |document, cx| document.save(false, cx)));
+            }
+        }
+        cx.spawn(async move |_, _| {
+            let mut fine = true;
+            for save in saves {
+                fine &= save.await;
+            }
+            fine
+        })
+    }
+
+    pub(super) fn close_tab(
+        &mut self,
+        pane: usize,
+        tab: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(content) = self.panes.get(pane).and_then(|pane| pane.tabs.get(tab)) else {
+            return;
+        };
+        let Some(document) = content.document().cloned() else {
+            return self.remove_tab(pane, tab, window, cx);
+        };
+        let read = document.read(cx);
+        if !read.dirty {
+            return self.remove_tab(pane, tab, window, cx);
+        }
+        let saves_itself = settings(cx).files.auto_save != clover_settings::settings::AutoSave::Off;
+        if saves_itself && !read.untitled {
+            let saved = document.update(cx, |document, cx| document.save(false, cx));
+            cx.spawn_in(window, async move |this, cx| {
+                if saved.await {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.remove_document(&document, window, cx);
+                    });
+                }
+            })
+            .detach();
+            return;
+        }
+        self.activate(pane, tab, window, cx);
+        let name = document.read(cx).name();
+        let this = cx.entity();
+        let (dropped, saved, other) = (document.clone(), document, this.clone());
+        ask(
+            format!("Save {name}?"),
+            "Its changes are lost if you don't save them.",
+            vec![
+                Answer::close("Cancel"),
+                Answer::new("Don't save", move |window, cx| {
+                    dropped.update(cx, |document, cx| document.discard(cx));
+                    this.update(cx, |this, cx| this.remove_document(&dropped, window, cx));
+                }),
+                Answer::new("Save", move |window, cx| {
+                    let saved = saved.clone();
+                    other.update(cx, |this, cx| this.save_and_close(saved, window, cx));
+                })
+                .main(),
+            ],
+            window,
+            cx,
+        );
+    }
+
+    fn save_and_close(
+        &mut self,
+        document: Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if document.read(cx).untitled {
+            return self.save_as(document, true, window, cx);
+        }
+        let saved = document.update(cx, |document, cx| {
+            document.tidy(window, cx);
+            document.save(false, cx)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if saved.await {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.remove_document(&document, window, cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn remove_document(
+        &mut self,
+        document: &Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let place = self
+            .places_of_documents()
+            .into_iter()
+            .find(|place| place.2 == *document);
+        if let Some((pane, tab, _)) = place {
+            self.remove_tab(pane, tab, window, cx);
+        }
+    }
+
+    fn remove_tab(&mut self, pane: usize, tab: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let tabs = &mut self.panes[pane];
+        if let Tab::Document(document) = tabs.tabs.remove(tab) {
+            let document = document.read(cx);
+            if !document.untitled {
+                self.closed.push(document.path.clone());
+            }
+        }
+        if tabs.active > tab || tabs.active >= tabs.tabs.len() {
+            tabs.active = tabs.active.saturating_sub(1);
+        }
+        if tabs.tabs.is_empty() && self.panes.len() > 1 {
+            self.panes.remove(pane);
+            self.pane = 0;
+        }
+        self.focus_editor(window, cx);
+        self.save_session(cx);
+        self.update_start_page(cx);
+        cx.notify();
+    }
+
+    pub(super) fn reopen_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        while let Some(path) = self.closed.pop() {
+            if path.is_file() {
+                self.open_file(&path, window, cx);
+                return;
+            }
+        }
+    }
+
+    pub(super) fn moved(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let stores = cx.global::<Stores>().clone();
+        for document in self.documents() {
+            document.update(cx, |document, cx| {
+                let Ok(rest) = document.path.strip_prefix(from) else {
+                    return;
+                };
+                // Joining nothing would add a slash at the end.
+                let path = if rest.as_os_str().is_empty() {
+                    to.to_owned()
+                } else {
+                    to.join(rest)
+                };
+                let _ = stores.recovery.forget(&document.path);
+                let _ = stores.history.renamed(&document.path, &path);
+                document.moved(path, window, cx);
+            });
+        }
+        self.files_changed(window, cx);
+    }
+
+    pub(super) fn deleted(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        for document in self.documents() {
+            if document.read(cx).path.starts_with(path) {
+                document.update(cx, |document, cx| document.discard(cx));
+                self.remove_document(&document, window, cx);
+            }
+        }
+        self.list_files(cx);
+    }
+
+    pub(super) fn split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.panes.len() == 1 && self.panes[0].tabs.len() < 2 {
+            return tell(
+                "Open a second file first. Then one of them can move to the side.",
+                window,
+                cx,
+            );
+        }
+        let pane = &mut self.panes[self.pane];
+        let tab = pane.tabs.remove(pane.active);
+        pane.active = pane.active.min(pane.tabs.len().saturating_sub(1));
+        let emptied = pane.tabs.is_empty();
+        if self.panes.len() == 1 {
+            self.panes.push(Pane::default());
+        }
+        let mut other = 1 - self.pane;
+        self.panes[other].tabs.push(tab);
+        let at = self.panes[other].tabs.len() - 1;
+        if emptied {
+            self.panes.remove(self.pane);
+            other = 0;
+        }
+        self.activate(other, at, window, cx);
+    }
+
+    /// The cursor's place now, before it jumps elsewhere.
+    pub(super) fn remember_place(&mut self, cx: &App) {
+        if let Some(place) = self.place(cx)
+            && self.back.last() != Some(&place)
+        {
+            self.back.push(place);
+            self.forward.clear();
+        }
+    }
+
+    pub(super) fn place(&self, cx: &App) -> Option<Place> {
+        let document = self.active_document()?;
+        let document = document.read(cx);
+        let editor = document.editor()?.read(cx);
+        let line = editor.cursor_position().line;
+        let start = editor.text().line_start_offset(line as usize);
+        Some(Place {
+            path: document.path.clone(),
+            line: line + 1,
+            column: (editor.cursor() - start) as u32 + 1,
+        })
+    }
+
+    pub(super) fn travel(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let now = self.place(cx);
+        let from = if back {
+            &mut self.back
+        } else {
+            &mut self.forward
+        };
+        let Some(place) = from.pop() else { return };
+        let to = if back {
+            &mut self.forward
+        } else {
+            &mut self.back
+        };
+        to.extend(now);
+        if let Some(document) = self.open_file(&place.path, window, cx) {
+            document.update(cx, |document, cx| {
+                document.go_to(place.line, place.column, window, cx);
+            });
+        }
+    }
+
+    /// Changes open files in their editors, where it can be undone, and others on
+    /// the disk, with the version before in their history.
+    pub(super) fn replace_in_files(
+        &mut self,
+        query: &Query,
+        replacement: &str,
+        paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok(expression) = query.compile() else {
+            return;
+        };
+        let count = paths.len();
+        let (query, replacement) = (query.clone(), replacement.to_owned());
+        let this = cx.entity();
+        let act = move |window: &mut Window, cx: &mut App| {
+            this.update(cx, |this, cx| {
+                let stores = cx.global::<Stores>().clone();
+                let mut failures = Vec::new();
+                let new =
+                    |text: &str| search::replace(&expression, text, &replacement, query.pattern);
+                for path in &paths {
+                    let open = this
+                        .documents()
+                        .into_iter()
+                        .find(|document| document.read(cx).path == *path);
+                    if let Some(document) = open {
+                        document.update(cx, |document, cx| {
+                            let text = new(&document.source(cx));
+                            document.set_text(text, window, cx);
+                        });
+                        continue;
+                    }
+                    let change = || -> std::io::Result<()> {
+                        let bytes = std::fs::read(path)?;
+                        let Some(read) = text::decode(&bytes) else {
+                            return Ok(());
+                        };
+                        stores.history.record(path, &bytes)?;
+                        let after = text::encode(&new(&read.source), &read.format);
+                        save::write(path, &after)?;
+                        stores.history.record(path, &after)
+                    };
+                    if let Err(error) = change() {
+                        failures.push(format!("{}: {error}", this.short_path(path)));
+                    }
+                }
+                if failures.is_empty() {
+                    tell(format!("Replaced in {count} files"), window, cx);
+                } else {
+                    failed(
+                        format!("These files didn't change. {}", failures.join(", ")),
+                        window,
+                        cx,
+                    );
+                }
+                this.search.update(cx, |search, cx| search.search(cx));
+            });
+        };
+        let title = if count == 1 {
+            "Replace in 1 file?".to_owned()
+        } else {
+            format!("Replace in {count} files?")
+        };
+        ask(
+            title,
+            "Open files can be undone in the editor. The earlier versions of all files stay in their history.",
+            vec![
+                Answer::close("Cancel"),
+                Answer::new("Replace all", act).main(),
+            ],
+            window,
+            cx,
+        );
+    }
+}

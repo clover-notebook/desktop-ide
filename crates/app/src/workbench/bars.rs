@@ -1,0 +1,325 @@
+//! The bars around the work: the title with the menus, the side and the status.
+
+use clover_settings::commands::Command;
+use clover_toolchain::diagnostics::Severity;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::{Sizable, TitleBar};
+use gpui_kit::{prelude::*, *};
+
+use super::commands::menus;
+use super::run::State;
+use super::{Panel, Side, Workbench, is_on};
+use crate::document::Content;
+use crate::look::{c, look, u};
+use crate::palette::is_available;
+use crate::preferences::{Do, settings, shortcut};
+use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
+
+fn send(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
+    move |_, window, cx| window.dispatch_action(Box::new(Do(command)), cx)
+}
+
+impl Workbench {
+    pub(super) fn render_title_bar(&self, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let this = cx.entity();
+        // A Mac has its menus at the top of the screen.
+        let bar = (!cfg!(target_os = "macos")).then(|| {
+            row()
+                .gap(u(1.))
+                .children(menus().into_iter().map(|(group, commands)| {
+                    let this = this.clone();
+                    Button::new(group.label())
+                        .ghost()
+                        .small()
+                        .label(group.label())
+                        .text_size(u(13.))
+                        .text_color(c(look.soft))
+                        .dropdown_menu(move |mut menu, _, cx| {
+                            for command in &commands {
+                                menu = match command {
+                                    None => menu.separator(),
+                                    Some(command) if !is_available(*command) => menu,
+                                    Some(command) => {
+                                        let on = is_on(this.read(cx), *command, cx);
+                                        menu.item(
+                                            PopupMenuItem::new(command.label())
+                                                .checked(on)
+                                                .action(Box::new(Do(*command))),
+                                        )
+                                    }
+                                };
+                            }
+                            menu
+                        })
+                }))
+        });
+        let keys = shortcut(Command::Palette, cx).unwrap_or_default();
+        let hover = c(look.hover);
+        let search = row()
+            .id("search-everything")
+            .role(Role::Button)
+            .aria_label("Search everything")
+            .h(u(29.))
+            .w(u(270.))
+            .min_w(u(60.))
+            .px(u(10.))
+            .gap(u(8.))
+            .rounded(u(8.))
+            .overflow_hidden()
+            .bg(c(look.field))
+            .border_1()
+            .border_color(c(look.edge))
+            .hover(move |style| style.bg(hover))
+            .child(icon("search", 14., look.muted))
+            .child(text("Search everything", 12.5, look.muted).flex_1())
+            .child(text(keys, 11., look.hint))
+            .on_click(send(Command::Palette));
+        TitleBar::new()
+            .h(u(46.))
+            .bg(c(look.bar))
+            .border_color(c(look.edge))
+            .child(
+                row()
+                    .size_full()
+                    .gap(u(10.))
+                    .pr(u(8.))
+                    .child(logo(23., cx))
+                    .children(bar)
+                    .child(div().flex_1())
+                    .child(search)
+                    .child(div().flex_1())
+                    .child(self.render_run(cx)),
+            )
+            .into_any_element()
+    }
+
+    fn render_run(&self, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let button = if self.runner.is_building() || self.running_program(cx).is_some() {
+            let words = if self.runner.is_building() {
+                "Building"
+            } else {
+                "Stop"
+            };
+            let stop = shortcut(Command::Stop, cx).unwrap_or_default();
+            row()
+                .id("stop")
+                .role(Role::Button)
+                .aria_label("Stop")
+                .tooltip(hint(format!("Stop  ({stop})")))
+                .h(u(30.))
+                .px(u(14.))
+                .gap(u(8.))
+                .flex_none()
+                .rounded(u(8.))
+                .bg(c(look.bad).opacity(0.16))
+                .child(icon("square", 12., look.bad))
+                .child(text(words, 13., look.bad).font_weight(FontWeight::SEMIBOLD))
+                .on_click(send(Command::Stop))
+        } else {
+            let run = shortcut(Command::Run, cx).unwrap_or_default();
+            main_button("run", "play", "Run", cx)
+                .tooltip(hint(format!("Build and run  ({run})")))
+                .on_click(send(Command::Run))
+        };
+        row()
+            .gap(u(6.))
+            .flex_none()
+            .child(command_button("shield-check", Command::RunChecked, cx))
+            .child(button)
+            .into_any_element()
+    }
+
+    pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let side = |sign: &'static str, words: &'static str, side: Side, cx: &mut Context<Self>| {
+            let on = self.side == Some(side);
+            rail_button(sign, words, on, cx).on_click(cx.listener(move |this, _, window, cx| {
+                this.side = if this.side == Some(side) {
+                    None
+                } else {
+                    Some(side)
+                };
+                this.focus_mode = false;
+                if this.side == Some(Side::Search) {
+                    this.search
+                        .update(cx, |search, cx| search.focus(None, window, cx));
+                }
+                cx.notify();
+            }))
+        };
+        let files = side("files", "Files", Side::Files, cx);
+        let search = side("search", "Search in all files", Side::Search, cx);
+        let problems = rail_button(
+            "list-checks",
+            "Problems",
+            self.panel == Some(Panel::Problems),
+            cx,
+        )
+        .on_click(send(Command::Problems));
+        let terminal = rail_button(
+            "square-terminal",
+            "Terminal",
+            self.panel == Some(Panel::Terminal),
+            cx,
+        )
+        .on_click(send(Command::ToggleTerminal));
+        let themes = rail_button("palette", "Choose a theme", false, cx)
+            .on_click(send(Command::ChooseTheme));
+        let settings =
+            rail_button("settings", "Settings", false, cx).on_click(send(Command::Settings));
+        column()
+            .w(u(50.))
+            .h_full()
+            .flex_none()
+            .items_center()
+            .py(u(8.))
+            .gap(u(4.))
+            .bg(c(look.rail))
+            .border_r_1()
+            .border_color(c(look.edge))
+            .child(files)
+            .child(search)
+            .child(problems)
+            .child(terminal)
+            .child(div().flex_1())
+            .child(themes)
+            .child(settings)
+            .into_any_element()
+    }
+
+    pub(super) fn render_status_bar(&self, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let word = |words: String| text(words, 12., look.muted);
+        let errors = self.runner.count(Severity::Error);
+        let warnings = self.runner.count(Severity::Warning);
+        let problems = row()
+            .id("problem-count")
+            .role(Role::Button)
+            .aria_label(format!("{errors} errors, {warnings} warnings"))
+            .gap(u(5.))
+            .child(icon(
+                "circle-x",
+                13.,
+                if errors > 0 { look.bad } else { look.muted },
+            ))
+            .child(word(errors.to_string()))
+            .child(icon(
+                "triangle-alert",
+                13.,
+                if warnings > 0 { look.warn } else { look.muted },
+            ))
+            .child(word(warnings.to_string()))
+            .on_click(send(Command::Problems));
+        let compiler = match (&self.runner.compilers, self.compiler(cx)) {
+            (None, _) => "Looking for the compiler".to_owned(),
+            (_, Some(compiler)) => compiler.name(),
+            (_, None) => "No compiler".to_owned(),
+        };
+        let (state, color) = match &self.runner.state {
+            State::Idle => (None, look.muted),
+            State::Building => (Some("Building…".to_owned()), look.accent),
+            State::Done(words, good) => (
+                Some(words.clone()),
+                if *good { look.accent } else { look.bad },
+            ),
+        };
+        let mut file = row().gap(u(16.));
+        if let Some(document) = self.active_document() {
+            let document = document.read(cx);
+            if let Content::Text(editor) = &document.content {
+                let editor = editor.read(cx);
+                let position = editor.cursor_position();
+                let tabs = document.tabs;
+                let kind = if tabs.hard_tabs { "Tabs" } else { "Spaces" };
+                let indentation = format!("{kind}: {}", tabs.tab_size);
+                let options = &settings(cx).build.options;
+                let language = match document.language {
+                    "c" => options.c_standard.label(),
+                    "cpp" => options.cpp_standard.label(),
+                    "cmake" => "CMake",
+                    "make" => "Makefile",
+                    "json" => "JSON",
+                    "markdown" => "Markdown",
+                    "bash" => "Shell",
+                    "python" => "Python",
+                    "yaml" => "YAML",
+                    "toml" => "TOML",
+                    _ => "Text",
+                };
+                let place = row()
+                    .id("place")
+                    .role(Role::Button)
+                    .aria_label("Go to line")
+                    .child(word(format!(
+                        "Line {}, column {}",
+                        position.line + 1,
+                        position.character + 1
+                    )))
+                    .on_click(send(Command::GoToLine));
+                file = file
+                    .child(place)
+                    .child(word(indentation))
+                    .child(word(document.format.encoding.name().to_owned()))
+                    .child(word(document.format.line_ending.name().to_owned()))
+                    .child(word(language.to_owned()));
+            }
+        }
+        row()
+            .h(u(27.))
+            .flex_none()
+            .px(u(14.))
+            .gap(u(16.))
+            .overflow_hidden()
+            .bg(c(look.bar))
+            .border_t_1()
+            .border_color(c(look.edge))
+            .child(problems)
+            .child(
+                row()
+                    .id("compiler")
+                    .role(Role::Button)
+                    .aria_label("Compiler")
+                    .gap(u(6.))
+                    .child(icon("hammer", 12., look.muted))
+                    .child(word(compiler))
+                    .on_click(send(Command::Settings)),
+            )
+            .children(state.map(|words| text(words, 12., color)))
+            .child(div().flex_1())
+            .child(file)
+            .into_any_element()
+    }
+}
+
+fn rail_button(sign: &'static str, words: &'static str, on: bool, cx: &App) -> Stateful<Div> {
+    let look = look(cx);
+    let hover = c(look.hover);
+    let accent = c(look.accent);
+    row()
+        .id(words)
+        .role(Role::Button)
+        .aria_label(words)
+        .tooltip(hint(words))
+        .relative()
+        .justify_center()
+        .size(u(38.))
+        .flex_none()
+        .rounded(u(9.))
+        .when(on, |button| {
+            button.bg(accent.opacity(0.13)).child(
+                div()
+                    .absolute()
+                    .left(u(-6.))
+                    .top(u(9.))
+                    .w(u(3.))
+                    .h(u(20.))
+                    .rounded(u(2.))
+                    .bg(accent),
+            )
+        })
+        .when(!on, |button| button.hover(move |style| style.bg(hover)))
+        .child(icon(sign, 19., if on { look.accent } else { look.muted }))
+}

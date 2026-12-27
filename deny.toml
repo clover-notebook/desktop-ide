@@ -1,6 +1,15 @@
 # Checked with `cargo deny check`. See docs/book/6-licenses.md.
 
 [graph]
+# The systems that the app is made for. The toolkit has parts for others.
+targets = [
+  "x86_64-pc-windows-msvc",
+  "aarch64-pc-windows-msvc",
+  "x86_64-apple-darwin",
+  "aarch64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+]
 all-features = false
 
 [licenses]
@@ -21,6 +30,13 @@ allow = [
   "Zlib",
 ]
 confidence-threshold = 0.9
+exceptions = [
+  # Used while building only, and never changed by us.
+  { allow = ["MPL-2.0"], crate = "cbindgen" },
+  { allow = ["MPL-2.0"], crate = "option-ext" },
+  # Counted for a mix of systems that no build has: `cargo tree` doesn't list it.
+  { allow = ["MPL-2.0"], crate = "dwrote" },
+]
 
 [bans]
 multiple-versions = "allow"

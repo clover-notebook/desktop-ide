@@ -1,0 +1,495 @@
+//! The open files with their tabs, and the panel below them.
+
+use clover_settings::commands::Command;
+use gpui_kit::component::input::Editor;
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use gpui_kit::component::resizable::{h_resizable, resizable_panel};
+use gpui_kit::{prelude::*, *};
+
+use super::{Panel, Tab, Workbench};
+use crate::document::{Content, Document};
+use crate::look::{c, look, u};
+use crate::minimap::minimap;
+use crate::preferences::settings;
+use crate::widgets::{column, command_button, file_icon, icon, icon_button, row, text};
+
+/// A tab that is being moved.
+#[derive(Clone)]
+struct Moving {
+    pane: usize,
+    tab: usize,
+    name: SharedString,
+}
+
+impl Render for Moving {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = look(cx);
+        row()
+            .h(u(32.))
+            .px(u(13.))
+            .rounded(u(8.))
+            .bg(c(look.panel))
+            .border_1()
+            .border_color(c(look.line))
+            .child(text(self.name.clone(), 13., look.fg))
+    }
+}
+
+impl Workbench {
+    pub(super) fn render_panes(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.panes.len() == 1 {
+            return self.render_pane(0, window, cx);
+        }
+        let panes: Vec<_> = (0..self.panes.len())
+            .map(|pane| resizable_panel().child(self.render_pane(pane, window, cx)))
+            .collect();
+        h_resizable("panes").children(panes).into_any_element()
+    }
+
+    fn render_pane(&mut self, pane: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let tabs = &self.panes[pane];
+        let content = match tabs.tabs.get(tabs.active) {
+            None => return self.start_page.clone().into_any_element(),
+            Some(Tab::Settings(view)) => view.clone().into_any_element(),
+            Some(Tab::Document(document)) => self.render_document(pane, document, cx),
+        };
+        column()
+            .id(("pane", pane))
+            .size_full()
+            .bg(c(look(cx).bg))
+            .capture_any_mouse_down(cx.listener(move |this, _, _, cx| {
+                if this.pane != pane {
+                    this.pane = pane;
+                    cx.notify();
+                }
+            }))
+            .child(self.render_tabs(pane, cx))
+            .child(div().flex_1().min_h_0().child(content))
+            .into_any_element()
+    }
+
+    fn render_tabs(&self, pane: usize, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let tabs = &self.panes[pane];
+        let shown = tabs.tabs.iter().enumerate().map(|(index, tab)| {
+            let (name, dirty) = match tab {
+                Tab::Document(document) => {
+                    let document = document.read(cx);
+                    (document.name(), document.dirty)
+                }
+                Tab::Settings(_) => ("Settings".to_owned(), false),
+            };
+            self.render_tab(pane, index, name, dirty, cx)
+        });
+        let shown: Vec<_> = shown.collect();
+        let accent = c(look.accent);
+        row()
+            .h(u(38.))
+            .flex_none()
+            .bg(c(look.bar))
+            .border_b_1()
+            .border_color(c(look.edge))
+            .child(
+                row()
+                    .id(("tabs", pane))
+                    .role(Role::TabList)
+                    .h_full()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_x_scroll()
+                    .track_scroll(&tabs.scroll)
+                    .children(shown)
+                    // Beside the last tab.
+                    .child(
+                        div()
+                            .id(("after-tabs", pane))
+                            .flex_1()
+                            .h_full()
+                            .min_w(u(30.))
+                            .drag_over::<Moving>(move |style, _, _, _| {
+                                style.bg(accent.opacity(0.1))
+                            })
+                            .on_drop(cx.listener(move |this, moving: &Moving, window, cx| {
+                                let last = this.panes[pane].tabs.len();
+                                this.move_tab(moving, pane, last, window, cx);
+                            })),
+                    ),
+            )
+            .child(
+                row()
+                    .px(u(6.))
+                    .child(command_button("columns-2", Command::SplitEditor, cx)),
+            )
+            .into_any_element()
+    }
+
+    fn render_tab(
+        &self,
+        pane: usize,
+        index: usize,
+        name: String,
+        dirty: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let look = look(cx).clone();
+        let active = self.panes[pane].active == index;
+        let front = active && self.pane == pane;
+        let sign = match self.panes[pane].tabs[index] {
+            Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
+            _ => file_icon(&name, 15., cx),
+        };
+        let hover = c(look.hover);
+        let accent = c(look.accent);
+        let this = cx.entity();
+        let moving = Moving {
+            pane,
+            tab: index,
+            name: name.clone().into(),
+        };
+        let close = div()
+            .id(("close", index))
+            .group("close")
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(u(20.))
+            .rounded(u(5.))
+            .role(Role::Button)
+            .aria_label(format!("Close {name}"))
+            .hover(move |style| style.bg(hover))
+            .map(|button| {
+                if dirty {
+                    // A dot for unsaved text, which turns into the cross.
+                    button
+                        .child(
+                            div()
+                                .size(u(8.))
+                                .rounded_full()
+                                .bg(c(look.soft))
+                                .group_hover("close", |style| style.hidden()),
+                        )
+                        .child(
+                            div()
+                                .hidden()
+                                .group_hover("close", |style| style.flex())
+                                .child(icon("x", 13., look.fg)),
+                        )
+                } else {
+                    button.child(icon("x", 13., look.hint))
+                }
+            })
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.close_tab(pane, index, window, cx);
+            }));
+        row()
+            .id(("tab", index))
+            .role(Role::Tab)
+            .aria_label(name.clone())
+            .relative()
+            .h_full()
+            .flex_none()
+            .pl(u(13.))
+            .pr(u(7.))
+            .gap(u(8.))
+            .border_r_1()
+            .border_color(c(look.edge))
+            .when(active, |tab| tab.bg(c(look.bg)))
+            .when(!active, |tab| tab.hover(move |style| style.bg(hover)))
+            .when(front, |tab| {
+                tab.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(u(2.))
+                        .bg(accent),
+                )
+            })
+            .child(sign)
+            .child(text(name, 13., if active { look.fg } else { look.muted }))
+            .child(close)
+            .on_click(
+                cx.listener(move |this, _, window, cx| this.activate(pane, index, window, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |this, _, window, cx| this.close_tab(pane, index, window, cx)),
+            )
+            .on_drag(moving, |moving, _, _, cx| cx.new(|_| moving.clone()))
+            .drag_over::<Moving>(move |style, _, _, _| style.bg(accent.opacity(0.18)))
+            .on_drop(cx.listener(move |this, moving: &Moving, window, cx| {
+                this.move_tab(moving, pane, index, window, cx);
+            }))
+            .context_menu(move |menu, _, _| {
+                type Act = fn(&mut Workbench, usize, usize, &mut Window, &mut Context<Workbench>);
+                let item = |words: &'static str, act: Act| {
+                    let this = this.clone();
+                    PopupMenuItem::new(words).on_click(move |_, window, cx| {
+                        this.update(cx, |this, cx| act(this, pane, index, window, cx));
+                    })
+                };
+                menu.item(item("Close", |this, pane, tab, window, cx| {
+                    this.close_tab(pane, tab, window, cx);
+                }))
+                .item(item("Close the others", |this, pane, tab, window, cx| {
+                    for other in (0..this.panes[pane].tabs.len()).rev() {
+                        if other != tab {
+                            this.close_tab(pane, other, window, cx);
+                        }
+                    }
+                }))
+                .item(item("Open to the side", |this, pane, tab, window, cx| {
+                    this.activate(pane, tab, window, cx);
+                    this.split(window, cx);
+                }))
+                .separator()
+                .item(item("Copy path", |this, pane, tab, _, cx| {
+                    if let Some(document) = this.panes[pane].tabs[tab].document() {
+                        let path = document.read(cx).path.to_string_lossy().into_owned();
+                        cx.write_to_clipboard(ClipboardItem::new_string(path));
+                    }
+                }))
+                .item(item(
+                    "Show in the file manager",
+                    |this, pane, tab, _, cx| {
+                        if let Some(document) = this.panes[pane].tabs[tab].document() {
+                            cx.reveal_path(&document.read(cx).path);
+                        }
+                    },
+                ))
+            })
+            .into_any_element()
+    }
+
+    fn move_tab(
+        &mut self,
+        from: &Moving,
+        pane: usize,
+        to: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // The tabs may have changed since the drag began.
+        if self
+            .panes
+            .get(from.pane)
+            .is_none_or(|tabs| from.tab >= tabs.tabs.len())
+        {
+            return;
+        }
+        let tab = self.panes[from.pane].tabs.remove(from.tab);
+        let to = to.min(self.panes[pane].tabs.len());
+        self.panes[pane].tabs.insert(to, tab);
+        let left = &mut self.panes[from.pane];
+        left.active = left.active.min(left.tabs.len().saturating_sub(1));
+        let mut pane = pane;
+        if left.tabs.is_empty() && self.panes.len() > 1 {
+            self.panes.remove(from.pane);
+            pane = 0;
+        }
+        self.activate(pane, to, window, cx);
+    }
+
+    fn render_document(&self, pane: usize, document: &Entity<Document>, cx: &App) -> AnyElement {
+        let look = look(cx);
+        let read = document.read(cx);
+        let content = match &read.content {
+            Content::Text(editor) => {
+                let map = settings(cx).editor.minimap.then(|| minimap(editor, cx));
+                row()
+                    .items_stretch()
+                    .size_full()
+                    .child(
+                        div().flex_1().min_w_0().h_full().child(
+                            Editor::new(editor)
+                                .appearance(false)
+                                .bordered(false)
+                                .font(look.code_font.clone())
+                                .h_full()
+                                .aria_label(read.name()),
+                        ),
+                    )
+                    .children(map)
+                    .into_any_element()
+            }
+            Content::Image => row()
+                .size_full()
+                .p(u(30.))
+                .justify_center()
+                .child(
+                    img(read.path.clone())
+                        .max_w_full()
+                        .max_h_full()
+                        .object_fit(ObjectFit::ScaleDown),
+                )
+                .into_any_element(),
+            Content::Other(size) => column()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .gap(u(8.))
+                .child(icon("file", 32., look.hint))
+                .child(text("This file is not text", 14., look.fg))
+                .child(text(format!("{size} bytes"), 12.5, look.muted))
+                .into_any_element(),
+        };
+        let where_ = if read.untitled {
+            "Not saved yet".to_owned()
+        } else {
+            self.short_path(&read.path)
+        };
+        let parts: Vec<_> = where_.split('/').filter(|part| !part.is_empty()).collect();
+        let mut path = row()
+            .id(("path", pane))
+            .h(u(27.))
+            .flex_none()
+            .px(u(16.))
+            .gap(u(5.))
+            .overflow_hidden();
+        for (index, part) in parts.iter().enumerate() {
+            if index > 0 {
+                path = path.child(icon("chevron-right", 11., look.hint));
+            }
+            path = path.child(text((*part).to_owned(), 12., look.muted));
+        }
+        column()
+            .size_full()
+            .child(path)
+            .child(div().flex_1().min_h_0().child(content))
+            .into_any_element()
+    }
+
+    pub(super) fn render_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let terminals = self.terminals.iter().enumerate().map(|(index, terminal)| {
+            let terminal = terminal.read(cx);
+            let active = self.panel == Some(Panel::Terminal) && self.terminal == index;
+            let sign = if terminal.is_program {
+                "play"
+            } else {
+                "square-terminal"
+            };
+            let color = if terminal.is_running() {
+                look.accent
+            } else {
+                look.muted
+            };
+            let close = icon_button(("close-terminal", index), "x", "Close", cx)
+                .size(u(18.))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.close_terminal(index, window, cx);
+                }));
+            self.panel_tab(("terminal-tab", index).into(), active, cx)
+                .child(icon(sign, 12., color))
+                .child(text(
+                    terminal.title.clone(),
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .child(close)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.terminal = index;
+                    this.show_panel(Panel::Terminal, cx);
+                    let terminal = this.terminals[index].clone();
+                    terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
+                }))
+        });
+        let terminals: Vec<_> = terminals.collect();
+        let active = self.panel == Some(Panel::Problems);
+        let count = self.runner.problems.len();
+        let problems = self
+            .panel_tab("problems-tab".into(), active, cx)
+            .child(text(
+                "Problems",
+                12.5,
+                if active { look.fg } else { look.muted },
+            ))
+            .when(count > 0, |tab| {
+                tab.child(div().px(u(6.)).rounded(u(8.)).bg(c(look.hover)).child(text(
+                    count.to_string(),
+                    11.,
+                    look.soft,
+                )))
+            })
+            .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Problems, cx)));
+        let hide = icon_button("hide-panel", "chevron-down", "Hide this panel", cx).on_click(
+            cx.listener(|this, _, window, cx| {
+                this.panel = None;
+                this.focus_editor(window, cx);
+                cx.notify();
+            }),
+        );
+        let content = match (self.panel, self.terminals.get(self.terminal)) {
+            (Some(Panel::Terminal), Some(terminal)) => terminal.clone().into_any_element(),
+            (Some(Panel::Terminal), None) => row()
+                .size_full()
+                .justify_center()
+                .child(text(
+                    "Run a program, or open a terminal with +",
+                    13.,
+                    look.muted,
+                ))
+                .into_any_element(),
+            _ => self.render_problems(cx),
+        };
+        column()
+            .size_full()
+            .bg(c(look.bg))
+            .border_t_1()
+            .border_color(c(look.edge))
+            .child(
+                row()
+                    .h(u(35.))
+                    .flex_none()
+                    .px(u(8.))
+                    .bg(c(look.side))
+                    .border_b_1()
+                    .border_color(c(look.edge))
+                    .child(problems)
+                    .child(
+                        row()
+                            .id("terminal-tabs")
+                            .h_full()
+                            .min_w_0()
+                            .overflow_x_scroll()
+                            .children(terminals),
+                    )
+                    .child(command_button("plus", Command::NewTerminal, cx))
+                    .child(div().flex_1())
+                    .child(hide),
+            )
+            .child(div().flex_1().min_h_0().child(content))
+            .into_any_element()
+    }
+
+    fn panel_tab(&self, id: ElementId, active: bool, cx: &App) -> Stateful<Div> {
+        let look = look(cx);
+        row()
+            .id(id)
+            .role(Role::Tab)
+            .relative()
+            .h_full()
+            .flex_none()
+            .px(u(10.))
+            .gap(u(7.))
+            .when(active, |tab| {
+                tab.child(
+                    div()
+                        .absolute()
+                        .bottom_0()
+                        .left(u(8.))
+                        .right(u(8.))
+                        .h(u(2.))
+                        .rounded(u(1.))
+                        .bg(c(look.accent)),
+                )
+            })
+    }
+}

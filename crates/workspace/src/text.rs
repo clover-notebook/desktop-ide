@@ -11,6 +11,16 @@ pub enum LineEnding {
     Windows,
 }
 
+impl LineEnding {
+    /// What editors usually call it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Unix => "LF",
+            Self::Windows => "CRLF",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Encoding {
     #[default]

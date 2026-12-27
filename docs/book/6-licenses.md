@@ -16,7 +16,7 @@ Very little. All the parts we include must have a permissive license: free for a
 | Apache 2.0                     | GPUI, GPUI Kit, many Rust packages | Keep the notice. Also protects against patent claims  |
 | Apache 2.0 with LLVM exception | Clang, LLD, clangd, LLDB, libc++   | The same, and nothing at all for programs you compile |
 | Unicode, CC0, Boost            | Small packages                     | Keep the notice, or nothing                           |
-| MPL 2.0                        | One small package of the toolkit   | Publish changes to those files only. We make none     |
+| MPL 2.0                        | Two tools used only while building | Publish changes to those files only. We make none     |
 
 ## Rules we set
 

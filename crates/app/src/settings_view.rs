@@ -1,0 +1,565 @@
+//! The settings, in groups with a search. Every change counts at once.
+
+use clover_settings::commands::Command;
+use clover_settings::settings::{AutoSave, Motion, Settings as Values, ZOOMS};
+use clover_settings::shortcuts::{ShortcutSet, display};
+use clover_settings::themes;
+use clover_toolchain::compiler::Compiler;
+use clover_toolchain::options::{CStandard, CppStandard, Optimization, Strictness};
+use gpui_kit::component::group_box::GroupBoxVariant;
+use gpui_kit::component::setting::{
+    NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, Settings,
+    SettingsState,
+};
+use gpui_kit::{prelude::*, *};
+
+use crate::look::{c, look, u, zoom};
+use crate::palette::is_available;
+use crate::preferences::{self, change, settings};
+use crate::widgets::{column, heading, quiet_button, row, text};
+
+/// The pages, in the order of the list.
+#[derive(Clone, Copy)]
+pub enum Page {
+    Appearance,
+    Shortcuts = 5,
+}
+
+pub struct SettingsView {
+    state: Entity<SettingsState>,
+    pub compilers: Vec<Compiler>,
+}
+
+fn switch(
+    title: &'static str,
+    detail: &'static str,
+    get: fn(&Values) -> bool,
+    set: fn(&mut Values, bool),
+) -> SettingItem {
+    let field = SettingField::switch(
+        move |cx| get(settings(cx)),
+        move |on, cx| change(cx, |values| set(values, on)),
+    );
+    let field = field.default_value(get(&Values::default()));
+    item(title, detail, field)
+}
+
+fn item<F>(title: &'static str, detail: &'static str, field: F) -> SettingItem
+where
+    F: gpui_kit::component::setting::AnySettingField + 'static,
+{
+    let item = SettingItem::new(title, field);
+    if detail.is_empty() {
+        item
+    } else {
+        item.description(detail)
+    }
+}
+
+fn number(
+    title: &'static str,
+    detail: &'static str,
+    (min, max, step): (f64, f64, f64),
+    get: fn(&Values) -> f64,
+    set: fn(&mut Values, f64),
+) -> SettingItem {
+    let field = SettingField::number_input(
+        NumberFieldOptions { min, max, step },
+        move |cx| get(settings(cx)),
+        move |value, cx| change(cx, |values| set(values, value)),
+    );
+    let field = field.default_value(get(&Values::default()));
+    item(title, detail, field)
+}
+
+/// One of a few values. The list shows their labels.
+fn choice<T: Copy + PartialEq + 'static>(
+    title: &'static str,
+    detail: &'static str,
+    values: Vec<(T, String)>,
+    get: fn(&Values) -> T,
+    set: fn(&mut Values, T),
+) -> SettingItem {
+    let options = values
+        .iter()
+        .enumerate()
+        .map(|(index, (_, label))| (index.to_string().into(), label.clone().into()))
+        .collect();
+    let values: Vec<T> = values.into_iter().map(|(value, _)| value).collect();
+    let index_of = move |values: &[T], wanted: T| -> SharedString {
+        let index = values.iter().position(|value| *value == wanted);
+        index.unwrap_or(0).to_string().into()
+    };
+    let default = index_of(&values, get(&Values::default()));
+    let known = values.clone();
+    let field = SettingField::scrollable_dropdown(
+        options,
+        move |cx| index_of(&known, get(settings(cx))),
+        move |index: SharedString, cx| {
+            let value = index
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| values.get(index));
+            if let Some(&value) = value {
+                change(cx, |settings| set(settings, value));
+            }
+        },
+    );
+    item(title, detail, field.default_value(default))
+}
+
+/// A word list of the settings, such as folders, with commas between them.
+fn list(
+    title: &'static str,
+    detail: &'static str,
+    get: fn(&mut Values) -> &mut Vec<String>,
+) -> SettingItem {
+    let field = SettingField::input(
+        move |cx| get(&mut settings(cx).clone()).join(", ").into(),
+        move |text: SharedString, cx| {
+            let words = text
+                .split(',')
+                .map(str::trim)
+                .filter(|word| !word.is_empty());
+            let words = words.map(str::to_owned).collect();
+            change(cx, |values| *get(values) = words);
+        },
+    );
+    item(title, detail, field.default_value(""))
+}
+
+fn labels<T: Copy>(all: &[T], label: fn(T) -> &'static str) -> Vec<(T, String)> {
+    all.iter()
+        .map(|&value| (value, label(value).to_owned()))
+        .collect()
+}
+
+fn theme_choice(
+    title: &'static str,
+    dark: Option<bool>,
+    get: fn(&Values) -> &String,
+    set: fn(&mut Values, String),
+) -> SettingItem {
+    let options = themes::all()
+        .iter()
+        .filter(|theme| dark.is_none_or(|dark| theme.dark == dark))
+        .map(|theme| (theme.id.clone().into(), theme.name.clone().into()))
+        .collect();
+    let field = SettingField::scrollable_dropdown(
+        options,
+        move |cx| get(settings(cx)).clone().into(),
+        move |id: SharedString, cx| change(cx, |values| set(values, id.to_string())),
+    );
+    item(
+        title,
+        "",
+        field.default_value(get(&Values::default()).clone()),
+    )
+}
+
+fn appearance() -> SettingPage {
+    let theme = SettingGroup::new()
+        .title("Theme")
+        .item(switch(
+            "Follow the system",
+            "Light by day and dark by night, if your system does that.",
+            |values| values.appearance.follow_system,
+            |values, on| values.appearance.follow_system = on,
+        ))
+        .item(theme_choice(
+            "Light theme",
+            Some(false),
+            |values| &values.appearance.light_theme,
+            |values, id| values.appearance.light_theme = id,
+        ))
+        .item(theme_choice(
+            "Dark theme",
+            Some(true),
+            |values| &values.appearance.dark_theme,
+            |values, id| values.appearance.dark_theme = id,
+        ))
+        .item(theme_choice(
+            "Theme without the system",
+            None,
+            |values| &values.appearance.theme,
+            |values, id| values.appearance.theme = id,
+        ));
+    let zooms = ZOOMS
+        .iter()
+        .map(|&zoom| (zoom, format!("{zoom} %")))
+        .collect();
+    let window = SettingGroup::new()
+        .title("Window")
+        .item(choice(
+            "Size of everything",
+            "",
+            zooms,
+            |values| values.appearance.zoom,
+            |values, zoom| values.appearance.zoom = zoom,
+        ))
+        .item(switch(
+            "Glass look",
+            "Menus let a little of what is behind them through.",
+            |values| values.appearance.liquid_glass,
+            |values, on| values.appearance.liquid_glass = on,
+        ))
+        .item(number(
+            "Transparency of the glass",
+            "In percent. Less is easier to read.",
+            (0., 90., 5.),
+            |values| values.appearance.glass_transparency.into(),
+            |values, value| values.appearance.glass_transparency = value as u8,
+        ))
+        .item(choice(
+            "Movement",
+            "How fast things open, close and move.",
+            vec![
+                (Motion::Off, "None".into()),
+                (Motion::Slow, "Slow".into()),
+                (Motion::Normal, "Normal".into()),
+                (Motion::Fast, "Fast".into()),
+            ],
+            |values| values.appearance.motion,
+            |values, motion| values.appearance.motion = motion,
+        ))
+        .item(switch(
+            "ASCII art",
+            "Plants in the empty terminal and hills on the start page.",
+            |values| values.appearance.ascii_art,
+            |values, on| values.appearance.ascii_art = on,
+        ));
+    SettingPage::new("Appearance")
+        .default_open(true)
+        .groups([theme, window])
+}
+
+fn editor() -> SettingPage {
+    let text = SettingGroup::new()
+        .title("Text")
+        .item(number(
+            "Font size",
+            "",
+            (6., 72., 1.),
+            |values| values.editor.font_size.into(),
+            |values, value| values.editor.font_size = value as u8,
+        ))
+        .item(switch(
+            "Ligatures",
+            "Draw pairs such as != as one symbol.",
+            |values| values.editor.ligatures,
+            |values, on| values.editor.ligatures = on,
+        ))
+        .item(switch(
+            "Wrap long lines",
+            "",
+            |values| values.editor.wrap,
+            |values, on| values.editor.wrap = on,
+        ));
+    let indentation = SettingGroup::new()
+        .title("Indentation")
+        .description("For new files. Others keep the one they have.")
+        .item(number(
+            "Width",
+            "",
+            (1., 16., 1.),
+            |values| values.editor.tab_width.into(),
+            |values, value| values.editor.tab_width = value as u8,
+        ))
+        .item(switch(
+            "Spaces instead of tabs",
+            "",
+            |values| values.editor.spaces,
+            |values, on| values.editor.spaces = on,
+        ));
+    let around = SettingGroup::new()
+        .title("Around the code")
+        .item(switch(
+            "Line numbers",
+            "",
+            |values| values.editor.line_numbers,
+            |values, on| values.editor.line_numbers = on,
+        ))
+        .item(switch(
+            "Indentation lines",
+            "",
+            |values| values.editor.indent_guides,
+            |values, on| values.editor.indent_guides = on,
+        ))
+        .item(switch(
+            "Show spaces and tabs",
+            "",
+            |values| values.editor.show_spaces,
+            |values, on| values.editor.show_spaces = on,
+        ))
+        .item(switch(
+            "Minimap",
+            "A small picture of the file beside the scrollbar.",
+            |values| values.editor.minimap,
+            |values, on| values.editor.minimap = on,
+        ))
+        .item(number(
+            "Transparency of the minimap",
+            "In percent.",
+            (0., 90., 5.),
+            |values| values.editor.minimap_transparency.into(),
+            |values, value| values.editor.minimap_transparency = value as u8,
+        ));
+    SettingPage::new("Editor").groups([text, indentation, around])
+}
+
+fn files() -> SettingPage {
+    let saving = SettingGroup::new()
+        .title("Saving")
+        .item(choice(
+            "Save by itself",
+            "Unsaved text survives a crash in any case.",
+            vec![
+                (AutoSave::AfterTyping, "One second after typing".into()),
+                (AutoSave::WhenLeaving, "When you leave the file".into()),
+                (AutoSave::Off, "Never".into()),
+            ],
+            |values| values.files.auto_save,
+            |values, when| values.files.auto_save = when,
+        ))
+        .item(switch(
+            "Remove spaces at the ends of lines",
+            "Only when you save yourself, so the cursor never jumps while you write.",
+            |values| values.files.trim_spaces,
+            |values, on| values.files.trim_spaces = on,
+        ))
+        .item(switch(
+            "End files with an empty line",
+            "Only when you save yourself.",
+            |values| values.files.final_line,
+            |values, on| values.files.final_line = on,
+        ));
+    let start = SettingGroup::new().title("Start").item(switch(
+        "Open what was open last time",
+        "",
+        |values| values.files.reopen,
+        |values, on| values.files.reopen = on,
+    ));
+    SettingPage::new("Files").groups([saving, start])
+}
+
+fn build(compilers: &[Compiler]) -> SettingPage {
+    let mut options: Vec<(SharedString, SharedString)> = vec![(
+        "".into(),
+        match compilers.first() {
+            Some(best) => format!("The best one: {}", best.name()).into(),
+            None => "The best one".into(),
+        },
+    )];
+    options.extend(compilers.iter().map(|compiler| {
+        let path = compiler.c.to_string_lossy().into_owned();
+        (path.into(), compiler.name().into())
+    }));
+    let compiler = SettingField::scrollable_dropdown(
+        options,
+        |cx| settings(cx).build.compiler.clone().into(),
+        |path: SharedString, cx| change(cx, |values| values.build.compiler = path.to_string()),
+    );
+    let language = SettingGroup::new()
+        .title("Language")
+        .item(item("Compiler", "", compiler.default_value("")))
+        .item(choice(
+            "Standard of C",
+            "",
+            labels(CStandard::ALL, CStandard::label),
+            |values| values.build.options.c_standard,
+            |values, standard| values.build.options.c_standard = standard,
+        ))
+        .item(choice(
+            "Standard of C++",
+            "",
+            labels(CppStandard::ALL, CppStandard::label),
+            |values| values.build.options.cpp_standard,
+            |values, standard| values.build.options.cpp_standard = standard,
+        ));
+    let warnings = Strictness::ALL
+        .iter()
+        .map(|&level| (level, format!("{}: {}", level.label(), level.detail())))
+        .collect();
+    let programs = SettingGroup::new()
+        .title("Programs")
+        .item(choice(
+            "Warnings",
+            "",
+            warnings,
+            |values| values.build.options.strictness,
+            |values, level| values.build.options.strictness = level,
+        ))
+        .item(choice(
+            "Speed of programs",
+            "Faster programs take longer to build.",
+            labels(Optimization::ALL, Optimization::label),
+            |values| values.build.options.optimization,
+            |values, level| values.build.options.optimization = level,
+        ))
+        .item(switch(
+            "Always run with checks",
+            "Stops at the first mistake with memory or arithmetic. Programs are slower.",
+            |values| values.build.options.checks,
+            |values, on| values.build.options.checks = on,
+        ));
+    let more = SettingGroup::new()
+        .title("For special projects")
+        .description("Several are divided by commas.")
+        .item(list("Folders for #include", "", |values| {
+            &mut values.build.options.include_folders
+        }))
+        .item(list("Values for #define", "Such as DEBUG=1.", |values| {
+            &mut values.build.options.defines
+        }))
+        .item(list("Libraries to link", "Such as sqlite3.", |values| {
+            &mut values.build.options.libraries
+        }))
+        .item(list("Other compiler options", "", |values| {
+            &mut values.build.options.extra
+        }));
+    SettingPage::new("Building").groups([language, programs, more])
+}
+
+fn terminal() -> SettingPage {
+    let shell = SettingField::input(
+        |cx| settings(cx).terminal.shell.clone().into(),
+        |path: SharedString, cx| change(cx, |values| values.terminal.shell = path.to_string()),
+    );
+    let group = SettingGroup::new()
+        .item(item(
+            "Shell",
+            "The program behind a new terminal. Empty means the usual one of your system.",
+            shell.default_value(""),
+        ))
+        .item(number(
+            "Font size",
+            "",
+            (6., 72., 1.),
+            |values| values.terminal.font_size.into(),
+            |values, value| values.terminal.font_size = value as u8,
+        ))
+        .item(number(
+            "Lines to keep",
+            "How far back you can scroll.",
+            (0., 1_000_000., 1000.),
+            |values| values.terminal.history.into(),
+            |values, value| values.terminal.history = value as u32,
+        ))
+        .item(switch(
+            "Start each run with an empty terminal",
+            "",
+            |values| values.terminal.clear,
+            |values, on| values.terminal.clear = on,
+        ));
+    SettingPage::new("Terminal").group(group)
+}
+
+fn shortcuts() -> SettingPage {
+    let set = SettingGroup::new().item(choice(
+        "Shortcuts like in",
+        "",
+        labels(&ShortcutSet::ALL, ShortcutSet::label),
+        |values| values.shortcuts.set,
+        |values, set| values.shortcuts.set = set,
+    ));
+    let all = SettingGroup::new()
+        .title("All shortcuts")
+        .description("To change one, write it under “shortcuts”, “custom” in the settings file, such as \"build.run\": [\"f9\"].")
+        .item(SettingItem::render(|_, _, cx| {
+            let look = look(cx).clone();
+            let mac = cfg!(target_os = "macos");
+            let mut rows = column().w_full();
+            let mut group = None;
+            for &command in Command::ALL.iter().filter(|&&command| is_available(command)) {
+                let keys = settings(cx).shortcuts.keys(command);
+                if keys.is_empty() {
+                    continue;
+                }
+                if group != Some(command.group()) {
+                    group = Some(command.group());
+                    rows = rows.child(heading(command.group().label(), cx).pt(u(12.)).pb(u(5.)));
+                }
+                let label = command.label().trim_end_matches('…');
+                let keys = keys.iter().map(|keys| {
+                    div()
+                        .px(u(7.))
+                        .py(u(2.))
+                        .rounded(u(5.))
+                        .bg(c(look.hover))
+                        .child(text(display(keys, mac), 12., look.soft))
+                });
+                rows = rows.child(
+                    row()
+                        .h(u(30.))
+                        .gap(u(6.))
+                        .border_b_1()
+                        .border_color(c(look.edge))
+                        .child(text(label, 13., look.fg).flex_1())
+                        .children(keys),
+                );
+            }
+            rows
+        }));
+    SettingPage::new("Shortcuts").groups([set, all])
+}
+
+impl SettingsView {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self {
+            state: cx.new(|cx| SettingsState::new(window, cx)),
+            compilers: Vec::new(),
+        }
+    }
+
+    pub fn show(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            state.set_selected_index(
+                gpui_kit::component::setting::SelectIndex {
+                    page_ix: page as usize,
+                    group_ix: None,
+                },
+                cx,
+            );
+        });
+    }
+}
+
+impl Render for SettingsView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = look(cx).clone();
+        let open = quiet_button("settings-file", "file-braces", "Open the settings file", cx)
+            .on_click(|_, window, cx| {
+                window.dispatch_action(
+                    Box::new(crate::workbench::OpenPath(preferences::path())),
+                    cx,
+                );
+            });
+        column()
+            .size_full()
+            .bg(c(look.bg))
+            .child(
+                Settings::new("settings")
+                    .state(&self.state)
+                    .sidebar_width(px(210. * zoom(cx)))
+                    .with_group_variant(GroupBoxVariant::Outline)
+                    .pages([
+                        appearance(),
+                        editor(),
+                        files(),
+                        build(&self.compilers),
+                        terminal(),
+                        shortcuts(),
+                    ]),
+            )
+            .child(
+                row()
+                    .h(u(46.))
+                    .flex_none()
+                    .px(u(16.))
+                    .border_t_1()
+                    .border_color(c(look.edge))
+                    .child(div().flex_1())
+                    .child(open),
+            )
+    }
+}
