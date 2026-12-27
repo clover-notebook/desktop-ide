@@ -117,7 +117,10 @@ impl Workbench {
             cx.notify();
         });
         self.runner.compilers = Some(found);
+<<<<<<< HEAD
         self.set_up_code(cx);
+=======
+>>>>>>> 9988968ec100ec7fcd799e90a4dfed6d709662f73eb1bfacca0695fbde202231
         cx.notify();
     }
 
