@@ -90,7 +90,7 @@ fn reads_what_changed() {
     assert_eq!(status.branch.as_deref(), Some("main"));
     assert_eq!((status.commit, status.changes.len()), (None, 0));
     place.write("src/main.c", "int main(void) {\n    return 0;\n}\n");
-    place.write("été *.h", "#pragma once\n");
+    place.write("été [x].h", "#pragma once\n");
     place.write("old.c", "a\nb\nc\nd\ne\nf\n");
     place.write("gone.c", "gone\n");
     // Nothing was committed yet, which is a case of its own for Git.
@@ -153,25 +153,25 @@ fn reads_what_changed() {
 fn undoes_changes_but_keeps_new_files() {
     let place = Place::new();
     place.write("a.c", "a\n");
-    place.write("b *.c", "b\n");
+    place.write("b [2].c", "b\n");
     place.write("b 2.c", "b2\n");
     place.commit_all("First");
     place.write("a.c", "changed\n");
-    place.write("b *.c", "changed\n");
+    place.write("b [2].c", "changed\n");
     place.write("b 2.c", "changed\n");
     place.write("new.c", "new\n");
     fs::rename(place.git.root.join("a.c"), place.git.root.join("c.c")).unwrap();
     let status = place.status();
-    let star = status
+    let named = status
         .changes
         .iter()
-        .find(|change| change.name == "b *.c")
+        .find(|change| change.name == "b [2].c")
         .unwrap();
-    place.git.undo(&[star]).unwrap();
+    place.git.undo(&[named]).unwrap();
     let read = |name: &str| fs::read_to_string(place.git.root.join(name)).unwrap();
-    // The star is a star, and not every name that starts with a "b".
+    // This is a name, and not a pattern that fits "b 2.c".
     assert_eq!(
-        (read("b *.c"), read("b 2.c")),
+        (read("b [2].c"), read("b 2.c")),
         ("b\n".into(), "changed\n".into())
     );
     place.git.choose(&all(&place.status())).unwrap();
