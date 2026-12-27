@@ -439,6 +439,9 @@ fn works_with_earlier_commits() {
 
     git.new_branch_at("older", &add.id).unwrap();
     assert!(git.root.join("a.c").exists());
+    // In the same second, the same change on the same commit would get the same id.
+    place.write("d.c", "d\n");
+    place.commit_all("Add d");
     git.take_over(rename).unwrap();
     assert!(git.root.join("c.c").exists());
     // Nothing stays half done when the change is there already.
@@ -463,7 +466,7 @@ fn works_with_earlier_commits() {
         ..Wanted::default()
     };
     let commits = git.commits(&every, 0, 10).unwrap();
-    assert_eq!(commits.len(), 4);
+    assert_eq!(commits.len(), 5);
     let last = commits.last().unwrap();
     assert_eq!(
         (last.names[0].words.as_str(), last.names[0].kind),
