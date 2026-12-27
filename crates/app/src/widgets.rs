@@ -115,6 +115,21 @@ fn bare_button(id: impl Into<ElementId>, name: &str, words: &str, cx: &App) -> S
         .child(icon(name, 16., look.muted))
 }
 
+/// What people see under the pointer while they move something.
+pub fn carried(name: SharedString, cx: &App) -> Div {
+    let look = look(cx);
+    let label = row()
+        .h(u(32.))
+        .px(u(13.))
+        .rounded(u(8.))
+        .bg(c(look.panel))
+        .border_1()
+        .border_color(c(look.line))
+        .child(text(name, 13., look.fg));
+    // Beside the pointer, so that the place under it stays readable.
+    div().pl(u(16.)).pt(u(12.)).child(label)
+}
+
 /// A square button that runs a command.
 pub fn command_button(name: &str, command: Command, cx: &App) -> Stateful<Div> {
     let words = command.label().trim_end_matches('…');

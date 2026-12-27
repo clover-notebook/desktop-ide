@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use clover_workspace::files::new_path;
 use clover_workspace::history::Version;
 use clover_workspace::text;
 use gpui_kit::{prelude::*, *};
@@ -178,17 +179,6 @@ impl Workbench {
     }
 }
 
-/// Where a file is after it or a folder around it moved.
-pub(super) fn new_path(file: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
-    let rest = file.strip_prefix(from).ok()?;
-    // Joining nothing would add a slash at the end.
-    Some(if rest.as_os_str().is_empty() {
-        to.to_owned()
-    } else {
-        to.join(rest)
-    })
-}
-
 fn read(version: &Version, window: &mut Window, cx: &mut App) -> Option<String> {
     let read = version.read().map_err(|error| error.to_string());
     let text = read.and_then(|bytes| text::decode(&bytes).ok_or("it is not text".into()));
@@ -198,21 +188,5 @@ fn read(version: &Version, window: &mut Window, cx: &mut App) -> Option<String> 
             failed(format!("This version can't be read: {error}"), window, cx);
             None
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn follows_moved_files() {
-        let new = |file: &str, from: &str, to: &str| {
-            new_path(Path::new(file), Path::new(from), Path::new(to))
-        };
-        assert_eq!(new("/a/b.c", "/a/b.c", "/a/c.c"), Some("/a/c.c".into()));
-        assert_eq!(new("/a/b/c.c", "/a/b", "/d"), Some("/d/c.c".into()));
-        assert_eq!(new("/a/bc.c", "/a/b", "/d"), None);
     }
 }

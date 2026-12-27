@@ -4,13 +4,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clover_toolchain::language::Language;
+use clover_workspace::files::new_path;
 use clover_workspace::search::{self, Query};
 use clover_workspace::watch::Watch;
 use clover_workspace::{files, save, text};
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
-use super::history::new_path;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
 use crate::document::{Document, DocumentEvent, SaveError, Stores};
