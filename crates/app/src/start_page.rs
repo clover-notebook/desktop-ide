@@ -200,6 +200,17 @@ impl Render for StartPage {
                     cx,
                 )
                 .on_click(command(Command::OpenFile)),
+            )
+            .child(
+                self.card(
+                    "from-github",
+                    "folder-git-2",
+                    "From GitHub",
+                    "Your repositories, and everybody's",
+                    green,
+                    cx,
+                )
+                .on_click(command(Command::GitHubPanel)),
             );
         let nothing = self.folders.is_empty() && self.files.is_empty();
         let folders: Vec<_> = self.folders.iter().take(5).cloned().collect();

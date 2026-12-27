@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use clover_git::branches::Branch;
 use clover_git::changes::Lines;
-use clover_git::program::{Problem, Repository, find, root_around};
+use clover_git::program::{Door, Problem, Repository, find, root_around};
 use clover_git::status::{Kind, Status};
 use gpui_kit::{prelude::*, *};
 
@@ -65,6 +65,8 @@ pub struct Git {
     queue: async_channel::Sender<Job>,
     looking: Option<Task<()>>,
     look_again: bool,
+    /// Lets Git into a server where the app is signed in.
+    door: Option<Arc<dyn Door>>,
 }
 
 impl EventEmitter<GitEvent> for Git {}
@@ -92,7 +94,12 @@ impl Git {
             queue,
             looking: None,
             look_again: false,
+            door: None,
         }
+    }
+
+    pub fn set_door(&mut self, door: Option<Arc<dyn Door>>) {
+        self.door = door;
     }
 
     pub fn state(&self) -> &State {
@@ -232,6 +239,7 @@ impl Git {
         let Some(repository) = self.repository.clone() else {
             return Task::ready(Err(cannot_read()));
         };
+        let repository = repository.as_ref().clone().with_door(self.door.clone());
         let stop = Arc::new(AtomicBool::new(false));
         self.number += 1;
         let number = self.number;

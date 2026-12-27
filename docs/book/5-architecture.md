@@ -48,7 +48,8 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `language`  | Talks to clangd                                                                                    | 0.1     |
 | `debug`     | Talks to LLDB: breakpoints, steps, values                                                          | 0.3     |
 | `wire`      | The form of the messages that clangd and LLDB share                                                | 0.3     |
-| `git`       | Runs the Git of the computer: changes, commits, branches, servers. Later GitHub                    | 0.4     |
+| `git`       | Runs the Git of the computer: changes, commits, branches, servers                                  | 0.4     |
+| `github`    | Talks to GitHub: signing in, the account, repositories                                             | 0.4     |
 | `notebook`  | Cells, sessions, charts, pictures, sound                                                           | planned |
 | `libraries` | Search, download, check, add, remove                                                               | planned |
 

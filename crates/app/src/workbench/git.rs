@@ -454,7 +454,6 @@ impl Workbench {
                 self.delete_branch(name.clone(), false, window, cx);
             }
             GitPanelEvent::Merge(name) => self.merge(name.clone(), window, cx),
-            GitPanelEvent::AddServer => self.add_server(window, cx),
             GitPanelEvent::BringBack(entry) => {
                 let entry = *entry;
                 self.git_work(
@@ -556,7 +555,11 @@ impl Workbench {
             return tell(words, window, cx);
         }
         if problem.is_locked_out() {
-            let advice = "The server doesn't let you in. Open a terminal and run “git push” once: Git asks there who you are and remembers it.";
+            let advice = "If this is a repository on GitHub, sign in here. For another server, open a terminal and run “git push” once: Git asks there who you are and remembers it.";
+            if self.github.read(cx).account().is_none() {
+                return self.offer_sign_in("The server doesn't let you in", advice, window, cx);
+            }
+            let advice = "The server doesn't let you in. Your account may not have the right to do this, or this isn't a repository on GitHub. For another server, open a terminal and run “git push” once: Git asks there who you are and remembers it.";
             return failed(advice, window, cx);
         }
         if problem.needs_a_commit() {
@@ -916,10 +919,14 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let this = cx.entity();
+        // GitHub knows both already.
+        let account = self.github.read(cx).account().cloned();
+        let address = account.as_ref().map(|account| account.address());
+        let known = account.map(|account| account.name.unwrap_or(account.login));
         ask_words(
             "Your name for commits",
             "Git writes it into every commit. Everyone who can see the repository can read it. It is only asked once on this computer.",
-            String::new(),
+            known.unwrap_or_default(),
             "Next",
             move |name, window, cx| {
                 let name = name.trim().to_owned();
@@ -930,7 +937,7 @@ impl Workbench {
                 ask_words(
                     "Your email address for commits",
                     "Git writes this into every commit too. GitHub uses it to find your account, and offers one that hides your real address: github.com/settings/emails.",
-                    String::new(),
+                    address.clone().unwrap_or_default(),
                     "Commit",
                     move |email, window, cx| {
                         let (name, email) = (name.clone(), email.trim().to_owned());
@@ -1173,7 +1180,7 @@ impl Workbench {
         );
     }
 
-    fn add_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn add_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity();
         ask_words(
             "Add a server",
@@ -1288,7 +1295,7 @@ impl Workbench {
 
     fn push(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.git.read(cx).picture().has_server {
-            return self.add_server(window, cx);
+            return self.publish(window, cx);
         }
         self.git_try(
             "Pushing",

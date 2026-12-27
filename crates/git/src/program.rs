@@ -5,8 +5,9 @@ use std::ffi::OsStr;
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -130,14 +131,40 @@ fn is_only_an_installer(program: &Path) -> bool {
     cfg!(target_os = "macos") && program.starts_with("/usr/bin") && !apple_tools_installed()
 }
 
+/// How to get into a server that the app signed in to.
+#[derive(Clone)]
+pub struct Access {
+    /// Such as `https://github.com`. Git gives the key to no other server.
+    pub server: String,
+    pub name: String,
+    pub key: String,
+}
+
+impl fmt::Debug for Access {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        write!(formatter, "Access to {}", self.server)
+    }
+}
+
+/// Knows the access that is right at the moment, because keys can end.
+pub trait Door: Send + Sync {
+    /// This may ask the server, so it can take a while.
+    fn access(&self) -> Option<Access>;
+}
+
+/// Git asks this for the name and the key. They come in the environment, where other
+/// people of the computer can't read them, unlike the options of a program.
+const ANSWER: &str = r#"!f() { test "$1" = get && printf 'username=%s\npassword=%s\n' "$CLOVER_GIT_NAME" "$CLOVER_GIT_KEY"; }; f"#;
+
 /// A repository, and the Git to use for it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Repository {
     program: PathBuf,
     /// The folder with the files.
     pub root: PathBuf,
     /// Where Git keeps what it knows.
     pub data: PathBuf,
+    door: Option<Arc<dyn Door>>,
 }
 
 impl Repository {
@@ -155,6 +182,7 @@ impl Repository {
             program: program.to_owned(),
             root,
             data,
+            door: None,
         })
     }
 
@@ -163,6 +191,40 @@ impl Repository {
         run(program, folder, &["init", "-b", "main"], None, &NEVER)?;
         Self::around(program, folder)
             .ok_or_else(|| Problem::Refused("The new repository can't be read".into()))
+    }
+
+    /// Downloads a repository into a new folder. `percent` tells how far it is.
+    pub fn download(
+        program: &Path,
+        address: &str,
+        folder: &Path,
+        door: Option<&dyn Door>,
+        stop: &AtomicBool,
+        percent: &Arc<AtomicU8>,
+    ) -> Result<(), Problem> {
+        let parent = folder.parent().unwrap_or(folder);
+        std::fs::create_dir_all(parent)?;
+        // Git removes what it made when it fails by itself, but not when it is stopped.
+        let was_there = folder.exists();
+        let mut arguments: Vec<&OsStr> = ["clone", "--progress", "--recurse-submodules", "--"]
+            .map(OsStr::new)
+            .to_vec();
+        arguments.extend([OsStr::new(address), folder.as_os_str()]);
+        let mut command = command(program, parent, &arguments);
+        if let Some(access) = door.and_then(Door::access) {
+            open_door(&mut command, &access);
+        }
+        let result = finish(command, None, stop, Some(percent.clone()));
+        if result == Err(Problem::Stopped) && !was_there {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+        result.map(|_| ())
+    }
+
+    /// The same repository, which can now get into a server.
+    pub fn with_door(mut self, door: Option<Arc<dyn Door>>) -> Self {
+        self.door = door;
+        self
     }
 
     pub fn run<S: AsRef<OsStr>>(&self, arguments: &[S]) -> Result<Vec<u8>, Problem> {
@@ -175,7 +237,13 @@ impl Repository {
         arguments: &[S],
         stop: &AtomicBool,
     ) -> Result<Vec<u8>, Problem> {
-        run(&self.program, &self.root, arguments, None, stop)
+        let mut command = command(&self.program, &self.root, arguments);
+        // Hooks of the repository can see the key too, as with any other way to sign
+        // in. That is why nothing runs before its folder is trusted.
+        if let Some(access) = self.door.as_ref().and_then(|door| door.access()) {
+            open_door(&mut command, &access);
+        }
+        finish(command, None, stop, None)
     }
 
     pub fn run_with<S: AsRef<OsStr>>(
@@ -217,6 +285,24 @@ fn run<S: AsRef<OsStr>>(
     input: Option<&[u8]>,
     stop: &AtomicBool,
 ) -> Result<Vec<u8>, Problem> {
+    finish(command(program, folder, arguments), input, stop, None)
+}
+
+/// Makes Git use the app's own sign-in for one server, in place of what the computer
+/// would ask there.
+fn open_door(command: &mut Command, access: &Access) {
+    let setting = format!("credential.{}.helper", access.server);
+    command
+        .env("GIT_CONFIG_COUNT", "2")
+        .env("GIT_CONFIG_KEY_0", &setting)
+        .env("GIT_CONFIG_VALUE_0", "")
+        .env("GIT_CONFIG_KEY_1", &setting)
+        .env("GIT_CONFIG_VALUE_1", ANSWER)
+        .env("CLOVER_GIT_NAME", &access.name)
+        .env("CLOVER_GIT_KEY", &access.key);
+}
+
+fn command<S: AsRef<OsStr>>(program: &Path, folder: &Path, arguments: &[S]) -> Command {
     let mut command = process::command(program);
     command
         .current_dir(folder)
@@ -230,20 +316,30 @@ fn run<S: AsRef<OsStr>>(
         // Some answers are recognized by their words. Names stay as they are.
         .env("LANGUAGE", "en")
         .args(["-c", "core.quotePath=false"])
-        .args(arguments)
+        .args(arguments);
+    for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
+        command.env_remove(name);
+    }
+    command
+}
+
+fn finish(
+    mut command: Command,
+    input: Option<&[u8]>,
+    stop: &AtomicBool,
+    percent: Option<Arc<AtomicU8>>,
+) -> Result<Vec<u8>, Problem> {
+    let mut child = command
         .stdin(if input.is_some() {
             Stdio::piped()
         } else {
             Stdio::null()
         })
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
-        command.env_remove(name);
-    }
-    let mut child = command.spawn()?;
-    let output = child.stdout.take().map(read_all);
-    let errors = child.stderr.take().map(read_all);
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let output = child.stdout.take().map(|pipe| read_all(pipe, None));
+    let errors = child.stderr.take().map(|pipe| read_all(pipe, percent));
     let writer = child.stdin.take().zip(input).map(|(mut pipe, input)| {
         let input = input.to_vec();
         // Git may say much before it has read all, so this can't come first.
@@ -288,12 +384,33 @@ fn wait(child: &mut Child, stop: &AtomicBool) -> Result<bool, Problem> {
     }
 }
 
-fn read_all(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
+fn read_all(
+    mut pipe: impl Read + Send + 'static,
+    percent: Option<Arc<AtomicU8>>,
+) -> thread::JoinHandle<Vec<u8>> {
     thread::spawn(move || {
         let mut bytes = Vec::new();
-        let _ = pipe.read_to_end(&mut bytes);
+        let Some(percent) = percent else {
+            let _ = pipe.read_to_end(&mut bytes);
+            return bytes;
+        };
+        let mut part = [0; 1024];
+        while let Ok(count @ 1..) = pipe.read(&mut part) {
+            bytes.extend_from_slice(&part[..count]);
+            let last = &bytes[bytes.len().saturating_sub(200)..];
+            if let Some(done) = how_far(&String::from_utf8_lossy(last)) {
+                percent.store(done, Ordering::Relaxed);
+            }
+        }
         bytes
     })
+}
+
+/// Git writes "Receiving objects:  45% (9/20)" over and over. The other steps are
+/// short.
+fn how_far(words: &str) -> Option<u8> {
+    let (_, rest) = words.rsplit_once("Receiving objects:")?;
+    rest.split_once('%')?.0.trim().parse().ok()
 }
 
 /// Git's words without the hints about its commands and the marks before lines.
@@ -327,5 +444,8 @@ mod tests {
             "not a git repository"
         );
         assert_eq!(plain("50%\r100%, done.\n"), "100%, done.");
+        let words = "Receiving objects:   5% (1/20)\rReceiving objects:  45% (9/20)\rRes";
+        assert_eq!(how_far(words), Some(45));
+        assert_eq!(how_far("Receiving objects:   5"), None);
     }
 }

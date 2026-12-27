@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use clover_debug::breakpoints::Breakpoint;
+use clover_github::repositories::Account;
 use serde::{Deserialize, Serialize};
 
 use crate::updates::Version;
@@ -34,6 +35,12 @@ pub struct Session {
     pub looked_for_updates: u64,
     /// The newest version that it heard of.
     pub newest: Option<Version>,
+    /// Who is signed in to GitHub. The key is in the safe of the system.
+    pub github: Option<Account>,
+    /// Folders on this computer, by the full name of their repository on GitHub.
+    pub copies: BTreeMap<String, PathBuf>,
+    /// Where the last repository was downloaded to.
+    pub copies_folder: Option<PathBuf>,
     pub sidebar_width: Option<f32>,
     pub panel_height: Option<f32>,
     /// The width and the height of the window of the terminals.

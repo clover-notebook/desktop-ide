@@ -2,14 +2,11 @@
 //! installed, and the question says nothing about the user.
 
 use std::fmt;
-use std::sync::Arc;
-use std::time::Duration;
 
+use clover_github::web::Server;
 use serde::{Deserialize, Serialize};
-use ureq::tls::{RootCerts, TlsConfig};
 
-const RELEASES: &str =
-    "https://api.github.com/repos/clover-notebook/desktop-ide/releases?per_page=20";
+const RELEASES: &str = "/repos/clover-notebook/desktop-ide/releases?per_page=20";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Version(u32, u32, u32);
@@ -54,25 +51,9 @@ fn newest_of(releases: Vec<Release>) -> Option<Version> {
 
 /// The newest version, or nothing before the first one is published.
 pub fn newest() -> Result<Option<Version>, String> {
-    let tls = TlsConfig::builder()
-        // Schools and companies add certificates of their own to the system.
-        .root_certs(RootCerts::PlatformVerifier)
-        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-        .build();
-    let agent = ureq::Agent::config_builder()
-        .tls_config(tls)
-        .https_only(true)
-        .timeout_global(Some(Duration::from_secs(20)))
-        .user_agent("Clover-Notebook")
-        .build()
-        .new_agent();
-    let answer = agent
-        .get(RELEASES)
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .and_then(|mut answer| answer.body_mut().read_to_string())
-        .map_err(|error| error.to_string())?;
-    let releases = serde_json::from_str(&answer).map_err(|error| error.to_string())?;
+    let releases = Server::github()
+        .get(RELEASES, None)
+        .map_err(|problem| problem.to_string())?;
     Ok(newest_of(releases))
 }
 

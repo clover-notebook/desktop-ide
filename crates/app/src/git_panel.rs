@@ -47,7 +47,6 @@ pub enum GitPanelEvent {
     RenameBranch(String),
     DeleteBranch(String),
     Merge(String),
-    AddServer,
     BringBack(usize),
     DropAside(usize, String),
     Stop,
@@ -340,8 +339,8 @@ impl GitPanel {
             )
             .when(!has_server, |list| {
                 list.child(
-                    action("server", "cloud-upload", "Add a server…")
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(GitPanelEvent::AddServer))),
+                    action("server", "cloud-upload", "Put it on a server…")
+                        .on_click(command(Command::Publish)),
                 )
             });
         if found.is_empty() {
