@@ -209,6 +209,9 @@ impl Workbench {
         let github = side("folder-git-2", "GitHub", Side::GitHub, cx);
         let history = side("clock", "History of the file", Side::History, cx);
         let debug = side("bug", "Debug", Side::Debug, cx);
+        let in_front = matches!(self.active_tab(), Some(super::Tab::Libraries(_)));
+        let libraries =
+            rail_button("boxes", "Libraries", in_front, cx).on_click(send(Command::Libraries));
         let problems = rail_button(
             "list-checks",
             "Problems",
@@ -243,6 +246,7 @@ impl Workbench {
             .child(github)
             .child(debug)
             .child(history)
+            .child(libraries)
             .child(problems)
             .child(terminal)
             .child(div().flex_1())
@@ -286,7 +290,10 @@ impl Workbench {
                 (Some(words), if good { look.accent } else { look.bad })
             }
             State::Idle => (None, look.muted),
-            State::Building => (Some("Building…".to_owned()), look.accent),
+            State::Building => {
+                let words = self.libraries.read(cx).status();
+                (Some(words.unwrap_or("Building…".to_owned())), look.accent)
+            }
             State::Done(words, good) => (
                 Some(words.clone()),
                 if *good { look.accent } else { look.bad },

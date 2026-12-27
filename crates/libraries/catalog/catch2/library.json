@@ -1,0 +1,46 @@
+{
+  "id": "catch2",
+  "name": "Catch2",
+  "version": "3.16.1",
+  "language": "cpp",
+  "category": "testing",
+  "summary": "Tests that read like sentences, with small benchmarks.",
+  "license": "BSL-1.0",
+  "documentation": "https://github.com/catchorg/Catch2/blob/devel/docs/Readme.md",
+  "headers": [
+    "catch_amalgamated.hpp"
+  ],
+  "words": [
+    "unit test"
+  ],
+  "source": {
+    "repository": "catchorg/Catch2",
+    "commit": "08092139210881f01a34e60c5f2fd6afa0ea4024",
+    "keep": [
+      "LICENSE.txt",
+      "extras/catch_amalgamated.*"
+    ],
+    "size": 1229484,
+    "fingerprint": "76c9c77a5e82c3d2e562003387a42daad7b601a4d2d916b9a066d14b299f3133"
+  },
+  "build": {
+    "include": [
+      "extras"
+    ],
+    "sources": [
+      "extras/catch_amalgamated.cpp"
+    ],
+    "flags": [
+      "-DCATCH_AMALGAMATED_CUSTOM_MAIN"
+    ],
+    "written": {
+      "main.cpp": "#include \"catch_amalgamated.hpp\"\nint main(int argc, char** argv) { return Catch::Session().run(argc, argv); }\n"
+    },
+    "has_main": true,
+    "boxed": {
+      "flags": [
+        "-DCATCH_CONFIG_NO_POSIX_SIGNALS"
+      ]
+    }
+  }
+}

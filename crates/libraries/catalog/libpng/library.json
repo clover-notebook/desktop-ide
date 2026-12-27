@@ -1,0 +1,60 @@
+{
+  "id": "libpng",
+  "name": "libpng",
+  "version": "1.6.59",
+  "language": "c",
+  "category": "data",
+  "summary": "Read and write PNG pictures, the official way.",
+  "license": "libpng-2.0",
+  "documentation": "http://www.libpng.org/pub/png/libpng-manual.txt",
+  "headers": [
+    "png.h"
+  ],
+  "words": [
+    "image",
+    "picture"
+  ],
+  "needs": [
+    "zlib"
+  ],
+  "source": {
+    "repository": "pnggroup/libpng",
+    "commit": "cd952f49f95bb27154ae77dbb103032d95f6e580",
+    "keep": [
+      "LICENSE",
+      "png*.c",
+      "png*.h",
+      "scripts/pnglibconf.h.prebuilt"
+    ],
+    "leave_out": [
+      "pngtest.c"
+    ],
+    "copies": {
+      "pnglibconf.h": "scripts/pnglibconf.h.prebuilt"
+    },
+    "size": 1601579,
+    "fingerprint": "2164ee9f4613f1faf196edd644e9c497aa389c870357ff4843f917c51a7a1add"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "png*.c"
+    ],
+    "flags": [
+      "-DPNG_ARM_NEON_OPT=0",
+      "-DPNG_INTEL_SSE_OPT=0",
+      "-DPNG_MIPS_MSA_OPT=0",
+      "-DPNG_MIPS_MMI_OPT=0",
+      "-DPNG_POWERPC_VSX_OPT=0",
+      "-DPNG_RISCV_RVV_OPT=0",
+      "-DPNG_LOONGARCH_LSX_OPT=0"
+    ],
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    }
+  }
+}

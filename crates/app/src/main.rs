@@ -30,6 +30,8 @@ mod github;
 mod github_panel;
 mod hints;
 mod history_panel;
+mod libraries;
+mod library_page;
 mod line_authors;
 mod look;
 mod markdown;
@@ -43,6 +45,7 @@ mod repository_form;
 mod search_panel;
 mod session;
 mod settings_view;
+
 mod setup;
 mod sound;
 mod start_page;

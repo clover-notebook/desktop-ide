@@ -36,22 +36,23 @@ The number of packages is far from "only the most needed ones". Nearly all come 
 
 Each is separate and has its own tests. Only `app` knows about windows.
 
-| Part        | Job                                                                                                | Since   |
-| ----------- | -------------------------------------------------------------------------------------------------- | ------- |
-| `workspace` | Files, folders, watching changes, saving safely, recovery, local history, search in files          | 0.1     |
-| `toolchain` | The included compiler, other compilers, options, building                                          | 0.1     |
-| `run`       | Starting programs, terminal, who blocked a program                                                 | 0.1     |
-| `safe-box`  | The program that compiles and runs WebAssembly where Windows blocks new programs                   | 0.1     |
-| `project`   | `clover-project.json`: the programs of a project and how they are built. Later CMake and templates | 0.1     |
-| `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1     |
-| `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1     |
-| `language`  | Talks to clangd                                                                                    | 0.1     |
-| `debug`     | Talks to LLDB: breakpoints, steps, values                                                          | 0.3     |
-| `wire`      | The form of the messages that clangd and LLDB share                                                | 0.3     |
-| `git`       | Runs the Git of the computer: changes, commits, branches, servers                                  | 0.4     |
-| `github`    | Talks to GitHub: signing in, the account, repositories                                             | 0.4     |
-| `cells`     | Notebooks: their file, the program made of the cells, running it, charts, pictures and sound       | 0.5     |
-| `libraries` | Search, download, check, add, remove                                                               | planned |
+| Part        | Job                                                                                                | Since |
+| ----------- | -------------------------------------------------------------------------------------------------- | ----- |
+| `workspace` | Files, folders, watching changes, saving safely, recovery, local history, search in files          | 0.1   |
+| `toolchain` | The included compiler, other compilers, options, building                                          | 0.1   |
+| `run`       | Starting programs, terminal, who blocked a program                                                 | 0.1   |
+| `safe-box`  | The program that compiles and runs WebAssembly where Windows blocks new programs                   | 0.1   |
+| `project`   | `clover-project.json`: the programs of a project and how they are built. Later CMake and templates | 0.1   |
+| `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1   |
+| `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1   |
+| `language`  | Talks to clangd                                                                                    | 0.1   |
+| `debug`     | Talks to LLDB: breakpoints, steps, values                                                          | 0.3   |
+| `wire`      | The form of the messages that clangd and LLDB share                                                | 0.3   |
+| `git`       | Runs the Git of the computer: changes, commits, branches, servers                                  | 0.4   |
+| `github`    | Talks to GitHub: signing in, the account, repositories                                             | 0.4   |
+| `cells`     | Notebooks: their file, the program made of the cells, running it, charts, pictures and sound       | 0.5   |
+| `libraries` | The list of libraries, downloading, checking and building them                                     | 0.1   |
+| `web`       | Downloads from the internet, for GitHub and the libraries                                          | 0.1   |
 
 The text itself, with undo, many cursors and very long files, is the editor of [GPUI Kit](https://crates.io/crates/gpui-kit), and colors come from Tree-sitter. The terminal uses [portable-pty](https://crates.io/crates/portable-pty) to start programs and [alacritty_terminal](https://crates.io/crates/alacritty_terminal) for the screen.
 

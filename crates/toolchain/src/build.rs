@@ -87,9 +87,13 @@ pub fn build(request: &Request) -> io::Result<Outcome> {
         Some(Compiled::Object(object)) => *object,
     };
     if !main.symbols.has_main {
-        return Ok(Outcome::NoMain {
-            programs: programs_using(request, request.main),
-        });
+        let programs = programs_using(request, request.main);
+        // Tests can leave it to their library. But a file that other programs use is
+        // no test.
+        let ready = &request.options.ready;
+        if !programs.is_empty() || !ready.iter().any(|library| library.has_main) {
+            return Ok(Outcome::NoMain { programs });
+        }
     }
 
     let mut objects = vec![main];

@@ -76,6 +76,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(ToggleSidebar),
                 Some(History),
+                Some(Libraries),
                 Some(ToggleTerminal),
                 Some(Problems),
                 Some(NewTerminal),
@@ -384,6 +385,7 @@ impl Workbench {
                 self.focus_editor(window, cx);
             }
             Command::History => self.show_side(Side::History, cx),
+            Command::Libraries => self.open_libraries(None, window, cx),
             Command::NewTerminal => self.new_terminal(window, cx),
             Command::TerminalWindow => self.move_terminals(window, cx),
             Command::SplitEditor => self.split(window, cx),

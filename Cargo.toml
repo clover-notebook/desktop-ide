@@ -15,21 +15,25 @@ clover-debug = { path = "crates/debug" }
 clover-git = { path = "crates/git" }
 clover-github = { path = "crates/github" }
 clover-language = { path = "crates/language" }
+clover-libraries = { path = "crates/libraries" }
 clover-markdown = { path = "crates/markdown" }
 clover-project = { path = "crates/project" }
 clover-run = { path = "crates/run" }
 clover-settings = { path = "crates/settings" }
 clover-toolchain = { path = "crates/toolchain" }
 clover-wire = { path = "crates/wire" }
+clover-web = { path = "crates/web" }
 clover-workspace = { path = "crates/workspace" }
 
 alacritty_terminal = "=0.26.0"
 anyhow = "1"
+ar_archive_writer = "0.5.5"
 async-channel = "2"
 base64 = "0.22"
 cpal = { version = "0.18.2", default-features = false }
 cpp_demangle = "0.5"
 embed-resource = "3.0.12"
+flate2 = "1"
 gpui-kit = { version = "=1.1.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake", "tree-sitter-markdown", "tree-sitter-bash", "tree-sitter-make", "tree-sitter-python", "tree-sitter-yaml", "tree-sitter-toml"] }
 jiff = "1.1.1"
 lsp-types = "0.97"
@@ -47,7 +51,9 @@ rustix = { version = "1", features = ["process"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
 similar = "2.7"
+tar = { version = "0.4.47", default-features = false }
 tempfile = "3"
 ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 url = "2"

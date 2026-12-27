@@ -1,0 +1,52 @@
+{
+  "id": "zlib",
+  "name": "zlib",
+  "version": "1.4",
+  "language": "c",
+  "category": "data",
+  "summary": "Makes data smaller without losing any, and reads .gz files.",
+  "license": "zlib",
+  "documentation": "https://zlib.net/manual.html",
+  "headers": [
+    "zlib.h",
+    "zconf.h"
+  ],
+  "words": [
+    "compress",
+    "gzip"
+  ],
+  "source": {
+    "repository": "madler/zlib",
+    "commit": "99623ef7097352da7993ba614161fd6a311e046e",
+    "keep": [
+      "LICENSE",
+      "*.c",
+      "*.h"
+    ],
+    "size": 1569285,
+    "fingerprint": "8d399edd606ccb3225f9426aa1b25bd50d1e8144150f421a49393e231f705ae0"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "*.c"
+    ],
+    "macos": {
+      "flags": [
+        "-DHAVE_UNISTD_H"
+      ]
+    },
+    "linux": {
+      "flags": [
+        "-DHAVE_UNISTD_H"
+      ]
+    },
+    "boxed": {
+      "flags": [
+        "-DHAVE_UNISTD_H"
+      ]
+    }
+  }
+}

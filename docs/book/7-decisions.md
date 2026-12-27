@@ -20,7 +20,7 @@
 | Three systems, no Windows or Mac here to try             | Automatic tests on GitHub's computers, then people who try early versions     |
 | Large projects make clangd slow or hungry                | Limits, a visible state, and a setting to turn parts off                      |
 | Building LLVM ourselves takes hours                      | On GitHub, once for each version of the compiler                              |
-| Building popular libraries for three systems             | Start with ten, add more once the machine for it runs by itself               |
+| Popular libraries that break on one of three systems     | Fixed versions. A test builds each and runs its example on all three systems  |
 
 ## Questions for later
 

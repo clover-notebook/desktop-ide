@@ -13,6 +13,11 @@ const ALL: &[(&str, &str)] = &[
     ),
     ("sound.h", include_str!("../../../libraries/clover/sound.h")),
     ("stats.h", include_str!("../../../libraries/clover/stats.h")),
+    // It only helps programs that have both of its libraries.
+    (
+        "microui_raylib.h",
+        include_str!("../../../libraries/clover/microui_raylib.h"),
+    ),
 ];
 
 /// Puts them in a folder below `cache`, where the compiler finds them. Files that

@@ -412,7 +412,21 @@ impl Workbench {
         let output = output_folder(&plan.target.main, &options, compiler.boxed);
         let started = std::time::Instant::now();
         let (built_main, folder) = (plan.target.main.clone(), plan.folder.clone());
+        let source = fs::read_to_string(&plan.target.main).unwrap_or_default();
+        let libraries = match self.libraries_of(&project, &plan.folder, &source, cx) {
+            Ok(ids) => self.libraries.update(cx, |libraries, cx| {
+                libraries.prepare(ids, &compiler, stop.clone(), cx)
+            }),
+            Err(problem) => {
+                self.runner.state = State::Idle;
+                return failed(problem, window, cx);
+            }
+        };
         let work = cx.background_executor().spawn(async move {
+            options.ready = match libraries.await {
+                Ok(ready) => ready,
+                Err(outcome) => return Ok(outcome),
+            };
             // New files belong to nothing else. Other files outside the open
             // folder can use what is beside them.
             let files = if is_untitled {
@@ -501,7 +515,10 @@ impl Workbench {
                 Goal::Debug => self.start_debugging(program, plan, window, cx),
                 _ => self.start_program(program, plan, window, cx),
             },
-            Ok(Outcome::Failed { .. }) => self.show_panel(Panel::Problems, cx),
+            Ok(Outcome::Failed { problems, .. }) => {
+                self.show_panel(Panel::Problems, cx);
+                self.offer_library(&problems, plan.target, goal, window, cx);
+            }
             Ok(Outcome::Stopped) => {}
             Ok(Outcome::NoMain { programs }) => {
                 self.choose_program(&plan, programs, goal, window, cx)

@@ -1,0 +1,55 @@
+{
+  "id": "stb",
+  "name": "stb",
+  "version": "2026",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Small helpers: load, save and resize pictures, lists and tables.",
+  "license": "MIT or public domain",
+  "documentation": "https://github.com/nothings/stb#stb",
+  "headers": [
+    "stb_image.h",
+    "stb_image_write.h",
+    "stb_image_resize2.h",
+    "stb_ds.h"
+  ],
+  "words": [
+    "image",
+    "png",
+    "jpeg",
+    "picture"
+  ],
+  "source": {
+    "repository": "clover-notebook/web-ide-libraries",
+    "commit": "717678020a802f943dee3eb7e0361136cc9d7835b51514c3df4b050f9b3442ff",
+    "keep": [
+      "stb/*"
+    ],
+    "one_by_one": true,
+    "files": [
+      "stb/LICENSE",
+      "stb/stb_ds.h",
+      "stb/stb_image.h",
+      "stb/stb_image_resize2.h",
+      "stb/stb_image_write.h"
+    ],
+    "size": 885749,
+    "fingerprint": "95452cf80e84611aff61400b4838fcd49e9af42777a81c2d1ba7131250fbef91"
+  },
+  "build": {
+    "include": [
+      "stb"
+    ],
+    "written": {
+      "image.c": "#define STB_IMAGE_IMPLEMENTATION\n#include \"stb_image.h\"\n",
+      "write.c": "#define STB_IMAGE_WRITE_IMPLEMENTATION\n#include \"stb_image_write.h\"\n",
+      "resize.c": "#define STB_IMAGE_RESIZE_IMPLEMENTATION\n#include \"stb_image_resize2.h\"\n",
+      "ds.c": "#define STB_DS_IMPLEMENTATION\n#include \"stb_ds.h\"\n"
+    },
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    }
+  }
+}

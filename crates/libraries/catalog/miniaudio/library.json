@@ -1,0 +1,63 @@
+{
+  "id": "miniaudio",
+  "name": "miniaudio",
+  "version": "0.11.26",
+  "language": "c",
+  "category": "sound",
+  "summary": "Play, record, mix and load sounds.",
+  "license": "Public domain or MIT-0",
+  "documentation": "https://miniaud.io/docs/manual/",
+  "headers": [
+    "miniaudio.h"
+  ],
+  "words": [
+    "audio",
+    "music",
+    "mp3",
+    "wav"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "mackron/miniaudio",
+    "commit": "877ea4a7c2601c7b0f2a44e83dfac42e6470fea6",
+    "keep": [
+      "LICENSE",
+      "miniaudio.c",
+      "miniaudio.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "miniaudio.c",
+      "miniaudio.h"
+    ],
+    "size": 4164571,
+    "fingerprint": "475222549eab11996298b9a522353a5a34f0cd37578b1f7e55d7193af338c2ac"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "miniaudio.c"
+    ],
+    "linux": {
+      "links": [
+        "-ldl",
+        "-lpthread",
+        "-lm"
+      ]
+    },
+    "macos": {
+      "links": [
+        "-framework",
+        "CoreFoundation",
+        "-framework",
+        "CoreAudio",
+        "-framework",
+        "AudioToolbox"
+      ]
+    }
+  }
+}

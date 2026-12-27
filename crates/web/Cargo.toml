@@ -1,0 +1,15 @@
+[package]
+name = "clover-web"
+description = "Connects to servers, the same way for every part of the app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustls.workspace = true
+ureq.workspace = true

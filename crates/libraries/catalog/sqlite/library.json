@@ -1,0 +1,51 @@
+{
+  "id": "sqlite",
+  "name": "SQLite",
+  "version": "3.55.0",
+  "language": "c",
+  "category": "data",
+  "summary": "A whole database in one file, with SQL.",
+  "license": "Public domain",
+  "documentation": "https://sqlite.org/cintro.html",
+  "headers": [
+    "sqlite3.h"
+  ],
+  "words": [
+    "sql",
+    "database"
+  ],
+  "source": {
+    "repository": "clover-notebook/web-ide-libraries",
+    "commit": "717678020a802f943dee3eb7e0361136cc9d7835b51514c3df4b050f9b3442ff",
+    "keep": [
+      "sqlite/*"
+    ],
+    "one_by_one": true,
+    "files": [
+      "sqlite/LICENSE",
+      "sqlite/sqlite3.c",
+      "sqlite/sqlite3.h"
+    ],
+    "size": 10496142,
+    "fingerprint": "00d9894a6bbdcee5b7fefe0e65193e294350a756b3322340810082f21afebe83"
+  },
+  "build": {
+    "include": [
+      "sqlite"
+    ],
+    "sources": [
+      "sqlite/sqlite3.c"
+    ],
+    "flags": [
+      "-DSQLITE_ENABLE_FTS5",
+      "-DSQLITE_ENABLE_MATH_FUNCTIONS"
+    ],
+    "linux": {
+      "links": [
+        "-lm",
+        "-ldl",
+        "-lpthread"
+      ]
+    }
+  }
+}

@@ -27,6 +27,10 @@ pub struct Project {
     pub defines: Option<Map<String, Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub programs: Option<Vec<Program>>,
+    /// Libraries of the catalog in `crates/libraries` by their id, with the version
+    /// that the project was made with. Only the desktop app knows this field.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub libraries: BTreeMap<String, String>,
     /// Fields of a newer version stay in the file.
     #[serde(flatten)]
     pub other: Map<String, Value>,

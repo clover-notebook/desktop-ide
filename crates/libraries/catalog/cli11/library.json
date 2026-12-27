@@ -1,0 +1,32 @@
+{
+  "id": "cli11",
+  "name": "CLI11",
+  "version": "2.7.2",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Reads the options that someone starts a program with.",
+  "license": "BSD-3-Clause",
+  "documentation": "https://cliutils.github.io/CLI11/book/",
+  "headers": [
+    "CLI/CLI.hpp"
+  ],
+  "words": [
+    "command line",
+    "arguments"
+  ],
+  "source": {
+    "repository": "CLIUtils/CLI11",
+    "commit": "cbd58a3696887b34c70949aef21a71735a0c2ad5",
+    "keep": [
+      "LICENSE",
+      "include/**/*.hpp"
+    ],
+    "size": 1447446,
+    "fingerprint": "18f5a6ba7281cda34f8ef8667185fe2cf794e6756b565d58b047e8d38191e3a9"
+  },
+  "build": {
+    "include": [
+      "include"
+    ]
+  }
+}

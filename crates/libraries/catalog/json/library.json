@@ -1,0 +1,37 @@
+{
+  "id": "json",
+  "name": "JSON for Modern C++",
+  "version": "3.12.0",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Read and write JSON as easily as in Python.",
+  "license": "MIT",
+  "documentation": "https://json.nlohmann.me/",
+  "headers": [
+    "nlohmann/json.hpp"
+  ],
+  "words": [
+    "nlohmann"
+  ],
+  "source": {
+    "repository": "nlohmann/json",
+    "commit": "55f93686c01528224f448c19128836e7df245f72",
+    "keep": [
+      "LICENSE.MIT",
+      "single_include/nlohmann/*.hpp"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE.MIT",
+      "single_include/nlohmann/json.hpp",
+      "single_include/nlohmann/json_fwd.hpp"
+    ],
+    "size": 961168,
+    "fingerprint": "89198eb17d1ef9cb511e367fa4a8bceb8d3b2c4ed048ba6a7871cafeed80871b"
+  },
+  "build": {
+    "include": [
+      "single_include"
+    ]
+  }
+}

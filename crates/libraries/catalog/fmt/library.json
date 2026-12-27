@@ -1,0 +1,46 @@
+{
+  "id": "fmt",
+  "name": "{fmt}",
+  "version": "12.2.1",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Fast and safe text formatting, like std::format, with colors.",
+  "license": "MIT",
+  "documentation": "https://fmt.dev/latest/api/",
+  "headers": [
+    "fmt/format.h",
+    "fmt/core.h",
+    "fmt/base.h",
+    "fmt/color.h",
+    "fmt/ranges.h",
+    "fmt/chrono.h",
+    "fmt/printf.h",
+    "fmt/std.h",
+    "fmt/os.h",
+    "fmt/ostream.h"
+  ],
+  "words": [
+    "print",
+    "format"
+  ],
+  "source": {
+    "repository": "fmtlib/fmt",
+    "commit": "208219daff58f2a7438f6931cc2ddc358acf33ef",
+    "keep": [
+      "LICENSE",
+      "include/fmt/*.h",
+      "src/format.cc",
+      "src/os.cc"
+    ],
+    "size": 739232,
+    "fingerprint": "e621530042f912cbc517b481683269f48084ff7f9bdea5fad1729ec5d08fd0ff"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "src/*.cc"
+    ]
+  }
+}

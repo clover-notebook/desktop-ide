@@ -1,0 +1,62 @@
+{
+  "id": "googletest",
+  "name": "GoogleTest",
+  "version": "1.18.0",
+  "language": "cpp",
+  "category": "testing",
+  "summary": "Tests with clear messages, and stand-ins for parts of a program.",
+  "license": "BSD-3-Clause",
+  "documentation": "https://google.github.io/googletest/",
+  "headers": [
+    "gtest/gtest.h",
+    "gmock/gmock.h"
+  ],
+  "words": [
+    "gtest",
+    "gmock",
+    "unit test"
+  ],
+  "source": {
+    "repository": "google/googletest",
+    "commit": "063de7e9578f82b369302001269680b4b1553359",
+    "keep": [
+      "LICENSE",
+      "googletest/include/**",
+      "googletest/src/*",
+      "googlemock/include/**",
+      "googlemock/src/*"
+    ],
+    "leave_out": [
+      "**/*.md"
+    ],
+    "size": 895926,
+    "fingerprint": "ce2d2be5545e80bf0853e2ec312a21d283243b65bbdc30cb005bcccf593ef979"
+  },
+  "build": {
+    "include": [
+      "googletest/include",
+      "googlemock/include"
+    ],
+    "inside": [
+      "googletest",
+      "googlemock"
+    ],
+    "sources": [
+      "googletest/src/gtest-all.cc",
+      "googlemock/src/gmock-all.cc",
+      "googlemock/src/gmock_main.cc"
+    ],
+    "has_main": true,
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {
+      "flags": [
+        "-DGTEST_HAS_STREAM_REDIRECTION=0",
+        "-D_WASI_EMULATED_MMAN"
+      ]
+    }
+  }
+}

@@ -93,6 +93,7 @@ commands! {
     ToggleSidebar "view.sidebar" View "Side panel" ["mod-b", "mod-b", "alt-1"];
     ToggleTerminal "view.terminal" View "Terminal panel" ["ctrl-`", "ctrl-`", "alt-f12"];
     History "view.history" View "History of the file" ["", "", ""];
+    Libraries "view.libraries" View "Libraries" ["", "", ""];
     NewTerminal "view.new-terminal" View "New terminal" ["ctrl-shift-`", "ctrl-shift-`", ""];
     TerminalWindow "view.terminal-window" View "Terminal in its own window" ["", "", ""];
     Problems "view.problems" View "Problems" ["mod-shift-m", "mod-shift-m", "alt-6"];

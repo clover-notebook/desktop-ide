@@ -1,0 +1,34 @@
+{
+  "id": "pugixml",
+  "name": "pugixml",
+  "version": "1.16",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Read, search and write XML.",
+  "license": "MIT",
+  "documentation": "https://pugixml.org/docs/manual.html",
+  "headers": [
+    "pugixml.hpp"
+  ],
+  "words": [
+    "xml"
+  ],
+  "source": {
+    "repository": "zeux/pugixml",
+    "commit": "c8033ce9d039e7f9d134877c363397b3cfe20816",
+    "keep": [
+      "LICENSE.md",
+      "src/*"
+    ],
+    "size": 588944,
+    "fingerprint": "66a21e4ad9f637578f384561fecd3c993f4f3b6f2c0ba51511995e54ccac5c08"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "sources": [
+      "src/pugixml.cpp"
+    ]
+  }
+}

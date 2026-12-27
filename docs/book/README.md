@@ -8,7 +8,7 @@ What Clover Notebook for the desktop will be, in which order it gets built, and 
 
 - **A premium tool for C and C++, free for every use.** CLion is free only for non-commercial use, and VS Code needs a compiler, extensions and setup before the first program runs.
 - **Install it and press Run.** The compiler, the debugger and the libraries are part of the app.
-- **Libraries with one button.** raylib, SDL3, SQLite and the other big ones arrive ready-made.
+- **Libraries with one button.** raylib, Dear ImGui, SQLite and the other big ones, downloaded and built for you.
 - **Notebooks that use your real project.** No other C++ IDE we know of has this built in.
 - **When Windows blocks your program, you are never stuck.** The app says who blocked it and can still run it.
 - **Everything the web IDE does**, then what CLion and VS Code do for C and C++, one stable version at a time.

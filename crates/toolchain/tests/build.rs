@@ -10,7 +10,7 @@ use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, Family, find_all};
 use clover_toolchain::diagnostics::Severity;
 use clover_toolchain::language::Language;
-use clover_toolchain::options::{CStandard, CppStandard, Options, Strictness};
+use clover_toolchain::options::{CStandard, CppStandard, Options, Ready, Strictness};
 
 struct Project {
     folder: tempfile::TempDir,
@@ -281,6 +281,45 @@ fn offers_the_programs_that_use_a_file_without_main() {
         panic!("it has no main")
     };
     assert_eq!(programs.len(), 2);
+}
+
+#[test]
+fn uses_libraries_and_the_main_of_one() {
+    let project = Project::new(&[(
+        "checks.c",
+        "#include <answers.h>\nint check(void) { return answer(LEVEL); }\n",
+    )]);
+    let library = project.folder.path().join("library");
+    fs::create_dir_all(library.join("include")).unwrap();
+    let header = "static int unused;\nint answer(int level);\n";
+    fs::write(library.join("include/answers.h"), header).unwrap();
+    let source = library.join("answers.c");
+    let code = "#include <stdio.h>\nint check(void);\nint answer(int level) { return level * 6; }\nint main(void) { printf(\"%d\\n\", check()); return 0; }\n";
+    fs::write(&source, code).unwrap();
+    for compiler in compilers() {
+        let object = library.join(format!("{:?} {}.o", compiler.family, compiler.boxed));
+        let mut command = compiler.command(Language::C);
+        command.arg("-c").arg(&source).arg("-o").arg(&object);
+        assert!(command.status().unwrap().success());
+        let mut options = Options {
+            ready: vec![Ready {
+                include: vec![library.join("include")],
+                defines: vec!["LEVEL=7".into()],
+                archive: Some(object),
+                links: Vec::new(),
+                has_main: true,
+            }],
+            ..Options::default()
+        };
+        let outcome = project.build(&compiler, "checks.c", &options);
+        assert_eq!(output(&compiler, &outcome), "42\n");
+        // Its header has a mistake that only its makers can correct.
+        assert!(matches!(outcome, Outcome::Built { warnings, .. } if warnings.is_empty()));
+
+        options.ready[0].has_main = false;
+        let outcome = project.build(&compiler, "checks.c", &options);
+        assert!(matches!(outcome, Outcome::NoMain { .. }));
+    }
 }
 
 #[test]

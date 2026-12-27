@@ -1,6 +1,8 @@
 //! What people choose about a build, in our words, and the compiler options
 //! that they stand for.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 use crate::compiler::{Compiler, Family};
@@ -119,6 +121,22 @@ pub struct Options {
     /// keeps it.
     #[serde(skip)]
     pub debugged: bool,
+    /// The libraries of the project. Its file has their names, not these places.
+    #[serde(skip)]
+    pub ready: Vec<Ready>,
+}
+
+/// A library that programs can use, see `crates/libraries`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ready {
+    pub include: Vec<PathBuf>,
+    pub defines: Vec<String>,
+    /// Nothing for a library that is only headers.
+    pub archive: Option<PathBuf>,
+    /// Options for the linker.
+    pub links: Vec<String>,
+    /// It brings a `main` for programs without one, such as tests.
+    pub has_main: bool,
 }
 
 impl Options {
@@ -165,6 +183,14 @@ impl Options {
                 .map(|folder| format!("-I{folder}")),
         );
         flags.extend(self.extra.iter().cloned());
+        for library in &self.ready {
+            flags.extend(library.defines.iter().map(|define| format!("-D{define}")));
+            for folder in &library.include {
+                // After the folders of the project, and without warnings about code
+                // that isn't theirs.
+                flags.extend(["-isystem".to_owned(), folder.display().to_string()]);
+            }
+        }
         if let Some(headers) = &compiler.headers {
             // After all other folders, so that files of the project come first.
             flags.push("-idirafter".to_owned());
@@ -179,6 +205,14 @@ impl Options {
             .into_iter()
             .map(str::to_owned)
             .collect();
+        // The linker takes only what the program uses. Libraries of the system come
+        // after all that could need them.
+        let archives = self
+            .ready
+            .iter()
+            .filter_map(|library| library.archive.as_ref());
+        flags.extend(archives.map(|path| path.display().to_string()));
+        flags.extend(self.ready.iter().flat_map(|library| library.links.clone()));
         if compiler.for_windows {
             // The program then starts anywhere, without files of the compiler
             // beside it. The checks need theirs.

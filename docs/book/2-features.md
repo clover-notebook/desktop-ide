@@ -10,36 +10,37 @@ The base has to be excellent, because everything stands on it.
 
 **State** says what the app already has on 27 December 2026. It was tried by hand on Linux only. On Windows and macOS, automatic tests build and run programs, but nobody has used the window yet.
 
-| Feature                                                                                                       | From  | State   |
-| ------------------------------------------------------------------------------------------------------------- | ----- | ------- |
-| Installers for Windows, macOS and Linux. All are made and tried on GitHub, but none is published              | N     | in part |
-| Says when a new version is out, and opens its page                                                            | V C   | done    |
-| Editor: very long files, many cursors, folding, bracket pairs, indentation, find and replace with patterns    | W V C | done    |
-| Block selection                                                                                               | V C   | open    |
-| Colors for C, C++, CMake, Make, JSON, Markdown and other common files                                         | W V   | done    |
+| Feature                                                                                                                     | From  | State   |
+| --------------------------------------------------------------------------------------------------------------------------- | ----- | ------- |
+| Installers for Windows, macOS and Linux. All are made and tried on GitHub, but none is published                            | N     | in part |
+| Says when a new version is out, and opens its page                                                                          | V C   | done    |
+| Editor: very long files, many cursors, folding, bracket pairs, indentation, find and replace with patterns                  | W V C | done    |
+| Block selection                                                                                                             | V C   | open    |
+| Colors for C, C++, CMake, Make, JSON, Markdown and other common files                                                       | W V   | done    |
 | Tabs, side-by-side editors, breadcrumbs, minimap (notebooks too), focus view, zoom, back and forward, from source to header | W V C | done    |
-| Files panel: folders, drag and drop, changes made outside the app                                             | W V   | done    |
-| Moving or renaming a file also changes the `#include` lines and the project file that name it                 | W C   | done    |
-| The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                  | W C N | in part |
-| Run, stop, build, arguments, working folder, environment variables. It finds the source files a program needs | W C   | done    |
-| **Run with checks**: stops at a mistake with memory or arithmetic and names the line                          | W C   | done    |
-| Several programs in one project, each with its arguments, from the same `clover-project.json` as on the web   | W C   | done    |
-| A real terminal with your own shell, in tabs                                                                  | V C   | done    |
-| The terminal in its own window                                                                                | V C   | done    |
-| Errors in the code after a build, with a plain explanation of who blocked a program                           | W N   | done    |
-| Mistakes shown while you type, what a name means under the pointer, corrections with one click                | W V C | done    |
-| The safe box: run a program when Windows refuses it                                                           | N     | done    |
-| Completion, go to definition, find references, rename across files                                            | W V C | done    |
-| Parameter hints, formatting of a file, of some lines or when you save, in the style of the project            | W V C | done    |
-| Search and replace in all files, and search everything with Ctrl K                                            | W V C | done    |
-| The 13 themes, animation speed, plants and scenes                                                             | W     | done    |
-| Your own colors (done), 9 code fonts (done), ligatures (done), liquid glass                                   | W     | in part |
-| Automatic saving, recovery after a crash                                                                      | W C   | done    |
-| Local history of every file, with a view to compare and go back                                               | W C   | done    |
-| Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets              | V C   | done    |
-| Start page and the source file tutorial                                                                       | W     | done    |
-| First-use setup (done), guided tour                                                                           | W     | in part |
-| Warning before building or running a stranger's code                                                          | W V   | done    |
+| Files panel: folders, drag and drop, changes made outside the app                                                           | W V   | done    |
+| Moving or renaming a file also changes the `#include` lines and the project file that name it                               | W C   | done    |
+| The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                                | W C N | in part |
+| Run, stop, build, arguments, working folder, environment variables. It finds the source files a program needs               | W C   | done    |
+| **Run with checks**: stops at a mistake with memory or arithmetic and names the line                                        | W C   | done    |
+| Several programs in one project, each with its arguments, from the same `clover-project.json` as on the web                 | W C   | done    |
+| A real terminal with your own shell, in tabs                                                                                | V C   | done    |
+| The terminal in its own window                                                                                              | V C   | done    |
+| Errors in the code after a build, with a plain explanation of who blocked a program                                         | W N   | done    |
+| Mistakes shown while you type, what a name means under the pointer, corrections with one click                              | W V C | done    |
+| The safe box: run a program when Windows refuses it                                                                         | N     | done    |
+| Completion, go to definition, find references, rename across files                                                          | W V C | done    |
+| Parameter hints, formatting of a file, of some lines or when you save, in the style of the project                          | W V C | done    |
+| Search and replace in all files, and search everything with Ctrl K                                                          | W V C | done    |
+| The 13 themes, animation speed, plants and scenes                                                                           | W     | done    |
+| Your own colors (done), 9 code fonts (done), ligatures (done), liquid glass                                                 | W     | in part |
+| Automatic saving, recovery after a crash                                                                                    | W C   | done    |
+| Local history of every file, with a view to compare and go back                                                             | W C   | done    |
+| Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets                            | V C   | done    |
+| Start page and the source file tutorial                                                                                     | W     | done    |
+| First-use setup (done), guided tour                                                                                         | W     | in part |
+| Warning before building or running a stranger's code                                                                        | W V   | done    |
+| **Popular libraries with one button**, with an example and documentation for each                                           | N     | done    |
 
 ## 0.2 Projects and libraries
 
@@ -50,7 +51,6 @@ The base has to be excellent, because everything stands on it.
 | CMake projects with targets, presets, Debug and Release. Editing help inside CMake files | V C  |
 | Open projects made with Make, Meson or only a list of commands                           | C    |
 | Code help without any build system                                                       | C    |
-| **Popular libraries with one button**, with an example and documentation for each        | N    |
 | Thousands more through vcpkg, from the same search                                       | V N  |
 | Your own libraries, and the ones made for Clover Notebook                                | W    |
 | Open work from the web IDE                                                               | N    |
