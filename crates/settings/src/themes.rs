@@ -31,6 +31,34 @@ impl Color {
         Self(self.0 & 0xffff_ff00 | opacity)
     }
 
+    /// Moves toward another color: 0 keeps this one and 1 replaces it.
+    pub fn mix(self, other: Self, amount: f32) -> Self {
+        self.each(other, other, |this, other, _| {
+            this + (other - this) * amount
+        })
+    }
+
+    /// Goes the same way as from one color to another.
+    pub fn moved(self, from: Self, to: Self) -> Self {
+        self.each(from, to, |this, from, to| this - from + to)
+    }
+
+    /// Red, green and blue one after the other. The opacity stays.
+    fn each(self, a: Self, b: Self, change: impl Fn(f32, f32, f32) -> f32) -> Self {
+        let part = |color: Self, shift: u32| (color.0 >> shift & 0xff) as f32;
+        let mut result = self.0 & 0xff;
+        for shift in [24, 16, 8] {
+            let value = change(part(self, shift), part(a, shift), part(b, shift));
+            result |= (value.round().clamp(0., 255.) as u32) << shift;
+        }
+        Self(result)
+    }
+
+    /// Such as `#ff8800`, without the opacity.
+    pub fn text(self) -> String {
+        format!("#{:06x}", self.0 >> 8)
+    }
+
     /// Brightness as people see it, from 0 to 1 (WCAG).
     fn luminance(self) -> f32 {
         let part = |shift: u32| {

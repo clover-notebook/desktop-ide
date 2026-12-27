@@ -9,6 +9,7 @@ mod art;
 mod ask;
 mod assets;
 mod code;
+mod color_settings;
 mod comparison;
 mod document;
 mod edits;

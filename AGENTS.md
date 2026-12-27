@@ -59,6 +59,8 @@ Only `app` knows anything about windows, so every other part can be tested alone
 
 **How the code fonts work:** `app/src/fonts.rs` has them all inside the app and gives one to the toolkit only when it is used. `scripts/fonts.py` made the files. Some licenses reserve the name of the font, so those files must stay as their makers published them. A new font also goes in `packaging/licenses.sh`.
 
+**How the colors work:** `crates/settings/src/themes.rs` has the themes. `colors.rs` beside it lists the few colors that people can change and derives the others from them, so a new color of the interface has to work with all of these choices too. The settings file only has the changed ones, for each theme apart.
+
 **How a terminal works:** `portable-pty` starts the program and `alacritty_terminal` keeps the screen. On Windows, the end of the output only comes once our side of the terminal is closed, so it is closed when the program ends.
 
 ## Code

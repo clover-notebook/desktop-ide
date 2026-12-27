@@ -68,11 +68,10 @@ pub fn system_is_dark(cx: &App) -> bool {
 pub fn apply(settings: &Settings, cx: &mut App) {
     crate::fonts::load_code_font(&settings.editor.font, cx);
     let system_is_dark = system_is_dark(cx);
-    let theme = settings.theme(system_is_dark);
-    let palette = settings.palette(system_is_dark);
+    let (dark, palette) = settings.palette(system_is_dark);
     let look = Look {
         palette,
-        dark: theme.dark,
+        dark,
         code_font: code_font(settings, cx),
         art: settings.appearance.ascii_art,
         motion: match settings.appearance.motion {
@@ -83,13 +82,13 @@ pub fn apply(settings: &Settings, cx: &mut App) {
         },
     };
     cx.set_reduce_motion(look.motion == 0.);
-    let mode = if theme.dark {
+    let mode = if dark {
         ThemeMode::Dark
     } else {
         ThemeMode::Light
     };
     Theme::change(mode, None, cx);
-    let highlight = highlight(&palette, theme.dark);
+    let highlight = highlight(&palette, dark);
     let zoom = f32::from(settings.appearance.zoom) / 100.;
     // Without a blur behind it, text on a very transparent menu is hard to read.
     // So the setting only acts gently until the renderers of all three systems
