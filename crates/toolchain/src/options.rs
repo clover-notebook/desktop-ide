@@ -1,0 +1,235 @@
+//! What people choose about a build, in our words, and the compiler options
+//! that they stand for.
+
+use serde::{Deserialize, Serialize};
+
+use crate::compiler::{Compiler, Family};
+use crate::language::Language;
+
+macro_rules! choices {
+    ($(#[$note:meta])* $name:ident { $($(#[$default:tt])? $variant:ident = $id:literal, $label:literal;)+ }) => {
+        $(#[$note])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        pub enum $name { $($(#[$default])? #[serde(rename = $id)] $variant,)+ }
+
+        impl $name {
+            pub const ALL: &'static [Self] = &[$(Self::$variant,)+];
+            pub fn id(self) -> &'static str {
+                match self { $(Self::$variant => $id,)+ }
+            }
+            pub fn label(self) -> &'static str {
+                match self { $(Self::$variant => $label,)+ }
+            }
+        }
+    };
+}
+
+choices! {
+    CStandard {
+        C23 = "c23", "C23";
+        #[default] C17 = "c17", "C17";
+        C11 = "c11", "C11";
+        C99 = "c99", "C99";
+        C90 = "c90", "C90";
+        Gnu23 = "gnu23", "GNU C23";
+        Gnu17 = "gnu17", "GNU C17";
+        Gnu11 = "gnu11", "GNU C11";
+        Gnu99 = "gnu99", "GNU C99";
+        Gnu90 = "gnu90", "GNU C90";
+    }
+}
+choices! {
+    CppStandard {
+        Cpp26 = "c++26", "C++26";
+        #[default] Cpp23 = "c++23", "C++23";
+        Cpp20 = "c++20", "C++20";
+        Cpp17 = "c++17", "C++17";
+        Cpp14 = "c++14", "C++14";
+        Cpp11 = "c++11", "C++11";
+        Cpp03 = "c++03", "C++03";
+        Cpp98 = "c++98", "C++98";
+        Gnu26 = "gnu++26", "GNU C++26";
+        Gnu23 = "gnu++23", "GNU C++23";
+        Gnu20 = "gnu++20", "GNU C++20";
+        Gnu17 = "gnu++17", "GNU C++17";
+        Gnu14 = "gnu++14", "GNU C++14";
+        Gnu11 = "gnu++11", "GNU C++11";
+        Gnu03 = "gnu++03", "GNU C++03";
+        Gnu98 = "gnu++98", "GNU C++98";
+    }
+}
+choices! {
+    /// How many warnings the compiler gives, as in the web IDE, so that nobody
+    /// has to know its options to choose.
+    Strictness {
+        #[default] Relaxed = "relaxed", "Relaxed";
+        Balanced = "balanced", "Balanced";
+        Strict = "strict", "Strict";
+        Expert = "expert", "Expert";
+    }
+}
+choices! {
+    Optimization {
+        #[default] None = "0", "None, best for finding mistakes";
+        Some = "1", "Some";
+        Fast = "2", "Fast";
+        Fastest = "3", "Fastest";
+        Small = "s", "Small file";
+    }
+}
+
+impl Strictness {
+    pub fn detail(self) -> &'static str {
+        match self {
+            Self::Relaxed => "Only likely mistakes, much like VS Code.",
+            Self::Balanced => "Also leftovers, such as unused variables.",
+            Self::Strict => "Also risky comparisons and unused parameters.",
+            Self::Expert => "Also every conversion that can lose a value.",
+        }
+    }
+
+    pub fn flags(self) -> &'static [&'static str] {
+        match self {
+            // GCC only reports these two when it is asked to. Clang always does.
+            Self::Relaxed => &["-Wno-switch", "-Wno-dangling-else"],
+            Self::Balanced => &["-Wall"],
+            Self::Strict => &["-Wall", "-Wextra"],
+            Self::Expert => &["-Wall", "-Wextra", "-Wpedantic", "-Wconversion", "-Wshadow"],
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    pub c_standard: CStandard,
+    pub cpp_standard: CppStandard,
+    pub strictness: Strictness,
+    pub optimization: Optimization,
+    /// Stop at the first mistake with memory or arithmetic.
+    pub checks: bool,
+    /// Folders for `#include`, and values for `#define`, as people write them.
+    pub include_folders: Vec<String>,
+    pub defines: Vec<String>,
+    /// Names for the linker, such as `sqlite3`.
+    pub libraries: Vec<String>,
+    /// Anything else, one option each.
+    pub extra: Vec<String>,
+}
+
+impl Options {
+    /// The options for one source file, without its name.
+    pub fn compile_flags(&self, compiler: &Compiler, language: Language) -> Vec<String> {
+        let standard = match language {
+            Language::C => self.c_standard.id(),
+            Language::Cpp => self.cpp_standard.id(),
+        };
+        let mut flags = vec![
+            format!("-std={}", known_standard(compiler, standard)),
+            format!("-O{}", self.optimization.id()),
+            // Names and lines for the debugger and for the reports of checks.
+            "-g".to_owned(),
+        ];
+        flags.extend(self.strictness.flags().iter().map(|&flag| flag.to_owned()));
+        flags.extend(self.check_flags(compiler).into_iter().map(str::to_owned));
+        if self.checks {
+            flags.push("-fno-omit-frame-pointer".to_owned());
+        }
+        flags.extend(self.defines.iter().map(|define| format!("-D{define}")));
+        flags.extend(
+            self.include_folders
+                .iter()
+                .map(|folder| format!("-I{folder}")),
+        );
+        flags.extend(self.extra.iter().cloned());
+        flags
+    }
+
+    pub fn link_flags(&self, compiler: &Compiler) -> Vec<String> {
+        let mut flags: Vec<String> = self
+            .check_flags(compiler)
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        if compiler.for_windows {
+            // The program then starts anywhere, without files of the compiler
+            // beside it. The checks need theirs.
+            if !self.checks {
+                flags.push("-static".to_owned());
+            }
+        } else {
+            flags.push("-lm".to_owned());
+        }
+        flags.extend(self.libraries.iter().map(|library| format!("-l{library}")));
+        flags
+    }
+
+    fn check_flags(&self, compiler: &Compiler) -> Vec<&'static str> {
+        match (self.checks, compiler.family, compiler.for_windows) {
+            (false, ..) => Vec::new(),
+            // GCC for Windows comes without the libraries for the checks.
+            (true, Family::Gcc, true) => {
+                vec!["-fsanitize=undefined", "-fsanitize-undefined-trap-on-error"]
+            }
+            (true, ..) => vec!["-fsanitize=address,undefined", "-fno-sanitize-recover=all"],
+        }
+    }
+}
+
+/// Older compilers know the newest standards by their working names.
+fn known_standard(compiler: &Compiler, standard: &'static str) -> String {
+    let (c23, cpp23, cpp26) = match compiler.family {
+        Family::Clang => (18, 17, 17),
+        Family::Gcc => (14, 11, 14),
+    };
+    for (published, working, since) in [("c23", "c2x", c23), ("gnu23", "gnu2x", c23)] {
+        if standard == published && compiler.major < since {
+            return working.to_owned();
+        }
+    }
+    for (published, working, since) in [("++23", "++2b", cpp23), ("++26", "++2c", cpp26)] {
+        if standard.ends_with(published) && compiler.major < since {
+            return standard.replace(published, working);
+        }
+    }
+    standard.to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn compiler(family: Family, major: u32) -> Compiler {
+        Compiler::for_tests(family, major)
+    }
+
+    #[test]
+    fn names_standards_as_the_compiler_knows_them() {
+        assert_eq!(known_standard(&compiler(Family::Gcc, 13), "gnu23"), "gnu2x");
+        assert_eq!(
+            known_standard(&compiler(Family::Gcc, 13), "gnu++26"),
+            "gnu++2c"
+        );
+        assert_eq!(
+            known_standard(&compiler(Family::Clang, 22), "c++26"),
+            "c++26"
+        );
+        assert_eq!(known_standard(&compiler(Family::Clang, 22), "c23"), "c23");
+    }
+
+    #[test]
+    fn puts_what_people_wrote_last() {
+        let options = Options {
+            defines: vec!["LEVEL=2".into()],
+            include_folders: vec!["include folder".into()],
+            extra: vec!["-Wno-shadow".into()],
+            ..Options::default()
+        };
+        let flags = options.compile_flags(&compiler(Family::Clang, 22), Language::Cpp);
+        assert_eq!(flags[0], "-std=c++23");
+        assert_eq!(
+            flags[flags.len() - 3..],
+            ["-DLEVEL=2", "-Iinclude folder", "-Wno-shadow"]
+        );
+    }
+}

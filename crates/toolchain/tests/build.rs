@@ -1,0 +1,375 @@
+//! Builds real programs with the compilers of this computer.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+
+use clover_toolchain::build::{Outcome, Request, build};
+use clover_toolchain::compiler::{Compiler, find_all};
+use clover_toolchain::diagnostics::Severity;
+use clover_toolchain::options::{CStandard, CppStandard, Options, Strictness};
+
+struct Project {
+    folder: tempfile::TempDir,
+    files: Vec<PathBuf>,
+}
+
+impl Project {
+    fn new(files: &[(&str, &str)]) -> Self {
+        // An accent and a space, as in many real folders.
+        let folder = tempfile::Builder::new()
+            .prefix("projet été ")
+            .tempdir()
+            .unwrap();
+        let mut project = Self {
+            folder,
+            files: Vec::new(),
+        };
+        for (name, text) in files {
+            project.write(name, text);
+        }
+        project
+    }
+
+    fn write(&mut self, name: &str, text: &str) {
+        let path = self.path(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        if !self.files.contains(&path) {
+            self.files.push(path);
+        }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        name.split('/')
+            .fold(self.folder.path().join("code"), |path, part| {
+                path.join(part)
+            })
+    }
+
+    fn build(&self, compiler: &Compiler, main: &str, options: &Options) -> Outcome {
+        build(&Request {
+            compiler,
+            options,
+            main: &self.path(main),
+            files: &self.files,
+            folder: &self.path("."),
+            output: &self
+                .folder
+                .path()
+                .join("built")
+                .join(format!("{:?}", compiler.family)),
+            stop: &AtomicBool::new(false),
+        })
+        .unwrap()
+    }
+
+    fn sources(&self, outcome: &Outcome) -> Vec<String> {
+        let Outcome::Built { sources, .. } = outcome else {
+            panic!("not built: {outcome:#?}")
+        };
+        let root = self.folder.path().join("code");
+        let name = |path: &PathBuf| {
+            path.strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        };
+        let mut names: Vec<_> = sources.iter().map(name).collect();
+        names[1..].sort();
+        names
+    }
+}
+
+fn output(compiler: &Compiler, outcome: &Outcome) -> String {
+    let Outcome::Built { program, .. } = outcome else {
+        panic!("not built: {outcome:#?}")
+    };
+    let mut path = compiler.library_folders();
+    path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+    let run = Command::new(program)
+        .env("PATH", std::env::join_paths(path).unwrap())
+        .output()
+        .unwrap();
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    )
+    .replace('\r', "")
+}
+
+fn compilers() -> Vec<Compiler> {
+    let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
+    let found = find_all(Path::new(&included));
+    assert!(!found.is_empty(), "the tests need clang or gcc");
+    found
+}
+
+#[test]
+fn finds_the_files_that_a_c_program_needs() {
+    let mut project = Project::new(&[
+        (
+            "main.c",
+            "#include <stdio.h>\n#include \"src/list.h\"\nint main(void) { printf(\"%d\\n\", total()); }\n",
+        ),
+        ("src/list.h", "int total(void);\n"),
+        (
+            "src/list.c",
+            "#include \"list.h\"\nextern int start;\nint step(void);\nint total(void) { return start + step(); }\n",
+        ),
+        ("src/start.c", "int start = 40;\n"),
+        ("src/step.c", "int step(void) { return 2; }\n"),
+        ("old/list.c", "int total(void) { return -1; }\n"),
+        (
+            "other.c",
+            "#include <stdio.h>\nint total(void);\nint main(void) { printf(\"other\"); }\n",
+        ),
+        ("broken.c", "int total(void) { return }\n"),
+    ]);
+    for compiler in compilers() {
+        let outcome = project.build(&compiler, "main.c", &Options::default());
+        assert_eq!(
+            project.sources(&outcome),
+            ["main.c", "src/list.c", "src/start.c", "src/step.c"]
+        );
+        assert_eq!(output(&compiler, &outcome), "42\n");
+    }
+    // Only what changed is compiled again, and nothing old is kept.
+    project.write("src/step.c", "int step(void) { return 3; }\n");
+    for compiler in compilers() {
+        let outcome = project.build(&compiler, "main.c", &Options::default());
+        assert_eq!(output(&compiler, &outcome), "43\n");
+    }
+}
+
+#[test]
+fn finds_the_files_that_a_cpp_program_needs() {
+    let project = Project::new(&[
+        (
+            "main.cpp",
+            "#include <iostream>\n#include \"circle.hpp\"\nint main() { shapes::Circle c{2}; std::cout << c.area() << plain() << '\\n'; }\n",
+        ),
+        (
+            "circle.hpp",
+            "#include <vector>\nnamespace shapes { class Circle { public: Circle(int r); virtual ~Circle(); int area() const; private: std::vector<int> r; }; }\nextern \"C\" int plain(void);\n",
+        ),
+        (
+            "circle.cpp",
+            "#include \"circle.hpp\"\nnamespace shapes { Circle::Circle(int r) : r{r} {} Circle::~Circle() = default; int Circle::area() const { return 3 * r[0]; } }\n",
+        ),
+        ("plain.c", "int plain(void) { return 7; }\n"),
+        (
+            "unrelated.cpp",
+            "#include <vector>\nstd::vector<int> numbers() { return {}; }\n",
+        ),
+    ]);
+    for compiler in compilers() {
+        let outcome = project.build(&compiler, "main.cpp", &Options::default());
+        assert_eq!(
+            project.sources(&outcome),
+            ["main.cpp", "circle.cpp", "plain.c"]
+        );
+        assert_eq!(output(&compiler, &outcome), "67\n");
+    }
+}
+
+#[test]
+fn says_what_is_wrong_and_where() {
+    let project = Project::new(&[
+        (
+            "main.c",
+            "int area(int);\nint main(void) {\n  return area(2);\n}\n",
+        ),
+        (
+            "syntax.c",
+            "int main(void) {\n  int unused;\n  return x;\n}\n",
+        ),
+        (
+            "uses.c",
+            "int helper(void);\nint main(void) { return helper(); }\n",
+        ),
+        ("helper.c", "int helper(void) { return y; }\n"),
+    ]);
+    let strict = Options {
+        strictness: Strictness::Strict,
+        ..Options::default()
+    };
+    for compiler in compilers() {
+        let Outcome::Failed { problems, details } = project.build(&compiler, "main.c", &strict)
+        else {
+            panic!("it can't be built")
+        };
+        assert_eq!(
+            problems[0].message,
+            "\"area\" is used, but no file of this project defines it."
+        );
+        assert_eq!(
+            (problems[0].file.clone(), problems[0].line),
+            (project.path("main.c"), 1)
+        );
+        assert!(details.contains("area"));
+
+        let Outcome::Failed { problems, .. } = project.build(&compiler, "syntax.c", &strict) else {
+            panic!("it can't be built")
+        };
+        let error = problems
+            .iter()
+            .find(|problem| problem.severity == Severity::Error)
+            .unwrap();
+        assert_eq!((error.line, error.column), (3, 10));
+
+        let Outcome::Failed { problems, .. } = project.build(&compiler, "uses.c", &strict) else {
+            panic!("it can't be built")
+        };
+        assert_eq!(problems[0].file, project.path("helper.c"), "{problems:#?}");
+    }
+}
+
+#[test]
+fn remembers_warnings_of_files_it_does_not_compile_again() {
+    let project = Project::new(&[("main.c", "int main(void) { int left; return 0; }\n")]);
+    let options = Options {
+        strictness: Strictness::Balanced,
+        ..Options::default()
+    };
+    let compiler = &compilers()[0];
+    // A file saved in the same moment is never trusted, so wait for the clock.
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let first = project.build(compiler, "main.c", &options);
+    let second = project.build(compiler, "main.c", &options);
+    assert_eq!(first, second);
+    let Outcome::Built { warnings, .. } = second else {
+        panic!("not built")
+    };
+    assert_eq!(warnings.len(), 1);
+}
+
+#[test]
+fn offers_the_programs_that_use_a_file_without_main() {
+    let project = Project::new(&[
+        ("list.c", "int total(void) { return 1; }\n"),
+        ("a.c", "int main(void) { return 0; }\n"),
+        (
+            "b.c",
+            "int total(void);\nint main(void) { return total(); }\n",
+        ),
+        ("readme.md", "main total"),
+    ]);
+    let Outcome::NoMain { programs } =
+        project.build(&compilers()[0], "list.c", &Options::default())
+    else {
+        panic!("it has no main")
+    };
+    assert_eq!(programs.len(), 2);
+}
+
+#[test]
+fn builds_every_standard() {
+    let project = Project::new(&[
+        (
+            "main.c",
+            "#include <stdio.h>\nint main(void) { printf(\"%ld\", __STDC_VERSION__ + 0L); return 0; }\n",
+        ),
+        (
+            "main.cpp",
+            "#include <cstdio>\nint main() { std::printf(\"%ld\", __cplusplus); return 0; }\n",
+        ),
+    ]);
+    let compiler = &compilers()[0];
+    for &c_standard in CStandard::ALL {
+        // C90 has no version number, which is an error only there.
+        if c_standard.id().ends_with("90") {
+            continue;
+        }
+        let outcome = project.build(
+            compiler,
+            "main.c",
+            &Options {
+                c_standard,
+                ..Options::default()
+            },
+        );
+        let version: u32 = output(compiler, &outcome).parse().unwrap();
+        let year: u32 = c_standard.id()[c_standard.id().len() - 2..]
+            .parse()
+            .unwrap();
+        let expected = if year == 99 {
+            199_901..199_902
+        } else {
+            (2000 + year) * 100..(2001 + year) * 100
+        };
+        // Compilers used a provisional number for C23.
+        assert!(
+            expected.contains(&version) || (year == 23 && version > 201_710),
+            "{c_standard:?}: {version}"
+        );
+    }
+    let mut versions = Vec::new();
+    for &cpp_standard in &CppStandard::ALL[..7] {
+        let outcome = project.build(
+            compiler,
+            "main.cpp",
+            &Options {
+                cpp_standard,
+                ..Options::default()
+            },
+        );
+        versions.push(output(compiler, &outcome).parse::<u32>().unwrap());
+    }
+    assert!(
+        versions.is_sorted_by(|newer, older| newer > older),
+        "{versions:?}"
+    );
+}
+
+#[test]
+fn checks_stop_at_a_mistake_with_memory() {
+    let project = Project::new(&[(
+        "main.c",
+        "#include <stdlib.h>\nint main(int count, char **names) {\n  int *a = malloc(4);\n  a[count] = 1;\n  free(a);\n  return 0;\n}\n",
+    )]);
+    let options = Options {
+        checks: true,
+        ..Options::default()
+    };
+    let mut caught = 0;
+    for compiler in compilers() {
+        // Some systems install the compiler without its checks.
+        match project.build(&compiler, "main.c", &options) {
+            Outcome::Failed { problems, .. } if !compiler.included => {
+                assert!(
+                    problems[0].message.contains("without its checks"),
+                    "{problems:?}"
+                );
+            }
+            outcome => {
+                let text = output(&compiler, &outcome);
+                assert!(
+                    text.contains("heap-buffer-overflow") && text.contains("main.c:4"),
+                    "{text}"
+                );
+                caught += 1;
+            }
+        }
+    }
+    assert!(
+        caught > 0 || cfg!(windows),
+        "no compiler of this computer has the checks"
+    );
+}
+
+#[test]
+fn a_wrong_option_is_explained() {
+    let project = Project::new(&[("main.c", "int main(void) { return 0; }\n")]);
+    let options = Options {
+        extra: vec!["-std=nothing".into()],
+        ..Options::default()
+    };
+    let Outcome::Failed { problems, .. } = project.build(&compilers()[0], "main.c", &options)
+    else {
+        panic!("it can't be built")
+    };
+    assert!(problems[0].message.contains("nothing"), "{problems:?}");
+}

@@ -1,0 +1,229 @@
+//! Runs real programs in a real terminal.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, OnceLock, mpsc};
+use std::time::{Duration, Instant};
+
+use clover_run::ending::Ending;
+use clover_run::keys::Modifiers;
+use clover_run::terminal::{Command, Event, Size, Terminal};
+use clover_toolchain::build::{Outcome, Request, build};
+use clover_toolchain::compiler::{Compiler, find_all};
+use clover_toolchain::options::Options;
+
+const PATIENCE: Duration = Duration::from_secs(30);
+
+fn compiler() -> &'static Compiler {
+    static COMPILER: OnceLock<Compiler> = OnceLock::new();
+    COMPILER.get_or_init(|| {
+        let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
+        let found = find_all(Path::new(&included));
+        found
+            .into_iter()
+            .next()
+            .expect("the tests need clang or gcc")
+    })
+}
+
+fn program(folder: &Path, source: &str) -> PathBuf {
+    let main = folder.join("main.c");
+    fs::write(&main, source).unwrap();
+    let request = Request {
+        compiler: compiler(),
+        options: &Options::default(),
+        main: &main,
+        files: std::slice::from_ref(&main),
+        folder,
+        output: &folder.join("built"),
+        stop: &AtomicBool::new(false),
+    };
+    match build(&request).unwrap() {
+        Outcome::Built { program, .. } => program,
+        other => panic!("not built: {other:#?}"),
+    }
+}
+
+struct Running {
+    terminal: Terminal,
+    events: mpsc::Receiver<Event>,
+}
+
+impl Running {
+    fn start(command: &Command) -> Self {
+        let (sender, events) = mpsc::channel();
+        let sender = Mutex::new(sender);
+        let terminal = Terminal::start(command, Size::default(), 5000, move |event| {
+            let _ = sender.lock().unwrap().send(event);
+        })
+        .unwrap();
+        Self { terminal, events }
+    }
+
+    fn wait_for(&self, text: &str) {
+        let start = Instant::now();
+        while !self.terminal.all_text().contains(text) {
+            let shown = self.terminal.all_text();
+            assert!(start.elapsed() < PATIENCE, "{text:?} never came: {shown:?}");
+            let _ = self.events.recv_timeout(Duration::from_millis(50));
+        }
+    }
+
+    fn ending(&self) -> Ending {
+        loop {
+            if let Event::Ended(ending) = self.events.recv_timeout(PATIENCE).expect("an ending") {
+                return ending;
+            }
+        }
+    }
+}
+
+/// Starts a program in a folder with an accent and a space, as many real ones.
+fn run(source: &str) -> (Running, tempfile::TempDir) {
+    let folder = tempfile::Builder::new()
+        .prefix("dossier é ")
+        .tempdir()
+        .unwrap();
+    let command = Command {
+        program: program(folder.path(), source),
+        folder: folder.path().to_owned(),
+        search: compiler().library_folders(),
+        ..Command::default()
+    };
+    (Running::start(&command), folder)
+}
+
+#[test]
+fn shows_all_output_however_quickly_a_program_ends() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = r#"
+        #include <stdio.h>
+        #include <stdlib.h>
+        int main(int count, char **arguments) {
+            for (int i = 0; i < 1000; i++) printf("line %d\n", i);
+            printf("%s|%s|%s\n", arguments[1], arguments[2], getenv("CLOVER_TEST"));
+            return 7;
+        }"#;
+    let command = Command {
+        program: program(folder.path(), source),
+        arguments: vec!["one two".into(), "a\"b".into()],
+        folder: folder.path().to_owned(),
+        environment: vec![("CLOVER_TEST".into(), "set".into())],
+        ..Command::default()
+    };
+    for _ in 0..10 {
+        let running = Running::start(&command);
+        assert_eq!(running.ending().code, 7);
+        let text = running.terminal.all_text();
+        let last = text.lines().last();
+        assert_eq!(last, Some("one two|a\"b|set"), "the end is missing");
+        assert!(text.contains("line 0\n") && text.contains("line 999\n"));
+    }
+}
+
+#[test]
+fn a_program_can_ask_and_wait() {
+    let (running, _folder) = run(r#"
+        #include <stdio.h>
+        int main(void) {
+            int number;
+            printf("Number? ");
+            scanf("%d", &number);
+            printf("twice %d\n", 2 * number);
+            return 0;
+        }"#);
+    // It writes without a new line, which only shows at once in a terminal.
+    running.wait_for("Number?");
+    running.terminal.write(b"21".to_vec());
+    assert!(running.terminal.press("enter", None, Modifiers::default()));
+    running.wait_for("twice 42");
+    assert!(running.ending().is_success());
+    assert!(!running.terminal.is_running());
+}
+
+#[test]
+fn stops_a_program_that_never_ends() {
+    let (running, _folder) = run(r#"
+        #include <stdio.h>
+        int main(void) {
+            puts("started");
+            fflush(stdout);
+            for (volatile unsigned i = 0;; i++);
+        }"#);
+    running.wait_for("started");
+    let start = Instant::now();
+    running.terminal.stop();
+    assert!(running.ending().stopped);
+    assert!(start.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn survives_endless_output() {
+    let (running, _folder) = run(r#"
+        #include <stdio.h>
+        int main(void) { for (unsigned i = 0;; i++) printf("%u spam spam spam\n", i); }"#);
+    running.wait_for("spam");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(running.terminal.screen().history <= 5000);
+    running.terminal.stop();
+    assert!(running.ending().stopped);
+}
+
+#[test]
+fn explains_a_crash() {
+    let (running, _folder) = run("int main(void) { int *volatile p = 0; *p = 1; return 0; }");
+    let ending = running.ending();
+    assert_eq!(ending.title(), "Crashed", "{ending:?}");
+    assert!(ending.reason().unwrap().contains("memory"));
+}
+
+#[test]
+fn keeps_colors_and_selects_text() {
+    let (running, _folder) = run(r#"
+        #include <stdio.h>
+        int main(void) {
+            printf("\033[1;31mred\033[0m plain\nsecond line\n");
+            getchar();
+            return 0;
+        }"#);
+    running.wait_for("second line");
+    let screen = running.terminal.screen();
+    assert_eq!(screen.lines[0][0].text, "red");
+    assert!(screen.lines[0][0].style.bold);
+    assert_ne!(screen.lines[0][0].style.text, screen.lines[0][1].style.text);
+    let selected = || running.terminal.selected_text();
+    running.terminal.start_selection(0, 5, false, 2);
+    assert_eq!(selected().as_deref(), Some("plain"));
+    running.terminal.start_selection(0, 0, false, 1);
+    running.terminal.extend_selection(1, 5, true);
+    assert_eq!(selected().as_deref(), Some("red plain\nsecond"));
+    running.terminal.resize(Size {
+        columns: 0,
+        lines: 0,
+    });
+    running.terminal.resize(Size {
+        columns: 200,
+        lines: 50,
+    });
+    running.terminal.paste("\n");
+    assert!(running.ending().is_success());
+}
+
+#[test]
+fn a_missing_program_is_an_error() {
+    let command = Command {
+        program: "/nowhere/program".into(),
+        folder: std::env::temp_dir(),
+        ..Command::default()
+    };
+    assert!(Terminal::start(&command, Size::default(), 100, |_| {}).is_err());
+}
+
+#[test]
+fn opens_the_users_shell() {
+    let running = Running::start(&Command::shell(std::env::temp_dir()));
+    // The quotes are gone only in the answer, not in what we typed.
+    running.terminal.write(b"echo clo''ver\r".to_vec());
+    running.wait_for("clover");
+}

@@ -1,0 +1,182 @@
+//! Local history: earlier versions of every file saved in the app, without Git.
+//! Each version is a plain file, so there is no index that could break.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const KEPT_PER_FILE: usize = 60;
+const KEPT_FOR: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+/// While someone types, automatic saving would fill the history with versions
+/// a few letters apart. One for each minute is enough.
+const APART: Duration = Duration::from_secs(60);
+
+pub struct History {
+    folder: PathBuf,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Version {
+    pub when: SystemTime,
+    path: PathBuf,
+}
+
+impl Version {
+    pub fn read(&self) -> io::Result<Vec<u8>> {
+        fs::read(&self.path)
+    }
+}
+
+impl History {
+    /// `folder` belongs to the app and is not the user's project.
+    pub fn new(folder: PathBuf) -> Self {
+        Self { folder }
+    }
+
+    fn folder_of(&self, file: &Path) -> PathBuf {
+        self.folder.join(stable_name(file))
+    }
+
+    /// Newest first.
+    pub fn versions(&self, file: &Path) -> Vec<Version> {
+        let Ok(entries) = fs::read_dir(self.folder_of(file)) else {
+            return Vec::new();
+        };
+        let mut versions: Vec<_> = entries
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                let milliseconds = path.file_name()?.to_str()?.strip_suffix(".version")?;
+                let when = UNIX_EPOCH + Duration::from_millis(milliseconds.parse().ok()?);
+                Some(Version { when, path })
+            })
+            .collect();
+        versions.sort_by_key(|version| std::cmp::Reverse(version.when));
+        versions
+    }
+
+    pub fn record(&self, file: &Path, contents: &[u8]) -> io::Result<()> {
+        self.record_at(file, contents, SystemTime::now())
+    }
+
+    fn record_at(&self, file: &Path, contents: &[u8], now: SystemTime) -> io::Result<()> {
+        let mut versions = self.versions(file);
+        if versions
+            .first()
+            .is_some_and(|last| last.read().is_ok_and(|earlier| earlier == contents))
+        {
+            return Ok(());
+        }
+        let since = |version: &Version| now.duration_since(version.when).unwrap_or_default();
+        if versions.len() >= 2 && since(&versions[1]) < APART {
+            fs::remove_file(versions.remove(0).path)?;
+        }
+        let folder = self.folder_of(file);
+        fs::create_dir_all(&folder)?;
+        // Says which file this folder is about, for people who look inside.
+        fs::write(folder.join("file.txt"), file.to_string_lossy().as_bytes())?;
+        let milliseconds = now
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        crate::save::write(&folder.join(format!("{milliseconds}.version")), contents)?;
+        for (index, version) in versions.iter().enumerate() {
+            if index + 1 >= KEPT_PER_FILE || since(version) > KEPT_FOR {
+                let _ = fs::remove_file(&version.path);
+            }
+        }
+        Ok(())
+    }
+
+    /// Keeps the history of a file that got a new name.
+    pub fn renamed(&self, from: &Path, to: &Path) -> io::Result<()> {
+        let (old, new) = (self.folder_of(from), self.folder_of(to));
+        if !old.exists() || old == new {
+            return Ok(());
+        }
+        fs::create_dir_all(&new)?;
+        for version in self.versions(from) {
+            if let Some(name) = version.path.file_name() {
+                fs::rename(&version.path, new.join(name))?;
+            }
+        }
+        fs::write(new.join("file.txt"), to.to_string_lossy().as_bytes())?;
+        fs::remove_dir_all(old)
+    }
+}
+
+/// A file name for a path that stays the same in every version of the app
+/// (64-bit FNV-1a; the hash of the standard library can change).
+pub(crate) fn stable_name(path: &Path) -> String {
+    let hash = path
+        .as_os_str()
+        .as_encoded_bytes()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+        });
+    format!("{hash:016x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seconds(seconds: u64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(1_800_000_000 + seconds)
+    }
+
+    fn texts(history: &History, file: &Path) -> Vec<String> {
+        let read = |version: Version| String::from_utf8(version.read().unwrap()).unwrap();
+        history.versions(file).into_iter().map(read).collect()
+    }
+
+    #[test]
+    fn keeps_versions_a_minute_apart() {
+        let folder = tempfile::tempdir().unwrap();
+        let history = History::new(folder.path().to_owned());
+        let file = Path::new("/project/main.c");
+        // Someone types for three minutes, saved every ten seconds.
+        for step in 0..18 {
+            let text = format!("{step}");
+            history
+                .record_at(file, text.as_bytes(), seconds(step * 10))
+                .unwrap();
+        }
+        assert_eq!(
+            texts(&history, file),
+            ["17", "15", "10", "5", "0"].map(String::from)
+        );
+        history.record_at(file, b"17", seconds(9999)).unwrap();
+        assert_eq!(history.versions(file).len(), 5);
+    }
+
+    #[test]
+    fn forgets_the_oldest() {
+        let folder = tempfile::tempdir().unwrap();
+        let history = History::new(folder.path().to_owned());
+        let file = Path::new("/project/main.c");
+        for step in 0..70 {
+            history
+                .record_at(file, format!("{step}").as_bytes(), seconds(step * 100))
+                .unwrap();
+        }
+        let kept = texts(&history, file);
+        assert_eq!((kept.len(), kept[0].as_str()), (KEPT_PER_FILE, "69"));
+        history
+            .record_at(file, b"new", seconds(200 * 24 * 60 * 60))
+            .unwrap();
+        assert_eq!(texts(&history, file), ["new"]);
+    }
+
+    #[test]
+    fn follows_a_renamed_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let history = History::new(folder.path().to_owned());
+        let (old, new) = (Path::new("/p/a.c"), Path::new("/p/b.c"));
+        history.record_at(old, b"1", seconds(0)).unwrap();
+        history.renamed(old, new).unwrap();
+        assert!(history.versions(old).is_empty());
+        assert_eq!(texts(&history, new), ["1"]);
+    }
+}

@@ -1,0 +1,43 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/clover-notebook/desktop-ide"
+publish = false
+
+[workspace.dependencies]
+clover-toolchain = { path = "crates/toolchain" }
+clover-workspace = { path = "crates/workspace" }
+
+alacritty_terminal = "=0.26.0"
+notify = "9.0.1"
+portable-pty = "=0.9.0"
+object = { version = "0.39.1", default-features = false, features = ["read"] }
+regex = "1"
+rustix = { version = "1", features = ["process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[profile.dev]
+# Drawing the window without any optimization is too slow to try the app.
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+strip = true

@@ -1,0 +1,113 @@
+//! What it means that a program ended the way it did.
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ending {
+    pub code: u32,
+    /// The name of the signal that ended it, on macOS and Linux.
+    pub signal: Option<String>,
+    /// The user stopped it.
+    pub stopped: bool,
+}
+
+impl Ending {
+    pub fn is_success(&self) -> bool {
+        self.code == 0 && self.signal.is_none() && !self.stopped
+    }
+
+    /// Such as "Finished" or "Ended with code 3".
+    pub fn title(&self) -> String {
+        if self.stopped {
+            "Stopped".to_owned()
+        } else if self.is_success() {
+            "Finished".to_owned()
+        } else if self.reason().is_some() {
+            "Crashed".to_owned()
+        } else {
+            match &self.signal {
+                Some(signal) => format!("Ended by a signal: {signal}"),
+                None => format!("Ended with code {}", self.code),
+            }
+        }
+    }
+
+    /// In plain words, what went wrong and where to look, if it is known.
+    pub fn reason(&self) -> Option<&'static str> {
+        const MEMORY: &str = "It used memory that isn't its own, often a null or old pointer, or an \
+                              index past the end of an array. \"Run with checks\" shows the line.";
+        const DIVISION: &str = "It divided a whole number by zero.";
+        const ABORT: &str = "It ended itself after a failed check, such as assert or an exception \
+                             that nothing caught.";
+        const INSTRUCTION: &str = "It reached code that must never run, for example the end of a \
+                                   function without its return.";
+        if self.stopped {
+            return None;
+        }
+        if let Some(signal) = &self.signal {
+            // macOS adds the number: "Segmentation fault: 11".
+            return match signal.split(':').next().unwrap_or_default() {
+                "Segmentation fault" | "Bus error" => Some(MEMORY),
+                "Floating point exception" | "Arithmetic exception" => Some(DIVISION),
+                "Aborted" | "Abort trap" => Some(ABORT),
+                "Illegal instruction" | "Trace/breakpoint trap" | "Trace/BPT trap" => {
+                    Some(INSTRUCTION)
+                }
+                "Killed" => Some("The system ended it, usually because it used too much memory."),
+                _ => None,
+            };
+        }
+        // What Windows reports instead of a signal.
+        match self.code {
+            0xc000_0005 => Some(MEMORY),
+            0xc000_0094 => Some(DIVISION),
+            0xc000_0409 => Some(ABORT),
+            0xc000_001d | 0x8000_0003 => Some(INSTRUCTION),
+            0xc000_00fd => {
+                Some("It ran out of stack, usually because a function calls itself without end.")
+            }
+            0xc000_0135 => {
+                Some("A library file (DLL) that it needs isn't beside it or in the PATH.")
+            }
+            0xc000_0139 => {
+                Some("A library file (DLL) that it uses has another version than expected.")
+            }
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ending;
+
+    #[test]
+    fn explains_crashes_and_nothing_else() {
+        let signal = |name: &str| Ending {
+            code: 1,
+            signal: Some(name.into()),
+            stopped: false,
+        };
+        assert_eq!(signal("Segmentation fault: 11").title(), "Crashed");
+        assert_eq!(
+            signal("Terminated").title(),
+            "Ended by a signal: Terminated"
+        );
+        let code = |code| Ending {
+            code,
+            ..Ending::default()
+        };
+        assert_eq!(code(0).title(), "Finished");
+        assert_eq!(
+            (code(3).title().as_str(), code(3).reason()),
+            ("Ended with code 3", None)
+        );
+        assert!(code(0xc000_0005).reason().unwrap().contains("memory"));
+        let stopped = Ending {
+            stopped: true,
+            ..signal("Killed")
+        };
+        assert_eq!(
+            (stopped.title().as_str(), stopped.reason()),
+            ("Stopped", None)
+        );
+    }
+}

@@ -1,0 +1,194 @@
+//! Reads the messages of Clang, GCC and their linkers.
+
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    Error,
+    Warning,
+    Note,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Diagnostic {
+    pub severity: Severity,
+    /// Empty when the message is about the whole program.
+    pub file: PathBuf,
+    /// Counted from 1, as compilers do. The column counts bytes.
+    pub line: u32,
+    pub column: u32,
+    /// The place just after what the message is about, if it is known.
+    pub end: Option<(u32, u32)>,
+    pub message: String,
+    /// The option that turns a warning on, such as `-Wunused-variable`.
+    pub option: Option<String>,
+    pub notes: Vec<Diagnostic>,
+}
+
+impl Diagnostic {
+    pub fn about_program(message: String) -> Self {
+        Self {
+            severity: Severity::Error,
+            file: PathBuf::new(),
+            line: 0,
+            column: 0,
+            end: None,
+            message,
+            option: None,
+            notes: Vec::new(),
+        }
+    }
+}
+
+/// `folder` is where the compiler ran, because it can name files from there.
+pub fn read(text: &str, folder: &Path) -> Vec<Diagnostic> {
+    let mut found: Vec<Diagnostic> = Vec::new();
+    for line in text.lines() {
+        let Some(diagnostic) = read_line(line.trim_end(), folder) else {
+            continue;
+        };
+        match (diagnostic.severity, found.last_mut()) {
+            (Severity::Note, Some(last)) => last.notes.push(diagnostic),
+            _ => found.push(diagnostic),
+        }
+    }
+    unique(found)
+}
+
+/// A header gives the same warning for each file that includes it.
+pub fn unique(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    let mut kept: Vec<Diagnostic> = Vec::new();
+    for diagnostic in diagnostics {
+        if !kept.contains(&diagnostic) {
+            kept.push(diagnostic);
+        }
+    }
+    kept
+}
+
+fn read_line(line: &str, folder: &Path) -> Option<Diagnostic> {
+    const KINDS: [(&str, Severity); 4] = [
+        (": fatal error: ", Severity::Error),
+        (": error: ", Severity::Error),
+        (": warning: ", Severity::Warning),
+        (": note: ", Severity::Note),
+    ];
+    // The first one in the line, since a message can quote another.
+    let (at, kind, severity) = KINDS
+        .iter()
+        .filter_map(|(kind, severity)| Some((line.find(kind)?, *kind, *severity)))
+        .min_by_key(|(at, ..)| *at)?;
+    let (place, message) = (&line[..at], &line[at + kind.len()..]);
+
+    // "main.c:3:5:{3:5-3:8}{3:10-3:12}" has the ranges that Clang underlines.
+    let (place, ranges) = place.split_once(":{").unwrap_or((place, ""));
+    let (rest, column) = place.rsplit_once(':')?;
+    let (file, line_number) = rest.rsplit_once(':')?;
+    let (line_number, column) = (line_number.parse().ok()?, column.parse().ok()?);
+    let end = ranges.split(['{', '}']).find_map(|range| {
+        let (start, end) = range.split_once('-')?;
+        (pair(start)? == (line_number, column))
+            .then(|| pair(end))
+            .flatten()
+    });
+
+    let (message, option) = match message.rsplit_once(" [-W") {
+        Some((message, option)) if option.ends_with(']') => {
+            // GCC and Clang write "-Werror,-Wname" if warnings count as errors.
+            let name = option
+                .trim_end_matches(']')
+                .rsplit("-W")
+                .next()
+                .unwrap_or_default();
+            (message, Some(format!("-W{name}")))
+        }
+        _ => (message, None),
+    };
+    Some(Diagnostic {
+        severity,
+        file: folder.join(file),
+        line: line_number,
+        column,
+        end,
+        message: message.to_owned(),
+        option,
+        notes: Vec::new(),
+    })
+}
+
+fn pair(text: &str) -> Option<(u32, u32)> {
+    let (line, column) = text.split_once(':')?;
+    Some((line.parse().ok()?, column.parse().ok()?))
+}
+
+/// The names that a linker didn't find, as it writes them.
+pub fn undefined_names(text: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let name = if let Some((_, rest)) = line.split_once("undefined reference to ") {
+            rest.trim_matches(['`', '\'', '"', ' '])
+        } else if let Some((_, rest)) = line.split_once("undefined symbol: ") {
+            rest.trim()
+        } else if let Some((name, _)) = line.split_once(", referenced from:") {
+            // The linker of macOS: `  "_area", referenced from:`
+            let name = name.trim().trim_matches('"');
+            name.strip_prefix('_').unwrap_or(name)
+        } else {
+            continue;
+        };
+        if !name.is_empty() && !names.iter().any(|known| known == name) {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_clang() {
+        let text = "\
+In file included from main.c:1:
+/p/list.h:4:9:{4:9-4:12}{4:1-4:2}: warning: unused variable 'abc' [-Wunused-variable]
+main.c:7:3: error: use of undeclared identifier 'x'; did you mean ': error: '?
+main.c:2:5: note: 'y' declared here
+main.c:9:1: fatal error: 'no.h' file not found
+2 errors generated.
+";
+        let found = read(text, Path::new("/p"));
+        assert_eq!(found.len(), 3);
+        assert_eq!(found[0].file, Path::new("/p/list.h"));
+        assert_eq!(
+            (found[0].line, found[0].column, found[0].end),
+            (4, 9, Some((4, 12)))
+        );
+        assert_eq!(found[0].message, "unused variable 'abc'");
+        assert_eq!(found[0].option.as_deref(), Some("-Wunused-variable"));
+        assert_eq!(found[1].file, Path::new("/p").join("main.c"));
+        assert_eq!(found[1].notes[0].message, "'y' declared here");
+        assert_eq!(found[2].severity, Severity::Error);
+    }
+
+    #[test]
+    fn reads_windows_paths_and_errors_from_warnings() {
+        let found = read(
+            r"C:\a b\main.c:1:2: error: bad [-Werror,-Wshadow]",
+            Path::new(""),
+        );
+        assert_eq!(found[0].file, Path::new(r"C:\a b\main.c"));
+        assert_eq!(found[0].option.as_deref(), Some("-Wshadow"));
+        assert!(read("ld: warning: something", Path::new("")).is_empty());
+    }
+
+    #[test]
+    fn reads_every_linker() {
+        let gnu = "/usr/bin/ld: main.o: in function `main':\nmain.c:4:(.text+0x5): undefined reference to `area'";
+        assert_eq!(undefined_names(gnu), ["area"]);
+        let lld = "ld.lld: error: undefined symbol: shape::area(int)\n>>> referenced by main.cpp:4";
+        assert_eq!(undefined_names(lld), ["shape::area(int)"]);
+        let mac = "Undefined symbols for architecture arm64:\n  \"_area\", referenced from:\n      _main in main.o";
+        assert_eq!(undefined_names(mac), ["area"]);
+    }
+}

@@ -1,0 +1,11 @@
+//! The C and C++ compiler: finding it, choosing its options, building a program
+//! from the source files it needs and reading what the compiler says.
+
+pub mod build;
+pub mod compiler;
+pub mod diagnostics;
+pub mod language;
+mod objects;
+pub mod options;
+mod outline;
+mod process;
