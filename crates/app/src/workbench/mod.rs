@@ -11,6 +11,7 @@ mod files;
 mod git;
 mod github;
 mod history;
+mod notebook;
 mod problems;
 mod programs;
 mod run;
@@ -22,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use clover_cells::file::is_notebook;
 use clover_settings::commands::Command;
 use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
@@ -354,9 +356,14 @@ impl Workbench {
 
     /// Gives the keyboard to the open file, or to the window without one.
     fn focus_editor(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let editor = self
-            .active_document()
-            .and_then(|document| document.read(cx).editor().cloned());
+        let document = self.active_document();
+        let notebook = document
+            .as_ref()
+            .and_then(|document| document.read(cx).notebook().cloned());
+        if let Some(notebook) = notebook {
+            return notebook.update(cx, |notebook, cx| notebook.focus(window, cx));
+        }
+        let editor = document.and_then(|document| document.read(cx).editor().cloned());
         if let Some(Tab::Commits(commits)) = self.active_tab() {
             return window.focus(&commits.focus_handle(cx), cx);
         }
@@ -370,6 +377,12 @@ impl Workbench {
     /// Such as "src/list.c:12". A file outside the open folder is mostly a header
     /// of the compiler, whose long path says less than its name.
     fn problem_place(&self, path: &Path, line: u32) -> String {
+        if let (Some(notebook), Some(cell)) = (path.parent(), path.file_name())
+            && is_notebook(notebook)
+        {
+            let name = self.short_path(notebook);
+            return notebook::place_in_cell(&name, cell, line);
+        }
         let is_inside = self
             .folder
             .as_ref()

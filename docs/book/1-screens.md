@@ -49,7 +49,7 @@ One button per library. It fetches a ready-made build, changes the project and a
 
 ## Notebook in a project
 
-A notebook can include the project's own headers and use its libraries.
+A notebook can include the project's own headers and use its code. Each run is a real program on your computer. In the mode Free, a cell goes on with the variables of the cells that ran before, and in Top to bottom, everything starts again from the first cell. When a program asks for something, you type it below its output. Find and Replace look through all cells.
 
 ![A C++ notebook that uses the code of the project](../pictures/notebook.webp)
 

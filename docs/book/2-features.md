@@ -104,15 +104,18 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 
 ## 0.5 Notebooks
 
-| Feature                                                                | From |
-| ---------------------------------------------------------------------- | ---- |
-| `.ccnb` and `.cppcnb`, the same files as on the web                    | W    |
-| Free and Top to bottom, declarations, notes with formulas and diagrams | W    |
-| Charts, pictures and sound from a program                              | W    |
-| Notebooks that use the project's code and libraries                    | N    |
-| Debug a cell                                                           | V    |
-| Export to PDF, web page or source file                                 | W V  |
-| The notebook tutorial                                                  | W    |
+| Feature                                                          | From | State |
+| ---------------------------------------------------------------- | ---- | ----- |
+| `.ccnb` and `.cppcnb`, the same files as on the web              | W    | done  |
+| Free and Top to bottom, declarations, notes, chapters that close | W    | done  |
+| Input for a cell, find and replace in all cells                  | W    | done  |
+| Notebooks that use the project's code and libraries              | N    | done  |
+| Formulas and diagrams in notes                                   | W    | open  |
+| Charts, pictures and sound from a program                        | W    | open  |
+| Completion, Rename and Go to definition in cells                 | W V  | open  |
+| Debug a cell                                                     | V    | open  |
+| Export to PDF, web page or source file                           | W V  | open  |
+| The notebook tutorial                                            | W    | open  |
 
 ## 0.6 Tests and quality
 

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clover_settings::commands::Command;
+use clover_settings::commands::{Command, Group};
 use clover_settings::shortcuts::{display, for_system};
 use clover_settings::themes::Theme;
 use clover_settings::{Settings, store};
@@ -100,9 +100,15 @@ pub fn apply(cx: &mut App) {
     for &command in Command::ALL {
         for keys in settings.shortcuts.keys(command) {
             let keys = for_system(&keys, mac);
-            let place = belongs_to_shell(&keys).then_some("!Terminal");
-            // Again for text fields, whose own shortcuts would win otherwise.
-            for place in [place, Some("Input")] {
+            // Each again for text fields, whose own shortcuts would win otherwise.
+            let places = if command.group() == Group::Notebook {
+                // Elsewhere, Shift Enter and the like belong to others.
+                [Some("Notebook"), Some("Notebook > Input")]
+            } else {
+                let place = belongs_to_shell(&keys).then_some("!Terminal");
+                [place, Some("Input")]
+            };
+            for place in places {
                 let place = place.and_then(|place| KeyBindingContextPredicate::parse(place).ok());
                 let action = Box::new(Do(command));
                 // Wrong keys in the user's file only cost that one shortcut.

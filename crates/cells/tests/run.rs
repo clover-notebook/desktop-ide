@@ -1,0 +1,331 @@
+//! Runs notebooks with every compiler of this computer.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use clover_cells::file::{Kind, Mode};
+use clover_cells::plan::{Plan, Step, Which};
+use clover_cells::run::{Ending, Event, Launch, Running};
+use clover_cells::session::{self, Session};
+use clover_toolchain::build::{Outcome, Request, build};
+use clover_toolchain::compiler::{Compiler, find_all};
+use clover_toolchain::options::Options;
+
+struct Place {
+    _folder: tempfile::TempDir,
+    folder: PathBuf,
+    compiler: Compiler,
+    is_cpp: bool,
+    session: Session,
+    cells: Vec<Step>,
+}
+
+struct Result {
+    /// The text of each step that showed any, with the number of its cell.
+    texts: Vec<(u64, String)>,
+    ending: Ending,
+}
+
+fn places(is_cpp: bool, cells: &[(Kind, &str)]) -> Vec<Place> {
+    let folder = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .unwrap_or_default()
+    };
+    let found = find_all(&folder("CLOVER_TOOLCHAIN"), &folder("CLOVER_SAFE_BOX"));
+    assert!(!found.is_empty(), "this test needs a compiler");
+    let make = |compiler| {
+        let holder = tempfile::tempdir().unwrap();
+        let folder = holder.path().canonicalize().unwrap().join("mes données");
+        fs::create_dir(&folder).unwrap();
+        let cells = cells.iter().enumerate();
+        Place {
+            _folder: holder,
+            folder,
+            compiler,
+            is_cpp,
+            session: Session::default(),
+            cells: cells
+                .map(|(index, (kind, source))| Step {
+                    cell: index as u64 + 1,
+                    kind: *kind,
+                    source: (*source).to_owned(),
+                })
+                .collect(),
+        }
+    };
+    found.into_iter().map(make).collect()
+}
+
+impl Place {
+    fn build(&self, plan: &Plan) -> Outcome {
+        let output = self.folder.join("output");
+        fs::create_dir_all(&output).unwrap();
+        let extension = if self.is_cpp { "cpp" } else { "c" };
+        let main = output.join(format!("notebook.{extension}"));
+        let support = output.join("clover-support.c");
+        fs::write(&main, &plan.source).unwrap();
+        fs::write(&support, self.session.support(plan.replayed)).unwrap();
+        let mut files = vec![main.clone(), support];
+        for entry in fs::read_dir(&self.folder).unwrap() {
+            files.push(entry.unwrap().path());
+        }
+        let options = Options {
+            defines: session::definitions(self.compiler.for_windows, self.compiler.boxed),
+            extra: vec![format!("-iquote{}", self.folder.display())],
+            ..Options::default()
+        };
+        build(&Request {
+            compiler: &self.compiler,
+            options: &options,
+            main: &main,
+            files: &files,
+            folder: &self.folder,
+            output: &output,
+            stop: &AtomicBool::new(false),
+        })
+        .unwrap()
+    }
+
+    fn start(&self, plan: &Plan) -> (Running, mpsc::Receiver<Event>) {
+        let program = match self.build(plan) {
+            Outcome::Built {
+                program, warnings, ..
+            } => {
+                assert!(warnings.is_empty(), "{warnings:?}");
+                program
+            }
+            other => panic!("{}: {other:?}\n{}", self.compiler.name(), plan.source),
+        };
+        let (program, arguments) = self.compiler.launch(&program, &BTreeMap::new());
+        let (sender, events) = mpsc::channel();
+        let launch = Launch {
+            program,
+            arguments,
+            folder: self.folder.clone(),
+            environment: Vec::new(),
+            search: self.compiler.library_folders(),
+            replayed: plan.replayed,
+            steps: plan.steps.len(),
+            quiet_end: plan.quiet_end,
+            input: if plan.replayed > 0 {
+                self.session.input.clone()
+            } else {
+                Vec::new()
+            },
+        };
+        let past = if plan.replayed > 0 {
+            self.session.times.clone()
+        } else {
+            Vec::new()
+        };
+        let running = Running::start(launch, past, move |event| {
+            let _ = sender.send(event);
+        });
+        (running.unwrap(), events)
+    }
+
+    fn run(&mut self, which: Which, mode: Mode, typed: &str) -> Result {
+        if !matches!(which, Which::One(_)) || mode == Mode::TopToBottom {
+            self.session = Session::default();
+        }
+        let plan = Plan::new(&self.cells, which, mode, &self.session.steps, self.is_cpp).unwrap();
+        let (running, events) = self.start(&plan);
+        for line in typed.lines() {
+            running.send(line);
+        }
+        let mut texts: Vec<(u64, String)> = Vec::new();
+        loop {
+            match events.recv_timeout(Duration::from_secs(60)).unwrap() {
+                Event::Step(step) if step < plan.steps.len() => {
+                    texts.push((plan.steps[step].cell, String::new()));
+                }
+                Event::Step(_) | Event::TooMuch => {}
+                Event::Text(text) => match texts.last_mut() {
+                    Some(last) => last.1.push_str(&text),
+                    None => texts.push((0, text)),
+                },
+                Event::Ended(ending) => {
+                    if ending.is_complete && mode == Mode::Free {
+                        self.session = Session {
+                            steps: plan.steps,
+                            input: ending.input.clone(),
+                            times: ending.times.clone(),
+                        };
+                    }
+                    texts.retain(|(_, text)| !text.is_empty());
+                    return Result { texts, ending };
+                }
+            }
+        }
+    }
+
+    fn one(&mut self, index: usize) -> String {
+        let result = self.run(Which::One(index), Mode::Free, "");
+        assert!(result.ending.is_complete, "{:?}", result.ending);
+        result.texts.into_iter().map(|(_, text)| text).collect()
+    }
+}
+
+use Kind::{Code, Declarations, Markdown};
+
+#[test]
+fn free_mode_goes_on_from_what_ran_last() {
+    let cells = [
+        (Markdown, "# Été"),
+        (Declarations, "static int twice(int x) { return 2 * x; }"),
+        (Code, "int x = 3;\nprintf(\"one é\\n\");"),
+        (Code, "printf(\"%d\", twice(x));"),
+        (Code, "x = 8;"),
+    ];
+    for mut place in places(false, &cells) {
+        assert_eq!(place.one(1), "");
+        assert_eq!(place.one(2), "one é\n");
+        assert_eq!(place.one(3), "6");
+        assert_eq!(place.one(4), "");
+        assert_eq!(place.one(3), "16");
+        let all = place.run(Which::All, Mode::Free, "");
+        assert_eq!(all.texts, [(3, "one é\n".into()), (4, "6".into())]);
+        assert_eq!(all.ending.code, Some(0));
+        let through = place.run(Which::One(3), Mode::TopToBottom, "");
+        assert_eq!(through.texts.len(), 2);
+    }
+}
+
+#[test]
+fn the_past_gets_the_same_input_and_time() {
+    let cells = [
+        (
+            Code,
+            "int number;\nprintf(\"Number? \");\nscanf(\"%d\", &number);",
+        ),
+        (
+            Code,
+            "#include <time.h>\nlong then = (long)time(NULL);\nprintf(\"%ld %d\", then, clock() >= 0);",
+        ),
+        (Code, "printf(\"%d %ld\", number, then);"),
+        (
+            Code,
+            "int more;\nscanf(\"%d\", &more);\nprintf(\"%d %d\", number, more);",
+        ),
+    ];
+    for mut place in places(false, &cells) {
+        let first = place.run(Which::One(0), Mode::Free, "42");
+        assert_eq!(first.texts, [(1, "Number? ".into())]);
+        let then = place.one(1);
+        let then = then.split(' ').next().unwrap().to_owned();
+        assert!(then.parse::<i64>().unwrap() > 1_700_000_000, "{then}");
+        std::thread::sleep(Duration::from_millis(1100));
+        assert_eq!(
+            place.one(2),
+            format!("42 {then}"),
+            "{}",
+            place.compiler.name()
+        );
+        let last = place.run(Which::One(3), Mode::Free, "7");
+        assert_eq!(last.texts, [(4, "42 7".into())]);
+        assert_eq!(place.session.input, b"42\n7\n");
+    }
+}
+
+#[test]
+fn cpp_objects_live_on() {
+    let cells = [
+        (
+            Declarations,
+            "#include <string>\nusing namespace std;\nstruct Loud { string name; ~Loud() { cout << \"bye \" << name; } };",
+        ),
+        (
+            Code,
+            "#include <vector>\nvector<int> list{1, 2};\nLoud loud{\"é\"};",
+        ),
+        (
+            Code,
+            "for (int each : list) cout << each << ' ';\n{ Loud inner{\"in\"}; }",
+        ),
+        (Code, "throw 5;"),
+    ];
+    for mut place in places(true, &cells) {
+        assert_eq!(place.one(0), "");
+        assert_eq!(place.one(1), "");
+        assert_eq!(place.one(2), "1 2 bye in");
+        let thrown = place.run(Which::One(3), Mode::Free, "");
+        assert!(!thrown.ending.is_complete);
+        // What went wrong didn't change the session.
+        assert_eq!(place.one(2), "1 2 bye in");
+        let whole = place.run(Which::Through(2), Mode::TopToBottom, "");
+        assert_eq!(whole.texts, [(3, "1 2 bye inbye é".into())]);
+    }
+}
+
+#[test]
+fn a_cell_can_end_the_program() {
+    let cells = [
+        (Code, "printf(\"a\");\nreturn 0;"),
+        (Code, "int *p = NULL;\n*p = 1;"),
+    ];
+    for mut place in places(false, &cells) {
+        let left = place.run(Which::One(0), Mode::Free, "");
+        assert_eq!(left.texts, [(1, "a".into())]);
+        assert!(!left.ending.is_complete && left.ending.code == Some(0));
+        let plan = Plan::new(
+            &[Step {
+                cell: 1,
+                kind: Code,
+                source: "for (;;) printf(\"x\");".into(),
+            }],
+            Which::All,
+            Mode::Free,
+            &[],
+            false,
+        );
+        let (running, events) = place.start(&plan.unwrap());
+        std::thread::sleep(Duration::from_millis(300));
+        running.stop();
+        let ending = events.iter().find_map(|event| match event {
+            Event::Ended(ending) => Some(ending),
+            _ => None,
+        });
+        assert!(ending.unwrap().stopped);
+    }
+}
+
+#[test]
+fn uses_the_files_of_the_project() {
+    let cells = [(Code, "#include \"list.h\"\nprintf(\"%d\", sum(2, 3));")];
+    for mut place in places(false, &cells) {
+        fs::write(place.folder.join("list.h"), "int sum(int a, int b);\n").unwrap();
+        fs::write(
+            place.folder.join("list.c"),
+            "#include \"list.h\"\nint sum(int a, int b) { return a + b; }\n",
+        )
+        .unwrap();
+        assert_eq!(place.one(0), "5");
+    }
+}
+
+#[test]
+fn mistakes_name_the_cell_and_its_line() {
+    let cells = [
+        (Code, "int x = 3;"),
+        (Code, "#include <math.h>\nx = missing;"),
+    ];
+    for mut place in places(false, &cells) {
+        place.one(0);
+        let past = place.session.steps.clone();
+        let plan = Plan::new(&place.cells, Which::One(1), Mode::Free, &past, false).unwrap();
+        let Outcome::Failed { problems, .. } = place.build(&plan) else {
+            panic!("it has a mistake");
+        };
+        let name = problems[0].file.file_name().unwrap().to_str().unwrap();
+        assert_eq!(
+            (plan.step_of(name), problems[0].line, problems[0].column),
+            (Some(1), 2, 5)
+        );
+        assert!(Path::new(name).extension().is_some());
+    }
+}

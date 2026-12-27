@@ -12,6 +12,7 @@ use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
 use super::git::is_of_git;
+use super::run::Goal;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
 use crate::document::{Document, DocumentEvent, SaveError, Stores};
@@ -401,12 +402,16 @@ impl Workbench {
                 if self.code.read(cx).problems(&path, cx).is_some() {
                     // clangd says from now on what is wrong in this file.
                     self.runner.problems.retain(|problem| problem.file != path);
-                } else {
+                } else if document.read(cx).is_code_changed(cx) {
                     self.runner.mark_outdated(&path);
                 }
                 self.code.update(cx, |code, cx| code.changed(&path, cx));
                 self.move_breakpoints(document, cx);
             }
+            DocumentEvent::Run(which) => {
+                self.run_cells(document, *which, Goal::Run, window, cx);
+            }
+            DocumentEvent::Say(words) => tell(words.clone(), window, cx),
             DocumentEvent::KeepFailed(error) => ask::not_kept(error, window, cx),
             DocumentEvent::Saved => {
                 let path = document.read(cx).path.clone();

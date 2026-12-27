@@ -9,6 +9,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use clover_cells::file::is_notebook;
+use clover_cells::plan::Which;
 use clover_run::blocked::StartError;
 use clover_run::terminal::Command;
 use clover_toolchain::build::{Outcome, Request, Turns, build};
@@ -82,10 +84,10 @@ pub struct Runner {
     /// A file with problems was changed after they were found.
     pub outdated: bool,
     pub details: String,
-    turns: Turns,
-    building: Option<(Arc<AtomicBool>, Task<()>)>,
+    pub(super) turns: Turns,
+    pub(super) building: Option<(Arc<AtomicBool>, Task<()>)>,
     /// The program of the last run, for "Run" in a header or another file.
-    last: Option<Target>,
+    pub(super) last: Option<Target>,
     /// What to do once Apple's compiler is installed.
     waiting_for_apple: Option<(Target, Goal)>,
 }
@@ -108,7 +110,10 @@ impl Runner {
     }
 
     pub fn mark_outdated(&mut self, changed: &Path) {
-        self.outdated |= self.problems.iter().any(|problem| problem.file == changed);
+        let is_about = |problem: &Diagnostic| {
+            problem.file == changed || problem.file.parent() == Some(changed)
+        };
+        self.outdated |= self.problems.iter().any(is_about);
     }
 }
 
@@ -125,10 +130,17 @@ pub(super) struct Plan {
     pub compiler: Compiler,
 }
 
+impl Plan {
+    /// The file that was asked for.
+    pub fn main(&self) -> &Path {
+        &self.target.main
+    }
+}
+
 /// A folder for the compiled files of a program, apart for builds with checks, for
 /// the debugger and for the safe box, so that changing between them doesn't compile everything
 /// again.
-fn output_folder(main: &Path, options: &Options, boxed: bool) -> PathBuf {
+pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> PathBuf {
     let mut hasher = DefaultHasher::new();
     main.hash(&mut hasher);
     let name = main.file_stem().unwrap_or_default().to_string_lossy();
@@ -175,7 +187,7 @@ impl Workbench {
             .or(compilers.first())
     }
 
-    fn safe_box(&self) -> Option<&Compiler> {
+    pub(super) fn safe_box(&self) -> Option<&Compiler> {
         let mut all = self.runner.compilers.iter().flatten();
         all.find(|compiler| compiler.boxed)
     }
@@ -196,13 +208,13 @@ impl Workbench {
         let active = self
             .active_document()
             .map(|document| document.read(cx).path.clone());
-        let source = active.filter(|path| language::of_source(path).is_some());
+        let source = active.filter(|path| language::of_source(path).is_some() || is_notebook(path));
         source
             .map(Target::from)
             .or_else(|| self.runner.last_target())
     }
 
-    fn plan(&self, target: Target, compiler: Compiler) -> Result<Plan, String> {
+    pub(super) fn plan(&self, target: Target, compiler: Compiler) -> Result<Plan, String> {
         let folder = self.project_folder(&target.main);
         let project = clover_project::load(&folder)?;
         let program = match &target.program {
@@ -266,6 +278,14 @@ impl Workbench {
         if self.runner.is_building() {
             return;
         }
+        if is_notebook(&target.main) {
+            if let Some(document) = self.open_file(&target.main, window, cx)
+                && document.read(cx).notebook().is_some()
+            {
+                self.run_cells(&document, Which::All, goal, window, cx);
+            }
+            return;
+        }
         let untitled = self.documents().into_iter().find(|document| {
             let document = document.read(cx);
             document.untitled && document.path == target.main
@@ -273,7 +293,11 @@ impl Workbench {
         // Code that was written here is the user's own. Building asks too: a
         // project can choose options that make the compiler run its code.
         if untitled.is_none() && !self.session.is_trusted(&target.main) {
-            return self.ask_trust(target, goal, window, cx);
+            let folder = self.project_folder(&target.main);
+            let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                this.run_target(target.clone(), goal, window, cx);
+            };
+            return self.ask_trust(folder, goal, again, window, cx);
         }
         if let Some(document) = untitled {
             // It has no place yet, but the compiler needs a file.
@@ -296,14 +320,14 @@ impl Workbench {
         .detach();
     }
 
-    fn ask_trust(
+    pub(super) fn ask_trust(
         &mut self,
-        target: Target,
+        folder: PathBuf,
         goal: Goal,
+        again: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let folder = self.project_folder(&target.main);
         let name = folder
             .file_name()
             .unwrap_or(folder.as_os_str())
@@ -326,7 +350,7 @@ impl Workbench {
                             this.session.trust(&folder);
                             this.set_up_code(cx);
                             this.save_session(cx);
-                            this.run_target(target.clone(), goal, window, cx);
+                            again(this, window, cx);
                         });
                     },
                 )
@@ -481,7 +505,7 @@ impl Workbench {
     }
 
     /// Puts what the compiler said into the open files.
-    fn show_problems(&mut self, problems: Vec<Diagnostic>, cx: &mut Context<Self>) {
+    pub(super) fn show_problems(&mut self, problems: Vec<Diagnostic>, cx: &mut Context<Self>) {
         self.runner.problems = problems;
         self.runner.outdated = false;
         for document in self.documents() {
@@ -525,7 +549,7 @@ impl Workbench {
         ask(format!("{name} has no main"), detail, answers, window, cx);
     }
 
-    fn explain_missing_compiler(
+    pub(super) fn explain_missing_compiler(
         &mut self,
         target: Target,
         goal: Goal,
@@ -663,31 +687,44 @@ impl Workbench {
         };
         let started = self.start_program_terminal(title, &command, cx);
         if let Err(error) = started {
-            let title = error
-                .blocked
-                .map_or("The program can't start", |reason| reason.title());
-            let mut detail = match error.blocked {
-                Some(reason) => reason.explanation().to_owned(),
-                None => error.message,
-            };
-            let mut answers = vec![Answer::close("Close").main()];
-            let can_help = error.blocked.is_some() && !plan.compiler.boxed;
-            if can_help && self.safe_box().is_some() {
-                detail.push_str(SAFE_BOX);
-                let (this, target) = (cx.entity(), plan.target);
-                let run = move |window: &mut Window, cx: &mut App| {
-                    this.update(cx, |this, cx| {
-                        this.run_target(target.clone(), Goal::RunBoxed, window, cx)
-                    });
-                };
-                answers = vec![
-                    Answer::close("Close"),
-                    Answer::new("Run in the safe box", run).main(),
-                ];
-            }
-            return ask(title, detail, answers, window, cx);
+            let (target, is_boxed) = (plan.target, plan.compiler.boxed);
+            return self.explain_start(error, target, is_boxed, window, cx);
         }
         self.reveal_terminal(window, cx);
+    }
+
+    /// Why a program can't start, and what can be done about it.
+    pub(super) fn explain_start(
+        &mut self,
+        error: StartError,
+        target: Target,
+        is_boxed: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let title = error
+            .blocked
+            .map_or("The program can't start", |reason| reason.title());
+        let mut detail = match error.blocked {
+            Some(reason) => reason.explanation().to_owned(),
+            None => error.message,
+        };
+        let mut answers = vec![Answer::close("Close").main()];
+        let can_help = error.blocked.is_some() && !is_boxed;
+        if can_help && self.safe_box().is_some() {
+            detail.push_str(SAFE_BOX);
+            let this = cx.entity();
+            let run = move |window: &mut Window, cx: &mut App| {
+                this.update(cx, |this, cx| {
+                    this.run_target(target.clone(), Goal::RunBoxed, window, cx)
+                });
+            };
+            answers = vec![
+                Answer::close("Close"),
+                Answer::new("Run in the safe box", run).main(),
+            ];
+        }
+        ask(title, detail, answers, window, cx);
     }
 
     /// Starts a program in its own tab. One that runs again takes the place of its
@@ -785,8 +822,16 @@ impl Workbench {
         })
     }
 
+    /// Whether there is something that Stop would end.
+    pub(super) fn is_running(&self, cx: &App) -> bool {
+        self.running_program(cx).is_some() || self.running_notebook(cx).is_some()
+    }
+
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
         self.runner.stop();
+        if let Some(notebook) = self.running_notebook(cx) {
+            notebook.update(cx, |notebook, _| notebook.stop());
+        }
         self.debugger.update(cx, |debugger, cx| debugger.stop(cx));
         if let Some(terminal) = self.running_program(cx) {
             terminal.read(cx).stop();
@@ -843,6 +888,17 @@ impl Workbench {
             return;
         }
         self.remember_place(cx);
+        if let Some(notebook) = problem.file.parent().filter(|path| is_notebook(path)) {
+            let name = problem.file.file_name().unwrap_or_default();
+            if let Some(document) = self.open_file(notebook, window, cx) {
+                self.mark_problems(notebook, cx);
+                let name = name.to_string_lossy();
+                document.update(cx, |document, cx| {
+                    document.go_to_cell(&name, problem.line, problem.column, window, cx);
+                });
+            }
+            return;
+        }
         let document: Option<Entity<Document>> = self.open_file(&problem.file, window, cx);
         if let Some(document) = document {
             self.mark_problems(&problem.file, cx);

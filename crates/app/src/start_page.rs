@@ -126,6 +126,11 @@ impl StartPage {
     }
 }
 
+/// Two cards beside each other.
+fn pair(one: Stateful<Div>, other: Stateful<Div>) -> Div {
+    row().gap(u(9.)).child(one.flex_1()).child(other.flex_1())
+}
+
 impl Render for StartPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
@@ -157,29 +162,47 @@ impl Render for StartPage {
                 )
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(StartEvent::Tutorial))),
             )
-            .child(
+            .child(pair(
                 self.card(
                     "new-c",
                     "file-plus-corner",
-                    "New C program",
-                    "One file, ready to run",
+                    "C program",
+                    "One file",
                     green,
                     cx,
                 )
                 .on_click(new(false)),
-            )
-            .child(
                 self.card(
                     "new-cpp",
                     "file-plus-corner",
-                    "New C++ program",
-                    "One file, ready to run",
+                    "C++ program",
+                    "One file",
                     green,
                     cx,
                 )
                 .on_click(new(true)),
-            )
-            .child(
+            ))
+            .child(pair(
+                self.card(
+                    "new-c-notebook",
+                    "notebook-text",
+                    "C notebook",
+                    "Code, text, results",
+                    green,
+                    cx,
+                )
+                .on_click(command(Command::NewNotebook)),
+                self.card(
+                    "new-cpp-notebook",
+                    "notebook-text",
+                    "C++ notebook",
+                    "Code, text, results",
+                    green,
+                    cx,
+                )
+                .on_click(command(Command::NewCppNotebook)),
+            ))
+            .child(pair(
                 self.card(
                     "open-folder",
                     "folder-open",
@@ -189,8 +212,6 @@ impl Render for StartPage {
                     cx,
                 )
                 .on_click(command(Command::OpenFolder)),
-            )
-            .child(
                 self.card(
                     "open-file",
                     "file",
@@ -200,7 +221,7 @@ impl Render for StartPage {
                     cx,
                 )
                 .on_click(command(Command::OpenFile)),
-            )
+            ))
             .child(
                 self.card(
                     "from-github",

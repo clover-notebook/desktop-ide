@@ -29,6 +29,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             Group::File,
             &[
                 Some(NewFile),
+                Some(NewNotebook),
+                Some(NewCppNotebook),
                 Some(NewFolder),
                 None,
                 Some(OpenFile),
@@ -174,6 +176,27 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             ],
         ),
         menu(
+            Group::Notebook,
+            &[
+                Some(RunCell),
+                Some(RunCellAndNext),
+                Some(RunThrough),
+                None,
+                Some(AddCodeCell),
+                Some(AddMarkdownCell),
+                Some(DuplicateCell),
+                None,
+                Some(MoveCellUp),
+                Some(MoveCellDown),
+                None,
+                Some(DeleteCell),
+                Some(RestoreCell),
+                None,
+                Some(ClearOutputs),
+                Some(RestartNotebook),
+            ],
+        ),
+        menu(
             Group::Help,
             &[
                 Some(Tutorial),
@@ -227,6 +250,8 @@ impl Workbench {
                     .update(cx, |explorer, cx| explorer.new_file(window, cx));
             }
             Command::NewFile => self.new_program(false, window, cx),
+            Command::NewNotebook => self.new_untitled("ccnb", "", window, cx),
+            Command::NewCppNotebook => self.new_untitled("cppcnb", "", window, cx),
             Command::NewFolder if self.folder.is_some() => {
                 self.show_side(Side::Files, cx);
                 self.explorer
@@ -284,9 +309,16 @@ impl Workbench {
             Command::Undo => self.pass_to_editor(Box::new(input::Undo), window, cx),
             Command::Redo => self.pass_to_editor(Box::new(input::Redo), window, cx),
             Command::Find => {
+                let notebook = self
+                    .active_document()
+                    .and_then(|document| document.read(cx).notebook().cloned());
+                if let Some(notebook) = notebook {
+                    notebook.update(cx, |notebook, cx| notebook.open_finder(window, cx));
+                    return cx.notify();
+                }
                 if let Some(editor) = self
                     .active_document()
-                    .and_then(|document| document.read(cx).editor().cloned())
+                    .and_then(|document| document.read(cx).editor_in_use(cx))
                 {
                     editor.update(cx, |editor, cx| {
                         editor.focus(window, cx);
@@ -447,6 +479,18 @@ impl Workbench {
             | Command::ChooseChange
             | Command::UndoChange
             | Command::PutAside => self.run_git_command(command, window, cx),
+            Command::RunCell
+            | Command::RunCellAndNext
+            | Command::RunThrough
+            | Command::AddCodeCell
+            | Command::AddMarkdownCell
+            | Command::DuplicateCell
+            | Command::MoveCellUp
+            | Command::MoveCellDown
+            | Command::DeleteCell
+            | Command::RestoreCell
+            | Command::ClearOutputs
+            | Command::RestartNotebook => self.run_notebook_command(command, window, cx),
             Command::LookForUpdates => self.look_now(window, cx),
             Command::Licenses => match places::licenses() {
                 Some(page) => cx.open_with_system(&page),
@@ -503,8 +547,10 @@ impl Workbench {
     fn selected_text(&self, cx: &App) -> Option<String> {
         let document = self.active_document()?;
         let document = document.read(cx);
-        let range = document.editor()?.read(cx).selected_range();
-        let text = document.source(cx).get(range)?.to_owned();
+        let editor = document.editor_in_use(cx)?;
+        let editor = editor.read(cx);
+        let text = editor.text().to_string();
+        let text = text.get(editor.selected_range())?.to_owned();
         Some(text).filter(|text| !text.is_empty() && !text.contains('\n'))
     }
 

@@ -78,6 +78,14 @@ pub struct StartError {
 }
 
 impl StartError {
+    /// For a program that was started without a terminal.
+    pub fn of(error: &std::io::Error, program: &Path) -> Self {
+        Self {
+            blocked: Reason::of(error.raw_os_error(), program),
+            message: error.to_string(),
+        }
+    }
+
     pub(crate) fn new(message: String, program: &Path) -> Self {
         // The terminal library only passes on the text, which ends with
         // "(os error 4551)".

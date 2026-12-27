@@ -33,6 +33,7 @@ mod history_panel;
 mod line_authors;
 mod look;
 mod minimap;
+mod notebook;
 mod palette;
 mod places;
 mod preferences;

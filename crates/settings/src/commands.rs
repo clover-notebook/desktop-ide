@@ -10,6 +10,7 @@ pub enum Group {
     Build,
     Debug,
     Git,
+    Notebook,
     Help,
 }
 
@@ -23,6 +24,7 @@ impl Group {
             Self::Build => "Build",
             Self::Debug => "Debug",
             Self::Git => "Git",
+            Self::Notebook => "Notebook",
             Self::Help => "Help",
         }
     }
@@ -59,6 +61,8 @@ macro_rules! commands {
 
 commands! {
     NewFile "file.new" File "New file" ["mod-n", "mod-n", "mod-n"];
+    NewNotebook "file.new-notebook" File "New C notebook" ["", "", ""];
+    NewCppNotebook "file.new-cpp-notebook" File "New C++ notebook" ["", "", ""];
     NewFolder "file.new-folder" File "New folder" ["mod-shift-n", "", ""];
     OpenFile "file.open" File "Open file…" ["mod-o", "mod-o", "mod-o"];
     OpenFolder "file.open-folder" File "Open folder…" ["mod-shift-o", "mod-shift-o", "mod-shift-o"];
@@ -154,6 +158,19 @@ commands! {
     ChooseChange "git.choose-change" Git "Put this change in the next commit" ["", "", ""];
     UndoChange "git.undo-change" Git "Undo this change" ["", "", ""];
     PutAside "git.put-aside" Git "Put all changes aside…" ["", "", ""];
+
+    RunCell "notebook.run" Notebook "Run cell" ["mod-enter", "mod-enter", "mod-enter"];
+    RunCellAndNext "notebook.run-next" Notebook "Run cell and go to the next" ["shift-enter", "shift-enter", "shift-enter"];
+    RunThrough "notebook.run-through" Notebook "Run all to this cell" ["", "", ""];
+    AddCodeCell "notebook.add-code" Notebook "Add code below" ["", "", ""];
+    AddMarkdownCell "notebook.add-markdown" Notebook "Add Markdown below" ["", "", ""];
+    DuplicateCell "notebook.duplicate" Notebook "Duplicate cell" ["", "", ""];
+    MoveCellUp "notebook.move-up" Notebook "Move cell up" ["", "", ""];
+    MoveCellDown "notebook.move-down" Notebook "Move cell down" ["", "", ""];
+    DeleteCell "notebook.delete" Notebook "Delete cell" ["", "", ""];
+    RestoreCell "notebook.undo-delete" Notebook "Undo delete" ["", "", ""];
+    ClearOutputs "notebook.clear-outputs" Notebook "Clear outputs" ["", "", ""];
+    RestartNotebook "notebook.restart" Notebook "Restart and forget the variables" ["", "", ""];
 
     Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];
     Setup "help.setup" Help "Set up C and C++…" ["", "", ""];

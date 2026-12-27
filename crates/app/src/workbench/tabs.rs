@@ -347,6 +347,7 @@ impl Workbench {
                     .children(map)
                     .into_any_element()
             }
+            Content::Notebook(view) => view.clone().into_any_element(),
             Content::Image => row()
                 .size_full()
                 .p(u(30.))
@@ -390,6 +391,16 @@ impl Workbench {
         column()
             .size_full()
             .child(path)
+            .children(read.notice.clone().map(|words| {
+                row()
+                    .flex_none()
+                    .px(u(16.))
+                    .py(u(7.))
+                    .gap(u(8.))
+                    .bg(c(look.warn).opacity(0.12))
+                    .child(icon("triangle-alert", 14., look.warn))
+                    .child(text(words + " It opens as text.", 12.5, look.fg))
+            }))
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element()
     }
