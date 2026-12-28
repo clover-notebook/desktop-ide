@@ -147,6 +147,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             Group::Git,
             &[
                 Some(GitPanel),
+                Some(GitHubPanel),
                 Some(Commit),
                 Some(CommitAndPush),
                 None,
@@ -168,6 +169,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(LineAuthors),
                 Some(UndoFile),
                 Some(PutAside),
+                None,
+                Some(Publish),
             ],
         ),
         menu(
@@ -425,6 +428,7 @@ impl Workbench {
             | Command::RemoveBreakpoints
             | Command::DebugPanel
             | Command::DebugConsole => self.run_debug_command(command, window, cx),
+            Command::GitHubPanel | Command::Publish => self.run_github_command(command, window, cx),
             Command::GitPanel
             | Command::Commit
             | Command::CommitAndPush

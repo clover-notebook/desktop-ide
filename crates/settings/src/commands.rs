@@ -135,6 +135,8 @@ commands! {
     DebugConsole "debug.console" Debug "Debug console" ["mod-shift-y", "mod-shift-y", ""];
 
     GitPanel "git.panel" Git "Changes" ["mod-shift-g", "ctrl-shift-g", "alt-0"];
+    GitHubPanel "github.panel" Git "GitHub" ["", "", ""];
+    Publish "github.publish" Git "Put this project on GitHub…" ["", "", ""];
     Commit "git.commit" Git "Commit" ["", "", "mod-k"];
     CommitAndPush "git.commit-and-push" Git "Commit and push" ["", "", "mod-alt-k"];
     Pull "git.pull" Git "Pull" ["", "", "mod-t"];

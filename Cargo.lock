@@ -1185,6 +1185,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-github"
+version = "0.1.0"
+dependencies = [
+ "rustls",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "clover-language"
 version = "0.1.0"
 dependencies = [
@@ -1207,6 +1217,7 @@ dependencies = [
  "async-channel",
  "clover-debug",
  "clover-git",
+ "clover-github",
  "clover-language",
  "clover-project",
  "clover-run",
@@ -1216,11 +1227,9 @@ dependencies = [
  "embed-resource",
  "gpui-kit",
  "jiff 1.1.1",
- "rustls",
  "serde",
  "serde_json",
  "tempfile",
- "ureq",
  "url",
 ]
 

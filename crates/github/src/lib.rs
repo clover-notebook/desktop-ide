@@ -1,0 +1,7 @@
+//! Talks to GitHub for the app. It knows nothing about windows, and nothing here
+//! writes a key anywhere.
+
+pub mod keeper;
+pub mod repositories;
+pub mod sign_in;
+pub mod web;

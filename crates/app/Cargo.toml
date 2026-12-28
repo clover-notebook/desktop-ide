@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 clover-debug.workspace = true
 clover-git.workspace = true
+clover-github.workspace = true
 clover-language.workspace = true
 clover-project.workspace = true
 clover-run.workspace = true
@@ -19,10 +20,8 @@ anyhow.workspace = true
 async-channel.workspace = true
 gpui-kit.workspace = true
 jiff.workspace = true
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-ureq.workspace = true
 url.workspace = true
 
 [build-dependencies]

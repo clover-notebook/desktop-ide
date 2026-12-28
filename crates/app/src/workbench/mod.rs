@@ -9,6 +9,7 @@ mod commits;
 mod debug;
 mod files;
 mod git;
+mod github;
 mod history;
 mod problems;
 mod programs;
@@ -36,6 +37,8 @@ use crate::document::Document;
 use crate::explorer::{Explorer, ExplorerEvent};
 use crate::git::Git;
 use crate::git_panel::GitPanel;
+use crate::github::GitHub;
+use crate::github_panel::GitHubPanel;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
 use crate::line_authors::LineAuthors;
@@ -93,6 +96,7 @@ enum Side {
     Files,
     Search,
     Git,
+    GitHub,
     History,
     Debug,
 }
@@ -146,6 +150,8 @@ pub struct Workbench {
     debugged: Option<debug::Debugged>,
     git: Entity<Git>,
     git_panel: Entity<GitPanel>,
+    github: Entity<GitHub>,
+    github_panel: Entity<GitHubPanel>,
     /// Editors that show breakpoints.
     marked: HashSet<EntityId>,
     /// What changed since the last commit, for each open document.
@@ -170,6 +176,9 @@ impl Workbench {
         let start_page = cx.new(StartPage::new);
         let settings_view = cx.new(|cx| SettingsView::new(window, cx));
         let session = Session::load(&Self::session_path());
+        let (account, copies) = (session.github.clone(), session.copies.clone());
+        let github = cx.new(|cx| GitHub::new(git.clone(), account, copies, cx));
+        let github_panel = cx.new(|cx| GitHubPanel::new(github.clone(), window, cx));
         let debugger = cx.new(|_| {
             Debugger::new(
                 session.breakpoints.clone(),
@@ -188,6 +197,8 @@ impl Workbench {
             cx.subscribe_in(&git, window, Self::on_git),
             cx.observe(&git, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git_panel, window, Self::on_git_panel),
+            cx.subscribe_in(&github, window, Self::on_github),
+            cx.subscribe_in(&github_panel, window, Self::on_github_panel),
             cx.subscribe_in(&code, window, Self::on_code),
             cx.observe(&code, |_, _, cx| cx.notify()),
             cx.subscribe_in(&explorer, window, Self::on_explorer),
@@ -266,6 +277,8 @@ impl Workbench {
             debugged: None,
             git,
             git_panel,
+            github,
+            github_panel,
             marked: HashSet::new(),
             changes: HashMap::new(),
             authors: HashMap::new(),
@@ -612,6 +625,7 @@ impl Render for Workbench {
         let side_view = side.map(|side| match side {
             Side::Search => self.search.clone().into_any_element(),
             Side::Git => self.git_panel.clone().into_any_element(),
+            Side::GitHub => self.github_panel.clone().into_any_element(),
             Side::History => self.history.clone().into_any_element(),
             Side::Debug => self.debug_panel.clone().into_any_element(),
             Side::Files => self.explorer.clone().into_any_element(),
@@ -750,6 +764,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::TerminalWindow => this.is_apart(),
         Command::Problems => this.panel == Some(Panel::Problems),
         Command::GitPanel => this.side == Some(Side::Git),
+        Command::GitHubPanel => this.side == Some(Side::GitHub),
         Command::DebugPanel => this.side == Some(Side::Debug),
         Command::DebugConsole => this.panel == Some(Panel::Console),
         Command::ToggleWrap => settings.editor.wrap,

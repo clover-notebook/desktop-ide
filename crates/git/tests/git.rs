@@ -3,11 +3,12 @@
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use clover_git::branches::Join;
 use clover_git::log::{Name, NameKind, Wanted};
-use clover_git::program::{Problem, Repository, find};
+use clover_git::program::{Access, Door, Problem, Repository, find};
 use clover_git::status::{Change, Doing, Kind, Status};
 
 static GO: AtomicBool = AtomicBool::new(false);
@@ -395,7 +396,7 @@ fn finds_the_repository_around_a_folder() {
     assert_eq!(found.root, place.git.root);
     assert!(inside.starts_with(&found.root));
     assert!(found.data.join("HEAD").is_file());
-    assert_eq!(Repository::around(&program(), place.folder.path()), None);
+    assert!(Repository::around(&program(), place.folder.path()).is_none());
 }
 
 #[test]
@@ -534,4 +535,68 @@ fn knows_who_wrote_a_line() {
     let origin = origins.of(0).unwrap();
     assert_eq!((origin.author.as_str(), origin.is_mine), ("Ada", true));
     assert_eq!(git.one_commit(&origin.commit).unwrap().subject, "Start");
+}
+
+#[test]
+fn downloads_a_repository() {
+    let place = Place::new();
+    place.write("a.c", "int a;\n");
+    place.commit_all("Start");
+    let program = program();
+    let address = format!(
+        "file://{}",
+        place.git.root.display().to_string().replace('\\', "/")
+    );
+    let elsewhere = tempfile::tempdir().unwrap();
+    let folder = elsewhere.path().join("été neu/copy");
+    let percent = Arc::<AtomicU8>::default();
+    let get = |address: &str, stop| {
+        Repository::download(&program, address, &folder, None, stop, &percent)
+    };
+    get(&address, &GO).unwrap();
+    assert_eq!(percent.load(Ordering::Relaxed), 100);
+    assert_eq!(
+        fs::read_to_string(folder.join("a.c")).unwrap().trim(),
+        "int a;"
+    );
+    let problem = get(&address, &GO).unwrap_err();
+    assert!(problem.to_string().contains("already exists"), "{problem}");
+    fs::remove_dir_all(&folder).unwrap();
+    let stopped = AtomicBool::new(true);
+    assert_eq!(get(&address, &stopped), Err(Problem::Stopped));
+    assert!(!folder.exists());
+}
+
+struct Open(Access);
+
+impl Door for Open {
+    fn access(&self) -> Option<Access> {
+        Some(self.0.clone())
+    }
+}
+
+#[test]
+fn gives_the_key_only_to_its_server() {
+    let place = Place::new();
+    let access = Access {
+        server: "https://github.com".into(),
+        name: "ada".into(),
+        key: "it's \"secret\" $HOME".into(),
+    };
+    assert!(!format!("{access:?}").contains("secret"));
+    let git = place.git.clone().with_door(Some(Arc::new(Open(access))));
+    let ask = |host: &str| {
+        // Git asks its helpers for the same things when it talks to a server.
+        let address = format!("url=https://{host}");
+        let alias = format!("alias.ask=!printf '%s\\n\\n' '{address}' | git credential fill");
+        let answer = git.run_until(&["-c", &alias, "ask"], &GO);
+        answer.map(|answer| String::from_utf8(answer).unwrap())
+    };
+    let answer = ask("github.com").unwrap();
+    assert!(answer.contains("username=ada\n"), "{answer}");
+    assert!(
+        answer.contains("password=it's \"secret\" $HOME\n"),
+        "{answer}"
+    );
+    assert!(ask("example.org").is_err());
 }

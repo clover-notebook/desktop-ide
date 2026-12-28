@@ -57,6 +57,10 @@ A notebook can include the project's own headers and use its libraries.
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.
 
+![Your repositories in the side bar, and the window for a new one](../pictures/github.webp)
+
+Signing in happens on GitHub's page: the app shows a short code to type there. Those who can't do that use a key. A click downloads a repository and opens it. For someone else's, type its full name, such as `raysan5/raylib`. The first push of a project without a server makes a repository for it, private unless you say otherwise.
+
 ![Git panel with changes and history](../pictures/git.webp)
 
 The app already has this much of it: the branch, the changes, what is new in a file, and the commit.

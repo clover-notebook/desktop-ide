@@ -96,8 +96,8 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Conflicts: take one side, or edit the file                                       | V C   | done  |
 | Conflicts solved with three versions in view                                     | V C   | open  |
 | Colors in the files panel for what is new or changed                             | V C   | done  |
-| Sign in to GitHub in the browser. The key stays in the system's own safe         | W V C | open  |
-| Open or create a repository from a list, never an address                        | W     | open  |
+| Sign in to GitHub in the browser. The key stays in the system's own safe         | W V C | done  |
+| Open or create a repository from a list, never an address                        | W     | done  |
 | Pull requests and issues: read, review, open, merge                              | V C   | open  |
 | Worktrees and submodules                                                         | V C   | open  |
 | Sync workspaces and settings between computers, through your private repository  | W V   | open  |

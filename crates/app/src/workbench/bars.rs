@@ -164,6 +164,7 @@ impl Workbench {
         let files = side("files", "Files", Side::Files, cx);
         let search = side("search", "Search in all files", Side::Search, cx);
         let git = side("git-commit-horizontal", "Git", Side::Git, cx);
+        let github = side("folder-git-2", "GitHub", Side::GitHub, cx);
         let history = side("clock", "History of the file", Side::History, cx);
         let debug = side("bug", "Debug", Side::Debug, cx);
         let problems = rail_button(
@@ -197,6 +198,7 @@ impl Workbench {
             .child(files)
             .child(search)
             .child(git)
+            .child(github)
             .child(debug)
             .child(history)
             .child(problems)
