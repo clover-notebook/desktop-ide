@@ -1,0 +1,60 @@
+name: Every system
+
+# The slow checks: all tests on Windows, the installers, the libraries and the test
+# frameworks. They run at night if something changed, by hand, always before a release,
+# and for pull requests with the label "every system". The Mac is apart, in mac.yml.
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: every-system-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wanted:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'every system')
+    runs-on: ubuntu-latest
+    outputs:
+      answer: ${{ steps.look.outputs.answer }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          answer=yes
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # Nothing new since the last time that everything passed.
+            done=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/every-system.yml/runs?branch=$GITHUB_REF_NAME&status=success&head_sha=$GITHUB_SHA" --jq .total_count)
+            if [ "$done" != 0 ]; then answer=no; fi
+          fi
+          echo "answer=$answer" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: wanted
+    if: needs.wanted.outputs.answer == 'yes'
+    uses: ./.github/workflows/tests.yml
+    with:
+      system: windows-latest
+
+  installers:
+    needs: wanted
+    if: needs.wanted.outputs.answer == 'yes'
+    uses: ./.github/workflows/installers.yml
+
+  libraries:
+    needs: wanted
+    if: needs.wanted.outputs.answer == 'yes'
+    uses: ./.github/workflows/libraries.yml
+
+  frameworks:
+    needs: wanted
+    if: needs.wanted.outputs.answer == 'yes'
+    uses: ./.github/workflows/frameworks.yml

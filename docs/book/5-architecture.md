@@ -76,7 +76,7 @@ Extensions will be WebAssembly, as in [Zed](https://zed.dev/docs/extensions). Th
 ## Stability
 
 - **No lost work.** A file is written beside the old one, then swapped. Unsaved text is kept every moment.
-- **Tested on the three systems** at every change, also by a robot that clicks through the real app and compares pictures.
+- **Tested on Linux** at every change and on Windows every night, on all three systems before a release, also by a robot that clicks through the real app and compares pictures.
 - **Broken input on purpose**: damaged files, huge files, full disk, no internet, compiler that hangs.
 - **Rust without `unsafe`** in our parts, except in small, reviewed places.
 - **Updates that can go back.** The last version stays until the new one has started well.

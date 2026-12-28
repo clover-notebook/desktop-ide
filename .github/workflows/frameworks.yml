@@ -1,20 +1,24 @@
 name: Test frameworks
 
 # Builds and runs tests with GoogleTest, Catch2, doctest and Unity, and reads their
-# results. It downloads them, so it only runs when this part changes.
+# results. It downloads them, so it runs with the slow checks.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - crates/tests/**
-      - .github/workflows/frameworks.yml
+    inputs: &inputs
+      mac:
+        description: On a Mac instead of the other systems
+        type: boolean
+        default: false
+  # By every-system.yml and mac.yml.
+  workflow_call:
+    inputs: *inputs
 
 permissions:
   contents: read
 
 concurrency:
-  group: frameworks-${{ github.ref }}
-  cancel-in-progress: true
+  group: frameworks-${{ github.ref }}-${{ inputs.mac && 'mac' || 'others' }}
+  cancel-in-progress: ${{ !inputs.mac }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -24,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-latest, windows-latest, macos-latest]
+        system: ${{ fromJSON(inputs.mac && '["macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.system }}
     timeout-minutes: 45
     steps:

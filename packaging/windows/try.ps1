@@ -67,25 +67,32 @@ Remove-Item "$project\boxed.*"
 $size = (Get-ChildItem "$folder\safe-box" -Recurse | Measure-Object Length -Sum).Sum / 1MB
 Write-Host "Safe box: $([int]$size) MB"
 
-$app = Start-Process $program "`"$project\main.cpp`"" -PassThru
-Assert (Wait-Until { $app.Refresh(); $app.MainWindowHandle -ne 0 } 60) 'the window opens'
-Start-Sleep 5
-Picture '1-open'
-$keys = New-Object -ComObject WScript.Shell
-[void]$keys.AppActivate($app.Id)
-$keys.SendKeys('^{F5}')
-Start-Sleep 3
-Picture '2-trust'
-$keys.SendKeys('{ENTER}')
-$ran = Wait-Until { Get-ChildItem $project -Recurse -Filter result.txt } 90
-Start-Sleep 3
-Picture '3-ran'
-Assert $ran 'the program was built and ran'
-$result = Get-ChildItem $project -Recurse -Filter result.txt | Select-Object -First 1
-Assert ((Get-Content $result.FullName) -eq '55') 'the result is right'
-Assert (-not $app.HasExited) 'the app is still open'
-[void]$app.CloseMainWindow()
-Assert ($app.WaitForExit(20000)) 'the app closes'
+# Opens the app, runs the project in it and closes it.
+function Try-App([string]$Program, [string]$Name, [switch]$IsNew) {
+    Get-ChildItem $project -Recurse -Filter result.txt | Remove-Item
+    $app = Start-Process $Program "`"$project\main.cpp`"" -PassThru
+    Assert (Wait-Until { $app.Refresh(); $app.MainWindowHandle -ne 0 } 60) 'the window opens'
+    Start-Sleep 5
+    Picture "$Name-open"
+    $keys = New-Object -ComObject WScript.Shell
+    [void]$keys.AppActivate($app.Id)
+    $keys.SendKeys('^{F5}')
+    if ($IsNew) {
+        Start-Sleep 3
+        Picture "$Name-trust"
+        $keys.SendKeys('{ENTER}')
+    }
+    $ran = Wait-Until { Get-ChildItem $project -Recurse -Filter result.txt } 90
+    Start-Sleep 3
+    Picture "$Name-ran"
+    Assert $ran 'the program was built and ran'
+    $result = Get-ChildItem $project -Recurse -Filter result.txt | Select-Object -First 1
+    Assert ((Get-Content $result.FullName) -eq '55') 'the result is right'
+    Assert (-not $app.HasExited) 'the app is still open'
+    [void]$app.CloseMainWindow()
+    Assert ($app.WaitForExit(20000)) 'the app closes'
+}
+Try-App $program '1' -IsNew
 
 $uninstall = Start-Process "$folder\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
 Assert ($uninstall.ExitCode -eq 0) 'the uninstaller ends well'
@@ -93,6 +100,26 @@ Assert ($uninstall.ExitCode -eq 0) 'the uninstaller ends well'
 Assert (Wait-Until { -not (Test-Path $folder) } 20) 'nothing is left of the app'
 Assert (Test-Path "$env:APPDATA\Clover Notebook") 'the settings of the person stay'
 Assert (Test-Path "$project\main.cpp") 'the project stays'
+
+# People can choose any folder on any disk.
+$disk = Get-PSDrive -PSProvider FileSystem |
+    Where-Object { $_.Root -ne "$env:SystemDrive\" -and $_.Free -gt 2GB } | Select-Object -First 1
+$disk = if ($disk) { $disk.Root } else {
+    $stand_in = Join-Path $env:TEMP 'other disk'
+    New-Item -ItemType Directory -Force $stand_in | Out-Null
+    subst W: $stand_in
+    'W:\'
+}
+$folder = "${disk}Clover $([char]0xE9)t$([char]0xE9)\Clover Notebook"
+$log = Join-Path $Pictures 'setup-elsewhere.log'
+$install = Start-Process $Setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=`"$folder`" /LOG=`"$log`"" -PassThru -Wait
+Assert ($install.ExitCode -eq 0) "the installer ends well in $folder"
+Assert (Test-Path "$folder\toolchain\bin\clang.exe") 'the compiler is there too'
+Assert (-not (Test-Path "$env:LOCALAPPDATA\Programs\Clover Notebook")) 'nothing is in the usual folder'
+Try-App "$folder\clover-notebook.exe" '2'
+$uninstall = Start-Process "$folder\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
+Assert ($uninstall.ExitCode -eq 0) 'the uninstaller ends well there'
+Assert (Wait-Until { -not (Test-Path $folder) } 20) 'nothing is left of the app there'
 
 # Without this, the exit code of the program in the safe box would be the one of this script.
 exit 0

@@ -7,7 +7,7 @@ Celeste owns the project and makes the product decisions. If Celeste's request c
 ## The rules that matter most
 
 1. **Work on a branch and open a pull request**, one for each feature or fix.
-2. **Merge your own pull request only if Celeste has allowed it, and only when every check is green.** Claude has this permission. Ask first about anything bigger, such as another toolkit, a new storage format or a large dependency. Never merge someone else's.
+2. **Merge your own pull request only if Celeste has allowed it, and only when every check is green, except those of the Mac.** Claude has this permission. Ask first about anything bigger, such as another toolkit, a new storage format or a large dependency. Never merge someone else's.
 3. **Never lose a user's work.** Save through `clover_workspace::save`, and keep unsaved text with `recovery`.
 4. **Never claim something works unless you ran it.** Say which systems you tried and which you didn't.
 5. **Do what was asked, completely, and nothing unrelated.** Report other problems instead of mixing them in.
@@ -33,9 +33,11 @@ On Linux the window and the sound need `sudo apt install libfontconfig-dev libxk
 
 `cargo run -p clover-notebook -- folder` opens the app. Set `CLOVER_NOTEBOOK_HOME` to an empty folder first, so that your tests don't touch the settings and unsaved text of your own app. Without a screen, use `Xvfb :11 -noreset`, `GPUI_X11_SCALE_FACTOR=2` and `xdotool`, and look at the screenshots.
 
-GitHub runs all of these on the three systems for every pull request. On Windows it also downloads the compiler that the app includes (`scripts/toolchain.sh`). Set `CLOVER_TOOLCHAIN` to its folder to test with it.
+For every pull request, GitHub runs all of these on Linux and checks that the code compiles for Windows (`checks.yml`). `every-system.yml` has the slow ones: the tests on Windows, the installers, the libraries and the test frameworks. It runs at night when `main` changed, by hand, and for pull requests with the label **every system**. `mac.yml` runs the tests on a Mac for every pull request, and the rest for those with the label. GitHub often has no free Mac, so a pull request can be merged without it once everything else is green. Look at it afterwards, and fix what failed there in a pull request of its own. Give a bigger feature that label, and everything that behaves differently on each system, such as processes, paths and the debugger. A failure at night comes before new work, and before a release everything has to pass. The tests on Windows use the compiler that the app includes, which `scripts/toolchain.sh` downloads. Set `CLOVER_TOOLCHAIN` to its folder to test with it.
 
-`.github/workflows/installers.yml` makes the installers for the three systems with what is in `packaging/`. It installs each and runs a program in it (`try.ps1`, `try.sh`). It runs when these files change, or by hand. Its page keeps the installers and pictures of the window. **Publishing one needs Celeste's yes.** The packages for Linux can be tried here too, in a container with a fresh system, as the workflow does.
+`.github/workflows/installers.yml` makes the installers for the three systems with what is in `packaging/`. It installs each and runs a program in it (`try.ps1`, `try.sh`). It runs with the slow checks, or by hand. Its page keeps the installers and pictures of the window. **Publishing one needs Celeste's yes.** The packages for Linux can be tried here too, in a container with a fresh system, as the workflow does.
+
+**To prepare a release:** set the version in `Cargo.toml`, write its text in `packaging/release.md`, merge both and start **Every system** and **Mac** and wait until both are green for that commit of `main`. Celeste then starts `release.yml`, which puts the text and the installers of those runs into a draft, and presses Publish. Never start it yourself. Its tag is `v` and three numbers.
 
 ## Find your way around
 
@@ -104,7 +106,7 @@ cargo test -p clover-templates -- --ignored
 
 **How libraries work:** each folder of `crates/libraries/catalog` is one library: `library.json` says where its official files are, how to build them and what they need, beside an example. `fetch.rs` downloads a fixed version and compares its fingerprint, and `make.rs` builds it with the compiler of the person. The result stays in the cache folder, once for each compiler. `clover-project.json` only has names and versions, and a name must be in our list, so a stranger's project can't bring a library of its own. `Ready` in `crates/toolchain` is what a build gets of a library. In the app, `libraries.rs` knows what is there and what is being built, `library_page.rs` shows it, and `workbench/libraries.rs` changes the project and offers what a program lacks.
 
-To add one, write its folder, let `cargo run -p clover-libraries --example note -- name` fill in the size and the fingerprint, and try it. `.github/workflows/libraries.yml` does the same on the three systems when this part changes:
+To add one, write its folder, let `cargo run -p clover-libraries --example note -- name` fill in the size and the fingerprint, and try it. `.github/workflows/libraries.yml` does the same on the three systems, with the slow checks:
 
 ```sh
 CLOVER_LIBRARIES=name cargo test -p clover-libraries --test every_library -- --ignored --nocapture
