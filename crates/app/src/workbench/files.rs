@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use clover_settings::commands::Command;
 use clover_toolchain::language::Language;
 use clover_workspace::files::new_path;
 use clover_workspace::search::{self, Query};
@@ -473,13 +474,22 @@ impl Workbench {
 
     pub(super) fn open_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let keys = |command| preferences::shortcut(command, cx).unwrap_or_default();
-        use clover_settings::commands::Command;
         let text = TUTORIAL
             .replace("{run}", &keys(Command::Run))
             .replace("{stop}", &keys(Command::Stop))
             .replace("{checked}", &keys(Command::RunChecked))
             .replace("{search}", &keys(Command::Palette));
         self.new_untitled("c", &text, window, cx);
+    }
+
+    pub(super) fn open_notebook_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = |command| preferences::shortcut(command, cx).unwrap_or_default();
+        let notebook = clover_cells::tutorial::notebook(&[
+            ("{cell}", &keys(Command::RunCell)),
+            ("{run}", &keys(Command::Run)),
+            ("{save}", &keys(Command::Save)),
+        ]);
+        self.new_untitled("ccnb", &notebook.write(), window, cx);
     }
 
     pub(super) fn new_untitled(

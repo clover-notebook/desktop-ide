@@ -208,6 +208,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             Group::Help,
             &[
                 Some(Tutorial),
+                Some(NotebookTutorial),
                 Some(Setup),
                 Some(Shortcuts),
                 None,
@@ -298,6 +299,7 @@ impl Workbench {
                     .update(cx, |explorer, cx| explorer.rename_selected(window, cx));
             }
             Command::Tutorial => self.open_tutorial(window, cx),
+            Command::NotebookTutorial => self.open_notebook_tutorial(window, cx),
             Command::Setup => {
                 let language = self
                     .active_document()

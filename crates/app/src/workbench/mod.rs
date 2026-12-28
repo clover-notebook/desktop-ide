@@ -546,7 +546,6 @@ impl Workbench {
     ) {
         match event {
             StartEvent::NewProgram { cpp } => self.new_program(*cpp, window, cx),
-            StartEvent::Tutorial => self.open_tutorial(window, cx),
             StartEvent::OpenFolder(path) => self.open_folder(path, window, cx),
             StartEvent::OpenFile(path) => {
                 self.open_file(path, window, cx);

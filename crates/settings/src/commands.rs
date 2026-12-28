@@ -177,7 +177,8 @@ commands! {
     SaveAsSource "notebook.save-source" Notebook "Save as a source file…" ["", "", ""];
     RestartNotebook "notebook.restart" Notebook "Restart and forget the variables" ["", "", ""];
 
-    Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];
+    Tutorial "help.tutorial" Help "Source file tutorial" ["", "", ""];
+    NotebookTutorial "help.notebook-tutorial" Help "Notebook tutorial" ["", "", ""];
     Setup "help.setup" Help "Set up C and C++…" ["", "", ""];
     Shortcuts "help.shortcuts" Help "Shortcuts" ["", "", ""];
     LookForUpdates "help.updates" Help "Look for a new version" ["", "", ""];

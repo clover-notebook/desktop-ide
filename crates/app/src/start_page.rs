@@ -15,7 +15,6 @@ use crate::widgets::{column, heading, icon, logo, paragraph, row, text};
 
 pub enum StartEvent {
     NewProgram { cpp: bool },
-    Tutorial,
     OpenFolder(PathBuf),
     OpenFile(PathBuf),
 }
@@ -155,12 +154,23 @@ impl Render for StartPage {
                 self.card(
                     "tutorial",
                     "graduation-cap",
-                    "Tutorial",
+                    "Source file tutorial",
                     format!("A small program, run it with {run}"),
                     blue,
                     cx,
                 )
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(StartEvent::Tutorial))),
+                .on_click(command(Command::Tutorial)),
+            )
+            .child(
+                self.card(
+                    "notebook-tutorial",
+                    "graduation-cap",
+                    "Notebook tutorial",
+                    "Notes, code and results on one page",
+                    blue,
+                    cx,
+                )
+                .on_click(command(Command::NotebookTutorial)),
             )
             .child(pair(
                 self.card(

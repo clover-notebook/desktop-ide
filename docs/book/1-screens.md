@@ -37,6 +37,10 @@ Shown when nothing is open. Your recent projects are one click away, and the two
 
 ![Start page](../pictures/start.webp)
 
+This is the page in the app, before anything was opened. The notebook tutorial is a notebook to run and change.
+
+![The start page of the app with both tutorials](../pictures/start-app.webp)
+
 ## New project
 
 Pick what you want to make. The app writes an ordinary CMake project, with tests and Git if you like.

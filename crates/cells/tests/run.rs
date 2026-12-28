@@ -14,6 +14,7 @@ use clover_cells::recorder::Drawn;
 use clover_cells::run::{Ending, Event, Launch, Running};
 use clover_cells::session::{self, Session};
 use clover_cells::source;
+use clover_cells::tutorial;
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::headers;
@@ -454,5 +455,39 @@ fn a_notebook_becomes_a_source_file() {
             }
             assert_eq!(written.replace('\r', ""), expected, "{}", plan.source);
         }
+    }
+}
+
+#[test]
+fn the_tutorial_works() {
+    let notebook = tutorial::notebook(&[]);
+    let cells = notebook.cells.iter();
+    let cells: Vec<_> = cells.map(|cell| (cell.kind, &*cell.source)).collect();
+    for mut place in places(false, &cells) {
+        let result = place.run(Which::All, Mode::TopToBottom, "41\n");
+        let texts: Vec<_> = result
+            .texts
+            .iter()
+            .map(|(_, text)| text.replace('\r', ""))
+            .collect();
+        let all = texts.concat();
+        for expected in [
+            "Hello from a cell!\n",
+            "5 x 7 = 35\n",
+            "Now I have 5 apples.\n",
+            "The Clover Field: 200 pages left\n",
+            "\"notebook\" has 8 letters.\nThe square root of 2 is 1.4142.\n",
+            "Next year you will be 42.\n",
+            "Average: 19.3 degrees\nWarmest: Sat with 23.5 degrees\n",
+            "Sat  23.5  above average\n",
+        ] {
+            assert!(
+                all.contains(expected),
+                "{}: {expected} in {all}",
+                place.compiler.name()
+            );
+        }
+        assert_eq!(result.drawn.len(), 1);
+        assert!(result.ending.is_complete);
     }
 }

@@ -118,7 +118,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Completion, Rename and Go to definition in cells                 | W V  | done  |
 | Debug a cell                                                     | V    | open  |
 | Export to PDF, web page or source file                           | W V  | done  |
-| The notebook tutorial                                            | W    | open  |
+| The notebook tutorial                                            | W    | done  |
 
 ## 0.6 Tests and quality
 
