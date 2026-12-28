@@ -71,6 +71,8 @@ Only `app` knows anything about windows, so every other part can be tested alone
 
 **How a project with several programs works:** `clover-project.json` lists them, with their arguments, input and folder. The menu beside Run (`workbench/programs.rs`) chooses one, and `program_form.rs` changes its options. Without a choice, Run starts the open file. When a file moves, `Project::moved` keeps the list right, `includes.rs` beside it repairs the `#include` lines that would not find it anymore, and `builds.rs` the names in CMake files, Makefiles and `meson.build`. That one never guesses: where a name can mean several files, the person gets a warning instead. A program that reads its input from a file is started through the shell of the system (`crates/run/src/input.rs`).
 
+**How the settings of a project work:** `Project::options` puts the choices of the project over those of the user, and everything that builds, checks or explains code asks it. Only the desktop app knows `build` in that file, while `include` and `defines` are shared with the web IDE. `project_settings.rs` is the window. A missing choice must stay missing in the file, so that it follows the user.
+
 **How new projects are made:** `crates/templates/files` has the files themselves, with marks such as `@name@`, and `sets.rs` says which kind of project gets which. `cmake.rs` beside it writes the CMakeLists.txt, with the same versions of the libraries that the app builds itself. In the app, `project_form.rs` is the window and `workbench/new_project.rs` makes and opens the project. Tests build every choice without a warning, also in C90 and C++11. Games and apps with buttons need the network:
 
 ```sh

@@ -22,9 +22,10 @@ use gpui_kit::{prelude::*, *};
 use super::Workbench;
 use super::run::Target;
 use crate::ask::{failed, tell, warn};
+use crate::builder::System;
 use crate::look::{c, look, u};
 use crate::preferences::{Do, settings};
-use crate::program_form;
+use crate::{program_form, project_settings};
 
 /// How many letters of a program's name fit beside Run.
 const LONGEST: usize = 24;
@@ -138,6 +139,10 @@ impl Workbench {
                         .action(Box::new(Do(Command::ProgramOptions))),
                 )
                 .item(
+                    PopupMenuItem::new(Command::ProjectSettings.label())
+                        .action(Box::new(Do(Command::ProjectSettings))),
+                )
+                .item(
                     PopupMenuItem::new("Add a program…").on_click(move |_, window, cx| {
                         this.update(cx, |this, cx| this.add_program(window, cx));
                     }),
@@ -208,6 +213,24 @@ impl Workbench {
             None => new_program(&folder, &target.main, &project),
         };
         self.open_form(&folder, None, program, is_chosen, window, cx);
+    }
+
+    /// How everything in the project is built, whatever the settings of the user say.
+    pub(super) fn project_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return tell("Open the folder of your project first.", window, cx);
+        };
+        let project = match clover_project::load(&folder) {
+            Ok(project) => project,
+            Err(problem) => return failed(problem, window, cx),
+        };
+        let tool = self.builder.read(cx).system();
+        let tool = tool.filter(|&tool| tool != System::List).map(System::name);
+        let this = cx.weak_entity();
+        let done = move |cx: &mut App| {
+            let _ = this.update(cx, |this, cx| this.list_files(cx));
+        };
+        project_settings::open(folder, &project, tool, done, window, cx);
     }
 
     fn add_program(&mut self, window: &mut Window, cx: &mut Context<Self>) {

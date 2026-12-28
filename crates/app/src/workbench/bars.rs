@@ -343,7 +343,9 @@ impl Workbench {
                 };
                 let kind = if tabs.hard_tabs { "Tabs" } else { "Spaces" };
                 let indentation = format!("{kind}: {}", tabs.tab_size);
-                let options = &settings(cx).build.options;
+                // Those of the project, if it has its own.
+                let options = self.code.read(cx).options();
+                let options = options.unwrap_or(&settings(cx).build.options);
                 let language = match document.language {
                     "c" => options.c_standard.label(),
                     "cpp" => options.cpp_standard.label(),
@@ -364,7 +366,22 @@ impl Workbench {
                 };
                 // In a project with a build tool, its files say it and not the settings.
                 let by_tool = self.known_standard(&document.path, cx);
-                let language = by_tool.unwrap_or(language);
+                let is_ours =
+                    by_tool.is_none() && matches!(document.language, "c" | "cpp" | "notebook");
+                let language = word(by_tool.unwrap_or(language).to_owned());
+                let language = match (is_ours, &self.folder) {
+                    (false, _) => language.into_any_element(),
+                    (true, folder) => row()
+                        .id("standard")
+                        .role(Role::Button)
+                        .aria_label("Standard of the language")
+                        .child(language)
+                        .on_click(send(match folder {
+                            Some(_) => Command::ProjectSettings,
+                            None => Command::Settings,
+                        }))
+                        .into_any_element(),
+                };
                 let place = row()
                     .id("place")
                     .role(Role::Button)
@@ -380,7 +397,7 @@ impl Workbench {
                     .child(word(indentation))
                     .child(word(document.format.encoding.name().to_owned()))
                     .child(word(document.format.line_ending.name().to_owned()))
-                    .child(word(language.to_owned()));
+                    .child(language);
             }
         }
         let vim = self.vim_status(cx);

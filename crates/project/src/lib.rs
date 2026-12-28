@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use clover_toolchain::options::Options;
+use clover_toolchain::options::{CStandard, CppStandard, Optimization, Options, Strictness};
 use clover_workspace::files::new_path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -32,9 +32,49 @@ pub struct Project {
     /// that the project was made with. Only the desktop app knows this field.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub libraries: BTreeMap<String, String>,
+    /// What counts for everybody in this project, whatever their settings say. Only
+    /// the desktop app knows this field.
+    #[serde(default, skip_serializing_if = "Build::is_empty")]
+    pub build: Build,
     /// Fields of a newer version stay in the file.
     #[serde(flatten)]
     pub other: Map<String, Value>,
+}
+
+/// A missing choice leaves the one of the user.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Build {
+    #[serde(default, rename = "c", skip_serializing_if = "Option::is_none")]
+    pub c_standard: Option<CStandard>,
+    #[serde(default, rename = "cpp", skip_serializing_if = "Option::is_none")]
+    pub cpp_standard: Option<CppStandard>,
+    #[serde(default, rename = "warnings", skip_serializing_if = "Option::is_none")]
+    pub strictness: Option<Strictness>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optimization: Option<Optimization>,
+    /// Names for the linker, such as `sqlite3`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub link: Vec<String>,
+    /// Anything else for the compiler, one option each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
+}
+
+impl Build {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn change(&self, options: &mut Options) {
+        options.c_standard = self.c_standard.unwrap_or(options.c_standard);
+        options.cpp_standard = self.cpp_standard.unwrap_or(options.cpp_standard);
+        options.strictness = self.strictness.unwrap_or(options.strictness);
+        options.optimization = self.optimization.unwrap_or(options.optimization);
+        options.libraries.extend(self.link.iter().cloned());
+        options.extra.extend(self.options.iter().cloned());
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -81,29 +121,79 @@ impl Project {
     /// The options of the user with those of the project.
     pub fn options(&self, folder: &Path, user: &Options) -> Options {
         let mut options = user.clone();
+        self.build.change(&mut options);
         let inside = |path: &str| folder.join(path).to_string_lossy().into_owned();
-        match &self.include {
-            Some(folders) => options
-                .include_folders
-                .extend(folders.iter().map(|path| inside(path))),
-            // Most projects that have this folder mean it.
-            None if folder.join("include").is_dir() => {
-                options.include_folders.push(inside("include"))
-            }
-            None => {}
-        }
+        let folders = self.include_folders(folder);
+        options
+            .include_folders
+            .extend(folders.iter().map(|path| inside(path)));
         options
             .include_folders
             .push(folder.to_string_lossy().into_owned());
-        for (name, value) in self.defines.iter().flatten() {
-            options.defines.push(match value {
-                Value::Bool(true) => name.clone(),
-                Value::String(text) => format!("{name}={text}"),
-                Value::Bool(false) | Value::Null => continue,
-                other => format!("{name}={other}"),
-            });
-        }
+        options.defines.extend(self.written_defines());
         options
+    }
+
+    /// Where `#include` looks beside the folder of the project, as the file names it.
+    pub fn include_folders(&self, folder: &Path) -> Vec<String> {
+        match &self.include {
+            Some(folders) => folders.clone(),
+            // Most projects that have this folder mean it.
+            None if folder.join("include").is_dir() => vec!["include".to_owned()],
+            None => Vec::new(),
+        }
+    }
+
+    /// `NAME` or `NAME=value`.
+    pub fn written_defines(&self) -> Vec<String> {
+        let defines = self.defines.iter().flatten();
+        let written = defines.filter_map(|(name, value)| match value {
+            Value::Bool(true) => Some(name.clone()),
+            Value::String(text) => Some(format!("{name}={text}")),
+            Value::Bool(false) | Value::Null => None,
+            other => Some(format!("{name}={other}")),
+        });
+        written.collect()
+    }
+
+    /// Takes the macros that someone wrote as `NAME` or `NAME=value`.
+    pub fn set_defines(&mut self, written: &[String]) -> Result<(), String> {
+        let mut defines = Map::new();
+        for define in written {
+            let (name, value) = match define.split_once('=') {
+                Some((name, value)) => (name.trim_end(), Some(value.trim_start())),
+                None => (define.as_str(), None),
+            };
+            let mut letters = name.chars();
+            let is_name = letters
+                .next()
+                .is_some_and(|first| first == '_' || first.is_alphabetic())
+                && letters.all(|letter| letter == '_' || letter.is_alphanumeric());
+            if !is_name {
+                return Err(format!(
+                    "Write macros as NAME or NAME=value. “{define}” isn't one."
+                ));
+            }
+            let value = match value {
+                None => Value::Bool(true),
+                // 010 and 1.50 have to stay as they are.
+                Some(value) => match value.parse::<i64>() {
+                    Ok(number) if number.to_string() == value => number.into(),
+                    _ => value.into(),
+                },
+            };
+            if defines.insert(name.to_owned(), value).is_some() {
+                return Err(format!("{name} is there twice."));
+            }
+        }
+        // What is turned off in the file isn't shown to anyone, so it isn't gone.
+        for (name, value) in self.defines.iter().flatten() {
+            if matches!(value, Value::Bool(false) | Value::Null) && !defines.contains_key(name) {
+                defines.insert(name.clone(), value.clone());
+            }
+        }
+        self.defines = (!defines.is_empty()).then_some(defines);
+        Ok(())
     }
 
     pub fn program_of(&self, folder: &Path, main: &Path) -> Option<&Program> {
@@ -273,6 +363,60 @@ mod tests {
 
         project.remove("game");
         assert_eq!(names(&project), ["tests"]);
+    }
+
+    #[test]
+    fn its_choices_count_more_than_those_of_the_user() {
+        let folder = tempfile::tempdir().unwrap();
+        let text = r#"{ "build": { "c": "gnu11", "warnings": "strict", "optimization": "2",
+            "link": ["sqlite3"], "options": ["-pthread"], "later": 1 } }"#;
+        fs::write(folder.path().join(FILE_NAME), text).unwrap();
+        let project = load(folder.path()).unwrap();
+        let user = Options {
+            cpp_standard: CppStandard::Cpp17,
+            libraries: vec!["curl".into()],
+            ..Options::default()
+        };
+        let options = project.options(folder.path(), &user);
+        assert_eq!(options.c_standard, CStandard::Gnu11);
+        assert_eq!(options.cpp_standard, CppStandard::Cpp17);
+        assert_eq!(options.strictness, Strictness::Strict);
+        assert_eq!(options.optimization, Optimization::Fast);
+        assert_eq!(options.libraries, ["curl", "sqlite3"]);
+        assert_eq!(options.extra, ["-pthread"]);
+        save(folder.path(), &project).unwrap();
+        assert_eq!(load(folder.path()).unwrap(), project);
+
+        save(folder.path(), &Project::default()).unwrap();
+        let empty = fs::read_to_string(folder.path().join(FILE_NAME)).unwrap();
+        assert_eq!(empty, "{}\n");
+        let wrong = r#"{ "build": { "c": "c18" } }"#;
+        fs::write(folder.path().join(FILE_NAME), wrong).unwrap();
+        assert!(load(folder.path()).unwrap_err().contains("c18"));
+    }
+
+    #[test]
+    fn takes_macros_as_people_write_them() {
+        let mut project: Project =
+            serde_json::from_str(r#"{ "defines": { "OFF": false, "OLD": 1 } }"#).unwrap();
+        let written = ["DEBUG", "MAX = 64", "MODE=010", "NAME=\"a=b\"", "EMPTY="];
+        let written = written.map(str::to_owned);
+        project.set_defines(&written).unwrap();
+        let defines = project.defines.as_ref().unwrap();
+        assert_eq!(defines["MAX"], 64);
+        assert_eq!(defines["MODE"], "010");
+        assert_eq!(defines["OFF"], false);
+        assert!(!defines.contains_key("OLD"));
+        let mut again = project.written_defines();
+        again.sort();
+        assert_eq!(
+            again,
+            ["DEBUG", "EMPTY=", "MAX=64", "MODE=010", "NAME=\"a=b\""]
+        );
+        for wrong in [vec!["1A"], vec!["=2"], vec!["-DX"], vec!["A", "A=1"]] {
+            let wrong: Vec<_> = wrong.into_iter().map(str::to_owned).collect();
+            assert!(project.set_defines(&wrong).is_err(), "{wrong:?}");
+        }
     }
 
     #[test]

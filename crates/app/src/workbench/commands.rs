@@ -139,6 +139,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(ReadCMake),
                 None,
                 Some(ProgramOptions),
+                Some(ProjectSettings),
             ],
         ),
         menu(
@@ -486,6 +487,7 @@ impl Workbench {
             Command::BuildAll => self.build_all(window, cx),
             Command::ReadCMake => self.read_project(window, cx),
             Command::ProgramOptions => self.program_options(window, cx),
+            Command::ProjectSettings => self.project_settings(window, cx),
             Command::Debug
             | Command::Continue
             | Command::PauseProgram

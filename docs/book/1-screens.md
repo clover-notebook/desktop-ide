@@ -199,6 +199,12 @@ Groups on the left, search on top. Everything can also be edited as a text file 
 
 ![Settings, the Look page](../pictures/settings.webp)
 
+## Settings of a project
+
+A project can need C11, a macro or folders for its headers on every computer. **Build, Settings of this project** or a click on the standard in the status bar opens this window. What isn't chosen here follows your own settings. The choices are in `clover-project.json`, the file that the web IDE also reads: it takes the folders and macros from it and leaves the rest alone. In a CMake, Meson or Make project the window says that these files decide.
+
+![The settings of a project](../pictures/project-settings.webp)
+
 ## When Windows blocks a program
 
 See [chapter 4](4-windows-blocking.md) for what is behind it.

@@ -25,6 +25,7 @@ The base has to be excellent, because everything stands on it.
 | Run, stop, build, arguments, working folder, environment variables. It finds the source files a program needs               | W C   | done    |
 | **Run with checks**: stops at a mistake with memory or arithmetic and names the line                                        | W C   | done    |
 | Several programs in one project, each with its arguments, from the same `clover-project.json` as on the web                 | W C   | done    |
+| Settings for each project: standard, warnings, speed, folders, macros and options                                           | W C   | done    |
 | A real terminal with your own shell, in tabs                                                                                | V C   | done    |
 | The terminal in its own window                                                                                              | V C   | done    |
 | Errors in the code after a build, with a plain explanation of who blocked a program                                         | W N   | done    |
@@ -59,7 +60,6 @@ The base has to be excellent, because everything stands on it.
 | New test                                                                                 | C    |
 | Thousands more through vcpkg, from the same search                                       | V N  |
 | Open work from the web IDE                                                               | N    |
-| Project settings: programs, options, folders and libraries, without editing a file       | W C  |
 | Use another compiler: Visual Studio, GCC, Apple's Clang, WSL                             | V C  |
 
 ## 0.3 Debugger

@@ -185,6 +185,11 @@ impl Code {
     }
 
     /// Call it whenever one of these may have changed.
+    /// How the open folder is built.
+    pub fn options(&self) -> Option<&Options> {
+        self.setup.as_ref().map(|setup| &setup.options)
+    }
+
     pub fn set_up(&mut self, setup: Setup, files: Arc<Vec<PathBuf>>, cx: &mut Context<Self>) {
         let other_files = !Arc::ptr_eq(&self.files, &files);
         self.files = files;

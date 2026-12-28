@@ -134,6 +134,7 @@ commands! {
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
     BuildAll "build.all" Build "Build the whole project" ["", "", ""];
     ReadCMake "build.cmake" Build "Read the project again" ["", "", ""];
+    ProjectSettings "project.settings" Build "Settings of this project…" ["", "", ""];
     ProgramOptions "build.options" Build "Arguments and options…" ["", "", ""];
 
     Debug "debug.start" Debug "Debug" ["f5", "f5", "shift-f9"];

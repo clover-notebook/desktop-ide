@@ -50,6 +50,7 @@ mod places;
 mod preferences;
 mod program_form;
 mod project_form;
+mod project_settings;
 mod repository_form;
 mod save_file;
 mod search_panel;
