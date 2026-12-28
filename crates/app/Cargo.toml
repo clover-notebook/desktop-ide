@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 clover-cells.workspace = true
 clover-debug.workspace = true
+clover-formats.workspace = true
 clover-git.workspace = true
 clover-github.workspace = true
 clover-libraries.workspace = true

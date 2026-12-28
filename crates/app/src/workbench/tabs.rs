@@ -15,8 +15,8 @@ use crate::debug_marks;
 use crate::document::{Content, Document};
 use crate::line_authors;
 use crate::look::{c, look, u};
-use crate::markdown_page::Shown;
 use crate::minimap::minimap;
+use crate::pages::Shown;
 use crate::preferences::{Do, settings};
 use crate::topics;
 use crate::vim;
@@ -331,7 +331,7 @@ impl Workbench {
         let read = document.read(cx);
         let content = match &read.content {
             Content::Text(_) if let (Shown::Page, Some(page)) = (read.shown(), read.page()) => {
-                page.clone().into_any_element()
+                page.view()
             }
             Content::Text(editor) => {
                 let view = Editor::new(editor)
@@ -369,7 +369,7 @@ impl Workbench {
                         .h_full()
                         .border_l_1()
                         .border_color(c(look.line))
-                        .child(page.clone())
+                        .child(page.view())
                 });
                 row()
                     .items_stretch()
@@ -420,10 +420,10 @@ impl Workbench {
             }
             path = path.child(text((*part).to_owned(), 12., look.muted));
         }
-        let path = row()
-            .flex_none()
-            .child(path.flex_1().min_w_0())
-            .children(read.has_page().then(|| page_switch(pane, read.shown(), cx)));
+        let path = row().flex_none().child(path.flex_1().min_w_0()).children(
+            read.kind_of_page()
+                .map(|kind| page_switch(pane, kind, read.shown(), cx)),
+        );
         column()
             .size_full()
             .child(path)

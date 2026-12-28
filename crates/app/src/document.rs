@@ -22,8 +22,8 @@ use gpui_kit::{prelude::*, *};
 
 use crate::edits::{self, Edit, Indentation};
 use crate::markdown::Folders;
-use crate::markdown_page::{MarkdownPage, PageEvent, Shown};
 use crate::notebook::{NotebookEvent, NotebookView};
+use crate::pages::{Kind, Page, PageEvent, Shown};
 use crate::places;
 use crate::preferences::settings;
 
@@ -82,6 +82,8 @@ pub enum DocumentEvent {
     Say(String),
     /// Someone followed a link to a file, and to a place in it.
     Open(PathBuf, Option<String>),
+    /// Someone wants to see a line and a column of the text.
+    GoTo(u32, u32),
     /// A cell with code has an editor now.
     CellEditor(u64, Entity<EditorState>),
 }
@@ -108,7 +110,7 @@ pub struct Document {
     pub notice: Option<String>,
     shown: Shown,
     /// Only while it is seen.
-    page: Option<Entity<MarkdownPage>>,
+    page: Option<Page>,
     saved: Rope,
     disk: Arc<Mutex<OnDisk>>,
     saves: u64,
@@ -340,9 +342,10 @@ impl Document {
         }
     }
 
-    /// Whether it can also be read as a page.
-    pub fn has_page(&self) -> bool {
-        self.language == "markdown" && self.editor().is_some()
+    /// What else than text it can be seen as.
+    pub fn kind_of_page(&self) -> Option<Kind> {
+        self.editor()?;
+        Kind::of(&self.path)
     }
 
     pub fn shown(&self) -> Shown {
@@ -350,35 +353,51 @@ impl Document {
     }
 
     /// The page, while it is seen.
-    pub fn page(&self) -> Option<&Entity<MarkdownPage>> {
+    pub fn page(&self) -> Option<&Page> {
         self.page.as_ref()
     }
 
     /// `project` is the open folder.
-    pub fn show(&mut self, shown: Shown, project: Option<PathBuf>, cx: &mut Context<Self>) {
-        let Some(editor) = self.editor().filter(|_| self.has_page()).cloned() else {
+    pub fn show(
+        &mut self,
+        shown: Shown,
+        project: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if shown == Shown::Text {
+            return self.close_page(cx);
+        }
+        let (Some(kind), Some(editor)) = (self.kind_of_page(), self.editor().cloned()) else {
             return;
         };
         self.shown = shown;
-        if shown == Shown::Text {
-            if let Some(page) = self.page.take() {
-                page.update(cx, |page, cx| page.leave(cx));
-            }
-        } else if self.page.is_none() {
+        let page = self.page.take().unwrap_or_else(|| {
             let folders = Folders {
                 here: self.folder(),
                 project,
             };
-            let page = cx.new(|cx| MarkdownPage::new(editor, folders, cx));
-            cx.subscribe(&page, |_, _, event, cx| {
-                let PageEvent::Open(path, place) = event;
-                cx.emit(DocumentEvent::Open(path.clone(), place.clone()));
+            let page = Page::new(kind, editor, &self.path, folders, window, cx);
+            page.subscribe(cx, |_, event, cx| {
+                cx.emit(match event {
+                    PageEvent::Open(path, place) => {
+                        DocumentEvent::Open(path.clone(), place.clone())
+                    }
+                    PageEvent::GoTo(line, column) => DocumentEvent::GoTo(*line, *column),
+                });
             })
             .detach();
-            self.page = Some(page);
-        }
-        if let Some(page) = &self.page {
-            page.update(cx, |page, _| page.is_beside = shown == Shown::Both);
+            page
+        });
+        page.set_beside(shown == Shown::Both, cx);
+        self.page = Some(page);
+        cx.notify();
+    }
+
+    fn close_page(&mut self, cx: &mut Context<Self>) {
+        self.shown = Shown::Text;
+        if let Some(page) = self.page.take() {
+            page.leave(cx);
         }
         cx.notify();
     }
@@ -386,7 +405,7 @@ impl Document {
     /// Before something happens at a place in the text.
     pub fn show_text(&mut self, cx: &mut Context<Self>) {
         if self.shown == Shown::Page {
-            self.show(Shown::Text, None, cx);
+            self.close_page(cx);
         }
     }
 
@@ -629,8 +648,11 @@ impl Document {
             (self.saved, self.dirty) = (saved, dirty);
         }
         if let Some(page) = &self.page {
-            let here = self.folder();
-            page.update(cx, |page, _| page.folders.here = here);
+            if self.kind_of_page() == Some(page.kind()) {
+                page.moved(&self.path, self.folder(), cx);
+            } else {
+                self.close_page(cx);
+            }
         }
         cx.notify();
     }

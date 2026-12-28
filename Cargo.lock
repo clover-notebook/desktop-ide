@@ -1253,6 +1253,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-formats"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "clover-git"
 version = "0.1.0"
 dependencies = [
@@ -1322,6 +1329,7 @@ dependencies = [
  "async-channel",
  "clover-cells",
  "clover-debug",
+ "clover-formats",
  "clover-git",
  "clover-github",
  "clover-language",

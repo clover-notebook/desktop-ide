@@ -20,8 +20,8 @@ use crate::ask::{self, Answer, ask, failed, tell};
 use crate::debug_marks;
 use crate::document::{Document, DocumentEvent, SaveError, Stores, same_place};
 use crate::explorer::Explorer;
-use crate::markdown_page::Shown;
 use crate::notebook::{self, cell_of, file_of};
+use crate::pages::Shown;
 use crate::places;
 use crate::preferences::{self, settings};
 use crate::setup;
@@ -359,7 +359,7 @@ impl Workbench {
         }
         self.follow_breakpoints(&document, cx);
         self.follow_changes(&document, window, cx);
-        self.show_as_before(&document, cx);
+        self.show_as_before(&document, window, cx);
         let path = document.read(cx).path.clone();
         self.add_tab(Tab::Document(document), window, cx);
         self.follow_in_comparisons(&path, cx);
@@ -442,6 +442,11 @@ impl Workbench {
             }
             DocumentEvent::Open(path, place) => {
                 self.follow_link(path, place.as_deref(), window, cx);
+            }
+            DocumentEvent::GoTo(line, column) => {
+                let (line, column) = (*line, *column);
+                document.update(cx, |document, cx| document.go_to(line, column, window, cx));
+                self.focus_editor(window, cx);
             }
             DocumentEvent::Say(words) => tell(words.clone(), window, cx),
             DocumentEvent::KeepFailed(error) => ask::not_kept(error, window, cx),

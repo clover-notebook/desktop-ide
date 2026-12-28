@@ -1,4 +1,4 @@
-//! Markdown files, which people can read as a page, edit as text, or both.
+//! Files that people can see as a page, a tree or a table, edit as text, or both.
 
 use std::path::Path;
 
@@ -9,21 +9,32 @@ use gpui_kit::{prelude::*, *};
 use crate::ask::{failed, tell};
 use crate::document::Document;
 use crate::look::{c, look, u};
-use crate::markdown_page::Shown;
+use crate::pages::{Kind, Shown};
+use crate::preferences;
 use crate::widgets::{hint, hint_of, icon, row};
 
 use super::Workbench;
 
 impl Workbench {
     /// A new tab opens in the way that was chosen last.
-    pub(super) fn show_as_before(&self, document: &Entity<Document>, cx: &mut Context<Self>) {
+    pub(super) fn show_as_before(
+        &mut self,
+        document: &Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let read = document.read(cx);
-        // There is nothing to read in an empty file, only to write.
+        let Some(kind) = read.kind_of_page() else {
+            return;
+        };
+        // There is nothing to read in an empty file, only to write. Whoever opens
+        // the file of the settings wants to change it, because they have a page.
         let is_new = read.untitled || read.source(cx).trim().is_empty();
-        if read.has_page() && !is_new {
-            let (shown, folder) = (self.session.markdown, self.folder.clone());
-            document.update(cx, |document, cx| document.show(shown, folder, cx));
+        if is_new || read.path == preferences::path() {
+            return;
         }
+        let (shown, folder) = (*self.session.shown.of(kind), self.folder.clone());
+        document.update(cx, |document, cx| document.show(shown, folder, window, cx));
     }
 
     pub(super) fn shows(&self, shown: Shown, cx: &App) -> bool {
@@ -48,12 +59,16 @@ impl Workbench {
 
     pub(super) fn show_page(&mut self, shown: Shown, window: &mut Window, cx: &mut Context<Self>) {
         let document = self.active_document();
-        let Some(document) = document.filter(|document| document.read(cx).has_page()) else {
-            return tell("Only Markdown files have a preview.", window, cx);
+        let kind = document
+            .as_ref()
+            .and_then(|document| document.read(cx).kind_of_page());
+        let (Some(document), Some(kind)) = (document, kind) else {
+            let words = "Only Markdown, JSON and CSV files have a preview.";
+            return tell(words, window, cx);
         };
         let folder = self.folder.clone();
-        document.update(cx, |document, cx| document.show(shown, folder, cx));
-        self.session.markdown = shown;
+        document.update(cx, |document, cx| document.show(shown, folder, window, cx));
+        *self.session.shown.of(kind) = shown;
         self.save_session(cx);
         self.focus_editor(window, cx);
         cx.notify();
@@ -73,6 +88,10 @@ impl Workbench {
             return false;
         }
         if let Some(document) = self.active_document() {
+            let page = document.read(cx).page().cloned();
+            if command == Command::Find && page.is_some_and(|page| page.find(window, cx)) {
+                return true;
+            }
             document.update(cx, |document, cx| document.show_text(cx));
         }
         self.focus_editor(window, cx);
@@ -106,9 +125,11 @@ impl Workbench {
         };
         let Some(place) = place else { return };
         document.update(cx, |document, cx| {
-            if let Some(page) = document.page() {
-                page.update(cx, |page, cx| page.go_to_heading(place.to_owned(), cx));
-            } else if let Some(line) = line_of(place) {
+            let page = document.page().cloned();
+            if page.is_some_and(|page| page.go_to_heading(place.to_owned(), cx)) {
+                return;
+            }
+            if let Some(line) = line_of(place) {
                 document.go_to(line, 1, window, cx);
             }
         });
@@ -122,9 +143,10 @@ fn line_of(place: &str) -> Option<u32> {
     line[..end.unwrap_or(line.len())].parse().ok()
 }
 
-/// The three buttons beside the path of a Markdown file.
+/// The three buttons beside the path of a file that has a page.
 pub(super) fn page_switch(
     pane: usize,
+    kind: Kind,
     shown: Shown,
     cx: &Context<Workbench>,
 ) -> impl IntoElement + use<> {
@@ -155,13 +177,13 @@ pub(super) fn page_switch(
         .child(button(
             Shown::Both,
             "columns-2",
-            "Preview beside the text",
+            &format!("{} beside the text", kind.name()),
             Some(Command::ShowBoth),
         ))
         .child(button(
             Shown::Page,
             "eye",
-            "Preview",
+            kind.name(),
             Some(Command::ShowPage),
         ))
 }

@@ -95,6 +95,14 @@ A Markdown file opens as a page, as on GitHub: with colored code, formulas, diag
 
 ![A Markdown file beside its text](../pictures/markdown.webp)
 
+## JSON and CSV files
+
+JSON opens as a tree and CSV as a table, with the same three buttons as Markdown. Both only show the file, and a double click goes to the place in the text.
+
+The tree shows every value exactly as it is written, also large numbers and names that appear twice. It finds names and values, copies the path to a value, such as `bodies[2].name`, and says in which line a mistake is. The table finds the separator and the names of the columns by itself, filters and sorts the rows, and tells which lines have too many or too few values.
+
+![A CSV file as a table beside a JSON file as a tree](../pictures/tree-and-table.webp)
+
 ## Export and print
 
 A notebook, a Markdown file or code becomes one web page with everything inside, in the colors of the window. "Print or save as PDF" opens a light version in the browser, which asks for a printer or makes a PDF. "Save as a source file" turns a notebook into a C or C++ program that any compiler takes.

@@ -1,7 +1,6 @@
 //! A Markdown file as people read it. It follows the text in the editor.
 
 use std::ops::Range;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,33 +9,16 @@ use gpui_kit::component::input::{EditorState, InputEvent};
 use gpui_kit::component::text::{TextView, TextViewState};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{prelude::*, *};
-use serde::{Deserialize, Serialize};
 
 use crate::document::{replace_text, same_place};
 use crate::look::u;
 use crate::markdown::{self, Folders, Link, OnLink};
+use crate::pages::{PAUSE, PageEvent};
 
-/// Long enough to not read a long text again after every key.
-const PAUSE: Duration = Duration::from_millis(120);
 const FRAME: Duration = Duration::from_millis(16);
 /// Longer lines are hard to read.
 const WIDEST: f32 = 900.;
 const LINE: f32 = 40.;
-
-/// What is seen of a file that has a page.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Shown {
-    Text,
-    Both,
-    #[default]
-    Page,
-}
-
-pub enum PageEvent {
-    /// A file on this computer, and the place in it.
-    Open(PathBuf, Option<String>),
-}
 
 /// Where the page goes once it knows how long it is.
 enum Goal {

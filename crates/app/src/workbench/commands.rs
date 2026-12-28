@@ -13,7 +13,7 @@ use super::{Panel, Side, Tab, Workbench};
 use crate::ask::{self, tell};
 use crate::edits;
 use crate::look::{look, u, zoom};
-use crate::markdown_page::Shown;
+use crate::pages::Shown;
 use crate::palette::Mode;
 use crate::places;
 use crate::preferences::{Do, change, settings};
