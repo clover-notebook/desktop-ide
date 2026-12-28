@@ -172,6 +172,9 @@ pub struct Code {
     debugger: Entity<Debugger>,
     setup: Option<Setup>,
     files: Arc<Vec<PathBuf>>,
+    /// Whether the files of the folder are still being looked for.
+    waiting: bool,
+    lists: database::Order,
     pub status: Status,
     server: Option<Rc<Server>>,
     open: HashMap<PathBuf, Open>,
@@ -196,6 +199,8 @@ impl Code {
             debugger,
             setup: None,
             files: Arc::default(),
+            waiting: false,
+            lists: database::Order::default(),
             status: Status::Idle,
             server: None,
             open: HashMap::new(),
@@ -210,16 +215,24 @@ impl Code {
         }
     }
 
-    /// Call it whenever one of these may have changed.
     /// How the open folder is built.
     pub fn options(&self) -> Option<&Options> {
         self.setup.as_ref().map(|setup| &setup.options)
     }
 
-    pub fn set_up(&mut self, setup: Setup, files: Arc<Vec<PathBuf>>, cx: &mut Context<Self>) {
+    /// Call it whenever one of these may have changed. Without `files`, they aren't
+    /// known yet.
+    pub fn set_up(
+        &mut self,
+        setup: Setup,
+        files: Option<Arc<Vec<PathBuf>>>,
+        cx: &mut Context<Self>,
+    ) {
+        let waited = std::mem::replace(&mut self.waiting, files.is_none());
+        let files = files.unwrap_or_default();
         let other_files = !Arc::ptr_eq(&self.files, &files);
         self.files = files;
-        if self.setup.as_ref() != Some(&setup) {
+        if self.setup.as_ref() != Some(&setup) || (waited && !self.waiting) {
             self.setup = Some(setup);
             self.crashes.clear();
             self.start(cx);
@@ -243,24 +256,27 @@ impl Code {
     }
 
     /// Tells clangd which files there are. Whether that worked is the answer.
-    fn list_files(&self, cx: &mut Context<Self>) -> Task<std::io::Result<()>> {
+    fn list_files(&mut self, cx: &mut Context<Self>) -> Task<std::io::Result<()>> {
         let Some(setup) = self.setup.clone() else {
             return Task::ready(Ok(()));
         };
         let mut files = self.files.to_vec();
         let others = self.open.keys().filter(|path| !self.files.contains(path));
         files.extend(others.cloned());
+        let turn = self.lists.turn();
         cx.background_executor().spawn(async move {
             let folder = setup.folder.clone().unwrap_or_else(places::home);
             let (place, options) = (Self::place(&setup), &setup.options);
-            database::write(
-                &place,
-                &setup.compiler,
-                options,
-                &folder,
-                &files,
-                &setup.commands,
-            )
+            turn.write(|| {
+                database::write(
+                    &place,
+                    &setup.compiler,
+                    options,
+                    &folder,
+                    &files,
+                    &setup.commands,
+                )
+            })
             .map(drop)
         })
     }
@@ -280,9 +296,12 @@ impl Code {
         }
         self.status = Status::Idle;
         cx.notify();
+        // With half a list, clangd would not find everything that uses a name, and it
+        // only looks at the list again when it reads another file.
         let Some(setup) = self
             .setup
             .clone()
+            .filter(|_| !self.waiting)
             .filter(|_| !self.open.is_empty() || !self.to_check.is_empty())
         else {
             return;

@@ -126,7 +126,7 @@ impl Workbench {
     pub(super) fn open_folder(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.close_all(window, cx);
         self.folder = Some(path.to_owned());
-        self.files = Arc::default();
+        (self.files, self.files_read) = (Arc::default(), 0);
         self.uses = None;
         self.set_up_code(cx);
         self.session.opened_folder(path);
@@ -150,7 +150,7 @@ impl Workbench {
         self.folder = None;
         self.session.folder = None;
         (self.watch, self.watching) = (None, None);
-        self.files = Arc::default();
+        (self.files, self.files_read) = (Arc::default(), 0);
         self.uses = None;
         self.set_up_code(cx);
         self.explorer
@@ -186,14 +186,17 @@ impl Workbench {
         let Some(folder) = self.folder.clone() else {
             return;
         };
+        self.files_asked += 1;
+        let asked = self.files_asked;
         let work = cx
             .background_executor()
             .spawn(async move { (files::all(&folder, MOST_FILES), folder) });
         cx.spawn(async move |this, cx| {
             let (files, folder) = work.await;
             let _ = this.update(cx, |this, cx| {
-                if this.folder.as_ref() == Some(&folder) {
-                    this.files = Arc::new(files);
+                // An older answer can come after a newer one.
+                if this.folder.as_ref() == Some(&folder) && asked > this.files_read {
+                    (this.files, this.files_read) = (Arc::new(files), asked);
                     this.set_up_code(cx);
                     cx.notify();
                 }

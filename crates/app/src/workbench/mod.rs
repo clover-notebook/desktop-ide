@@ -171,6 +171,10 @@ pub struct Workbench {
     folder: Option<PathBuf>,
     /// Every file of the folder.
     files: Arc<Vec<PathBuf>>,
+    /// How often the files of a folder were looked for.
+    files_asked: u64,
+    /// Which of these answers `files` has, 0 before the first for this folder.
+    files_read: u64,
     panes: Vec<Pane>,
     pane: usize,
     side: Option<Side>,
@@ -355,6 +359,8 @@ impl Workbench {
             session,
             folder: None,
             files: Arc::default(),
+            files_asked: 0,
+            files_read: 0,
             panes: vec![Pane::default()],
             pane: 0,
             side: Some(Side::Files),

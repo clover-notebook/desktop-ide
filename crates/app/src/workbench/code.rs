@@ -85,7 +85,8 @@ impl Workbench {
             advice: settings(cx).editor.advice,
             commands: self.known_commands(cx),
         };
-        let files = self.files.clone();
+        let is_listed = self.folder.is_none() || self.files_read > 0;
+        let files = is_listed.then(|| self.files.clone());
         self.code
             .update(cx, |code, cx| code.set_up(setup, files, cx));
     }
