@@ -67,6 +67,7 @@ For every pull request, GitHub runs all of these on Linux and checks that the co
 | `crates/project`   | `clover-project.json`, the same file as in the web IDE                                        |
 | `crates/templates` | The files that a new project starts with, and new classes and headers                         |
 | `crates/cmake`     | Runs CMake: which programs a project has, how each file is compiled, builds, mistakes. Helps to write its files |
+| `crates/blocks`    | Reads C and C++ as nested blocks, and turns a change of a block into a new text               |
 | `crates/map`       | Reads which functions the code has and what calls what, and arranges them as a drawing        |
 | `crates/make`      | Finds out what a Makefile builds, with which options, and lets Make build it                  |
 | `crates/meson`     | Reads what a Meson project builds, and builds it with Ninja                                   |
@@ -133,6 +134,12 @@ scripts/safe-box.sh target/release/clover-box safe-box
 **How the outline works:** `outline.rs` in `crates/language` turns clangd's answer into a list of names with their depth and adds the macros, which clangd leaves out. `workbench/outline.rs` in the app puts the headings of Markdown between them and keeps the panel (`app/src/outline.rs`) about the file in front. The search over everything gets its names from the same place, through `Finder`. For names in the project, clangd has to be asked without a limit, because it counts those of the system too.
 
 **How the code map works:** `crates/map` reads the code with Tree-sitter, in the version that the toolkit already has, without asking clangd. So it works for unfinished code and for a whole project at once. `read.rs` notes what each file or notebook declares and uses, and `link.rs` finds out what the names mean, by the rules of `src/codeMap` in the web IDE. It never guesses: a doubt becomes `Kind::Unclear`. `layout.rs` arranges the blocks and leads the arrows between them, and the window and the SVG picture of `drawing.rs` both draw that. In the app, `code_map/` is the page and `workbench/code_map.rs` reads again after a pause in typing, only while the page is seen.
+
+**How the visual editor works:** the text is the only copy of a program. `read.rs` in `crates/blocks` reads it with Tree-sitter as nested blocks, whose parts are places in the text. What it doesn't know becomes a block of plain code. `change.rs` answers each change with a whole new text, reads that again and refuses it if it has more mistakes or if anything else became another block. So comments and layout stay, and there is no draft that could get lost. `rows.rs` puts the blocks into lines. In the app, `blocks/` is the page and `workbench/blocks.rs` gives it the text after each change and takes its new one, but only if the text is still the one that the blocks were made from. New names go through clangd like every Rename, except those that nothing uses yet. After a change in the crate, let it change real code:
+
+```sh
+CLOVER_CODE=folder cargo test --release -p clover-blocks -- --ignored --nocapture
+```
 
 **How the To do panel works:** `todos.rs` in `crates/project` finds the words in comments, by the kind of comments that a file has, and remembers the answer for each file until it changes. `workbench/todos.rs` in the app looks again after a pause in typing, only while the panel is shown, and leaves out what isn't the project's own (`is_of_others`). `color_tags` in `todo_panel.rs` colors the words in every editor.
 

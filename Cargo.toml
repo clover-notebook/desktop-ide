@@ -23,6 +23,7 @@ clover-language = { path = "crates/language" }
 clover-libraries = { path = "crates/libraries" }
 clover-make = { path = "crates/make" }
 clover-map = { path = "crates/map" }
+clover-blocks = { path = "crates/blocks" }
 clover-meson = { path = "crates/meson" }
 clover-markdown = { path = "crates/markdown" }
 clover-pdf = { path = "crates/pdf" }

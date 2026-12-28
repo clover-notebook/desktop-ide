@@ -5,6 +5,7 @@ mod advice;
 mod apart;
 mod archive;
 mod bars;
+mod blocks;
 mod bookmarks;
 mod builder;
 mod checks;
@@ -60,6 +61,7 @@ use clover_settings::commands::Command;
 use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
 
+use crate::blocks::BlocksPage;
 use crate::bookmarks::Bookmarks;
 use crate::builder::Builder;
 use crate::change_marks::ChangeMarks;
@@ -133,6 +135,7 @@ pub enum Tab {
     Topics(Entity<Topics>),
     Topic(Entity<TopicPage>),
     CodeMap(Entity<CodeMap>),
+    Blocks(Entity<BlocksPage>),
 }
 
 impl Tab {
@@ -145,6 +148,7 @@ impl Tab {
             | Self::Libraries(_)
             | Self::Topics(_)
             | Self::CodeMap(_)
+            | Self::Blocks(_)
             | Self::Topic(_) => None,
         }
     }
@@ -225,6 +229,7 @@ pub struct Workbench {
     todo_panel: Entity<TodoPanel>,
     todos: todos::Todos,
     mapped: code_map::Mapped,
+    shown_as_blocks: Option<blocks::Shown>,
     history: Entity<HistoryPanel>,
     tests: Entity<TestsPanel>,
     testing: testing::Testing,
@@ -370,6 +375,7 @@ impl Workbench {
                 this.follow_outline(cx);
                 this.follow_todos(cx);
                 this.follow_code_map(cx);
+                this.mark_blocks(cx);
                 this.follow_libraries(cx);
                 if let Some(document) = this.active_document() {
                     this.last_document = Some(document.downgrade());
@@ -445,6 +451,7 @@ impl Workbench {
             todo_panel,
             todos: Default::default(),
             mapped: Default::default(),
+            shown_as_blocks: None,
             hierarchy,
             type_layout,
             asking_layout: None,
@@ -588,6 +595,9 @@ impl Workbench {
         }
         if let Some(Tab::CodeMap(map)) = self.active_tab() {
             return window.focus(&map.focus_handle(cx), cx);
+        }
+        if let Some(Tab::Blocks(page)) = self.active_tab() {
+            return window.focus(&page.focus_handle(cx), cx);
         }
         match editor {
             _ if let Some(page) = page => window.focus(&page.focus_handle(cx), cx),

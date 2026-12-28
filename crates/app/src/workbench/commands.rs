@@ -155,6 +155,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(TypeHierarchy),
                 Some(TypeLayout),
                 Some(CodeMap),
+                Some(Blocks),
                 Some(IncludeHierarchy),
                 Some(SwitchHeader),
                 Some(NextProblem),
@@ -338,6 +339,9 @@ impl Workbench {
         self.leave_tour_for(command, window, cx);
         if self.run_apart(command, window, cx) {
             cx.notify();
+            return;
+        }
+        if self.run_in_blocks(command, window, cx) {
             return;
         }
         if self.leave_page_for(command, window, cx) {
@@ -714,6 +718,7 @@ impl Workbench {
             Command::CallHierarchy => self.show_calls(window, cx),
             Command::TypeHierarchy => self.show_types(window, cx),
             Command::CodeMap => self.show_code_map(window, cx),
+            Command::Blocks => self.show_blocks(window, cx),
             Command::TypeLayout => self.show_layout(window, cx),
             Command::IncludeHierarchy => self.show_includes(window, cx),
             Command::ShowParameters => {

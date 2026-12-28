@@ -10,6 +10,7 @@ mod art;
 mod ask;
 mod assets;
 mod beside;
+mod blocks;
 mod bookmarks;
 mod breakpoint_form;
 mod builder;

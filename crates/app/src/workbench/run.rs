@@ -391,6 +391,7 @@ impl Workbench {
     pub(super) fn open_program(&self, cx: &App) -> Option<Target> {
         let active = self
             .active_document()
+            .or_else(|| self.document_of_blocks(cx))
             .map(|document| document.read(cx).path.clone());
         let source = active.filter(|path| language::of_source(path).is_some() || is_notebook(path));
         source

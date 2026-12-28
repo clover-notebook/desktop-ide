@@ -449,6 +449,18 @@ impl NotebookView {
         runs.then(|| self.path.join(cell_name(index, self.is_cpp)))
     }
 
+    /// The number of the cell that commands work on, if it has code.
+    pub fn chosen_code(&self) -> Option<u64> {
+        self.code_cell().map(|index| self.cells[index].id)
+    }
+
+    /// Commands work on this cell from now on.
+    pub fn choose_cell(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(id) = self.cells.get(index).map(|cell| cell.id) {
+            self.choose(id, cx);
+        }
+    }
+
     pub fn path_of_chosen(&self) -> Option<PathBuf> {
         self.path_of_code(self.active)
     }

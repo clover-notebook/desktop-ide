@@ -7,6 +7,7 @@ use gpui_kit::*;
 use super::Workbench;
 use super::code::{Doubt, files, still_there};
 use crate::ask::{failed, tell};
+use crate::code::Asked;
 use crate::code::signature::{Changed, Function};
 use crate::signature_form;
 
@@ -19,9 +20,18 @@ impl Workbench {
             let words = "This works in source files and headers, not in notebooks yet.";
             return tell(words, window, cx);
         }
-        let Some((asked, name)) = self.at_cursor(window, cx) else {
-            return;
-        };
+        if let Some((asked, name)) = self.at_cursor(window, cx) {
+            self.change_parameters_of(asked, name, window, cx);
+        }
+    }
+
+    pub(super) fn change_parameters_of(
+        &mut self,
+        asked: Asked,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let folder = self.folder.clone();
         let open: Vec<_> = self.open_texts(cx).into_keys().collect();
         let is_ours = move |path: &std::path::Path| match &folder {

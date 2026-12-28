@@ -33,6 +33,8 @@ const NATURAL: f32 = 1.;
 
 pub enum CodeMapEvent {
     Open(PathBuf, Range<usize>),
+    /// The same, as blocks.
+    Edit(PathBuf, Range<usize>),
 }
 
 /// Finds the same symbol again after the code was read again.
@@ -315,6 +317,14 @@ impl CodeMap {
                 source.path.clone(),
                 place.start..place.end,
             ));
+        }
+    }
+
+    fn edit_as_blocks(&self, symbol: usize, cx: &mut Context<Self>) {
+        let Some(map) = &self.map else { return };
+        if let Some(place) = map.symbols[symbol].place {
+            let path = map.sources[place.source].path.clone();
+            cx.emit(CodeMapEvent::Edit(path, place.start..place.end));
         }
     }
 

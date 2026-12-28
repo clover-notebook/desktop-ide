@@ -153,6 +153,7 @@ commands! {
     CallHierarchy "go.calls" Go "Call hierarchy" ["ctrl-alt-h", "shift-alt-h", "ctrl-alt-h"];
     TypeHierarchy "go.types" Go "Type hierarchy" ["", "", "ctrl-h"];
     CodeMap "go.map" Go "Code map" ["", "", ""];
+    Blocks "go.blocks" Go "Code as blocks" ["", "", ""];
     TypeLayout "go.layout" Go "Type layout" ["", "", ""];
     IncludeHierarchy "go.includes" Go "Include hierarchy" ["", "", ""];
     SwitchHeader "go.header" Go "Switch between source and header" ["f4", "alt-o", "f10"];

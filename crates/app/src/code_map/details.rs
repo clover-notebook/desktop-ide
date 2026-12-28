@@ -256,13 +256,21 @@ impl CodeMap {
             })
             .collect();
         head = head.children(places);
+        let mut buttons = row().pt(u(4.)).gap(u(8.)).flex_wrap();
+        if it.kind == Kind::Function && it.place.is_some() {
+            let edit = quiet_button("map-blocks", "blocks", "Edit as blocks", cx);
+            buttons = buttons.child(edit.on_click(cx.listener(move |this, _, _, cx| {
+                this.edit_as_blocks(symbol, cx);
+            })));
+        }
         if self.view != View::Around {
             let around = quiet_button("map-around", "workflow", "Show only what is around it", cx);
             let around = around.on_click(cx.listener(|this, _, _, cx| {
                 this.set_view(View::Around, cx);
             }));
-            head = head.child(row().pt(u(4.)).child(around));
+            buttons = buttons.child(around);
         }
+        head = head.child(buttons);
         let has_steps = !it.steps.is_empty();
         let tabs = [(Tab::Connections, "Connections"), (Tab::Steps, "Steps")];
         let tabs = tabs.map(|(tab, name)| {

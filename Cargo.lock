@@ -1260,6 +1260,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "clover-blocks"
+version = "0.1.0"
+dependencies = [
+ "tree-sitter",
+ "tree-sitter-c",
+ "tree-sitter-cpp",
+]
+
+[[package]]
 name = "clover-box"
 version = "0.1.0"
 dependencies = [
@@ -1431,6 +1440,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "clover-blocks",
  "clover-cells",
  "clover-cmake",
  "clover-coverage",

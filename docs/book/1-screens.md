@@ -139,6 +139,19 @@ The map never guesses. Where several functions have a name and the text doesn't 
 
 ![Functions of three files with arrows between them](../pictures/code-map.webp)
 
+## Visual editor
+
+**Code as blocks** in the Go menu, or with a right click in the code, shows a C or C++ file or a cell as blocks. Every block is one statement, loops and functions hold others, and values sit inside. It isn't a second version of the program: each change is written into the text at once, so both can be open beside each other, and nothing has to be applied.
+
+- The list on the left has what fits at the chosen place. A click adds it below the chosen line, and it can be dragged to another. With a value chosen, the list has the names that are known there.
+- A click on a word changes it. Tab goes to the next one, Enter ends it. A sign such as `<` opens a menu with the others.
+- Blocks are moved by dragging them, with the arrows above or with the shortcuts for moving lines. A change that would break the code is refused, and the line at the bottom says why.
+- Another name for a variable or a function changes it everywhere, as **Rename symbol** does. The pencil at a function changes its parameters.
+- Code that has no block of its own, such as a macro, is shown as text and stays exactly as it is. Comments and the layout stay too.
+- Mistakes that the compiler finds are marked at their block.
+
+![A C file as blocks, with the list of blocks to add](../pictures/blocks.webp)
+
 ## Type layout
 
 **Type layout** in the Go menu shows how the structure, class or union at the cursor lies in the memory. The cursor can also be on a variable.

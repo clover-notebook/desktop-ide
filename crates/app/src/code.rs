@@ -120,6 +120,7 @@ struct Open {
 }
 
 /// A question about a place in an open file, for clangd.
+#[derive(Clone)]
 pub struct Asked {
     pub server: Rc<Server>,
     pub uri: Uri,

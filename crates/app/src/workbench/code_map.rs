@@ -145,8 +145,13 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let CodeMapEvent::Open(path, range) = event;
-        self.open_range(path, range.clone(), window, cx);
+        match event {
+            CodeMapEvent::Open(path, range) => self.open_range(path, range.clone(), window, cx),
+            CodeMapEvent::Edit(path, range) => {
+                self.open_range(path, range.clone(), window, cx);
+                self.show_blocks(window, cx);
+            }
+        }
     }
 }
 
