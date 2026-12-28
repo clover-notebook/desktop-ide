@@ -138,6 +138,18 @@ A task is a command that belongs to a project, written as in a terminal. **Build
 - Nothing is written over: the project always gets a new folder. Its programs only run once you trust it.
 - A file that would leave this folder is not unpacked, and neither are links.
 
+## Links that open code
+
+**File > Open a link…** opens what a link leads to. If you copied one, it is filled in already.
+
+![Opening a link](../pictures/open-link.webp)
+
+- **Links of Clover Notebook** are the same as in the web version: a repository on GitHub with its branch and file, or one file whose code is in the link.
+- **Addresses of GitHub** work too: a repository, a branch, a file with its line, a pull request or an issue. A repository that you have already isn't downloaded again.
+- Code from a link always gets a folder of its own, and nothing runs until you trust it.
+
+**Copy a link to this file** is in the File menu and in the menus of a tab and of a file. When the file is on GitHub, the link leads there. Otherwise its code goes into the link, as long as it is short enough, and a message says so. **Git > Copy the address of these lines on GitHub** is for discussions: it always shows the lines as they are now.
+
 ## Macros
 
 A macro presses keys for you. Choose **Edit > Record a macro** (Ctrl Alt R), do something once, such as changing one line and going to the next, and stop with the same keys. Ctrl Alt P does it again, and **Play the macro several times** as often as you want.

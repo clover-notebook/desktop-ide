@@ -26,6 +26,8 @@ pub enum ExplorerEvent {
     NewCode(PathBuf),
     /// Someone wants to compare this file with another one.
     Compare(PathBuf),
+    /// Someone wants a link to this file.
+    Link(PathBuf),
     Moved {
         from: PathBuf,
         to: PathBuf,
@@ -503,6 +505,11 @@ impl Explorer {
             let path = path.to_string_lossy().into_owned();
             cx.write_to_clipboard(ClipboardItem::new_string(path));
         }))
+        .when(!entry.is_folder, |menu| {
+            menu.item(item("Copy a link", place.clone(), |_, path, _, cx| {
+                cx.emit(ExplorerEvent::Link(path));
+            }))
+        })
         .item(item(shows, place, |_, path, _, cx| cx.reveal_path(&path)))
     }
 

@@ -114,7 +114,13 @@ impl Workbench {
         false
     }
 
-    fn open_topic(&mut self, id: Id, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_topic(
+        &mut self,
+        id: Id,
+        kind: Kind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let known = self.topic_pages.iter().find(|page| page.read(cx).id == id);
         if let Some(page) = known.cloned() {
             if self.show_tab(&page.clone().into(), window, cx) {

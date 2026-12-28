@@ -21,6 +21,7 @@ mod github;
 mod hierarchy;
 mod history;
 mod libraries;
+mod links;
 pub mod macros;
 mod new_code;
 mod new_project;
@@ -644,6 +645,7 @@ impl Workbench {
             }
             ExplorerEvent::NewCode(folder) => self.new_code(Some(folder.clone()), window, cx),
             ExplorerEvent::Compare(path) => self.choose_other(path.clone(), window, cx),
+            ExplorerEvent::Link(path) => self.copy_link(path.clone(), window, cx),
             ExplorerEvent::Moved { from, to } => self.moved(from, to, window, cx),
             ExplorerEvent::Deleted(path) => self.deleted(path, window, cx),
         }

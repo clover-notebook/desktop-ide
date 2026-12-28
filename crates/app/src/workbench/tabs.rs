@@ -284,6 +284,12 @@ impl Workbench {
                         cx.write_to_clipboard(ClipboardItem::new_string(path));
                     }
                 }))
+                .item(item("Copy a link", |this, pane, tab, window, cx| {
+                    if let Some(document) = this.panes[pane].tabs[tab].document() {
+                        let path = document.read(cx).path.clone();
+                        this.copy_link(path, window, cx);
+                    }
+                }))
                 .item(item(
                     "Show in the file manager",
                     |this, pane, tab, _, cx| {

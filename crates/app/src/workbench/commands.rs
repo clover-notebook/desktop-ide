@@ -39,6 +39,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(OpenFile),
                 Some(OpenFolder),
                 Some(OpenZip),
+                Some(OpenLink),
                 Some(CloseFolder),
                 None,
                 Some(Save),
@@ -49,6 +50,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(CompareClipboard),
                 Some(CompareSaved),
                 None,
+                Some(CopyLink),
                 Some(SaveZip),
                 Some(ExportPage),
                 Some(Print),
@@ -241,6 +243,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Issues),
                 Some(NewPullRequest),
                 Some(NewIssue),
+                Some(CopyPage),
                 Some(Publish),
             ],
         ),
@@ -343,6 +346,8 @@ impl Workbench {
             Command::RecordMacro | Command::PlayMacro | Command::PlayMacroOften => {
                 self.run_macro_command(command, window, cx);
             }
+            Command::OpenLink => self.ask_link(window, cx),
+            Command::CopyLink | Command::CopyPage => self.run_link_command(command, window, cx),
             Command::OpenZip | Command::SaveZip => self.run_zip_command(command, window, cx),
             Command::NewProject => self.new_project(window, cx),
             Command::NewFolder if self.folder.is_some() => {
