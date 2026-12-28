@@ -438,6 +438,16 @@ Repositories inside of the project, which Git calls submodules, have their own l
 
 ![Branches, the folders of a repository and the repositories inside of it](../pictures/folders.webp)
 
+A project doesn't need Git to be on several computers. **Sync with your other computers** keeps chosen folders and your settings in a private repository of your own GitHub account, which the app makes. It is the one that Clover Notebook in the browser uses, so a project can go on there too.
+
+- A few seconds after a change, it is on GitHub, and your other computers look every minute.
+- When a file changed on two computers, yours stays and the other version comes beside it, with **-github** in its name.
+- Outputs of notebooks, folders made by tools, links and files over 4 MB stay on their computer. So do the size of the interface and the paths in your settings.
+- If someone makes the repository public, nothing goes there anymore until it is private again.
+- A project with its own Git isn't offered, because Push already brings it everywhere.
+
+![What is synced on this computer and what waits on the others](../pictures/sync.webp)
+
 Commits opens from the Git panel. Lines show where branches begin and meet. A right click on a commit has everything that can be done with it.
 
 ![The commits with their lines](../pictures/commits.webp)

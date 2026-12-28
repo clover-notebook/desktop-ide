@@ -68,6 +68,8 @@ impl fmt::Debug for Key {
 #[derive(Clone, Debug)]
 pub struct Server {
     agent: ureq::Agent,
+    /// The same, with time for whole files on a slow line.
+    patient: ureq::Agent,
     site: String,
     pub(crate) api: String,
 }
@@ -86,6 +88,7 @@ impl Server {
         let agent = clover_web::agent(https_only, Some(Duration::from_secs(20)));
         Self {
             agent,
+            patient: clover_web::agent(https_only, Some(Duration::from_mins(5))),
             site: site.to_owned(),
             api: api.to_owned(),
         }
@@ -115,6 +118,30 @@ impl Server {
         body: &Value,
     ) -> Result<T, Problem> {
         self.send(self.agent.post(self.at(path)), key, body)
+    }
+
+    /// The same for something that can be long.
+    pub(crate) fn upload<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        key: &Key,
+        body: &Value,
+    ) -> Result<T, Problem> {
+        self.send(self.patient.post(self.at(path)), key, body)
+    }
+
+    /// The contents of a file, as they are.
+    pub(crate) fn download(&self, path: &str, key: &Key) -> Result<Vec<u8>, Problem> {
+        let request = self
+            .patient
+            .get(self.at(path))
+            .header("Accept", "application/vnd.github.raw+json")
+            .header("Authorization", format!("Bearer {}", key.reveal()));
+        let mut answer = request.call().map_err(offline)?;
+        if !answer.status().is_success() {
+            return read(Ok(answer));
+        }
+        answer.body_mut().read_to_vec().map_err(offline)
     }
 
     pub(crate) fn put<T: DeserializeOwned>(

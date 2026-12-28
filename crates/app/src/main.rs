@@ -80,6 +80,8 @@ mod snippet_settings;
 mod snippets;
 mod sound;
 mod start_page;
+mod sync;
+mod sync_form;
 mod table_page;
 mod task_form;
 mod terminal_view;

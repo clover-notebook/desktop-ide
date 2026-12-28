@@ -16,6 +16,8 @@ use crate::git::Git;
 use crate::github::{GitHub, State};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::Do;
+use crate::sync::Sync;
+use crate::sync_form::words_about;
 use crate::topics::own_repository;
 use crate::widgets::{
     column, heading, hint, icon, icon_button, main_button, paragraph, quiet_button, row, text,
@@ -51,16 +53,18 @@ enum Line {
 pub struct GitHubPanel {
     github: Entity<GitHub>,
     git: Entity<Git>,
+    sync: Entity<Sync>,
     filter: Entity<InputState>,
     lines: Vec<Line>,
     scroll: UniformListScrollHandle,
-    _events: [Subscription; 3],
+    _events: [Subscription; 4],
 }
 
 impl GitHubPanel {
     pub fn new(
         github: Entity<GitHub>,
         git: Entity<Git>,
+        sync: Entity<Sync>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -69,6 +73,7 @@ impl GitHubPanel {
         let events = [
             cx.observe(&github, |this, _, cx| this.find(cx)),
             cx.observe(&git, |_, _, cx| cx.notify()),
+            cx.observe(&sync, |_, _, cx| cx.notify()),
             cx.subscribe_in(&filter, window, |this, _, event, _, cx| match event {
                 InputEvent::Change => {
                     this.scroll.scroll_to_item(0, ScrollStrategy::Top);
@@ -86,6 +91,7 @@ impl GitHubPanel {
         let mut this = Self {
             github,
             git,
+            sync,
             filter,
             lines: Vec::new(),
             scroll: UniformListScrollHandle::new(),
@@ -579,6 +585,40 @@ impl Render for GitHubPanel {
                 ))
                 .child(line("circle-dot", "Issues", Command::Issues))
         });
+        let sync = is_in.then(|| {
+            let (words, is_bad) = words_about(self.sync.read(cx), cx);
+            let tip = words.clone();
+            // The whole problem is in the window.
+            let (words, color) = match is_bad {
+                true => ("Stopped".into(), look.bad),
+                false => (words, look.muted),
+            };
+            row()
+                .id("sync")
+                .role(Role::Button)
+                .aria_label("Sync with your other computers")
+                .flex_none()
+                .h(u(30.))
+                .mx(u(8.))
+                .mb(u(if is_there { 0. } else { 10. }))
+                .px(u(8.))
+                .gap(u(9.))
+                .rounded(u(7.))
+                .hover(|style| style.bg(c(look.hover)))
+                .tooltip(hint(tip))
+                .child(icon("refresh-cw", 15., look.muted))
+                .child(text("Sync", 13., look.fg))
+                .child(
+                    text(words, 12., color)
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_right(),
+                )
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(Do(Command::Sync)), cx);
+                })
+        });
         let problem = problem.map(|problem| {
             div()
                 .flex_none()
@@ -591,6 +631,7 @@ impl Render for GitHubPanel {
             .child(head)
             .children(top)
             .children(problem)
+            .children(sync)
             .children(topics)
             .child(
                 div()

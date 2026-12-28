@@ -250,6 +250,7 @@ impl Workbench {
                         return;
                     }
                     this.files_changed(window, cx);
+                    this.sync.update(cx, |sync, cx| sync.soon(cx));
                     this.look_again_at(&paths, cx);
                     if paths.iter().any(|path| snippets::is_of_project(path)) {
                         this.read_snippets(cx);
@@ -496,6 +497,7 @@ impl Workbench {
                     builder.changed(std::slice::from_ref(&path), cx)
                 });
                 self.history.update(cx, |history, cx| history.refresh(cx));
+                self.sync.update(cx, |sync, cx| sync.soon(cx));
                 if path == snippets::path() {
                     snippets::all(cx).update(cx, |all, cx| all.read_again(cx));
                 }

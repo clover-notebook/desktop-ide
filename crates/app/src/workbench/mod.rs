@@ -44,6 +44,7 @@ mod refactoring;
 mod run;
 mod signature;
 mod snippets;
+mod sync;
 mod tabs;
 pub mod tasks;
 mod testing;
@@ -106,6 +107,7 @@ use crate::search_panel::{SearchEvent, SearchPanel};
 use crate::session::Session;
 use crate::settings_view::SettingsView;
 use crate::start_page::{StartEvent, StartPage};
+use crate::sync::Sync;
 use crate::terminal_view::TerminalView;
 use crate::test_signs::TestSigns;
 use crate::tests_panel::TestsPanel;
@@ -284,6 +286,7 @@ pub struct Workbench {
     git_panel: Entity<GitPanel>,
     github: Entity<GitHub>,
     github_panel: Entity<GitHubPanel>,
+    sync: Entity<Sync>,
     /// Pages of pull requests and issues that are open or have words nobody sent.
     topic_pages: Vec<Entity<TopicPage>>,
     /// Editors that show breakpoints.
@@ -324,7 +327,9 @@ impl Workbench {
         let session = Session::load(&Self::session_path());
         let (account, copies) = (session.github.clone(), session.copies.clone());
         let github = cx.new(|cx| GitHub::new(git.clone(), account, copies, cx));
-        let github_panel = cx.new(|cx| GitHubPanel::new(github.clone(), git.clone(), window, cx));
+        let sync = cx.new(|cx| Sync::new(github.clone(), cx));
+        let github_panel =
+            cx.new(|cx| GitHubPanel::new(github.clone(), git.clone(), sync.clone(), window, cx));
         let debugger = cx.new(|_| {
             Debugger::new(
                 session.breakpoints.clone(),
@@ -365,6 +370,7 @@ impl Workbench {
             cx.subscribe_in(&git_panel, window, Self::on_git_panel),
             cx.subscribe_in(&github, window, Self::on_github),
             cx.subscribe_in(&github_panel, window, Self::on_github_panel),
+            cx.subscribe_in(&sync, window, Self::on_sync),
             cx.subscribe_in(&builder, window, Self::on_builder),
             cx.observe(&builder, |_, _, cx| cx.notify()),
             cx.subscribe_in(&code, window, Self::on_code),
@@ -434,6 +440,7 @@ impl Workbench {
                 if window.is_window_active() {
                     this.refresh_documents(window, cx);
                     this.git.update(cx, |git, cx| git.refresh(cx));
+                    this.sync.update(cx, Sync::now);
                 }
             }),
         ];
@@ -506,6 +513,7 @@ impl Workbench {
             git_panel,
             github,
             github_panel,
+            sync,
             topic_pages: Vec::new(),
             marked: HashSet::new(),
             changes: HashMap::new(),

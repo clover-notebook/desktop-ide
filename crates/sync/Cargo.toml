@@ -1,0 +1,24 @@
+[package]
+name = "clover-sync"
+description = "Keeps folders and settings the same on several computers, through a private repository"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clover-cells.workspace = true
+clover-github.workspace = true
+clover-workspace.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1_smol.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+tempfile.workspace = true

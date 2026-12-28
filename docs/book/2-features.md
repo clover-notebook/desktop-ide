@@ -106,7 +106,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Open or create a repository from a list, never an address                        | W     | done  |
 | Pull requests and issues: read, review, open, merge                              | V C   | done  |
 | Worktrees and submodules                                                         | V C   | done  |
-| Sync workspaces and settings between computers, through your private repository  | W V   | open  |
+| Sync workspaces and settings between computers, through your private repository  | W V   | done  |
 
 ## 0.5 Notebooks
 

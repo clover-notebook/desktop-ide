@@ -37,6 +37,7 @@ clover-toolchain = { path = "crates/toolchain" }
 clover-tests = { path = "crates/tests" }
 clover-vim = { path = "crates/vim" }
 clover-wire = { path = "crates/wire" }
+clover-sync = { path = "crates/sync" }
 clover-web = { path = "crates/web" }
 clover-workspace = { path = "crates/workspace" }
 
@@ -70,6 +71,7 @@ rustix = { version = "1", features = ["process"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha1_smol = "1"
 sha2 = "0.11"
 similar = "2.7"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }

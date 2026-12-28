@@ -1461,6 +1461,7 @@ dependencies = [
  "clover-run",
  "clover-settings",
  "clover-snippets",
+ "clover-sync",
  "clover-templates",
  "clover-tests",
  "clover-toolchain",
@@ -1550,6 +1551,21 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "clover-sync"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "clover-cells",
+ "clover-github",
+ "clover-workspace",
+ "serde",
+ "serde_json",
+ "sha1_smol",
+ "sha2 0.11.3",
  "tempfile",
 ]
 

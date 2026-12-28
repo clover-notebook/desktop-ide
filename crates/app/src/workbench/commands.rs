@@ -271,6 +271,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(NewIssue),
                 Some(CopyPage),
                 Some(Publish),
+                Some(Sync),
             ],
         ),
         menu(
@@ -662,6 +663,7 @@ impl Workbench {
             | Command::Issues
             | Command::NewPullRequest
             | Command::NewIssue => self.run_topic_command(command, window, cx),
+            Command::Sync => self.show_sync(window, cx),
             Command::GitHubPanel | Command::Publish => self.run_github_command(command, window, cx),
             Command::GitPanel
             | Command::Commit
