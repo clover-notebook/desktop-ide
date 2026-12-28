@@ -78,6 +78,10 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(MoveLineUp),
                 Some(MoveLineDown),
                 None,
+                Some(InsertSnippet),
+                Some(Surround),
+                Some(NewSnippet),
+                None,
                 Some(ToggleVim),
             ],
         ),
@@ -317,6 +321,9 @@ impl Workbench {
             Command::NewCppNotebook => self.new_untitled("cppcnb", "", window, cx),
             Command::CompareFile | Command::CompareClipboard | Command::CompareSaved => {
                 self.run_compare_command(command, window, cx);
+            }
+            Command::InsertSnippet | Command::Surround | Command::NewSnippet => {
+                self.run_snippet_command(command, window, cx);
             }
             Command::NewProject => self.new_project(window, cx),
             Command::NewFolder if self.folder.is_some() => {

@@ -19,20 +19,22 @@ use crate::compiler_settings::CompilerSettings;
 use crate::fonts::{self, CODE_FONTS};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{self, change, settings};
+use crate::snippet_settings::SnippetSettings;
 use crate::widgets::{column, heading, quiet_button, row, text};
 
 /// The pages, in the order of the list.
 #[derive(Clone, Copy)]
 pub enum Page {
     Appearance,
-    Building = 3,
-    Shortcuts = 5,
+    Building = 4,
+    Shortcuts = 6,
 }
 
 pub struct SettingsView {
     state: Entity<SettingsState>,
     colors: Entity<ColorSettings>,
     compilers: Entity<CompilerSettings>,
+    snippets: Entity<SnippetSettings>,
 }
 
 fn switch(
@@ -559,6 +561,17 @@ fn build(compilers: Entity<CompilerSettings>) -> SettingPage {
     SettingPage::new("Building").groups([compiler, language, programs, more])
 }
 
+fn snippets(own: Entity<SnippetSettings>) -> SettingPage {
+    let list = SettingGroup::new().title("Your snippets").item(
+        SettingItem::render(move |_, _, _| own.clone()).keywords([
+            "snippet",
+            "template",
+            "abbreviation",
+        ]),
+    );
+    SettingPage::new("Snippets").group(list)
+}
+
 fn terminal() -> SettingPage {
     let shell = SettingField::input(
         |cx| settings(cx).terminal.shell.clone().into(),
@@ -648,6 +661,7 @@ impl SettingsView {
             state: cx.new(|cx| SettingsState::new(window, cx)),
             colors: cx.new(|cx| ColorSettings::new(window, cx)),
             compilers: cx.new(|cx| CompilerSettings::new(window, cx)),
+            snippets: cx.new(SnippetSettings::new),
         }
     }
 
@@ -692,6 +706,7 @@ impl Render for SettingsView {
                     .pages([
                         appearance(self.colors.clone()),
                         editor(),
+                        snippets(self.snippets.clone()),
                         files(),
                         build(self.compilers.clone()),
                         terminal(),

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use clover_language::lsp_types::Position;
 use clover_settings::commands::Command;
 use clover_settings::themes;
+use clover_snippets::Snippet;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
@@ -31,6 +32,8 @@ pub enum Mode {
     Themes,
     /// The other file for a comparison with this one.
     Compare(PathBuf),
+    /// Those to insert, or to put around the chosen lines.
+    Snippets(Vec<Snippet>, bool),
 }
 
 /// Where to look for names.
@@ -50,6 +53,7 @@ enum Item {
     Line(u32, u32),
     Name(Symbol),
     Theme(&'static themes::Theme),
+    Snippet(Snippet),
     /// A file that isn't in the list.
     Elsewhere,
 }
@@ -64,6 +68,8 @@ pub enum PaletteEvent {
     /// The file that was given, and the chosen one.
     Compare(PathBuf, PathBuf),
     CompareElsewhere(PathBuf),
+    /// Whether it goes around lines.
+    Insert(Snippet, bool),
 }
 
 pub struct Palette {
@@ -142,6 +148,8 @@ impl Palette {
             Mode::Line => "Line, or line:column",
             Mode::Themes => "Choose a theme",
             Mode::Compare(_) => "Compare with",
+            Mode::Snippets(_, false) => "Insert a snippet",
+            Mode::Snippets(_, true) => "Surround with",
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let events = cx.subscribe_in(&input, window, |this, _, event, _, cx| match event {
@@ -272,6 +280,18 @@ impl Palette {
             Mode::ProjectNames => in_project(query.trim(), SHOWN).collect(),
             Mode::Files => files(&query, SHOWN).collect(),
             Mode::Compare(_) => files(&query, SHOWN).chain([Item::Elsewhere]).collect(),
+            Mode::Snippets(all, _) => {
+                let name =
+                    |snippet: &&Snippet| format!("{} {}", snippet.words.join(" "), snippet.name);
+                let named: Vec<_> = all
+                    .iter()
+                    .map(|snippet| (name(&snippet), snippet))
+                    .collect();
+                fuzzy::sort(query.trim(), named.iter(), |(name, _)| name)
+                    .into_iter()
+                    .map(|(_, snippet)| Item::Snippet((*snippet).clone()))
+                    .collect()
+            }
             Mode::Themes => fuzzy::sort(&query, themes::all().iter(), |theme| &theme.name)
                 .into_iter()
                 .map(Item::Theme)
@@ -313,6 +333,10 @@ impl Palette {
             Item::Command(command) => cx.emit(PaletteEvent::Run(command)),
             Item::Line(line, column) => cx.emit(PaletteEvent::GoTo(line, column)),
             Item::Name(symbol) => cx.emit(PaletteEvent::Show(symbol.path, symbol.place)),
+            Item::Snippet(snippet) => {
+                let is_around = matches!(self.mode, Mode::Snippets(_, true));
+                cx.emit(PaletteEvent::Insert(snippet, is_around));
+            }
             Item::Theme(theme) => {
                 preferences::choose_theme(theme, cx);
                 cx.emit(PaletteEvent::Close);
@@ -386,6 +410,11 @@ impl Palette {
                 icon("folder-open", 14., look.muted).into_any_element(),
                 "Another file on this computer…".to_owned(),
                 None,
+            ),
+            Item::Snippet(snippet) => (
+                icon("file-braces", 14., look.muted).into_any_element(),
+                snippet.name.clone(),
+                Some(snippet.words.join(", ")),
             ),
             Item::Theme(theme) => {
                 let p = &theme.palette;

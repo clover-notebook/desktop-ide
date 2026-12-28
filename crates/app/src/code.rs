@@ -37,6 +37,7 @@ use crate::document::Document;
 use crate::notebook::{self, NotebookView};
 use crate::places;
 use crate::preferences::settings;
+use crate::snippets;
 use cells::Sheet;
 pub use cells::Sheets;
 
@@ -853,6 +854,12 @@ impl Code {
         self.ask(server, path, cell, position)
     }
 
+    /// Whether C is written as before 1999, with all variables first.
+    pub fn is_old_c(&self) -> bool {
+        self.options()
+            .is_some_and(|options| options.c_standard == CStandard::C90)
+    }
+
     /// Asks for the names in an open file. In a notebook, each comes with its cell.
     pub fn names_in(&mut self, path: &Path, cx: &App) -> Option<Task<Result<Names, String>>> {
         let server = self.send_document(path, cx)?;
@@ -1062,6 +1069,16 @@ impl Helper {
         asked.ok()?
     }
 
+    fn snippets(&self, text: &Rope, offset: usize, cx: &mut App) -> Vec<CompletionItem> {
+        let Some((code, document)) = self.code.upgrade().zip(self.document.upgrade()) else {
+            return Vec::new();
+        };
+        let is_old = code.read(cx).is_old_c();
+        snippets::all(cx).update(cx, |snippets, cx| {
+            snippets.suggest(document.read(cx), text, offset, is_old, cx)
+        })
+    }
+
     fn is_cpp(&self, cx: &App) -> bool {
         self.document.upgrade().is_some_and(|document| {
             let document = document.read(cx);
@@ -1122,8 +1139,9 @@ impl CompletionProvider for Helper {
         if !by_hand && !is_worth_completing(&before) {
             return nothing();
         }
+        let snippets = self.snippets(text, offset, cx);
         let Some(asked) = self.at(text, offset, cx) else {
-            return nothing();
+            return Task::ready(Ok(CompletionResponse::Array(snippets)));
         };
         let answer = asked
             .server
@@ -1150,6 +1168,7 @@ impl CompletionProvider for Helper {
                     sheets.completion(&uri, cell, item);
                 }
             }
+            snippets::mix(&mut items, snippets, &typed);
             Ok(CompletionResponse::Array(items))
         })
     }
@@ -1364,10 +1383,7 @@ impl Helper {
         let Some(open) = code.open.get(&document.path) else {
             return Vec::new();
         };
-        let is_old = document.language == "c"
-            && code
-                .options()
-                .is_some_and(|options| options.c_standard == CStandard::C90);
+        let is_old = document.language == "c" && code.is_old_c();
         let mut found: Vec<(&str, u32)> = Vec::new();
         for problem in problems {
             let place = advice::rule(problem).map(|rule| (rule, problem.range.start.line));

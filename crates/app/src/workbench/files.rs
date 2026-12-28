@@ -27,6 +27,7 @@ use crate::places;
 use crate::preferences::{self, settings};
 use crate::profiler;
 use crate::setup;
+use crate::snippets;
 
 const C_START: &str =
     "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello!\\n\");\n    return 0;\n}\n";
@@ -130,6 +131,7 @@ impl Workbench {
         (self.files, self.files_read) = (Arc::default(), 0);
         self.forget_answers(cx);
         self.show_bookmarks_of_folder(cx);
+        self.read_snippets(cx);
         self.set_up_code(cx);
         self.session.opened_folder(path);
         self.explorer.update(cx, |explorer, cx| {
@@ -154,6 +156,7 @@ impl Workbench {
         (self.watch, self.watching) = (None, None);
         (self.files, self.files_read) = (Arc::default(), 0);
         self.forget_answers(cx);
+        self.read_snippets(cx);
         self.show_bookmarks_of_folder(cx);
         self.set_up_code(cx);
         self.explorer
@@ -208,6 +211,11 @@ impl Workbench {
         .detach();
     }
 
+    fn read_snippets(&self, cx: &mut Context<Self>) {
+        let folder = self.folder.clone();
+        snippets::all(cx).update(cx, |all, cx| all.read_project(folder, cx));
+    }
+
     fn watch_folder(&mut self, folder: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let (sender, changes) = async_channel::unbounded();
         let watch = Watch::start(folder, move |paths| {
@@ -238,6 +246,9 @@ impl Workbench {
                     }
                     this.files_changed(window, cx);
                     this.look_again_at(&paths, cx);
+                    if paths.iter().any(|path| snippets::is_of_project(path)) {
+                        this.read_snippets(cx);
+                    }
                     this.builder
                         .update(cx, |builder, cx| builder.changed(&paths, cx));
                     this.code
@@ -366,6 +377,7 @@ impl Workbench {
         if let Some(editor) = document.read(cx).editor().cloned() {
             self.hints
                 .update(cx, |hints, cx| hints.follow(&editor, &document, window, cx));
+            snippets::all(cx).update(cx, |all, cx| all.follow(&editor, cx));
         }
         self.follow_breakpoints(&document, cx);
         self.follow_changes(&document, window, cx);
@@ -453,6 +465,7 @@ impl Workbench {
                 self.hints.update(cx, |hints, cx| {
                     hints.follow(editor, document, window, cx);
                 });
+                snippets::all(cx).update(cx, |all, cx| all.follow(editor, cx));
             }
             DocumentEvent::Open(path, place) => {
                 self.follow_link(path, place.as_deref(), window, cx);
@@ -471,6 +484,9 @@ impl Workbench {
                     builder.changed(std::slice::from_ref(&path), cx)
                 });
                 self.history.update(cx, |history, cx| history.refresh(cx));
+                if path == snippets::path() {
+                    snippets::all(cx).update(cx, |all, cx| all.read_again(cx));
+                }
                 if document.read(cx).path == preferences::path() {
                     cx.defer_in(window, |_, window, cx| {
                         for problem in preferences::reload(cx) {

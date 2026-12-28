@@ -341,11 +341,7 @@ impl Workbench {
             if let Some(editor) = document.editor_in_use(cx) {
                 let editor = editor.read(cx);
                 let position = editor.cursor_position();
-                let tabs = match document.notebook() {
-                    // Its file is indented in another way than its cells.
-                    Some(_) => crate::document::tabs(&editor.text().to_string(), cx),
-                    None => document.tabs,
-                };
+                let tabs = document.tabs_of(editor.text(), cx);
                 let kind = if tabs.hard_tabs { "Tabs" } else { "Spaces" };
                 let indentation = format!("{kind}: {}", tabs.tab_size);
                 // Those of the project, if it has its own.

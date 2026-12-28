@@ -90,6 +90,9 @@ commands! {
     DuplicateLine "edit.duplicate" Edit "Duplicate line" ["mod-d", "shift-alt-down", "mod-d"];
     MoveLineUp "edit.move-up" Edit "Move line up" ["alt-up", "alt-up", "alt-shift-up"];
     MoveLineDown "edit.move-down" Edit "Move line down" ["alt-down", "alt-down", "alt-shift-down"];
+    InsertSnippet "edit.snippet" Edit "Insert a snippet…" ["", "", "mod-j"];
+    Surround "edit.surround" Edit "Surround with…" ["", "", "mod-alt-t"];
+    NewSnippet "edit.new-snippet" Edit "New snippet from the selection…" ["", "", ""];
     Format "edit.format" Edit "Format code" ["alt-shift-f", "alt-shift-f", "mod-alt-l"];
     Complete "edit.complete" Edit "Complete name" ["ctrl-space", "ctrl-space", "ctrl-space"];
     ShowParameters "edit.parameters" Edit "Show parameters" ["ctrl-shift-space", "ctrl-shift-space", "ctrl-shift-space"];

@@ -101,6 +101,16 @@ Each line opens further, for as long as there is more to show. A function that c
 
 ![Who calls a function](../pictures/hierarchy.webp)
 
+## Snippets
+
+Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Insert a snippet**. **Edit > Surround with** puts an `if`, a loop or another piece around the lines that you chose.
+
+![A loop with its places to fill in](../pictures/snippets.webp)
+
+**Settings > Snippets** has your own. You can write one there, make one from code with **Edit > New snippet from the selection**, or bring those that you had in VS Code. A project can have some too, in the same place as for VS Code: `.vscode`, in files that end with `.code-snippets`.
+
+![Your own snippets](../pictures/own-snippets.webp)
+
 ## Bookmarks
 
 **Go > Bookmark** (Ctrl Alt K) marks a line that you want to find again, in any file or in a cell with code. **Bookmark with a note** also keeps what you write about it. Alt Page Down and Alt Page Up go to the next one and to the one before, and **View > Bookmarks** lists all of them.

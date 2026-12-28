@@ -1397,6 +1397,7 @@ dependencies = [
  "clover-project",
  "clover-run",
  "clover-settings",
+ "clover-snippets",
  "clover-templates",
  "clover-tests",
  "clover-toolchain",
@@ -1463,6 +1464,19 @@ version = "0.1.0"
 dependencies = [
  "clover-toolchain",
  "clover-workspace",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "clover-snippets"
+version = "0.1.0"
+dependencies = [
+ "clover-project",
+ "clover-toolchain",
+ "clover-workspace",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",

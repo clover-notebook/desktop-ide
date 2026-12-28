@@ -56,6 +56,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `github`    | Talks to GitHub: signing in, repositories, pull requests, issues                                   | 0.4   |
 | `cells`     | Notebooks: their file, the program made of the cells, running it, charts, pictures and sound       | 0.5   |
 | `tests`     | Finds tests in the code, runs them and reads the results                                           | 0.6   |
+| `snippets`  | Pieces of code that a short word writes, their places to fill in, and files of VS Code with them   | 0.7   |
 | `coverage`  | Finds out which lines of a program ran, with the tools of Clang or GCC                             | 0.6   |
 | `profile`   | Measures where a program spends its time, and finds the functions and lines                        | 0.6   |
 | `libraries` | The list of libraries, downloading, checking and building them                                     | 0.1   |

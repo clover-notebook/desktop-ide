@@ -28,6 +28,7 @@ clover-page = { path = "crates/page" }
 clover-project = { path = "crates/project" }
 clover-run = { path = "crates/run" }
 clover-settings = { path = "crates/settings" }
+clover-snippets = { path = "crates/snippets" }
 clover-templates = { path = "crates/templates" }
 clover-toolchain = { path = "crates/toolchain" }
 clover-tests = { path = "crates/tests" }

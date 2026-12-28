@@ -29,6 +29,7 @@ mod problems;
 mod profiler;
 mod programs;
 mod run;
+mod snippets;
 mod tabs;
 mod testing;
 mod topics;
@@ -287,6 +288,7 @@ impl Workbench {
         let hints = cx.new(|_| Hints::new(code.clone()));
         let vim = VimKeys::new(cx);
         let subscriptions = vec![
+            snippets::listen(cx),
             vim::listen(cx),
             cx.observe(&vim, |_, _, cx| cx.notify()),
             cx.subscribe_in(&vim, window, Self::on_composed),
@@ -595,6 +597,9 @@ impl Workbench {
                 }
                 PaletteEvent::CompareElsewhere(file) => {
                     this.compare_elsewhere(file.clone(), window, cx);
+                }
+                PaletteEvent::Insert(snippet, is_around) => {
+                    this.use_snippet(snippet, *is_around, window, cx);
                 }
                 PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {

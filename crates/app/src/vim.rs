@@ -213,7 +213,7 @@ impl VimKeys {
         kept.is_none_or(|kept| kept.me.mode == Mode::Normal && kept.me.typed().is_empty())
     }
 
-    fn is_writing(&self, editor: &Entity<EditorState>) -> bool {
+    pub fn is_writing(&self, editor: &Entity<EditorState>) -> bool {
         let kept = self.editors.get(&editor.entity_id());
         kept.is_some_and(|kept| is_writing(&kept.me))
     }

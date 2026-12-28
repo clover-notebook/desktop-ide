@@ -49,6 +49,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/formats`   | Reads JSON as a tree, CSV as a table, exactly as they are written, and any file as bytes      |
 | `crates/page`      | Notebooks, Markdown and code as one web page with everything inside, also for printing        |
 | `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
+| `crates/snippets`  | Snippets: the ones we have, their form, their places to fill in, files of VS Code with them   |
 | `crates/vim`       | What each key of Vim does with a text, without an editor                                      |
 | `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line        |
 | `crates/tests`     | Finds the tests in the code, runs their programs and reads the results                        |
@@ -130,6 +131,8 @@ scripts/safe-box.sh target/release/clover-box safe-box
 **How clangd learns about files:** it reads the list of files that `database.rs` in `crates/language` writes, and looks at it again only when it reads another file. A list that lacks files makes a rename incomplete. So clangd starts once all files of the folder are known, and `Order` keeps an older list from replacing a newer one.
 
 **How advice works:** clangd has Clang-Tidy inside and takes its rules only from a `.clang-tidy` file near the code. `advice.rs` in `crates/language` reads and changes that file, and refuses when it would lose something that a person wrote. A notebook has another name for clangd, so the rules of its place are copied there. Advice is always a note, never a warning, so that nobody gets more warnings than they chose. `code/survey.rs` in the app checks files that nobody has open, by showing each to clangd for a moment, and `workbench/advice.rs` has the commands.
+
+**How snippets work:** they have the form of VS Code, which `body.rs` in `crates/snippets` turns into a text and its places, and `session.rs` keeps these places right while someone writes. Ours are in `builtin.rs`, and a test compiles each in C90, C23, C++14 and C++23. `app/src/snippets.rs` offers them beside the names of clangd. The editor only tells which text was written, so a chosen snippet is known by its text. The same places in a snippet are several cursors of the editor. `workbench/snippets.rs` gets Tab and Escape before the editor does, and there Tab also takes a name from the suggestions.
 
 **How the keys of Vim work:** `crates/vim` gets a key, the text and the selection, and answers with changes, a cursor and at most one wish for the window, such as saving. `app/src/vim.rs` gives it each key before the shortcuts, applies the answer and draws the cursor, and `workbench/vim.rs` fulfils the wishes. Letters with Ctrl that the app needs stay with it (`LEFT_TO_APP`). While letters are commands, `vim.rs` also takes the place of the editor for composed ones, such as `^` on a French keyboard. The tests compare with what the real Vim did (`tests/cases.json`). With Vim installed, this compares thousands of new random commands. One to four in a hundred differ, mostly where Vim itself is odd:
 

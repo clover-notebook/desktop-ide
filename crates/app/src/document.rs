@@ -465,6 +465,15 @@ impl Document {
         }
     }
 
+    /// How the text of an editor in it is indented.
+    pub fn tabs_of(&self, text: &Rope, cx: &App) -> TabSize {
+        match &self.content {
+            // The file of a notebook is indented in another way than its cells.
+            Content::Notebook(_) => tabs(&text.to_string(), cx),
+            _ => self.tabs,
+        }
+    }
+
     /// Where it is, if it is a file in C or C++.
     pub fn path_of_code(&self) -> Option<&Path> {
         matches!(self.language, "c" | "cpp").then_some(&self.path)
