@@ -730,9 +730,13 @@ fn opens_a_second_branch_in_a_folder_of_its_own() {
     place.write("main.c", "int main(void) { return 1; }\n");
     let git = &place.git;
 
+    // The folder for temporary files is behind a link on a Mac, which Git follows.
+    let real = |path: &Path| path.canonicalize().unwrap();
+    let beside = |name: &str| real(&place.folder.path().join(name));
+
     let first = git.add_worktree(&WantedBranch::New("new/menu".into()));
     let first = first.unwrap();
-    assert_eq!(first, place.folder.path().join("project-new-menu"));
+    assert_eq!(real(&first), beside("project-new-menu"));
     // The open changes stay where they are.
     let there = Repository::around(&program(), &first).unwrap();
     assert_eq!(there.status().unwrap().changes, []);
@@ -750,7 +754,7 @@ fn opens_a_second_branch_in_a_folder_of_its_own() {
     // Also from there, a new one goes beside the main folder. Taken names are left.
     let second = there.add_worktree(&WantedBranch::New("new-menu".into()));
     let second = second.unwrap();
-    assert_eq!(second, place.folder.path().join("project-new-menu-2"));
+    assert_eq!(real(&second), beside("project-new-menu-2"));
 
     // Work that is in no commit is never lost.
     write(&there, "main.c", "int x;\n");
@@ -863,7 +867,9 @@ fn removes_a_folder_with_submodules_only_if_nothing_is_lost() {
     // Git doesn't download from a folder for a submodule unless it is allowed.
     let address = server.root.to_str().unwrap().replace('\\', "/");
     let clone = |git: &Repository| {
-        git.run(&["clone", "-q", &address, "list"]).unwrap();
+        let as_it_is = "core.autocrlf=false";
+        git.run(&["-c", as_it_is, "clone", "-q", &address, "list"])
+            .unwrap();
         let inner = Repository::around(&program(), &git.root.join("list")).unwrap();
         set_up(&inner);
         inner

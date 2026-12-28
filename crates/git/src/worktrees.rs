@@ -53,7 +53,9 @@ fn read(text: &str, here: &Path) -> Vec<Worktree> {
     };
     let read_one = |(index, part): (usize, &str)| {
         let mut lines = part.lines();
-        let folder = PathBuf::from(lines.next()?.strip_prefix("worktree ")?);
+        let folder = Path::new(lines.next()?.strip_prefix("worktree ")?);
+        // Git writes / on Windows too.
+        let folder: PathBuf = folder.components().collect();
         let mut found = Worktree {
             is_main: index == 0,
             is_here: same(&folder, here),
