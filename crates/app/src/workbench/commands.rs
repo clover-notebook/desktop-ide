@@ -165,6 +165,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             &[
                 Some(Run),
                 Some(RunChecked),
+                Some(RunRaces),
                 Some(RunCovered),
                 Some(RunProfiled),
                 Some(RunBoxed),
@@ -583,6 +584,7 @@ impl Workbench {
 
             Command::Run => self.run(Goal::Run, window, cx),
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
+            Command::RunRaces => self.run(Goal::RunRaces, window, cx),
             Command::RunCovered => self.run(Goal::RunCovered, window, cx),
             Command::RunProfiled => self.run(Goal::RunProfiled, window, cx),
             Command::RunBoxed => self.run(Goal::RunBoxed, window, cx),

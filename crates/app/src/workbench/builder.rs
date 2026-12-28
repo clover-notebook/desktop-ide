@@ -18,6 +18,7 @@ use clover_toolchain::build::Outcome as Built;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::{CStandard, CppStandard, Options};
+use clover_toolchain::reports::Reporter;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::{prelude::*, *};
 
@@ -299,7 +300,7 @@ impl Workbench {
             Some(builder.model()?.helps_debuggers(&target.sources))
         };
         match goal {
-            Goal::RunBoxed | Goal::RunChecked | Goal::RunProfiled => true,
+            Goal::RunBoxed | Goal::RunChecked | Goal::RunRaces | Goal::RunProfiled => true,
             goal if self.counts_lines(goal) => true,
             Goal::Debug => helps() == Some(false),
             _ => false,
@@ -567,6 +568,7 @@ impl Workbench {
         let setup = builder.setup(match goal {
             Goal::Debug => Extra::Debugger,
             Goal::RunChecked => Extra::Checks,
+            Goal::RunRaces => Extra::Races,
             Goal::RunProfiled => Extra::Profiler,
             _ if counts_lines => Extra::Coverage,
             _ => Extra::Nothing,
@@ -601,11 +603,20 @@ impl Workbench {
                 Err(why) => return failed(why, window, cx),
             }
         }
-        if goal == Goal::RunChecked {
+        if matches!(goal, Goal::RunChecked | Goal::RunRaces) {
             let checked = Options {
-                checks: true,
+                checks: goal == Goal::RunChecked,
+                races: goal == Goal::RunRaces,
                 ..Options::default()
             };
+            if goal == Goal::RunRaces
+                && let Some(why) = Options::problem_with_races(setup.compiler())
+            {
+                return failed(why, window, cx);
+            }
+            if checked.has_reports(setup.compiler()) {
+                plan.reporter = Some(Reporter::new(setup.place()));
+            }
             for (name, value) in checked.environment(setup.compiler()) {
                 let value = value.to_owned();
                 plan.environment.entry(name.to_owned()).or_insert(value);

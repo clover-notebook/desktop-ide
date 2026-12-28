@@ -161,7 +161,7 @@ pub fn missing_checks(errors: &str) -> Option<String> {
             false => format!("{words} Choose another compiler in the settings."),
         });
     }
-    let names = ["libclang_rt", "lasan", "lubsan"];
+    let names = ["libclang_rt", "lasan", "lubsan", "ltsan"];
     names.iter().any(|name| lower.contains(name)).then(|| {
         "This compiler came without its checks. Turn off \"Run with checks\" or choose \
          another compiler in the settings."

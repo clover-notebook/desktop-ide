@@ -41,6 +41,7 @@ fn stays(command: Command) -> bool {
     matches!(
         command,
         Run | RunChecked
+            | RunRaces
             | RunCovered
             | RunProfiled
             | RunBoxed

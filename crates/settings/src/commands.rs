@@ -159,6 +159,7 @@ commands! {
 
     Run "build.run" Build "Run" ["ctrl-f5 f8", "ctrl-f5", "shift-f10"];
     RunChecked "build.run-checked" Build "Run with checks" ["ctrl-shift-f5", "", ""];
+    RunRaces "build.run-races" Build "Run with checks for threads" ["", "", ""];
     RunCovered "build.run-covered" Build "Run with coverage" ["", "", ""];
     RunProfiled "build.run-profiled" Build "Run with the profiler" ["", "", ""];
     RunBoxed "build.run-boxed" Build "Run in the safe box" ["", "", ""];

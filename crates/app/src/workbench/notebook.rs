@@ -17,6 +17,8 @@ use clover_coverage::Recorder;
 use clover_run::blocked::StartError;
 use clover_settings::commands::Command;
 use clover_toolchain::build::{Outcome, Request, build};
+use clover_toolchain::options::Options;
+use clover_toolchain::reports::Reporter;
 use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
@@ -226,6 +228,12 @@ impl Workbench {
         let project = clover_project::load(&plan.folder)?;
         let mut options = project.options(&plan.folder, &settings(cx).build.options);
         options.checks |= goal == Goal::RunChecked;
+        if goal == Goal::RunRaces {
+            if let Some(why) = Options::problem_with_races(&compiler) {
+                return Err(why.into());
+            }
+            (options.checks, options.races) = (false, true);
+        }
         options.debugged = goal == Goal::Debug;
         options.coverage = goal == Goal::RunCovered;
         if options.debugged {
@@ -239,6 +247,9 @@ impl Workbench {
         if options.coverage {
             plan.recorder = Some(Recorder::new(&compiler, &output)?);
         }
+        plan.reporter = options
+            .has_reports(&compiler)
+            .then(|| Reporter::new(&output));
         options.defines.extend(session::definitions(compiler.boxed));
         set_options(&mut options, &path, &plan.folder);
         for (name, value) in options.environment(&compiler) {
@@ -357,6 +368,19 @@ impl Workbench {
                         return failed(problem, window, cx);
                     }
                 }
+                if goal != Goal::Debug {
+                    match plan.check(&root, self.files.clone()) {
+                        Ok(None) => {}
+                        Ok(Some(checking)) => {
+                            let checking = checking.with_cells(&notebook, cells.clone());
+                            self.check(view.entity_id(), checking);
+                        }
+                        Err(problem) => {
+                            view.update(cx, |view, cx| view.give_up(cx));
+                            return failed(problem, window, cx);
+                        }
+                    }
+                }
                 let which = self.last_cells.as_ref().map(|(_, which)| *which);
                 let is_whole = which == Some(Which::All);
                 let started = Started {
@@ -446,6 +470,7 @@ impl Workbench {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.read_recording(id, cx);
                 this.read_measured(id, cx);
+                this.read_reports(id, cx);
                 // Run takes the place of Stop again.
                 cx.notify();
                 if std::mem::take(&mut this.debugs_again) {

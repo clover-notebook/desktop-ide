@@ -1,5 +1,6 @@
 //! Builds real programs with the compilers of this computer.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,6 +13,7 @@ use clover_toolchain::compiler::{Compiler, Family, find_all};
 use clover_toolchain::diagnostics::Severity;
 use clover_toolchain::language::Language;
 use clover_toolchain::options::{CStandard, CppStandard, Options, Ready, Strictness};
+use clover_toolchain::reports::{Reporter, Reports};
 
 struct Project {
     folder: tempfile::TempDir,
@@ -86,13 +88,13 @@ impl Project {
 }
 
 fn output(compiler: &Compiler, outcome: &Outcome) -> String {
-    output_with(compiler, outcome, Vec::new())
+    output_with(compiler, outcome, Vec::<(&str, &str)>::new())
 }
 
 fn output_with(
     compiler: &Compiler,
     outcome: &Outcome,
-    environment: Vec<(&'static str, &'static str)>,
+    environment: impl IntoIterator<Item = (impl AsRef<OsStr>, impl AsRef<OsStr>)>,
 ) -> String {
     let Outcome::Built { program, .. } = outcome else {
         panic!("not built: {outcome:#?}")
@@ -432,44 +434,140 @@ fn checks_run_programs_of_several_files() {
     }
 }
 
-#[test]
-fn checks_stop_at_a_mistake_with_memory() {
-    let project = Project::new(&[(
-        "main.c",
+/// Programs with one mistake each, its line, and words that explain it.
+const MISTAKES: [(&str, u32, &str); 8] = [
+    (
         "#include <stdlib.h>\nint main(int count, char **names) {\n  int *a = malloc(4);\n  a[count] = 1;\n  free(a);\n  return 0;\n}\n",
-    )]);
+        4,
+        "writes memory after the end of a block of 4 bytes",
+    ),
+    (
+        "#include <stdlib.h>\nstatic void drop(int *a) {\n  free(a);\n}\nint main(int count, char **names) {\n  int *a = malloc(16);\n  a[0] = count;\n  drop(a);\n  return a[0];\n}\n",
+        9,
+        "reads memory that was freed before",
+    ),
+    (
+        "#include <stdlib.h>\nint main(int count, char **names) {\n  char *volatile a = malloc(16);\n  free(a);\n  if (count) free(a);\n  return 0;\n}\n",
+        5,
+        "frees memory that was freed before",
+    ),
+    (
+        "#include <string.h>\nint main(int count, char **names) {\n  char name[4];\n  const char *volatile text = \"much too long\";\n  strcpy(name, text);\n  return name[0] == count;\n}\n",
+        5,
+        "after the end of a local variable",
+    ),
+    (
+        "int main(int count, char **names) {\n  int most = 2147483647;\n  most += count;\n  return most == 3;\n}\n",
+        3,
+        "integer overflow",
+    ),
+    (
+        "int main(int count, char **names) {\n  int *none = 0;\n  if (count > 5) none = &count;\n  return *none;\n}\n",
+        4,
+        "null pointer",
+    ),
+    (
+        "int table[4];\nint main(int count, char **names) {\n  int *volatile first = table;\n  return first[count + 3];\n}\n",
+        4,
+        "after the end of table",
+    ),
+    (
+        "int main(int count, char **names) {\n  return 7 / (count - 1);\n}\n",
+        2,
+        "zero",
+    ),
+];
+
+/// Runs a program with checks, and reads what they found in this project.
+fn reports(
+    compiler: &Compiler,
+    project: &Project,
+    outcome: &Outcome,
+    options: &Options,
+) -> Reports {
+    assert!(options.has_reports(compiler));
+    let Outcome::Built { program, .. } = outcome else {
+        panic!("not built: {outcome:#?}")
+    };
+    let known = options.environment(compiler);
+    let reporter = Reporter::new(program.parent().unwrap());
+    let find = |name: &str| {
+        let known = known.iter().find(|(other, _)| *other == name);
+        known.map(|(_, value)| value.to_string())
+    };
+    let more = reporter.start(find).unwrap();
+    let said = output_with(compiler, outcome, more);
+    let own = |path: &Path| {
+        let path = project.path(path.file_name()?.to_str()?);
+        path.is_file().then_some(path)
+    };
+    reporter.read(&said, &own).unwrap()
+}
+
+#[test]
+fn checks_explain_mistakes_at_their_lines() {
     let options = Options {
         checks: true,
         ..Options::default()
     };
     let mut caught = 0;
     for compiler in compilers() {
-        // It has no checks for memory there, only for arithmetic.
-        if compiler.family == Family::Gcc && compiler.for_windows || compiler.boxed {
+        if !options.has_reports(&compiler) {
             continue;
         }
-        // Some systems install the compiler without its checks.
-        match project.build(&compiler, "main.c", &options) {
-            Outcome::Failed { problems, .. } if !compiler.included => {
-                assert!(
-                    problems[0].message.contains("without its checks"),
-                    "{problems:?}"
-                );
+        for (source, line, words) in MISTAKES {
+            let project = Project::new(&[("main.c", source)]);
+            let outcome = project.build(&compiler, "main.c", &options);
+            // Some systems install the compiler without its checks.
+            if let Outcome::Failed { problems, .. } = &outcome
+                && !compiler.included
+            {
+                let first = &problems[0].message;
+                assert!(first.contains("without its checks"), "{problems:?}");
+                continue;
             }
-            outcome => {
-                let text = output_with(&compiler, &outcome, options.environment(&compiler));
-                assert!(
-                    text.contains("heap-buffer-overflow") && text.contains("main.c:4"),
-                    "{text}"
-                );
-                caught += 1;
-            }
+            let found = reports(&compiler, &project, &outcome, &options);
+            let first = found.problems.first();
+            let is_right = first.is_some_and(|it| it.line == line && it.message.contains(words));
+            assert!(
+                is_right,
+                "{}: {words}, line {line}\n{found:#?}",
+                compiler.name()
+            );
+            caught += 1;
         }
     }
     assert!(
         caught > 0 || cfg!(windows),
         "no compiler of this computer has the checks"
     );
+}
+
+#[test]
+fn checks_find_races_between_threads() {
+    let source = "#include <pthread.h>\nint total;\nvoid *work(void *none) {\n  for (int i = 0; i < 1000; i++)\n    total++;\n  return none;\n}\nint main(void) {\n  pthread_t one, two;\n  pthread_create(&one, 0, work, 0);\n  pthread_create(&two, 0, work, 0);\n  pthread_join(one, 0);\n  pthread_join(two, 0);\n  return 0;\n}\n";
+    let options = Options {
+        races: true,
+        ..Options::default()
+    };
+    for compiler in compilers() {
+        if Options::problem_with_races(&compiler).is_some() {
+            continue;
+        }
+        let project = Project::new(&[("main.c", source)]);
+        let outcome = project.build(&compiler, "main.c", &options);
+        if matches!(outcome, Outcome::Failed { .. }) && !compiler.included {
+            continue;
+        }
+        let found = reports(&compiler, &project, &outcome, &options);
+        // Some kernels place programs where the check can't work.
+        if found.text.contains("unexpected memory mapping") {
+            continue;
+        }
+        let first = found.problems.first();
+        let is_right = first.is_some_and(|it| it.line == 5 && it.message.contains("Two threads"));
+        assert!(is_right, "{}: {found:#?}", compiler.name());
+    }
 }
 
 #[test]

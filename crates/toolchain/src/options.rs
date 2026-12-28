@@ -110,6 +110,9 @@ pub struct Options {
     pub optimization: Optimization,
     /// Stop at the first mistake with memory or arithmetic.
     pub checks: bool,
+    /// Look for threads that get in each other's way. It can't go with other checks.
+    #[serde(skip)]
+    pub races: bool,
     /// Folders for `#include`, and values for `#define`, as people write them.
     pub include_folders: Vec<String>,
     pub defines: Vec<String>,
@@ -189,7 +192,7 @@ impl Options {
         if self.profiler.is_some() {
             flags.extend(FOR_PROFILER.iter().map(|&flag| flag.to_owned()));
         }
-        if self.checks {
+        if self.is_checked() {
             flags.push("-fno-omit-frame-pointer".to_owned());
             if needs_pdb(compiler) {
                 flags.push("-gcodeview".to_owned());
@@ -242,7 +245,7 @@ impl Options {
         if compiler.for_windows {
             // The program then starts anywhere, without files of the compiler
             // beside it. The checks need theirs.
-            if !self.checks {
+            if !self.is_checked() {
                 flags.push("-static".to_owned());
             } else if needs_pdb(compiler) {
                 // Without its folder, whose accents Windows reads wrongly.
@@ -255,11 +258,31 @@ impl Options {
         flags
     }
 
+    fn is_checked(&self) -> bool {
+        self.checks || self.races
+    }
+
+    /// Why this compiler can't look for races between threads.
+    pub fn problem_with_races(compiler: &Compiler) -> Option<&'static str> {
+        if compiler.boxed {
+            return Some("The safe box has no threads. Choose another compiler to check them.");
+        }
+        // Neither Clang nor GCC has this check there.
+        compiler.for_windows.then_some("No compiler for Windows can check threads yet. It works on Linux and macOS, and also in WSL.")
+    }
+
+    /// Whether a program with these options writes reports, for `Reporter`.
+    pub fn has_reports(&self, compiler: &Compiler) -> bool {
+        let is_silent = compiler.boxed || compiler.for_windows && compiler.family == Family::Gcc;
+        self.is_checked() && !is_silent
+    }
+
     /// The checks for a build that another tool makes: options for the compiler and for
     /// the linker.
-    pub fn flags_of_checks(compiler: &Compiler) -> (Vec<String>, Vec<String>) {
+    pub fn flags_of_checks(compiler: &Compiler, races: bool) -> (Vec<String>, Vec<String>) {
         let options = Self {
-            checks: true,
+            checks: !races,
+            races,
             ..Self::default()
         };
         let checks = options.check_flags(compiler).into_iter().map(str::to_owned);
@@ -320,6 +343,9 @@ impl Options {
                 "-fsanitize-trap=undefined",
                 "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE",
             ];
+        }
+        if self.races {
+            return vec!["-fsanitize=thread"];
         }
         match (self.checks, compiler.family, compiler.for_windows) {
             (false, ..) => Vec::new(),

@@ -132,7 +132,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Tests of Boost.Test and CTest, and signs beside the code of each test      | V C   |       |
 | Coverage in the editor, for programs, tests and notebooks                  | W V C | done  |
 | Profiler, with flame graph                                                 | W C   | done  |
-| Memory mistakes, races and undefined behavior, shown at the right line     | C     |       |
+| Memory mistakes, races and undefined behavior, shown at the right line     | C     | done  |
 | Clang-Tidy checks with quick fixes, and a check of the whole project       | V C   | done  |
 | The slow Clang-Tidy checks, which follow every way through a program       | V C   |       |
 | Extract, inline, move, change a signature, create missing functions        | V C   |       |

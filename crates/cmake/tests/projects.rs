@@ -267,7 +267,7 @@ fn uses_presets_without_writing_into_the_project() {
 fn builds_with_checks_or_says_that_there_are_none() {
     let Some(place) = place(SHAPES) else { return };
     let mut setup = place.setup;
-    (setup.compile_flags, setup.link_flags) = Options::flags_of_checks(&setup.compiler);
+    (setup.compile_flags, setup.link_flags) = Options::flags_of_checks(&setup.compiler, false);
     if setup.link_flags.is_empty() {
         return;
     }

@@ -155,6 +155,34 @@ impl NotebookView {
         cx.notify();
     }
 
+    /// What all cells wrote, one after the other.
+    pub fn all_output(&self) -> String {
+        let outputs = self.cells.iter().filter_map(|cell| cell.output.as_ref());
+        let texts: Vec<_> = outputs.map(|output| output.text.as_str()).collect();
+        texts.join("\n")
+    }
+
+    /// Adds what the checks found to the cell that it is about.
+    pub fn found(&mut self, problems: &[Diagnostic], cx: &mut Context<Self>) {
+        let mistakes = problems.iter();
+        for problem in mistakes.filter(|problem| problem.severity == Severity::Error) {
+            let name = problem.file.file_name().unwrap_or_default();
+            let number = cell_number(&name.to_string_lossy());
+            let index = number.and_then(|number| number.checked_sub(1));
+            let Some(cell) = index.and_then(|index| self.cells.get_mut(index)) else {
+                continue;
+            };
+            let mut output = cell.output.clone().unwrap_or_default();
+            if !output.text.is_empty() && !output.text.ends_with('\n') {
+                output.text.push('\n');
+            }
+            output.text += &format!("Line {}: {}\n", problem.line, problem.message);
+            output.error = true;
+            cell.set_output(Some(output));
+        }
+        cx.notify();
+    }
+
     /// Shows what the compiler said at the cell it is about.
     pub fn failed(
         &mut self,

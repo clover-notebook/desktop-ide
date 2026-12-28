@@ -185,6 +185,14 @@ The program is built with optimization, because the slow places of a slow build 
 
 ![Where a program spends its time](../pictures/profiler.webp)
 
+## Checks
+
+![A mistake with memory in the list of problems, with the lines where the memory was freed and requested](../pictures/checks.webp)
+
+**Run with checks** stops a program at its first mistake with memory or arithmetic. The line gets a mark, and the note below the output and the list of problems say in plain words what happened: memory that was freed before, a place after the end of an array, a number that is too large, or memory that nobody gave back. The list also has the lines where that memory was requested and freed, and the whole report for people who know it. In a notebook, the cell shows it below its output.
+
+**Build > Run with checks for threads** finds threads that use the same variable at the same time without a lock, locks that are taken in different orders, and threads that nobody waits for. No compiler for Windows can do this yet, and the app says so there.
+
 ## Advice
 
 Besides the mistakes, the editor marks code that works but could be better, such as a loop that copies each element. It comes from Clang-Tidy, and is never counted as a mistake or a warning. **Ctrl+.** offers to correct it, to accept it on this line or to turn that rule off in the project. A click on the name of the rule opens its explanation.

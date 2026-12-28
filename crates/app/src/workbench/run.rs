@@ -22,9 +22,11 @@ use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::headers;
 use clover_toolchain::language;
 use clover_toolchain::options::Options;
+use clover_toolchain::reports::Reporter;
 use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
+use super::checks::Checking;
 use super::coverage::Recording;
 use super::profiler::Measuring;
 use super::{Panel, Workbench};
@@ -57,6 +59,8 @@ pub enum State {
 pub enum Goal {
     Run,
     RunChecked,
+    /// To find threads that get in each other's way.
+    RunRaces,
     /// To see which lines it reaches.
     RunCovered,
     /// To see where it spends its time.
@@ -170,6 +174,8 @@ pub(super) struct Plan {
     pub recorder: Option<Recorder>,
     /// The program is measured.
     pub profiler: Option<Profiler>,
+    /// The program writes down its mistakes.
+    pub reporter: Option<Reporter>,
     /// When all files were saved for this build.
     pub saved: SystemTime,
 }
@@ -195,6 +201,7 @@ impl Plan {
             search: Vec::new(),
             recorder: None,
             profiler: None,
+            reporter: None,
             saved: SystemTime::now(),
         };
         if let Some(program) = program {
@@ -229,6 +236,22 @@ impl Plan {
         Ok(Some(measuring))
     }
 
+    /// The same for a program with checks.
+    pub fn check(
+        &mut self,
+        root: &Path,
+        files: Arc<Vec<PathBuf>>,
+    ) -> Result<Option<Checking>, String> {
+        let Some(reporter) = self.reporter.clone() else {
+            return Ok(None);
+        };
+        let variables = reporter
+            .start(|name| self.environment.get(name).cloned())
+            .map_err(|error| format!("The last reports of the checks can't be removed: {error}"))?;
+        self.environment.extend(variables);
+        Ok(Some(Checking::new(reporter, root, files)))
+    }
+
     /// Folders that a program needs in `PATH` to find its libraries.
     pub fn library_folders(&self) -> Vec<PathBuf> {
         let mut folders = self.compiler.library_folders();
@@ -251,6 +274,7 @@ pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> Path
     let kinds = [
         (boxed, "-boxed"),
         (options.checks, "-checked"),
+        (options.races, "-threads"),
         (options.debugged, "-debug"),
         (options.coverage, "-coverage"),
         (options.profiler.is_some(), "-profile"),
@@ -546,6 +570,12 @@ impl Workbench {
         let mut options = project.options(&plan.folder, &settings(cx).build.options);
         self.add_known_options(&plan.target.main, &mut options, cx);
         options.checks |= goal == Goal::RunChecked;
+        if goal == Goal::RunRaces {
+            if let Some(why) = Options::problem_with_races(&compiler) {
+                return failed(why, window, cx);
+            }
+            (options.checks, options.races) = (false, true);
+        }
         options.debugged = goal == Goal::Debug;
         options.coverage = self.counts_lines(goal);
         if goal == Goal::RunProfiled {
@@ -579,6 +609,9 @@ impl Workbench {
                 }
             }
         }
+        plan.reporter = options
+            .has_reports(&compiler)
+            .then(|| Reporter::new(&output));
         let started = std::time::Instant::now();
         let (built_main, folder) = (plan.target.main.clone(), plan.folder.clone());
         let source = fs::read_to_string(&plan.target.main).unwrap_or_default();
@@ -927,6 +960,10 @@ impl Workbench {
             Ok(measuring) => measuring,
             Err(problem) => return failed(problem, window, cx),
         };
+        let checking = match plan.check(&root, self.files.clone()) {
+            Ok(checking) => checking,
+            Err(problem) => return failed(problem, window, cx),
+        };
         let search = plan.library_folders();
         let title = plan.title;
         let (program, mut arguments) = plan.compiler.launch(&program, &plan.environment);
@@ -953,6 +990,9 @@ impl Workbench {
         }
         if let Some(measuring) = measuring {
             self.measure(self.terminals[self.terminal].entity_id(), measuring);
+        }
+        if let Some(checking) = checking {
+            self.check(self.terminals[self.terminal].entity_id(), checking);
         }
         self.reveal_terminal(window, cx);
     }
@@ -1020,9 +1060,13 @@ impl Workbench {
 
     fn add_terminal(&mut self, title: String, is_program: bool, cx: &mut Context<Self>) {
         let terminal = cx.new(|cx| TerminalView::new(title, is_program, cx));
-        cx.subscribe(&terminal, |this, terminal, TerminalEvent::Ended, cx| {
+        cx.subscribe(&terminal, |this, terminal, event, cx| {
+            if matches!(event, TerminalEvent::Problems) {
+                return this.show_panel(Panel::Problems, cx);
+            }
             this.read_recording(terminal.entity_id(), cx);
             this.read_measured(terminal.entity_id(), cx);
+            this.read_reports(terminal.entity_id(), cx);
             cx.notify();
         })
         .detach();

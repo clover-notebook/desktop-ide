@@ -483,6 +483,7 @@ pub enum Extra {
     Checks,
     Coverage,
     Profiler,
+    Races,
 }
 
 /// Of a preset, nobody knows it before CMake has read the project.
@@ -534,8 +535,9 @@ fn setup(wanted: &Wanted, tools: Tools, extra: Extra) -> project::Setup {
 fn flags(wanted: &Wanted, extra: Extra, place: &Path) -> (Vec<String>, Vec<String>) {
     let (mut compile_flags, mut link_flags) = (Vec::new(), Vec::new());
     match extra {
-        Extra::Checks => {
-            (compile_flags, link_flags) = Options::flags_of_checks(&wanted.compiler);
+        Extra::Checks | Extra::Races => {
+            let races = extra == Extra::Races;
+            (compile_flags, link_flags) = Options::flags_of_checks(&wanted.compiler, races);
         }
         Extra::Coverage => {
             (compile_flags, link_flags) = Options::flags_of_coverage(&wanted.compiler);

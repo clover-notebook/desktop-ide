@@ -27,10 +27,14 @@ pub struct Note {
     pub good: bool,
     pub title: String,
     pub detail: Option<String>,
+    /// The list of problems has more about it.
+    pub has_problems: bool,
 }
 
 pub enum TerminalEvent {
     Ended,
+    /// Someone wants to see the problems.
+    Problems,
 }
 
 impl EventEmitter<TerminalEvent> for TerminalView {}
@@ -108,6 +112,34 @@ impl TerminalView {
         Ok(())
     }
 
+    /// Everything that the program wrote, also what is scrolled away.
+    pub fn all_text(&self) -> String {
+        let terminal = self.terminal.as_ref();
+        terminal.map(Terminal::all_text).unwrap_or_default()
+    }
+
+    /// Says why the program ended, now that this is known better.
+    pub fn explain(&mut self, words: Option<String>, cx: &mut Context<Self>) {
+        // It may run again already.
+        if self.is_running() {
+            return;
+        }
+        if let Some(note) = &mut self.note {
+            match words {
+                Some(words) => {
+                    note.good = false;
+                    note.detail = Some(words);
+                    note.has_problems = true;
+                }
+                None if note.good => {
+                    note.detail = Some("The checks found no mistake.".to_owned());
+                }
+                None => {}
+            }
+        }
+        cx.notify();
+    }
+
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Title(title) if !self.is_program && !title.trim().is_empty() => {
@@ -123,6 +155,7 @@ impl TerminalView {
                     good: ending.is_success() || ending.stopped,
                     title: format!("{} after {took}", ending.title()),
                     detail: ending.reason().map(str::to_owned),
+                    has_problems: false,
                 });
                 cx.emit(TerminalEvent::Ended);
             }
@@ -429,8 +462,8 @@ impl TerminalView {
         window.paint_quad(fill(bar, c(look.hint).opacity(0.4)).corner_radii(px(3.)));
     }
 
-    fn render_note(&self, note: &Note, cx: &App) -> Div {
-        let look = look(cx);
+    fn render_note(&self, note: &Note, cx: &mut Context<Self>) -> Div {
+        let look = look(cx).clone();
         let color = if note.good { look.accent } else { look.bad };
         let sign = if note.good {
             "circle-check"
@@ -457,6 +490,17 @@ impl TerminalView {
                             .map(|detail| paragraph(detail, 12.5, look.soft)),
                     ),
             )
+            .when(note.has_problems, |line| {
+                line.child(
+                    text("Show the problem", 12.5, look.accent)
+                        .id("problem")
+                        .role(Role::Button)
+                        .flex_none()
+                        .cursor_pointer()
+                        .hover(|style| style.underline())
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(TerminalEvent::Problems))),
+                )
+            })
     }
 }
 

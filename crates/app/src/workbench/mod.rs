@@ -7,6 +7,7 @@ mod archive;
 mod bars;
 mod bookmarks;
 mod builder;
+mod checks;
 mod code;
 mod commands;
 mod commits;
@@ -229,6 +230,7 @@ pub struct Workbench {
     measured: Entity<Measured>,
     /// What to read once the program in this terminal or notebook has ended.
     measuring: Option<(EntityId, profiler::Measuring)>,
+    checking: Option<(EntityId, checks::Checking)>,
     /// The cells that ran last, if that was the last thing that ran.
     last_task: Option<tasks::Which>,
     last_cells: Option<(WeakEntity<Document>, Which)>,
@@ -424,6 +426,7 @@ impl Workbench {
             recorded: coverage::Recorded::default(),
             measured,
             measuring: None,
+            checking: None,
             last_task: None,
             last_cells: None,
             debugs_again: false,
