@@ -1,0 +1,817 @@
+//! An open notebook: its cells, and everything that changes them. `running.rs` has
+//! what happens while cells run, and `render.rs` how it all looks.
+
+mod finding;
+mod render;
+mod running;
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+
+use clover_cells::chapters;
+use clover_cells::file::{self, Kind, MOST_CELLS, Mode, Notebook, Output};
+use clover_cells::plan::{Step, Which};
+use clover_cells::session::Session;
+use clover_toolchain::diagnostics::Diagnostic;
+use gpui_kit::component::input::{EditorState, InputEvent, InputState, RangeDecorationCollection};
+use gpui_kit::{prelude::*, *};
+
+use crate::document;
+use crate::preferences::settings;
+use finding::Finder;
+use running::Run;
+pub use running::{cell_number, messages};
+
+/// What is drawn beyond the visible part, so that scrolling is smooth.
+const BEYOND: Pixels = px(600.);
+
+pub enum NotebookEvent {
+    /// The file has another text now.
+    Changed,
+    /// The keyboard went elsewhere.
+    Left,
+    Run(Which),
+    Say(String),
+}
+
+pub struct Cell {
+    /// Stays when the cell moves.
+    pub id: u64,
+    pub kind: Kind,
+    /// Its text until it has an editor, which it gets when it is seen.
+    text: String,
+    editor: Option<Entity<EditorState>>,
+    _changes: Option<Subscription>,
+    output: Option<Output>,
+    /// The output as text that people can select.
+    shown: Option<Entity<EditorState>>,
+    /// The output is from this session, not from the file.
+    is_fresh: bool,
+    /// Markdown shows as text while it is changed.
+    is_edited: bool,
+    is_folded: bool,
+    hides_output: bool,
+    /// The cells of its chapter are hidden.
+    is_closed: bool,
+    problems: Vec<Diagnostic>,
+    /// Colors what was searched for.
+    marks: Option<RangeDecorationCollection>,
+    /// Where its cursor was, to notice when it moves.
+    cursor: usize,
+    /// Around its editor. The list keeps drawing the cell with the keyboard, because
+    /// no key arrives at something that isn't drawn.
+    focus: FocusHandle,
+}
+
+impl Cell {
+    fn new(id: u64, cell: file::Cell, cx: &App) -> Self {
+        Self {
+            id,
+            kind: cell.kind,
+            text: cell.source,
+            editor: None,
+            _changes: None,
+            output: cell.output,
+            shown: None,
+            is_fresh: false,
+            is_edited: false,
+            is_folded: false,
+            hides_output: false,
+            is_closed: false,
+            problems: Vec::new(),
+            marks: None,
+            cursor: 0,
+            focus: cx.focus_handle(),
+        }
+    }
+
+    pub fn source(&self, cx: &App) -> String {
+        match &self.editor {
+            Some(editor) => editor.read(cx).text().to_string(),
+            None => self.text.clone(),
+        }
+    }
+
+    fn step(&self, cx: &App) -> Step {
+        Step {
+            cell: self.id,
+            kind: self.kind,
+            source: self.source(cx),
+        }
+    }
+
+    fn mark_stale(&mut self) {
+        if let Some(output) = &mut self.output {
+            output.stale = true;
+        }
+    }
+}
+
+pub struct NotebookView {
+    path: PathBuf,
+    /// What the file has beside its cells.
+    file: Notebook,
+    is_cpp: bool,
+    cells: Vec<Cell>,
+    next: u64,
+    /// The cell that commands work on.
+    active: u64,
+    removed: Vec<(usize, Cell)>,
+    /// What the cells ran so far, for Free mode.
+    session: Session,
+    /// What the last run of the other mode consisted of.
+    last_run: Vec<Step>,
+    run: Option<Run>,
+    /// Where people type for the program.
+    input: Entity<InputState>,
+    /// The cells that aren't inside a closed chapter, and the list that draws them.
+    visible: Vec<u64>,
+    list: ListState,
+    /// The cell that gets the keyboard once it is drawn.
+    wants_focus: Option<u64>,
+    /// The same for the field of the running program.
+    wants_input: bool,
+    focus: FocusHandle,
+    finder: Finder,
+    /// The code is another than the one that was built last.
+    is_code_changed: bool,
+}
+
+impl EventEmitter<NotebookEvent> for NotebookView {}
+
+impl Focusable for NotebookView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl NotebookView {
+    pub fn new(path: &Path, file: Notebook, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("Type for the program, then press Enter")
+        });
+        cx.subscribe_in(&input, window, |this, _, event, window, cx| {
+            if let InputEvent::PressEnter { .. } = event {
+                this.send_line(window, cx);
+            }
+        })
+        .detach();
+        let mut this = Self {
+            path: path.to_owned(),
+            is_cpp: file.is_cpp(path),
+            file: Notebook::default(),
+            cells: Vec::new(),
+            next: 1,
+            active: 0,
+            removed: Vec::new(),
+            session: Session::default(),
+            last_run: Vec::new(),
+            run: None,
+            input,
+            visible: Vec::new(),
+            list: ListState::new(0, ListAlignment::Top, BEYOND),
+            wants_focus: None,
+            wants_input: false,
+            focus: cx.focus_handle(),
+            finder: Finder::new(window, cx),
+            is_code_changed: false,
+        };
+        this.load(file, cx);
+        this
+    }
+
+    /// Takes the cells of another text of the file. Cells that stay the same keep
+    /// their editor, and so their cursor and what can be undone.
+    pub fn load(&mut self, mut file: Notebook, cx: &mut Context<Self>) {
+        let place = self.index_of(self.active);
+        let old = std::mem::take(&mut self.cells).into_iter();
+        let mut old: VecDeque<_> = old.map(|cell| (cell.source(cx), cell)).collect();
+        let mut cells = Vec::new();
+        for cell in std::mem::take(&mut file.cells) {
+            let known = old
+                .iter()
+                .position(|(source, old)| old.kind == cell.kind && *source == cell.source);
+            let known = known.and_then(|at| old.drain(..=at).next_back());
+            cells.push(match known {
+                Some((_, mut known)) => {
+                    known.output = cell.output;
+                    known.shown = None;
+                    known.is_fresh = false;
+                    known
+                }
+                None => {
+                    self.next += 1;
+                    Cell::new(self.next, cell, cx)
+                }
+            });
+        }
+        self.cells = cells;
+        self.file = file;
+        self.is_cpp = self.file.is_cpp(&self.path);
+        let place = self.index_of(self.active).or(place).unwrap_or(0);
+        self.active = self
+            .cells
+            .get(place)
+            .or(self.cells.last())
+            .map_or(0, |cell| cell.id);
+        self.arrange(cx);
+        cx.notify();
+    }
+
+    /// What the file consists of now.
+    pub fn text(&self, cx: &App) -> String {
+        let mut file = self.file.clone();
+        file.cells = self
+            .cells
+            .iter()
+            .map(|cell| file::Cell {
+                kind: cell.kind,
+                source: cell.source(cx),
+                output: cell.output.clone(),
+            })
+            .collect();
+        file.write()
+    }
+
+    pub fn is_cpp(&self) -> bool {
+        self.is_cpp
+    }
+
+    /// The file has another name, which can make it a notebook of the other language.
+    pub fn moved(&mut self, path: &Path, cx: &mut Context<Self>) {
+        self.path = path.to_owned();
+        let is_cpp = self.file.is_cpp(path);
+        if is_cpp != self.is_cpp {
+            self.is_cpp = is_cpp;
+            for cell in &mut self.cells {
+                cell.text = cell.source(cx);
+                cell.editor = None;
+                cell.mark_stale();
+            }
+            self.forget_session(cx);
+        }
+        cx.notify();
+    }
+
+    fn index_of(&self, id: u64) -> Option<usize> {
+        self.cells.iter().position(|cell| cell.id == id)
+    }
+
+    /// The place of the cell that commands work on.
+    fn at(&self) -> usize {
+        self.index_of(self.active).unwrap_or(0)
+    }
+
+    /// Where the cursor is, for commands that work on text.
+    pub fn editor(&self, cx: &App) -> Option<Entity<EditorState>> {
+        let cell = self.cells.get(self.index_of(self.active)?)?;
+        let is_seen = !self.is_rendered(cell) && !cell.is_folded;
+        let editor = cell.editor.clone().filter(|_| is_seen)?;
+        // Reading it here also makes sure that it still exists.
+        let _ = editor.read(cx);
+        Some(editor)
+    }
+
+    /// Such as "Cell 3", for the status bar.
+    pub fn place(&self) -> String {
+        format!("Cell {} of {}", self.at() + 1, self.cells.len())
+    }
+
+    fn language(&self, kind: Kind) -> &'static str {
+        match kind {
+            Kind::Markdown => "markdown",
+            _ if self.is_cpp => "cpp",
+            _ => "c",
+        }
+    }
+
+    /// Markdown shows as a page unless someone changes it. An empty cell would show
+    /// nothing.
+    fn is_rendered(&self, cell: &Cell) -> bool {
+        cell.kind == Kind::Markdown && !cell.is_edited
+    }
+
+    fn make_editor(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<EditorState> {
+        if let Some(editor) = &self.cells[index].editor {
+            return editor.clone();
+        }
+        let (kind, id) = (self.cells[index].kind, self.cells[index].id);
+        let text = std::mem::take(&mut self.cells[index].text);
+        let language = self.language(kind);
+        let options = settings(cx).editor.clone();
+        let tabs = document::tabs(&text, cx);
+        let editor = cx.new(|cx| {
+            EditorState::new(window, cx)
+                .language(language)
+                .line_number(options.line_numbers && kind != Kind::Markdown)
+                .soft_wrap(options.wrap || kind == Kind::Markdown)
+                .indent_guides(options.indent_guides)
+                .show_whitespaces(options.show_spaces)
+                .folding(false)
+                // `finding.rs` looks through all cells.
+                .searchable(false)
+                .active_line_only_when_focused(true)
+                .scroll_beyond_last_line(Some(0))
+                .tab_size(tabs)
+                .default_value(text)
+        });
+        let changes = cx.subscribe_in(&editor, window, move |this, _, event, _, cx| match event {
+            InputEvent::Change => this.typed(id, cx),
+            InputEvent::Focus => this.choose(id, cx),
+            InputEvent::Blur => cx.emit(NotebookEvent::Left),
+            InputEvent::PressEnter { .. } => {}
+        });
+        let marks = editor.update(cx, |editor, cx| {
+            editor.create_range_decorations_collection(Vec::new(), cx)
+        });
+        cx.observe_in(&editor, window, move |this, editor, window, cx| {
+            let cursor = editor.read(cx).cursor();
+            let cell = this.index_of(id).map(|index| &mut this.cells[index]);
+            if let Some(cell) = cell.filter(|cell| cell.cursor != cursor) {
+                cell.cursor = cursor;
+                if editor.focus_handle(cx).is_focused(window) {
+                    this.show_cursor(id, window, cx);
+                }
+            }
+            // The position of the cursor is shown elsewhere in the window.
+            cx.notify();
+        })
+        .detach();
+        let cell = &mut self.cells[index];
+        cell.editor = Some(editor.clone());
+        cell._changes = Some(changes);
+        cell.marks = Some(marks);
+        if self.finder.is_open() {
+            self.mark_matches(cx);
+        }
+        self.show_marks(index, cx);
+        editor
+    }
+
+    pub fn apply_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let options = settings(cx).editor.clone();
+        for cell in &self.cells {
+            let Some(editor) = &cell.editor else { continue };
+            let tabs = document::tabs(&cell.source(cx), cx);
+            let is_markdown = cell.kind == Kind::Markdown;
+            editor.update(cx, |editor, cx| {
+                editor.set_line_number(options.line_numbers && !is_markdown, window, cx);
+                editor.set_soft_wrap(options.wrap || is_markdown, window, cx);
+                editor.set_indent_guides(options.indent_guides, window, cx);
+                editor.set_show_whitespaces(options.show_spaces, window, cx);
+                editor.set_tab_size(tabs, cx);
+            });
+        }
+        cx.notify();
+    }
+
+    fn choose(&mut self, id: u64, cx: &mut Context<Self>) {
+        if self.active != id {
+            self.active = id;
+            cx.notify();
+        }
+    }
+
+    /// Gives the keyboard to the chosen cell.
+    pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.wants_focus = Some(self.active);
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// Goes to a cell, out of closed chapters.
+    fn go_to(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(id) = self.cells.get(index).map(|cell| cell.id) else {
+            return;
+        };
+        for around in self.chapters(cx)[index].hidden_by.clone() {
+            self.cells[around].is_closed = false;
+        }
+        self.cells[index].is_folded = false;
+        self.active = id;
+        self.wants_focus = Some(id);
+        self.arrange(cx);
+        self.reveal(id);
+        cx.notify();
+    }
+
+    /// Scrolls until the line of the cursor is on the screen: a cell can be longer.
+    fn show_cursor(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        // A cell that just got its editor must be drawn first.
+        cx.on_next_frame(window, move |_, window, cx| {
+            cx.notify();
+            cx.on_next_frame(window, move |this, _, cx| {
+                let cell = this.index_of(id).map(|index| &this.cells[index]);
+                let Some(editor) = cell.and_then(|cell| cell.editor.as_ref()) else {
+                    return;
+                };
+                let editor = editor.read(cx);
+                let Some(high) = editor.line_height() else {
+                    return;
+                };
+                let map = editor.display_map();
+                let row = map.offset_to_display_row(editor.cursor(), false);
+                let top = editor.input_bounds().top() + high * row as f32;
+                let seen = this.list.viewport_bounds();
+                // A line stays in view above and below the cursor.
+                let above = top - high - seen.top();
+                let below = top + high * 3. - seen.bottom();
+                if above < px(0.) {
+                    this.list.scroll_by(above);
+                } else if below > px(0.) {
+                    this.list.scroll_by(below);
+                } else {
+                    return;
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    /// Scrolls until the cell is on the screen.
+    fn reveal(&self, id: u64) {
+        let Some(row) = self.visible.iter().position(|&shown| shown == id) else {
+            return;
+        };
+        if self.list.bounds_for_item(row).is_some() {
+            self.list.scroll_to_reveal_item(row);
+        } else {
+            // It was never drawn, so nobody knows how far away it is.
+            self.list.scroll_to(ListOffset {
+                item_ix: row,
+                offset_in_item: px(0.),
+            });
+        }
+    }
+
+    /// Goes to a line that a message is about. Both count from 1.
+    pub fn go_to_line(
+        &mut self,
+        cell: usize,
+        line: u32,
+        column: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(index) = cell.checked_sub(1).filter(|&at| at < self.cells.len()) else {
+            return;
+        };
+        self.cells[index].is_edited |= self.cells[index].kind == Kind::Markdown;
+        self.go_to(index, cx);
+        let editor = self.make_editor(index, window, cx);
+        document::put_cursor(&editor, line, column, window, cx);
+        cx.notify();
+    }
+
+    fn chapters(&self, cx: &App) -> Vec<chapters::Place> {
+        // Only text of Markdown matters here, and copying code would take time.
+        let texts: Vec<_> = self
+            .cells
+            .iter()
+            .map(|cell| match cell.kind {
+                Kind::Markdown => cell.source(cx),
+                _ => String::new(),
+            })
+            .collect();
+        let cells = self.cells.iter().zip(&texts);
+        chapters::places(cells.map(|(cell, text)| (cell.kind, text.as_str(), cell.is_closed)))
+    }
+
+    /// Brings the list up to date after cells came, went or moved, without losing the
+    /// place where someone is reading.
+    fn arrange(&mut self, cx: &App) {
+        let places = self.chapters(cx);
+        let cells = self.cells.iter().zip(places);
+        let visible: Vec<_> = cells
+            .filter(|(_, place)| place.hidden_by.is_empty())
+            .map(|(cell, _)| cell.id)
+            .collect();
+        // The last row has the buttons for new cells.
+        if self.list.item_count() == 0 {
+            self.list.reset(1);
+        }
+        let old = &self.visible;
+        let same = |(a, b): &(&u64, &u64)| a == b;
+        let start = old.iter().zip(&visible).take_while(same).count();
+        let most = old.len().min(visible.len()) - start;
+        let ends = old.iter().rev().zip(visible.iter().rev());
+        let end = ends.take(most).take_while(same).count();
+        let new = &visible[start..visible.len() - end];
+        let cells = new.iter().map(|&id| self.index_of(id));
+        let handles = cells.map(|cell| Some(self.cells[cell?].focus.clone()));
+        self.list.splice_focusable(start..old.len() - end, handles);
+        self.visible = visible;
+    }
+
+    /// The text of a cell changed.
+    fn typed(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some(index) = self.index_of(id) else {
+            return;
+        };
+        if let Some(run) = &mut self.run {
+            run.is_busy_elsewhere = true;
+        }
+        if self.cells[index].kind.runs() {
+            self.outdate(index);
+        } else {
+            self.arrange(cx);
+        }
+        self.changed(cx);
+    }
+
+    /// What a cell showed isn't what its code shows now. From top to bottom, the same
+    /// is true for everything below it.
+    fn outdate(&mut self, index: usize) {
+        match self.file.execution_mode {
+            Mode::Free => {
+                if let Some(cell) = self.cells.get_mut(index) {
+                    cell.mark_stale();
+                }
+            }
+            Mode::TopToBottom => self.cells.iter_mut().skip(index).for_each(Cell::mark_stale),
+        }
+    }
+
+    /// The same when the order of the cells changed, which only matters from top to
+    /// bottom.
+    fn outdate_order(&mut self, index: usize) {
+        if self.file.execution_mode == Mode::TopToBottom {
+            self.outdate(index);
+        }
+    }
+
+    /// Someone changed the notebook.
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.is_code_changed = true;
+        self.find(cx);
+        self.has_other_text(cx);
+    }
+
+    fn has_other_text(&mut self, cx: &mut Context<Self>) {
+        cx.emit(NotebookEvent::Changed);
+        cx.notify();
+    }
+
+    pub fn is_code_changed(&self) -> bool {
+        self.is_code_changed
+    }
+
+    /// Adds a cell and goes there.
+    fn insert(&mut self, at: usize, kind: Kind, source: String, cx: &mut Context<Self>) {
+        if self.cells.len() >= MOST_CELLS {
+            let words = format!("A notebook can have up to {MOST_CELLS} cells.");
+            return cx.emit(NotebookEvent::Say(words));
+        }
+        self.next += 1;
+        let mut cell = Cell::new(self.next, file::Cell::new(kind, source), cx);
+        cell.is_edited = kind == Kind::Markdown;
+        let at = at.min(self.cells.len());
+        self.cells.insert(at, cell);
+        if kind.runs() {
+            self.outdate_order(at + 1);
+        }
+        self.go_to(at, cx);
+        self.changed(cx);
+    }
+
+    /// Adds a cell below the chosen one.
+    pub fn add(&mut self, kind: Kind, cx: &mut Context<Self>) {
+        self.insert(self.at() + 1, kind, String::new(), cx);
+    }
+
+    pub fn duplicate(&mut self, cx: &mut Context<Self>) {
+        let at = self.at();
+        if let Some(cell) = self.cells.get(at) {
+            self.insert(at + 1, cell.kind, cell.source(cx), cx);
+        }
+    }
+
+    pub fn move_cell(&mut self, down: bool, cx: &mut Context<Self>) {
+        let from = self.at();
+        let to = if down { from + 1 } else { from.wrapping_sub(1) };
+        if to >= self.cells.len() || from >= self.cells.len() {
+            return;
+        }
+        self.cells.swap(from, to);
+        self.outdate_order(from.min(to));
+        self.go_to(to, cx);
+        self.changed(cx);
+    }
+
+    pub fn remove(&mut self, cx: &mut Context<Self>) {
+        let at = self.at();
+        if at >= self.cells.len() {
+            return;
+        }
+        let cell = self.cells.remove(at);
+        let runs = cell.kind.runs();
+        self.removed.push((at, cell));
+        if self.cells.is_empty() {
+            self.next += 1;
+            let empty = file::Cell::new(Kind::Code, "");
+            self.cells.push(Cell::new(self.next, empty, cx));
+        }
+        if runs {
+            self.outdate_order(at);
+        }
+        self.go_to(at.min(self.cells.len() - 1), cx);
+        self.changed(cx);
+    }
+
+    /// Brings the cell back that was removed last.
+    pub fn restore(&mut self, cx: &mut Context<Self>) {
+        let Some((at, cell)) = self.removed.pop() else {
+            return;
+        };
+        let runs = cell.kind.runs();
+        let at = at.min(self.cells.len());
+        self.cells.insert(at, cell);
+        if runs {
+            self.outdate_order(at + 1);
+        }
+        self.go_to(at, cx);
+        self.changed(cx);
+    }
+
+    fn convert(&mut self, kind: Kind, cx: &mut Context<Self>) {
+        let at = self.at();
+        let Some(cell) = self.cells.get_mut(at) else {
+            return;
+        };
+        if cell.kind == kind {
+            return;
+        }
+        cell.text = cell.source(cx);
+        cell.editor = None;
+        cell.kind = kind;
+        cell.output = None;
+        cell.shown = None;
+        cell.problems.clear();
+        cell.is_folded = false;
+        cell.is_closed = false;
+        cell.is_edited = kind == Kind::Markdown;
+        self.outdate_order(at + 1);
+        self.go_to(at, cx);
+        self.changed(cx);
+    }
+
+    /// Shows a Markdown cell as a page, or its text.
+    fn edit_markdown(&mut self, id: u64, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.index_of(id) else {
+            return;
+        };
+        self.cells[index].is_edited = on;
+        self.active = id;
+        if on {
+            self.go_to(index, cx);
+        } else {
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    fn fold(&mut self, id: u64, cx: &mut Context<Self>) {
+        if let Some(index) = self.index_of(id) {
+            self.cells[index].is_folded ^= true;
+            self.active = id;
+            cx.notify();
+        }
+    }
+
+    fn close_chapter(&mut self, id: u64, cx: &mut Context<Self>) {
+        if let Some(index) = self.index_of(id) {
+            self.cells[index].is_closed ^= true;
+            self.active = id;
+            self.arrange(cx);
+            cx.notify();
+        }
+    }
+
+    fn clear_output(&mut self, id: u64, cx: &mut Context<Self>) {
+        if let Some(index) = self.index_of(id) {
+            self.cells[index].output = None;
+            self.cells[index].shown = None;
+            self.changed(cx);
+        }
+    }
+
+    pub fn clear_outputs(&mut self, cx: &mut Context<Self>) {
+        for cell in &mut self.cells {
+            cell.output = None;
+            cell.shown = None;
+        }
+        self.changed(cx);
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.file.execution_mode
+    }
+
+    pub fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        if self.is_busy() || self.file.execution_mode == mode {
+            return;
+        }
+        self.file.execution_mode = mode;
+        self.restart(cx);
+        self.changed(cx);
+    }
+
+    /// Forgets the variables. The outputs stay, marked as old.
+    pub fn restart(&mut self, cx: &mut Context<Self>) {
+        if self.is_busy() {
+            return;
+        }
+        self.cells.iter_mut().for_each(Cell::mark_stale);
+        self.forget_session(cx);
+        self.changed(cx);
+    }
+
+    fn forget_session(&mut self, cx: &mut Context<Self>) {
+        self.session = Session::default();
+        self.last_run.clear();
+        self.run = None;
+        cx.notify();
+    }
+
+    /// Runs the chosen cell, or shows it as a page. With `goes_on`, the next cell is
+    /// chosen after that.
+    pub fn run_chosen(&mut self, goes_on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let at = self.at();
+        let Some(cell) = self.cells.get(at) else {
+            return;
+        };
+        if cell.kind == Kind::Markdown {
+            self.edit_markdown(cell.id, false, window, cx);
+        } else if self.is_busy() {
+            return;
+        } else {
+            cx.emit(NotebookEvent::Run(Which::One(at)));
+        }
+        if !goes_on {
+            return;
+        }
+        match self.cells.get(at + 1) {
+            None => self.insert(at + 1, Kind::Code, String::new(), cx),
+            // A page has no cursor, but it can still be the chosen cell.
+            Some(_) => self.go_to(at + 1, cx),
+        }
+    }
+
+    pub fn run_through(&mut self, cx: &mut Context<Self>) {
+        if !self.is_busy() {
+            cx.emit(NotebookEvent::Run(Which::Through(self.at())));
+        }
+    }
+
+    /// Goes to the cell above or below, for the arrow keys at the edge of a cell.
+    fn step_out(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let row = self.visible.iter().position(|&id| id == self.active);
+        let next = match (row, down) {
+            (Some(row), true) => self.visible.get(row + 1),
+            (Some(row), false) => row.checked_sub(1).and_then(|row| self.visible.get(row)),
+            (None, _) => None,
+        };
+        let Some(index) = next.and_then(|&id| self.index_of(id)) else {
+            return false;
+        };
+        let was_folded = self.cells[index].is_folded;
+        self.go_to(index, cx);
+        self.cells[index].is_folded = was_folded;
+        if !self.is_rendered(&self.cells[index]) && !was_folded {
+            let editor = self.make_editor(index, window, cx);
+            editor.update(cx, |editor, cx| {
+                let end = if down { 0 } else { editor.text().len() };
+                editor.set_selected_range(end..end, cx);
+            });
+        }
+        true
+    }
+
+    /// Marks what the compiler said in the cells.
+    pub fn set_problems(&mut self, problems: &[Diagnostic], cx: &mut Context<Self>) {
+        for index in 0..self.cells.len() {
+            let name = PathBuf::from(running::cell_name(index, self.is_cpp));
+            let of_cell = problems.iter().filter(|problem| {
+                problem.file.file_name() == Some(name.as_os_str()) && problem.line > 0
+            });
+            let of_cell: Vec<_> = of_cell.cloned().collect();
+            if of_cell != self.cells[index].problems {
+                self.cells[index].problems = of_cell;
+                self.show_marks(index, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn show_marks(&mut self, index: usize, cx: &mut Context<Self>) {
+        let cell = &self.cells[index];
+        if let Some(editor) = &cell.editor {
+            document::show_marks(editor, &cell.problems, cx);
+        }
+    }
+}

@@ -1164,6 +1164,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-cells"
+version = "0.1.0"
+dependencies = [
+ "clover-toolchain",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "clover-debug"
 version = "0.1.0"
 dependencies = [
@@ -1215,6 +1225,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "clover-cells",
  "clover-debug",
  "clover-git",
  "clover-github",

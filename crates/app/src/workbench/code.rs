@@ -142,7 +142,11 @@ impl Workbench {
         };
         let ours = self.problems(cx).into_iter();
         let ours: Vec<_> = ours
-            .filter(|problem| problem.file == path && problem.line > 0)
+            .filter(|problem| {
+                // A message about a cell names it inside of its notebook.
+                let is_here = problem.file == path || problem.file.parent() == Some(path);
+                is_here && problem.line > 0
+            })
             .collect();
         document.update(cx, |document, cx| document.set_problems(ours, cx));
     }
@@ -183,6 +187,11 @@ impl Workbench {
         String,
     )> {
         let document = self.active_document()?;
+        if document.read(cx).notebook().is_some() {
+            let words = "This doesn't work in notebooks yet, only in source files.";
+            tell(words, window, cx);
+            return None;
+        }
         let (path, editor) = {
             let document = document.read(cx);
             (document.path.clone(), document.editor()?.clone())

@@ -10,7 +10,6 @@ use gpui_kit::{prelude::*, *};
 use super::commands::menus;
 use super::run::State;
 use super::{Panel, Side, Workbench, is_on};
-use crate::document::Content;
 use crate::look::{c, look, u};
 use crate::preferences::{Do, settings, shortcut};
 use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
@@ -101,7 +100,7 @@ impl Workbench {
 
     fn render_run(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
-        let button = if self.runner.is_building() || self.running_program(cx).is_some() {
+        let button = if self.runner.is_building() || self.is_running(cx) {
             let words = if self.runner.is_building() {
                 "Building"
             } else {
@@ -261,16 +260,26 @@ impl Workbench {
         let mut file = row().gap(u(16.));
         if let Some(document) = self.active_document() {
             let document = document.read(cx);
-            if let Content::Text(editor) = &document.content {
+            let cell = document.notebook().map(|view| view.read(cx).place());
+            file = file.children(cell.map(word));
+            if let Some(editor) = document.editor_in_use(cx) {
                 let editor = editor.read(cx);
                 let position = editor.cursor_position();
-                let tabs = document.tabs;
+                let tabs = match document.notebook() {
+                    // Its file is indented in another way than its cells.
+                    Some(_) => crate::document::tabs(&editor.text().to_string(), cx),
+                    None => document.tabs,
+                };
                 let kind = if tabs.hard_tabs { "Tabs" } else { "Spaces" };
                 let indentation = format!("{kind}: {}", tabs.tab_size);
                 let options = &settings(cx).build.options;
                 let language = match document.language {
                     "c" => options.c_standard.label(),
                     "cpp" => options.cpp_standard.label(),
+                    "notebook" if document.path.extension().is_some_and(|it| it == "ccnb") => {
+                        options.c_standard.label()
+                    }
+                    "notebook" => options.cpp_standard.label(),
                     "cmake" => "CMake",
                     "make" => "Makefile",
                     "json" => "JSON",

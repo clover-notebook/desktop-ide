@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use clover_cells::file::{Notebook, is_notebook};
+use clover_cells::plan::Which;
 use clover_language::format::same_letter;
 use clover_settings::settings::AutoSave;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
@@ -19,6 +21,7 @@ use gpui_kit::component::input::{EditorState, InputEvent, Position, Rope, RopeEx
 use gpui_kit::{prelude::*, *};
 
 use crate::edits::{self, Edit, Indentation};
+use crate::notebook::{NotebookEvent, NotebookView, cell_number};
 use crate::places;
 use crate::preferences::settings;
 
@@ -49,6 +52,7 @@ impl Stores {
 
 pub enum Content {
     Text(Entity<EditorState>),
+    Notebook(Entity<NotebookView>),
     Image,
     /// Something else, with its size.
     Other(u64),
@@ -69,6 +73,10 @@ pub enum DocumentEvent {
     SaveFailed(SaveError),
     /// Unsaved text is only in this window: a crash would lose it.
     KeepFailed(String),
+    /// Someone wants cells of this notebook to run.
+    Run(Which),
+    /// A message for the user.
+    Say(String),
 }
 
 /// What is on the disk, shared with the thread that writes.
@@ -89,6 +97,8 @@ pub struct Document {
     pub language: &'static str,
     pub tabs: TabSize,
     pub problems: Vec<Diagnostic>,
+    /// Why a notebook only shows as text.
+    pub notice: Option<String>,
     saved: Rope,
     disk: Arc<Mutex<OnDisk>>,
     saves: u64,
@@ -211,6 +221,7 @@ impl Document {
             language: "text",
             tabs: TabSize::default(),
             problems: Vec::new(),
+            notice: None,
             saved: Rope::default(),
             disk: Arc::new(Mutex::new(disk)),
             saves: 0,
@@ -221,6 +232,18 @@ impl Document {
     }
 
     fn set_up(&mut self, source: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.notice = None;
+        if is_notebook(&self.path) {
+            // A new notebook has no text yet.
+            let read = match source.trim() {
+                "" => Ok(Notebook::default()),
+                _ => Notebook::read(&source),
+            };
+            match read {
+                Ok(notebook) => return self.set_up_notebook(notebook, window, cx),
+                Err(problem) => self.notice = Some(problem),
+            }
+        }
         self.language = language_name(&self.path, &source);
         self.saved = Rope::from(source.as_str());
         let tabs = tabs(&source, cx);
@@ -253,11 +276,27 @@ impl Document {
         self.content = Content::Text(state);
     }
 
+    fn set_up_notebook(&mut self, notebook: Notebook, window: &mut Window, cx: &mut Context<Self>) {
+        self.language = "notebook";
+        let path = self.path.clone();
+        let view = cx.new(|cx| NotebookView::new(&path, notebook, window, cx));
+        self.saved = Rope::from(view.read(cx).text(cx).as_str());
+        self._changes = Some(cx.subscribe(&view, |this, _, event, cx| match event {
+            NotebookEvent::Changed => this.on_change(cx),
+            NotebookEvent::Left if settings(cx).files.auto_save == AutoSave::WhenLeaving => {
+                this.save_by_itself(cx);
+            }
+            NotebookEvent::Left => {}
+            NotebookEvent::Run(which) => cx.emit(DocumentEvent::Run(*which)),
+            NotebookEvent::Say(words) => cx.emit(DocumentEvent::Say(words.clone())),
+        }));
+        cx.observe(&view, |_, _, cx| cx.notify()).detach();
+        self.content = Content::Notebook(view);
+    }
+
     fn recover(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        if let Content::Text(editor) = &self.content {
-            editor.update(cx, |editor, cx| editor.replace_all(text, window, cx));
-            self.on_change(cx);
-        }
+        self.put(text, |_, _, _| 0, window, cx);
+        self.on_change(cx);
     }
 
     pub fn name(&self) -> String {
@@ -275,10 +314,46 @@ impl Document {
         }
     }
 
+    /// Whether the last change was in the code. New results of a notebook aren't.
+    pub fn is_code_changed(&self, cx: &App) -> bool {
+        self.notebook()
+            .is_none_or(|view| view.read(cx).is_code_changed())
+    }
+
+    pub fn notebook(&self) -> Option<&Entity<NotebookView>> {
+        match &self.content {
+            Content::Notebook(view) => Some(view),
+            _ => None,
+        }
+    }
+
+    /// Where the cursor is: the editor of the file, or of the chosen cell.
+    pub fn editor_in_use(&self, cx: &App) -> Option<Entity<EditorState>> {
+        match &self.content {
+            Content::Notebook(view) => view.read(cx).editor(cx),
+            _ => self.editor().cloned(),
+        }
+    }
+
+    /// Whether it has text that can be saved.
+    fn has_text(&self) -> bool {
+        matches!(self.content, Content::Text(_) | Content::Notebook(_))
+    }
+
     pub fn source(&self, cx: &App) -> String {
-        self.editor()
-            .map(|editor| editor.read(cx).text().to_string())
-            .unwrap_or_default()
+        match &self.content {
+            Content::Text(editor) => editor.read(cx).text().to_string(),
+            Content::Notebook(view) => view.read(cx).text(cx),
+            _ => String::new(),
+        }
+    }
+
+    fn is_changed(&self, cx: &App) -> bool {
+        match &self.content {
+            Content::Text(editor) => *editor.read(cx).text() != self.saved,
+            Content::Notebook(view) => self.saved != *view.read(cx).text(cx).as_str(),
+            _ => false,
+        }
     }
 
     /// What saving would write.
@@ -288,6 +363,9 @@ impl Document {
 
     /// Takes over settings that changed.
     pub fn apply_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.notebook().cloned() {
+            return view.update(cx, |view, cx| view.apply_settings(window, cx));
+        }
         let settings = settings(cx).editor.clone();
         let Some(editor) = self.editor().cloned() else {
             return;
@@ -304,11 +382,22 @@ impl Document {
     }
 
     fn on_change(&mut self, cx: &mut Context<Self>) {
-        let Some(editor) = self.editor() else { return };
-        self.dirty = *editor.read(cx).text() != self.saved;
+        if !self.has_text() {
+            return;
+        }
+        // Making the text of a notebook takes a moment, so that waits until nobody
+        // types.
+        self.dirty = self.notebook().is_some() || self.is_changed(cx);
         self.keeping = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(KEEP_AFTER).await;
-            let kept = this.update(cx, |this, cx| this.keep(cx));
+            let kept = this.update(cx, |this, cx| {
+                let is_changed = this.is_changed(cx);
+                if this.dirty != is_changed {
+                    this.dirty = is_changed;
+                    cx.notify();
+                }
+                this.keep(cx)
+            });
             if let Ok(work) = kept {
                 let done = work.await;
                 let _ = this.update(cx, |_, cx| tell_if_failed(done, cx));
@@ -368,13 +457,14 @@ impl Document {
             cx.emit(DocumentEvent::SaveFailed(SaveError::Untitled));
             return Task::ready(false);
         }
-        let Some(editor) = self.editor() else {
-            return Task::ready(true);
-        };
-        if !self.dirty && !over {
+        if !self.has_text() || (!self.dirty && !over) {
             return Task::ready(true);
         }
-        let text = editor.read(cx).text().clone();
+        let text = match &self.content {
+            // It shares its parts, so this is no copy.
+            Content::Text(editor) => editor.read(cx).text().clone(),
+            _ => Rope::from(self.source(cx).as_str()),
+        };
         self.saves += 1;
         let number = self.saves;
         let (path, format, disk) = (self.path.clone(), self.format.clone(), self.disk.clone());
@@ -409,8 +499,7 @@ impl Document {
                 match done {
                     Ok(()) => {
                         this.saved = text;
-                        let now = this.editor().map(|editor| editor.read(cx).text());
-                        this.dirty = now.is_some_and(|now| *now != this.saved);
+                        this.dirty = this.is_changed(cx);
                         this.keep(cx).detach();
                         cx.emit(DocumentEvent::Saved);
                     }
@@ -439,9 +528,15 @@ impl Document {
     /// The file has another name now.
     pub fn moved(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.path = path;
+        if let Some(view) = self.notebook().filter(|_| is_notebook(&self.path)) {
+            let path = self.path.clone();
+            view.clone().update(cx, |view, cx| view.moved(&path, cx));
+            return cx.notify();
+        }
         let source = self.source(cx);
         let language = language_name(&self.path, &source);
-        if language != self.language && self.editor().is_some() {
+        let is_other = language != self.language || is_notebook(&self.path);
+        if is_other && self.has_text() {
             // The colors belong to the editor, so a new one takes over the text.
             let (saved, dirty) = (self.saved.clone(), self.dirty);
             self.set_up(source, window, cx);
@@ -519,6 +614,13 @@ impl Document {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(view) = self.notebook().cloned() {
+            match Notebook::read(&text) {
+                Ok(notebook) => view.update(cx, |view, cx| view.load(notebook, cx)),
+                Err(problem) => return cx.emit(DocumentEvent::Say(problem)),
+            }
+            return self.on_change(cx);
+        }
         if let Some(editor) = self.editor().cloned() {
             editor.update(cx, |editor, cx| {
                 let before = editor.text().to_string();
@@ -533,6 +635,20 @@ impl Document {
 
     fn replace(&mut self, source: String, window: &mut Window, cx: &mut Context<Self>) {
         self.saved = Rope::from(source.as_str());
+        if is_notebook(&self.path) {
+            self.dirty = false;
+            cx.notify();
+            match (self.notebook().cloned(), Notebook::read(&source)) {
+                (Some(view), Ok(notebook)) => {
+                    view.update(cx, |view, cx| view.load(notebook, cx));
+                    self.saved = Rope::from(view.read(cx).text(cx).as_str());
+                    return;
+                }
+                // Only one of both is a notebook that can be read.
+                (Some(_), Err(_)) | (None, Ok(_)) => return self.set_up(source, window, cx),
+                (None, Err(_)) => {}
+            }
+        }
         if let Some(editor) = self.editor().cloned() {
             editor.update(cx, |editor, cx| {
                 let (cursor, scroll) = (editor.selected_range(), editor.scroll_offset());
@@ -552,10 +668,10 @@ impl Document {
         cx: &mut Context<Self>,
         make: impl FnOnce(&str, std::ops::Range<usize>) -> Option<Edit>,
     ) {
-        let Some(editor) = self.editor().cloned() else {
+        let Some(editor) = self.editor_in_use(cx) else {
             return;
         };
-        let source = self.source(cx);
+        let source = editor.read(cx).text().to_string();
         let selection = editor.read(cx).selected_range();
         let Some(edit) = make(&source, selection) else {
             return;
@@ -589,19 +705,11 @@ impl Document {
         if self.problems.is_empty() && problems.is_empty() {
             return;
         }
-        if let Some(editor) = self.editor().cloned() {
-            editor.update(cx, |editor, cx| {
-                let text = editor.text().clone();
-                let marks: Vec<_> = problems
-                    .iter()
-                    .map(|problem| mark(problem, &text))
-                    .collect();
-                if let Some(shown) = editor.diagnostics_mut() {
-                    shown.reset(&text);
-                    shown.extend(marks);
-                }
-                cx.notify();
-            });
+        if let Some(view) = self.notebook().cloned() {
+            view.update(cx, |view, cx| view.set_problems(&problems, cx));
+        }
+        if let Some(editor) = self.editor() {
+            show_marks(editor, &problems, cx);
         }
         self.problems = problems;
         cx.notify();
@@ -609,14 +717,58 @@ impl Document {
 
     /// Goes to a place, counted from 1 with bytes, as compilers do.
     pub fn go_to(&self, line: u32, column: u32, window: &mut Window, cx: &mut App) {
-        if let Some(editor) = self.editor() {
-            editor.update(cx, |editor, cx| {
-                let offset = offset_of(editor.text(), line, column);
-                let position = editor.text().offset_to_position(offset);
-                editor.set_cursor_position(position, window, cx);
+        if let Some(editor) = self.editor_in_use(cx) {
+            put_cursor(&editor, line, column, window, cx);
+        }
+    }
+
+    /// Goes to a place in a cell, which has a name such as `cell-3.c`.
+    pub fn go_to_cell(
+        &self,
+        name: &str,
+        line: u32,
+        column: u32,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(view) = self.notebook()
+            && let Some(cell) = cell_number(name)
+        {
+            view.update(cx, |view, cx| {
+                view.go_to_line(cell, line, column, window, cx);
             });
         }
     }
+}
+
+pub fn put_cursor(
+    editor: &Entity<EditorState>,
+    line: u32,
+    column: u32,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    editor.update(cx, |editor, cx| {
+        let offset = offset_of(editor.text(), line, column);
+        let position = editor.text().offset_to_position(offset);
+        editor.set_cursor_position(position, window, cx);
+    });
+}
+
+/// Underlines what the compiler said something about.
+pub fn show_marks(editor: &Entity<EditorState>, problems: &[Diagnostic], cx: &mut App) {
+    editor.update(cx, |editor, cx| {
+        let text = editor.text().clone();
+        let marks: Vec<_> = problems
+            .iter()
+            .map(|problem| mark(problem, &text))
+            .collect();
+        if let Some(shown) = editor.diagnostics_mut() {
+            shown.reset(&text);
+            shown.extend(marks);
+        }
+        cx.notify();
+    });
 }
 
 fn tell_if_failed(done: std::io::Result<()>, cx: &mut Context<Document>) {

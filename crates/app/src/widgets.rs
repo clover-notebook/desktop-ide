@@ -83,7 +83,7 @@ pub fn logo(size: f32, cx: &App) -> Div {
 }
 
 /// What a button says when the pointer rests on it, with its shortcut.
-fn hint_of(words: &str, command: Option<Command>, cx: &App) -> SharedString {
+pub fn hint_of(words: &str, command: Option<Command>, cx: &App) -> SharedString {
     match command.and_then(|command| shortcut(command, cx)) {
         Some(keys) => format!("{words}  ({keys})").into(),
         None => words.to_owned().into(),
