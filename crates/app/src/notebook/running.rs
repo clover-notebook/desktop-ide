@@ -1,18 +1,25 @@
 //! What happens in a notebook while its cells run.
 
+use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use clover_cells::file::Kind;
 use clover_cells::file::{Mode, Output};
+use clover_cells::media::Picture;
 use clover_cells::plan::{Plan, Step, Which};
+use clover_cells::recorder::Drawn;
 use clover_cells::run::{self, Event, Running};
 use clover_cells::session::{self, Session};
+use clover_cells::{charts, media};
 use clover_run::ending::Ending;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
-use super::{Cell, NotebookView};
+use super::chart_view::ChartView;
+use super::media_view::{PictureView, SoundView};
+use super::{Cell, Drawings, NotebookView};
 
 /// A quick program is over before a field for its input would be of use.
 const INPUT_AFTER: Duration = Duration::from_millis(350);
@@ -162,13 +169,12 @@ impl NotebookView {
         if errors.is_empty() {
             text.push_str(details);
         }
-        self.cells[index].output = Some(Output {
+        self.cells[index].set_output(Some(Output {
             text,
             error: true,
             ..Output::default()
-        });
+        }));
         self.cells[index].is_fresh = true;
-        self.cells[index].shown = None;
         self.has_other_text(cx);
         Some(())
     }
@@ -236,8 +242,12 @@ impl NotebookView {
         same.then_some(&mut self.cells[index])
     }
 
-    /// The output of the cell that runs now. It is empty when the cell begins.
     fn output(&mut self, cx: &App) -> Option<&mut Output> {
+        Some(self.running_cell(cx)?.output.get_or_insert_default())
+    }
+
+    /// The cell that runs now. Its output is empty when it begins.
+    fn running_cell(&mut self, cx: &App) -> Option<&mut Cell> {
         let run = self.run.as_mut()?;
         let id = run.cell()?;
         let begins = !run.begun.contains(&id);
@@ -246,10 +256,19 @@ impl NotebookView {
         }
         let cell = self.cell_of(id, cx)?;
         if begins {
-            cell.output = None;
+            // Its text can stay in the same editor.
+            let shown = cell.shown.take();
+            cell.set_output(None);
+            cell.shown = shown;
             cell.is_fresh = true;
         }
-        Some(cell.output.get_or_insert_default())
+        cell.output.get_or_insert_default();
+        Some(cell)
+    }
+
+    /// Where the notebook is, for what people save from it.
+    pub(super) fn folder(&self) -> Arc<Path> {
+        self.path.parent().unwrap_or(Path::new("")).into()
     }
 
     /// Takes what the program did since the last time.
@@ -270,6 +289,24 @@ impl NotebookView {
                         &format!("\n[More than {most} MB of text. The rest isn't shown.]\n"),
                         cx,
                     );
+                }
+                Event::Drawn(drawn) => {
+                    if let Some(cell) = self.running_cell(cx) {
+                        cell.add_charts(drawn);
+                    }
+                }
+                Event::Picture(picture) => {
+                    let folder = self.folder();
+                    if let Some(cell) = self.running_cell(cx) {
+                        cell.add_picture(picture, folder, cx);
+                    }
+                }
+                Event::Sound(sound) => {
+                    let folder = self.folder();
+                    if let Some(cell) = self.running_cell(cx) {
+                        cell.sounds
+                            .push(cx.new(|cx| SoundView::new(sound, folder, cx)));
+                    }
                 }
                 Event::Ended(ending) => self.ended(ending, cx),
             }
@@ -292,12 +329,12 @@ impl NotebookView {
                 output.text.push('\n');
             }
             output.text.push_str(&explain(&ending, mode));
-            output.error = !ending.stopped;
+            output.error = !ending.stopped || ending.refused.is_some();
         }
         let Some(run) = self.run.take() else { return };
         // A cell that shows nothing has no output.
         for cell in &mut self.cells {
-            let is_empty = cell.output == Some(Output::default());
+            let is_empty = cell.output == Some(Output::default()) && cell.sounds.is_empty();
             if is_empty && run.begun.contains(&cell.id) {
                 cell.output = None;
             }
@@ -426,12 +463,72 @@ impl NotebookView {
     }
 }
 
+impl Cell {
+    fn add_charts(&mut self, drawn: Drawn) {
+        let output = self.output.get_or_insert_default();
+        // A cell can run twice in one run of the notebook.
+        if let serde_json::Value::Array(series) = charts::lines_to_value(&drawn.series) {
+            output.series.extend(series);
+        }
+        let more = drawn.charts.iter().map(charts::Chart::to_value);
+        add_to_list(&mut output.charts, more);
+        self.drawings = None;
+    }
+
+    fn add_picture(&mut self, picture: Picture, folder: Arc<Path>, cx: &mut App) {
+        let output = self.output.get_or_insert_default();
+        add_to_list(&mut output.pictures, [picture.to_value()]);
+        // Those before it stay as they are, so that nothing flickers.
+        if let Some(drawings) = &mut self.drawings {
+            let picture = cx.new(|cx| PictureView::new(picture, folder, cx));
+            drawings.pictures.push(picture);
+        }
+    }
+
+    /// Its charts and pictures. They are made once, and again only when they change.
+    pub(super) fn drawings(&mut self, folder: &Arc<Path>, cx: &mut App) -> Drawings {
+        let Some(output) = &self.output else {
+            return Drawings::default();
+        };
+        let make = || {
+            let charts = charts::read(output).into_iter();
+            let pictures = media::read(output).into_iter();
+            Drawings {
+                charts: charts
+                    .map(|chart| cx.new(|cx| ChartView::new(Arc::new(chart), folder, false, cx)))
+                    .collect(),
+                pictures: pictures
+                    .map(|picture| cx.new(|cx| PictureView::new(picture, folder.clone(), cx)))
+                    .collect(),
+            }
+        };
+        self.drawings.get_or_insert_with(make).clone()
+    }
+}
+
+fn add_to_list(
+    list: &mut Option<serde_json::Value>,
+    more: impl IntoIterator<Item = serde_json::Value>,
+) {
+    let mut more = more.into_iter().peekable();
+    if more.peek().is_none() {
+        return;
+    }
+    let list = list.get_or_insert_with(|| serde_json::json!([]));
+    if let Some(list) = list.as_array_mut() {
+        list.extend(more);
+    }
+}
+
 /// Why the program ended before its last cell did.
 fn explain(ending: &run::Ending, mode: Mode) -> String {
     let after = match mode {
         Mode::Free => " The variables are as they were before.",
         Mode::TopToBottom => "",
     };
+    if let Some(problem) = &ending.refused {
+        return format!("{problem}{after}");
+    }
     if ending.stopped {
         return format!("Stopped.{after}");
     }
@@ -556,6 +653,7 @@ mod tests {
         let ending = run::Ending {
             is_complete: false,
             stopped: false,
+            refused: None,
             code: Some(0),
             signal: None,
             input: Vec::new(),

@@ -33,6 +33,8 @@ pub struct Compiler {
     /// The safe box. Its programs are WebAssembly and only run inside it, so they
     /// are no new programs for Windows to block. See `crates/safe-box`.
     pub boxed: bool,
+    /// A folder with the libraries that every program can use, see `headers.rs`.
+    pub headers: Option<PathBuf>,
 }
 
 impl Compiler {
@@ -109,6 +111,7 @@ impl Compiler {
             target: "x86_64-linux-gnu".into(),
             for_windows: false,
             boxed: false,
+            headers: None,
         }
     }
 }
@@ -264,6 +267,7 @@ fn describe(text: &str, c: PathBuf, cpp: PathBuf, included: bool) -> Option<Comp
         for_windows: target.contains("windows") || target.contains("mingw"),
         target,
         boxed: false,
+        headers: None,
     })
 }
 

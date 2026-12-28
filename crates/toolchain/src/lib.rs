@@ -5,6 +5,7 @@ pub mod advice;
 pub mod build;
 pub mod compiler;
 pub mod diagnostics;
+pub mod headers;
 pub mod language;
 mod objects;
 pub mod options;

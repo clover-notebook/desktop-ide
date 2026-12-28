@@ -16,6 +16,7 @@ use clover_run::terminal::Command;
 use clover_toolchain::build::{Outcome, Request, Turns, build};
 use clover_toolchain::compiler::{self, Compiler};
 use clover_toolchain::diagnostics::Diagnostic;
+use clover_toolchain::headers;
 use clover_toolchain::language;
 use clover_toolchain::options::Options;
 use clover_workspace::{files, save};
@@ -158,9 +159,15 @@ pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> Path
 
 impl Workbench {
     pub(super) fn find_compilers(&mut self, cx: &mut Context<Self>) {
-        let work = cx
-            .background_executor()
-            .spawn(async { compiler::find_all(&places::toolchain(), &places::safe_box()) });
+        let work = cx.background_executor().spawn(async {
+            let mut found = compiler::find_all(&places::toolchain(), &places::safe_box());
+            // Without them, only programs that include one don't build.
+            let headers = headers::unpack(&places::cache()).ok();
+            for compiler in &mut found {
+                compiler.headers.clone_from(&headers);
+            }
+            found
+        });
         cx.spawn(async move |this, cx| {
             let found = work.await;
             let _ = this.update(cx, |this, cx| this.use_compilers(found, cx));

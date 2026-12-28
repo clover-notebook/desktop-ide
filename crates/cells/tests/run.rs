@@ -8,11 +8,14 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use clover_cells::file::{Kind, Mode};
+use clover_cells::media::{Picture, Sound};
 use clover_cells::plan::{Plan, Step, Which};
+use clover_cells::recorder::Drawn;
 use clover_cells::run::{Ending, Event, Launch, Running};
 use clover_cells::session::{self, Session};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
+use clover_toolchain::headers;
 use clover_toolchain::options::Options;
 
 struct Place {
@@ -27,6 +30,9 @@ struct Place {
 struct Result {
     /// The text of each step that showed any, with the number of its cell.
     texts: Vec<(u64, String)>,
+    drawn: Vec<Drawn>,
+    pictures: Vec<Picture>,
+    sounds: Vec<Sound>,
     ending: Ending,
 }
 
@@ -38,8 +44,9 @@ fn places(is_cpp: bool, cells: &[(Kind, &str)]) -> Vec<Place> {
     };
     let found = find_all(&folder("CLOVER_TOOLCHAIN"), &folder("CLOVER_SAFE_BOX"));
     assert!(!found.is_empty(), "this test needs a compiler");
-    let make = |compiler| {
+    let make = |mut compiler: Compiler| {
         let holder = tempfile::tempdir().unwrap();
+        compiler.headers = Some(headers::unpack(holder.path()).unwrap());
         let folder = holder.path().join("mes données");
         fs::create_dir(&folder).unwrap();
         let cells = cells.iter().enumerate();
@@ -139,6 +146,7 @@ impl Place {
             running.send(line);
         }
         let mut texts: Vec<(u64, String)> = Vec::new();
+        let (mut drawn, mut pictures, mut sounds) = (Vec::new(), Vec::new(), Vec::new());
         loop {
             match events.recv_timeout(Duration::from_secs(60)).unwrap() {
                 Event::Step(step) if step < plan.steps.len() => {
@@ -149,6 +157,9 @@ impl Place {
                     Some(last) => last.1.push_str(&text),
                     None => texts.push((0, text)),
                 },
+                Event::Drawn(one) => drawn.push(one),
+                Event::Picture(one) => pictures.push(one),
+                Event::Sound(one) => sounds.push(one),
                 Event::Ended(ending) => {
                     if ending.is_complete && mode == Mode::Free {
                         self.session = Session {
@@ -158,7 +169,13 @@ impl Place {
                         };
                     }
                     texts.retain(|(_, text)| !text.is_empty());
-                    return Result { texts, ending };
+                    return Result {
+                        texts,
+                        drawn,
+                        pictures,
+                        sounds,
+                        ending,
+                    };
                 }
             }
         }
@@ -327,5 +344,69 @@ fn mistakes_name_the_cell_and_its_line() {
             (Some(1), 2, 5)
         );
         assert!(Path::new(name).extension().is_some());
+    }
+}
+
+#[test]
+fn cells_draw_and_play() {
+    let cells = [
+        (
+            Code,
+            "#include <plot.h>\n#include <stats.h>\nfor (int i = 0; i < 3; i++) plot(\"é\", i, i * i);\nplot_chart(\"Bars\", NULL, \"y\");\nplot_bar(\"s\", \"a\", 1.5);",
+        ),
+        (
+            Code,
+            "#include \"picture.h\"\nstatic unsigned char pixels[700 * 700 * 4];\npixels[1] = 9;\nprintf(\"a\");\nshow_picture(\"P\", pixels, 700, 700, 4);\nprintf(\"b\");",
+        ),
+        (
+            Code,
+            "#include <sound.h>\nfloat wave[] = {0.5f, -0.5f};\nplay_sound(NULL, wave, 1, 2, 8000);",
+        ),
+        (
+            Code,
+            "show_picture(\"\", pixels, 0, 5, 3);\nfor (;;) printf(\"x\");",
+        ),
+    ];
+    for is_cpp in [false, true] {
+        for mut place in places(is_cpp, &cells) {
+            let first = place.run(Which::One(0), Mode::Free, "");
+            assert!(first.ending.is_complete, "{:?}", first.ending);
+            let [drawn] = &first.drawn[..] else {
+                panic!("{:?}", first.drawn);
+            };
+            assert_eq!(drawn.series[0].name, "é");
+            assert_eq!(drawn.series[0].values, [(0., 0.), (1., 1.), (2., 4.)]);
+            assert_eq!(drawn.charts[0].titles.y.as_deref(), Some("y"));
+            // What ran before doesn't draw again.
+            let second = place.run(Which::One(1), Mode::Free, "");
+            assert_eq!(second.drawn, []);
+            assert_eq!(second.texts, [(2, "ab".into())]);
+            assert_eq!(second.pictures.len(), 1);
+            let third = place.run(Which::One(2), Mode::Free, "");
+            assert_eq!(third.pictures, []);
+            assert_eq!(third.sounds[0].samples, [16384, -16384]);
+            // A mistake ends the program, even one that would never end.
+            let wrong = place.run(Which::One(3), Mode::Free, "");
+            assert!(wrong.ending.refused.unwrap().contains("4,096"));
+            assert_eq!(wrong.texts, []);
+        }
+    }
+}
+
+#[test]
+fn a_program_can_have_its_own_plot() {
+    let cells = [
+        (Declarations, "int plot(int x) { return x + 1; }"),
+        (Code, "printf(\"%d\", plot(2));"),
+        (
+            Code,
+            "#include <picture.h>\nunsigned char dot[] = {9};\nshow_picture(\"P\", dot, 1, 1, 1);",
+        ),
+    ];
+    for mut place in places(false, &cells) {
+        assert_eq!(place.one(0), "");
+        assert_eq!(place.one(1), "3");
+        let drawn = place.run(Which::One(2), Mode::Free, "");
+        assert_eq!(drawn.pictures.len(), 1);
     }
 }

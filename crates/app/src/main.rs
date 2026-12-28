@@ -43,6 +43,7 @@ mod search_panel;
 mod session;
 mod settings_view;
 mod setup;
+mod sound;
 mod start_page;
 mod terminal_view;
 mod updates;

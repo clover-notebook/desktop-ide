@@ -24,10 +24,10 @@ pictures! {
 // From Lucide.
 pictures! {
     icon "icons":
-    "archive" "archive-restore" "arrow-down" "arrow-down-to-dot" "arrow-left" "arrow-right" "arrow-up" "arrow-up-from-dot" "bug" "check" "chevron-down" "chevron-right" "chevron-up" "chevrons-down-up"
-    "circle-check" "circle-x" "clock" "cloud-download" "cloud-upload" "columns-2" "command" "copy" "dot" "ellipsis" "file" "file-braces"
+    "archive" "archive-restore" "arrow-down" "arrow-down-to-dot" "arrow-left" "arrow-right" "arrow-up" "arrow-up-from-dot" "bug" "chart-line" "check" "chevron-down" "chevron-right" "chevron-up" "chevrons-down-up"
+    "circle-check" "circle-x" "clock" "cloud-download" "cloud-upload" "columns-2" "command" "copy" "dot" "download" "ellipsis" "file" "file-braces"
     "file-cog" "file-plus-corner" "file-text" "files" "folder" "folder-git-2" "folder-open" "folder-plus" "gauge" "git-branch" "git-branch-plus" "git-commit-horizontal" "git-graph" "git-merge"
-    "graduation-cap" "hammer" "image" "info" "keyboard" "list-checks" "lock" "log-out" "minus" "notebook-text" "palette" "panel-bottom"
+    "graduation-cap" "hammer" "image" "info" "keyboard" "list-checks" "lock" "log-out" "maximize-2" "minus" "notebook-text" "palette" "panel-bottom"
     "pause" "pencil" "picture-in-picture-2" "play" "plus" "redo-dot" "refresh-cw" "rotate-ccw" "rows-2" "save" "save-all" "scroll-text" "search" "settings"
     "shield-alert" "shield-check" "square" "square-terminal" "step-forward" "sun-moon" "tag" "trash" "triangle-alert"
     "type" "undo-2" "x" "zoom-in"
@@ -40,6 +40,9 @@ impl AssetSource for Assets {
         let ours: Option<&'static [u8]> = match path {
             "clover/c.svg" => Some(include_bytes!("../assets/clover/c.svg")),
             "clover/hearts.svg" => Some(include_bytes!("../assets/clover/hearts.svg")),
+            // Text in pictures, such as charts, looks for its fonts under these names.
+            "fonts/lilex/Lilex-Regular.ttf" => Some(crate::fonts::CODE_IN_PICTURES),
+            "fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf" => Some(crate::fonts::TITLE_IN_PICTURES),
             "clover/leaf.svg" => Some(include_bytes!("../assets/clover/leaf.svg")),
             path => path.strip_suffix(".svg").and_then(|path| {
                 let (folder, name) = path.split_once('/')?;

@@ -37,15 +37,18 @@ static int recorded;
 
 /* What is about the program and not part of its output starts like a command for a
  * terminal that no terminal knows. */
-static void report(char what, long long value) {
-    char text[64];
-    int length = snprintf(text, sizeof text, "\033]clover;%c;%lld\a", what, value);
+static void write_all(const char *text, int length) {
     int done = 0;
     while (done < length) {
         int written = (int)write_now(text + done, (size_t)(length - done));
         if (written <= 0) return;
         done += written;
     }
+}
+
+static void report(char what, long long value) {
+    char text[64];
+    write_all(text, snprintf(text, sizeof text, "\033]clover;%c;%lld\a", what, value));
 }
 
 __attribute__((constructor)) static void clover_start(void) {

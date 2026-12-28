@@ -50,7 +50,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `wire`      | The form of the messages that clangd and LLDB share                                                | 0.3     |
 | `git`       | Runs the Git of the computer: changes, commits, branches, servers                                  | 0.4     |
 | `github`    | Talks to GitHub: signing in, the account, repositories                                             | 0.4     |
-| `cells`     | Notebooks: their file, the program made of the cells, running it. Later charts, pictures and sound | 0.5     |
+| `cells`     | Notebooks: their file, the program made of the cells, running it, charts, pictures and sound       | 0.5     |
 | `libraries` | Search, download, check, add, remove                                                               | planned |
 
 The text itself, with undo, many cursors and very long files, is the editor of [GPUI Kit](https://crates.io/crates/gpui-kit), and colors come from Tree-sitter. The terminal uses [portable-pty](https://crates.io/crates/portable-pty) to start programs and [alacritty_terminal](https://crates.io/crates/alacritty_terminal) for the screen.

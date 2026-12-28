@@ -10,7 +10,7 @@ use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size};
 use gpui_kit::{prelude::*, *};
 
-use super::{Cell, NotebookView};
+use super::{Cell, Drawings, NotebookView};
 use crate::look::{Look, c, look, u};
 use crate::widgets::{column, hint, hint_of, icon, icon_button, row, text};
 
@@ -620,11 +620,11 @@ impl NotebookView {
     ) -> Option<AnyElement> {
         let look = look(cx).clone();
         let shown = self.show_output(index, window, cx);
+        let folder = self.folder();
+        let Drawings { charts, pictures } = self.cells[index].drawings(&folder, cx);
         let cell = &self.cells[index];
         let output = cell.output.as_ref()?;
-        let has_more = !output.series.is_empty()
-            || output.charts.as_ref().is_some_and(is_filled)
-            || output.pictures.as_ref().is_some_and(is_filled);
+        let has_more = !(charts.is_empty() && pictures.is_empty() && cell.sounds.is_empty());
         if shown.is_none() && !has_more {
             return None;
         }
@@ -691,13 +691,17 @@ impl NotebookView {
             )
         });
         let more = (has_more && !is_hidden).then(|| {
-            text(
-                "It also has charts or pictures, which the app can't show yet.",
-                12.5,
-                look.muted,
-            )
-            .px(u(12.))
-            .py(u(8.))
+            column()
+                .items_start()
+                .gap(u(14.))
+                .pl(u(12.))
+                // Below the button that hides the output, or beside it.
+                .pr(u(if body.is_some() { 12. } else { 36. }))
+                .py(u(10.))
+                .when(is_old, |more| more.opacity(0.6))
+                .children(charts)
+                .children(pictures)
+                .children(cell.sounds.clone())
         });
         let output = column()
             .relative()
@@ -822,10 +826,6 @@ impl NotebookView {
         }
         cx.stop_propagation();
     }
-}
-
-fn is_filled(value: &serde_json::Value) -> bool {
-    value.as_array().is_some_and(|items| !items.is_empty())
 }
 
 impl Render for NotebookView {

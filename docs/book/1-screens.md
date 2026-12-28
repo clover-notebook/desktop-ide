@@ -53,6 +53,10 @@ A notebook can include the project's own headers and use its code. Each run is a
 
 ![A C++ notebook that uses the code of the project](../pictures/notebook.webp)
 
+A cell can also draw charts, show pictures and play sounds with `plot.h`, `picture.h` and `sound.h`, which come with the app. Point at a chart to read its values, click a name to hide its line, and save it as a picture.
+
+![A chart below the cell that draws it, with the values under the pointer](../pictures/charts.webp)
+
 ## Git and GitHub
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.

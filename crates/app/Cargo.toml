@@ -19,6 +19,7 @@ clover-toolchain.workspace = true
 clover-workspace.workspace = true
 anyhow.workspace = true
 async-channel.workspace = true
+cpal.workspace = true
 gpui-kit.workspace = true
 jiff.workspace = true
 serde.workspace = true

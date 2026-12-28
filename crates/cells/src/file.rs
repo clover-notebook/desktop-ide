@@ -6,6 +6,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::media::MOST_SAVED;
+
 pub const MOST_CELLS: usize = 200;
 const FORMAT: &str = "clover-c-notebook";
 
@@ -139,7 +141,32 @@ impl Notebook {
     }
 
     /// The same text as the web IDE writes, so that Git shows only real changes.
+    /// Pictures that are too much for a file aren't in it.
     pub fn write(&self) -> String {
+        let size = |picture: &Value| picture["png"].as_str().map_or(0, str::len) + 4096;
+        let pictures = self.cells.iter().filter_map(|cell| cell.output.as_ref());
+        let pictures = pictures.filter_map(|output| output.pictures.as_ref()?.as_array());
+        if pictures.flatten().map(size).sum::<usize>() <= MOST_SAVED {
+            return self.write_all();
+        }
+        let mut space = MOST_SAVED;
+        let mut copy = self.clone();
+        let outputs = copy.cells.iter_mut();
+        for output in outputs.filter_map(|cell| cell.output.as_mut()) {
+            if let Some(Value::Array(pictures)) = &mut output.pictures {
+                pictures.retain(|picture| {
+                    let fits = size(picture) <= space;
+                    if fits {
+                        space -= size(picture);
+                    }
+                    fits
+                });
+            }
+        }
+        copy.write_all()
+    }
+
+    fn write_all(&self) -> String {
         let text = serde_json::to_string_pretty(self).expect("a notebook is only text");
         let mut result = String::with_capacity(text.len() + 1);
         // The values of a chart are on one line, not one line for each value.
@@ -232,6 +259,20 @@ mod tests {
         let text = EXAMPLE.replace("\"version\": 1,", "\"version\": 1,\n  \"later\": [1],");
         let written = Notebook::read(&text).unwrap().write();
         assert!(written.contains("\"later\""), "{written}");
+    }
+
+    #[test]
+    fn leaves_out_pictures_that_are_too_much() {
+        let picture = |length| serde_json::json!({ "png": "A".repeat(length) });
+        let mut notebook = Notebook::default();
+        notebook.cells[0].output = Some(Output {
+            pictures: Some(vec![picture(1_500_000), picture(900_000), picture(10)].into()),
+            ..Output::default()
+        });
+        let written = Notebook::read(&notebook.write()).unwrap();
+        let output = written.cells[0].output.as_ref().unwrap();
+        let kept = output.pictures.as_ref().unwrap().as_array().unwrap();
+        assert_eq!(*kept, [picture(1_500_000), picture(10)]);
     }
 
     #[test]
