@@ -1,4 +1,5 @@
-//! Files that people can see as a page, a tree or a table, edit as text, or both.
+//! Files that people can see as a page, a tree or a table, edit as text, or both, and
+//! the bytes of any file.
 
 use std::path::Path;
 
@@ -74,6 +75,21 @@ impl Workbench {
         cx.notify();
     }
 
+    /// The bytes of the file on the disk, and back.
+    pub(super) fn toggle_bytes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.active_document() else {
+            return tell("Open a file first.", window, cx);
+        };
+        if document.read(cx).untitled {
+            return tell("Save the file first. It has no bytes yet.", window, cx);
+        }
+        let is_shown = document.read(cx).shown() == Shown::Bytes;
+        let shown = if is_shown { Shown::Text } else { Shown::Bytes };
+        document.update(cx, |document, cx| document.show(shown, None, window, cx));
+        self.focus_editor(window, cx);
+        cx.notify();
+    }
+
     /// Commands that change or search the text show it first. The editor only takes
     /// them once it is drawn. Returns true if the command waits for that.
     pub(super) fn leave_page_for(
@@ -82,18 +98,28 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let document = self.active_document();
+        let Some(document) = document.filter(|document| document.read(cx).shown().hides_text())
+        else {
+            return false;
+        };
+        let page = document.read(cx).page().cloned();
+        if command == Command::GoToLine {
+            return page.is_some_and(|page| page.find_place(window, cx));
+        }
         let needs_text = command.group() == Group::Edit
             && !matches!(command, Command::FindInFiles | Command::ToggleVim);
-        if !needs_text || !self.shows(Shown::Page, cx) || window.has_focused_input(cx) {
+        if !needs_text || window.has_focused_input(cx) {
             return false;
         }
-        if let Some(document) = self.active_document() {
-            let page = document.read(cx).page().cloned();
-            if command == Command::Find && page.is_some_and(|page| page.find(window, cx)) {
-                return true;
-            }
-            document.update(cx, |document, cx| document.show_text(cx));
+        if command == Command::Find && page.is_some_and(|page| page.find(window, cx)) {
+            return true;
         }
+        // A program or a picture has no text that it could show.
+        if !document.read(cx).has_text() {
+            return false;
+        }
+        document.update(cx, |document, cx| document.show_text(cx));
         self.focus_editor(window, cx);
         cx.on_next_frame(window, move |this, window, cx| {
             this.run_command(command, window, cx);

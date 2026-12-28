@@ -10,6 +10,7 @@ mod ask;
 mod assets;
 mod beside;
 mod breakpoint_form;
+mod bytes_page;
 mod change_marks;
 mod code;
 mod color_settings;

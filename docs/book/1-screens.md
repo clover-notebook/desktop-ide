@@ -103,6 +103,14 @@ The tree shows every value exactly as it is written, also large numbers and name
 
 ![A CSV file as a table beside a JSON file as a tree](../pictures/tree-and-table.webp)
 
+## Any other file
+
+A file that isn't text, such as a program, shows its bytes with the text beside them. "Bytes of the file" in the View menu shows them for every other file too, for example to see how its lines end. A search looks for text or for bytes such as `7F 45`, "Go to line" goes to a place in the file, and the panel beside them says what a C program would read there, for each type. The selection can be copied as bytes, as text or as an array in C.
+
+Only the part on the screen is read, so a file can be larger than the memory. Files over 64 MB open like this even if they are text. The bytes can't be changed here.
+
+![The bytes of a program, with a text that was found in it](../pictures/bytes.webp)
+
 ## Export and print
 
 A notebook, a Markdown file or code becomes one web page with everything inside, in the colors of the window. "Print or save as PDF" opens a light version in the browser, which asks for a printer or makes a PDF. "Save as a source file" turns a notebook into a C or C++ program that any compiler takes.

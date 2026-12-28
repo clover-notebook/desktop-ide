@@ -16,7 +16,6 @@ use crate::document::{Content, Document};
 use crate::line_authors;
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
-use crate::pages::Shown;
 use crate::preferences::{Do, settings};
 use crate::topics;
 use crate::vim;
@@ -330,9 +329,7 @@ impl Workbench {
         let look = look(cx);
         let read = document.read(cx);
         let content = match &read.content {
-            Content::Text(_) if let (Shown::Page, Some(page)) = (read.shown(), read.page()) => {
-                page.view()
-            }
+            _ if let (true, Some(page)) = (read.shown().hides_text(), read.page()) => page.view(),
             Content::Text(editor) => {
                 let view = Editor::new(editor)
                     .appearance(false)
@@ -391,15 +388,8 @@ impl Workbench {
                         .object_fit(ObjectFit::ScaleDown),
                 )
                 .into_any_element(),
-            Content::Other(size) => column()
-                .size_full()
-                .items_center()
-                .justify_center()
-                .gap(u(8.))
-                .child(icon("file", 32., look.hint))
-                .child(text("This file is not text", 14., look.fg))
-                .child(text(format!("{size} bytes"), 12.5, look.muted))
-                .into_any_element(),
+            // It always has its bytes above.
+            Content::Other => div().into_any_element(),
         };
         let where_ = if read.untitled {
             "Not saved yet".to_owned()
@@ -435,7 +425,7 @@ impl Workbench {
                     .gap(u(8.))
                     .bg(c(look.warn).opacity(0.12))
                     .child(icon("triangle-alert", 14., look.warn))
-                    .child(text(words + " It opens as text.", 12.5, look.fg))
+                    .child(text(words, 12.5, look.fg))
             }))
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element()

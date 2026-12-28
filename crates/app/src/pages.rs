@@ -1,5 +1,5 @@
-//! What some files look like besides their text: a page, a tree or a table.
-//! Each follows the text in the editor, which stays the only copy.
+//! What files look like besides their text: a page, a tree or a table, which follow
+//! the text in the editor, or the bytes on the disk.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -9,6 +9,7 @@ use gpui_kit::component::input::{EditorState, Input, InputState};
 use gpui_kit::{prelude::*, *};
 use serde::{Deserialize, Serialize};
 
+use crate::bytes_page::{Behind, BytesPage};
 use crate::look::{c, look, u};
 use crate::markdown::Folders;
 use crate::markdown_page::MarkdownPage;
@@ -27,6 +28,15 @@ pub enum Shown {
     Both,
     #[default]
     Page,
+    /// Every file has these. They are never kept for the next one.
+    Bytes,
+}
+
+impl Shown {
+    /// Whether something takes the place of the text.
+    pub fn hides_text(self) -> bool {
+        matches!(self, Self::Page | Self::Bytes)
+    }
 }
 
 /// How each kind of file was seen last, for the next one.
@@ -53,6 +63,8 @@ pub enum PageEvent {
     Open(PathBuf, Option<String>),
     /// A line and a column in the text, from 1.
     GoTo(u32, u32),
+    /// Back to what is behind it.
+    Leave,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +99,7 @@ pub enum Page {
     Markdown(Entity<MarkdownPage>),
     Tree(Entity<TreePage>),
     Table(Entity<TablePage>),
+    Bytes(Entity<BytesPage>),
 }
 
 /// Calls `$do` with the page, whichever it is.
@@ -96,6 +109,7 @@ macro_rules! each {
             Page::Markdown($it) => $do,
             Page::Tree($it) => $do,
             Page::Table($it) => $do,
+            Page::Bytes($it) => $do,
         }
     };
 }
@@ -116,11 +130,17 @@ impl Page {
         }
     }
 
-    pub fn kind(&self) -> Kind {
+    pub fn bytes(path: &Path, behind: Behind, window: &mut Window, cx: &mut App) -> Self {
+        Self::Bytes(cx.new(|cx| BytesPage::new(path, behind, window, cx)))
+    }
+
+    /// Nothing for bytes, which every file has.
+    pub fn kind(&self) -> Option<Kind> {
         match self {
-            Self::Markdown(_) => Kind::Markdown,
-            Self::Tree(_) => Kind::Tree,
-            Self::Table(_) => Kind::Table,
+            Self::Markdown(_) => Some(Kind::Markdown),
+            Self::Tree(_) => Some(Kind::Tree),
+            Self::Table(_) => Some(Kind::Table),
+            Self::Bytes(_) => None,
         }
     }
 
@@ -130,6 +150,14 @@ impl Page {
             Self::Markdown(page) => page.update(cx, |page, _| page.folders.here = folder),
             Self::Tree(page) => page.update(cx, |page, cx| page.moved(path, cx)),
             Self::Table(_) => {}
+            Self::Bytes(page) => page.update(cx, |page, cx| page.moved(path, cx)),
+        }
+    }
+
+    /// The file on the disk may have changed.
+    pub fn refresh(&self, cx: &mut App) {
+        if let Self::Bytes(page) = self {
+            page.update(cx, |page, cx| page.refresh(cx));
         }
     }
 
@@ -177,16 +205,31 @@ impl Page {
             Self::Markdown(_) => return false,
             Self::Tree(page) => page.read(cx).field(),
             Self::Table(page) => page.read(cx).field(),
+            Self::Bytes(page) => page.read(cx).finder(),
         };
-        field.update(cx, |field, cx| {
-            field.focus(window, cx);
-            field.select_all(window, cx);
-        });
+        focus(&field, window, cx);
+        true
+    }
+
+    /// Goes to the field for a place in the file. Returns false without one.
+    pub fn find_place(&self, window: &mut Window, cx: &mut App) -> bool {
+        let Self::Bytes(page) = self else {
+            return false;
+        };
+        let field = page.read(cx).goer();
+        focus(&field, window, cx);
         true
     }
 }
 
-/// The line above a tree or a table.
+fn focus(field: &Entity<InputState>, window: &mut Window, cx: &mut App) {
+    field.update(cx, |field, cx| {
+        field.focus(window, cx);
+        field.select_all(window, cx);
+    });
+}
+
+/// The line above a tree, a table or bytes.
 pub fn bar(cx: &App) -> Div {
     row()
         .h(u(38.))

@@ -417,14 +417,14 @@ impl Workbench {
         let notebook = document
             .as_ref()
             .and_then(|document| document.read(cx).notebook().cloned());
-        if let Some(notebook) = notebook {
-            return notebook.update(cx, |notebook, cx| notebook.focus(window, cx));
-        }
         let page = document.as_ref().and_then(|document| {
             let document = document.read(cx);
-            let is_alone = document.shown() == Shown::Page;
+            let is_alone = document.shown().hides_text();
             document.page().filter(|_| is_alone).cloned()
         });
+        if let (Some(notebook), None) = (notebook, &page) {
+            return notebook.update(cx, |notebook, cx| notebook.focus(window, cx));
+        }
         let editor = document.and_then(|document| document.read(cx).editor().cloned());
         if let Some(Tab::Commits(commits)) = self.active_tab() {
             return window.focus(&commits.focus_handle(cx), cx);
@@ -433,7 +433,7 @@ impl Workbench {
             return window.focus(&topics.focus_handle(cx), cx);
         }
         match editor {
-            Some(_) if let Some(page) = page => window.focus(&page.focus_handle(cx), cx),
+            _ if let Some(page) = page => window.focus(&page.focus_handle(cx), cx),
             Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
             None => window.focus(&self.focus, cx),
         }
@@ -547,6 +547,9 @@ impl Workbench {
                 self.remember_place(cx);
                 if let Some((notebook, cell)) = cell_of(path) {
                     let document = self.open_file(notebook, window, cx);
+                    if let Some(document) = &document {
+                        document.update(cx, |document, cx| document.show_text(cx));
+                    }
                     let view = document.and_then(|document| document.read(cx).notebook().cloned());
                     if let Some(view) = view {
                         view.update(cx, |view, cx| {
@@ -865,6 +868,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::ToggleMinimap => settings.editor.minimap,
         Command::ShowPage => this.shows(Shown::Page, cx),
         Command::ShowBoth => this.shows(Shown::Both, cx),
+        Command::ShowBytes => this.shows(Shown::Bytes, cx),
         Command::FocusMode => this.focus_mode,
         _ => false,
     }

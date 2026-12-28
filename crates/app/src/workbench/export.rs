@@ -50,7 +50,7 @@ impl Export {
                 label: Some(document.name()),
             }],
             Content::Notebook(view) => view.read(cx).parts(cx),
-            Content::Image | Content::Other(_) => return None,
+            Content::Image | Content::Other => return None,
         };
         let look = look(cx);
         let folder = document.path.parent().filter(|_| !document.untitled);

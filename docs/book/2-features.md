@@ -138,7 +138,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 
 | Feature                                                              | From |
 | -------------------------------------------------------------------- | ---- |
-| Viewers: PDF, binary. Pictures, Markdown, JSON and CSV are done      | W V  |
+| Viewer for PDF. Pictures, Markdown, JSON, CSV and bytes are done     | W V  |
 | Designs for printed code, with borders, titles and a first page      | W    |
 | ZIP import and export, links that open code                          | W    |
 | The interface in the 11 languages of the web IDE, also right to left | W    |

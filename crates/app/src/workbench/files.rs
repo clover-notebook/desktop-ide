@@ -21,7 +21,6 @@ use crate::debug_marks;
 use crate::document::{Document, DocumentEvent, SaveError, Stores, same_place};
 use crate::explorer::Explorer;
 use crate::notebook::{self, cell_of, file_of};
-use crate::pages::Shown;
 use crate::places;
 use crate::preferences::{self, settings};
 use crate::setup;
@@ -867,7 +866,7 @@ impl Workbench {
         if let Some(document) = self.open_file(&place.path, window, cx) {
             document.update(cx, |document, cx| {
                 // A page is still where it was.
-                if document.shown() != Shown::Page {
+                if !document.shown().hides_text() {
                     document.go_to(place.line, place.column, window, cx);
                 }
             });

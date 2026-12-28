@@ -20,6 +20,7 @@ use gpui_kit::base::input::{Diagnostic as Mark, DiagnosticSeverity};
 use gpui_kit::component::input::{EditorState, InputEvent, Position, Rope, RopeExt, TabSize};
 use gpui_kit::{prelude::*, *};
 
+use crate::bytes_page::Behind;
 use crate::edits::{self, Edit, Indentation};
 use crate::markdown::Folders;
 use crate::notebook::{NotebookEvent, NotebookView};
@@ -30,7 +31,7 @@ use crate::preferences::settings;
 /// Unsaved text goes to the recovery folder this long after the last letter.
 const KEEP_AFTER: Duration = Duration::from_millis(400);
 const SAVE_AFTER: Duration = Duration::from_millis(1000);
-/// Larger files open, but only as a note that they are too large to edit well.
+/// Larger files only show their bytes, because they are too large to edit well.
 const LARGEST: u64 = 64 * 1024 * 1024;
 
 /// Where earlier versions and unsaved text are kept.
@@ -56,8 +57,8 @@ pub enum Content {
     Text(Entity<EditorState>),
     Notebook(Entity<NotebookView>),
     Image,
-    /// Something else, with its size.
-    Other(u64),
+    /// Something else. Only its bytes can be seen.
+    Other,
 }
 
 #[derive(Debug)]
@@ -106,7 +107,7 @@ pub struct Document {
     pub language: &'static str,
     pub tabs: TabSize,
     pub problems: Vec<Diagnostic>,
-    /// Why a notebook only shows as text.
+    /// Why it isn't shown as someone would expect.
     pub notice: Option<String>,
     shown: Shown,
     /// Only while it is seen.
@@ -123,21 +124,21 @@ impl EventEmitter<DocumentEvent> for Document {}
 
 struct Read {
     text: Option<text::Text>,
-    length: u64,
+    is_too_large: bool,
     stamp: Stamp,
 }
 
 fn read(path: &Path) -> io::Result<Read> {
     let stamp = save::stamp(path)?;
-    let length = fs::metadata(path)?.len();
-    let text = if length > LARGEST {
+    let is_too_large = fs::metadata(path)?.len() > LARGEST;
+    let text = if is_too_large {
         None
     } else {
         text::decode(&fs::read(path)?)
     };
     Ok(Read {
         text,
-        length,
+        is_too_large,
         stamp,
     })
 }
@@ -199,7 +200,13 @@ impl Document {
                     }
                 }
                 None if is_image(path) => this.content = Content::Image,
-                None => this.content = Content::Other(read.length),
+                None => {
+                    if read.is_too_large {
+                        let words = "This file is too large to edit. These are its bytes.";
+                        this.notice = Some(words.into());
+                    }
+                    this.show(Shown::Bytes, None, window, cx);
+                }
             }
             this
         }))
@@ -227,7 +234,7 @@ impl Document {
         Self {
             path,
             untitled: false,
-            content: Content::Other(0),
+            content: Content::Other,
             dirty: false,
             format: Format::default(),
             language: "text",
@@ -257,7 +264,7 @@ impl Document {
             };
             match read {
                 Ok(notebook) => return self.set_up_notebook(notebook, window, cx),
-                Err(problem) => self.notice = Some(problem),
+                Err(problem) => self.notice = Some(format!("{problem} It opens as text.")),
             }
         }
         self.language = language_name(&self.path, &source);
@@ -368,22 +375,31 @@ impl Document {
         if shown == Shown::Text {
             return self.close_page(cx);
         }
-        let (Some(kind), Some(editor)) = (self.kind_of_page(), self.editor().cloned()) else {
+        let kind = self.kind_of_page().filter(|_| shown != Shown::Bytes);
+        let editor = self.editor().cloned();
+        if shown != Shown::Bytes && (kind.is_none() || editor.is_none()) {
             return;
-        };
+        }
         self.shown = shown;
-        let page = self.page.take().unwrap_or_else(|| {
+        let kept = self.page.take().filter(|page| page.kind() == kind);
+        let page = kept.unwrap_or_else(|| {
             let folders = Folders {
                 here: self.folder(),
                 project,
             };
-            let page = Page::new(kind, editor, &self.path, folders, window, cx);
-            page.subscribe(cx, |_, event, cx| {
+            let page = match (kind, editor) {
+                (Some(kind), Some(editor)) => {
+                    Page::new(kind, editor, &self.path, folders, window, cx)
+                }
+                _ => Page::bytes(&self.path, self.behind(), window, cx),
+            };
+            page.subscribe(cx, |this, event, cx| {
                 cx.emit(match event {
                     PageEvent::Open(path, place) => {
                         DocumentEvent::Open(path.clone(), place.clone())
                     }
                     PageEvent::GoTo(line, column) => DocumentEvent::GoTo(*line, *column),
+                    PageEvent::Leave => return this.close_page(cx),
                 });
             })
             .detach();
@@ -394,7 +410,20 @@ impl Document {
         cx.notify();
     }
 
+    /// What someone sees without the bytes.
+    fn behind(&self) -> Behind {
+        match &self.content {
+            Content::Text(_) => Behind::Text,
+            Content::Notebook(_) => Behind::Notebook,
+            Content::Image => Behind::Picture,
+            Content::Other => Behind::Nothing,
+        }
+    }
+
     fn close_page(&mut self, cx: &mut Context<Self>) {
+        if self.behind() == Behind::Nothing {
+            return;
+        }
         self.shown = Shown::Text;
         if let Some(page) = self.page.take() {
             page.leave(cx);
@@ -404,7 +433,7 @@ impl Document {
 
     /// Before something happens at a place in the text.
     pub fn show_text(&mut self, cx: &mut Context<Self>) {
-        if self.shown == Shown::Page {
+        if self.shown.hides_text() {
             self.close_page(cx);
         }
     }
@@ -441,7 +470,7 @@ impl Document {
     }
 
     /// Whether it has text that can be saved.
-    fn has_text(&self) -> bool {
+    pub fn has_text(&self) -> bool {
         matches!(self.content, Content::Text(_) | Content::Notebook(_))
     }
 
@@ -606,6 +635,9 @@ impl Document {
                         this.saved = text;
                         this.dirty = this.is_changed(cx);
                         this.keep(cx).detach();
+                        if let Some(page) = &this.page {
+                            page.refresh(cx);
+                        }
                         cx.emit(DocumentEvent::Saved);
                     }
                     Err(error) => cx.emit(DocumentEvent::SaveFailed(error)),
@@ -648,7 +680,8 @@ impl Document {
             (self.saved, self.dirty) = (saved, dirty);
         }
         if let Some(page) = &self.page {
-            if self.kind_of_page() == Some(page.kind()) {
+            let is_same = page.kind().is_none() || page.kind() == self.kind_of_page();
+            if is_same {
                 page.moved(&self.path, self.folder(), cx);
             } else {
                 self.close_page(cx);
@@ -661,6 +694,12 @@ impl Document {
     /// follows it. Returns false if both sides changed.
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.untitled {
+            return true;
+        }
+        if let Some(page) = &self.page {
+            page.refresh(cx);
+        }
+        if !self.has_text() {
             return true;
         }
         let known = {

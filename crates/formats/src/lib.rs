@@ -1,6 +1,7 @@
-//! What is in files that people rather see as a tree or a table than as text.
+//! What is in files that people rather see as a tree, a table or bytes than as text.
 //! It never writes: the text stays the only copy that people edit.
 
+pub mod bytes;
 pub mod json;
 pub mod table;
 

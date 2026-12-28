@@ -109,6 +109,7 @@ commands! {
     ZoomReset "view.zoom-reset" View "Normal size" ["mod-0", "mod-0", "mod-0"];
     ShowPage "view.page" View "Preview" ["mod-shift-v", "mod-shift-v", ""];
     ShowBoth "view.page-beside" View "Preview beside the text" ["", "", ""];
+    ShowBytes "view.bytes" View "Bytes of the file" ["", "", ""];
     FocusMode "view.focus" View "Focus on the code" ["mod-shift-enter", "", "mod-shift-f12"];
 
     GoToFile "go.file" Go "Go to file…" ["mod-p", "mod-p", "mod-shift-n"];
