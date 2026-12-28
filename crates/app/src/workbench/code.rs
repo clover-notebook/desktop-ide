@@ -100,6 +100,7 @@ impl Workbench {
         match event {
             CodeEvent::Mistakes(path) => {
                 self.mark_problems(path, cx);
+                self.outline_changed(path, cx);
                 cx.notify();
             }
             CodeEvent::Show(path, range) => {
@@ -212,7 +213,7 @@ impl Workbench {
         }
     }
 
-    fn show_place(
+    pub(super) fn show_place(
         &mut self,
         path: &Path,
         place: lsp_types::Position,

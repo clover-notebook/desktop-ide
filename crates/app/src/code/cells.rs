@@ -94,6 +94,11 @@ impl Sheets {
         self.0.get(&clangd::path(uri)?)
     }
 
+    /// Whether it is a file and not the program of a notebook.
+    pub fn is_file(&self, uri: &Uri) -> bool {
+        self.at(uri).is_none()
+    }
+
     /// A place as people know it, or `None` when it is in the frame around the cells.
     pub fn location(&self, place: Location) -> Option<Location> {
         let Some(sheet) = self.at(&place.uri) else {

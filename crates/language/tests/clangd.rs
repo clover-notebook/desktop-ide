@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use clover_language::advice::{self, Rules, Topic};
 use clover_language::format::{Style, stand_in};
+use clover_language::outline::{self, Kind};
 use clover_language::server::{Event, Failure, Server};
 use clover_language::{clangd, convert, database};
 use clover_toolchain::compiler;
@@ -444,4 +445,55 @@ fn gives_the_advice_that_a_project_chose() {
         advice::own_file(&file.with_file_name("second.cpp")),
         Some(file)
     );
+}
+
+#[test]
+fn lists_the_names_of_a_file_and_of_the_project() {
+    let Some(project) = open() else { return };
+    let code = "namespace deep {\ntypedef struct {\n    int a;\n} Pair;\ntypedef struct Node {\n    struct Node *next;\n} Node;\nenum Color { Red };\nclass Ship {\n    void sail();\n};\n}\nstatic int helper(int a) { return a; }\n";
+    project.show("names.cpp", "cpp", code);
+    let uri = clangd::uri(&project.folder.join("names.cpp")).unwrap();
+    let answer = project
+        .server
+        .request::<request::DocumentSymbolRequest>(DocumentSymbolParams {
+            text_document: TextDocumentIdentifier::new(uri),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        });
+    let names = outline::names(answer.wait().unwrap());
+    let found: Vec<_> = names
+        .iter()
+        .map(|it| (it.depth, it.kind, it.name.as_str(), it.place.start.line))
+        .collect();
+    let expected = [
+        (0, Kind::Namespace, "deep", 0),
+        (1, Kind::Type, "Pair", 3),
+        (2, Kind::Field, "a", 2),
+        (1, Kind::Type, "Node", 4),
+        (2, Kind::Field, "next", 5),
+        (1, Kind::Enum, "Color", 7),
+        (2, Kind::Value, "Red", 7),
+        (1, Kind::Type, "Ship", 8),
+        (2, Kind::Function, "sail", 9),
+        (0, Kind::Function, "helper", 12),
+    ];
+    assert_eq!(found, expected);
+    assert_eq!(names[9].detail, "int (int)");
+
+    let until = Instant::now() + Duration::from_secs(60);
+    let find = || {
+        let wanted = outline::Wanted {
+            query: "area".to_owned(),
+            limit: 0,
+        };
+        let answer = project.server.request::<outline::FindNames>(wanted);
+        let found = answer.wait().unwrap().unwrap_or_default().into_iter();
+        let own = found.filter_map(|it| clangd::path(&it.location.uri));
+        own.filter(|path| path.starts_with(&project.folder)).count()
+    };
+    // It reads the project in the background.
+    while find() == 0 {
+        assert!(Instant::now() < until, "area was never found");
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }

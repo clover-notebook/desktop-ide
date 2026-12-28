@@ -458,6 +458,11 @@ impl NotebookView {
         named.collect()
     }
 
+    pub fn name_of_chosen(&self) -> Option<String> {
+        let index = self.index_of(self.active)?;
+        Some(text_name(index, self.cells[index].kind, self.is_cpp))
+    }
+
     /// The text of a cell.
     pub fn cell_text(&self, index: usize, cx: &App) -> Option<Rope> {
         let cell = self.cells.get(index)?;
@@ -561,7 +566,8 @@ impl NotebookView {
     }
 
     /// Goes to a cell, out of closed chapters.
-    fn go_to(&mut self, index: usize, cx: &mut Context<Self>) {
+    /// Chooses a cell and scrolls to it.
+    pub fn go_to(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(id) = self.cells.get(index).map(|cell| cell.id) else {
             return;
         };

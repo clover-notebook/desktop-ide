@@ -2,8 +2,10 @@
 
 use std::ops::Range;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
+use clover_language::lsp_types::Position;
 use clover_settings::commands::Command;
 use clover_settings::themes;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -11,6 +13,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::fuzzy;
 use crate::look::{c, look, u};
+use crate::outline::{self, Symbol};
 use crate::preferences::{self, shortcut};
 use crate::widgets::{column, file_icon, icon, row, text};
 
@@ -22,8 +25,20 @@ pub enum Mode {
     Everything,
     Files,
     Line,
+    /// Those in the open file.
+    Names,
+    ProjectNames,
     Themes,
 }
+
+/// Where to look for names.
+pub enum Scope {
+    File,
+    /// All that are like this one.
+    Project(String),
+}
+
+pub type Finder = Rc<dyn Fn(Scope, &mut App) -> Task<Vec<Symbol>>>;
 
 #[derive(Clone)]
 enum Item {
@@ -31,6 +46,7 @@ enum Item {
     File(PathBuf, String),
     Command(Command),
     Line(u32, u32),
+    Name(Symbol),
     Theme(&'static themes::Theme),
 }
 
@@ -40,12 +56,21 @@ pub enum PaletteEvent {
     Run(Command),
     Open(PathBuf),
     GoTo(u32, u32),
+    Show(PathBuf, Position),
 }
 
 pub struct Palette {
     mode: Mode,
     input: Entity<InputState>,
     files: Arc<Vec<(PathBuf, String)>>,
+    finder: Finder,
+    /// The names in the open file, once someone wants one of them.
+    here: Option<Vec<Symbol>>,
+    looking_here: Option<Task<()>>,
+    /// The names in the project like `asked`.
+    found: Vec<Symbol>,
+    asked: String,
+    asking: Option<Task<()>>,
     items: Vec<Item>,
     chosen: usize,
     scroll: UniformListScrollHandle,
@@ -64,16 +89,48 @@ fn read_line(text: &str) -> Option<(u32, u32)> {
     Some((line, column.trim().parse().unwrap_or(1)))
 }
 
+impl Item {
+    fn is_same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Item::File(path, _), Item::File(other, _)) => path == other,
+            (Item::Command(command), Item::Command(other)) => command == other,
+            (Item::Name(symbol), Item::Name(other)) => symbol == other,
+            _ => false,
+        }
+    }
+
+    fn score(&self, query: &str) -> Option<i32> {
+        match self {
+            Item::File(_, name) => fuzzy::score(query, name),
+            Item::Command(command) => fuzzy::score(query, command.label()),
+            Item::Name(symbol) => fuzzy::score(query, &symbol.name),
+            _ => None,
+        }
+    }
+}
+
+/// Starts with the group whose first item fits best. Groups stay together, so that
+/// people see at once what they can choose.
+fn best_first(query: &str, mut groups: [Vec<Item>; 3]) -> Vec<Item> {
+    groups.sort_by_cached_key(|group| {
+        std::cmp::Reverse(group.first().and_then(|item| item.score(query)))
+    });
+    groups.into_iter().flatten().collect()
+}
+
 impl Palette {
     /// `files` come with the names to show, the recent ones first.
     pub fn new(
         mode: Mode,
         files: Arc<Vec<(PathBuf, String)>>,
+        finder: Finder,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let hint = match mode {
-            Mode::Everything => "Search files and commands, or :12 for a line",
+            Mode::Everything => "Search files, commands and names, or :12 for a line",
+            Mode::Names => "Go to a function, type or heading in this file",
+            Mode::ProjectNames => "Go to a function, type or variable in the project",
             Mode::Files => "Go to file",
             Mode::Line => "Line, or line:column",
             Mode::Themes => "Choose a theme",
@@ -94,6 +151,12 @@ impl Palette {
             mode,
             input,
             files,
+            finder,
+            here: None,
+            looking_here: None,
+            found: Vec::new(),
+            asked: String::new(),
+            asking: None,
             items: Vec::new(),
             chosen: 0,
             scroll: UniformListScrollHandle::new(),
@@ -112,8 +175,73 @@ impl Palette {
         this
     }
 
+    fn look_here(&mut self, cx: &mut Context<Self>) {
+        if self.looking_here.is_some() {
+            return;
+        }
+        let names = (self.finder)(Scope::File, cx);
+        self.looking_here = Some(cx.spawn(async move |this, cx| {
+            let names = names.await;
+            let _ = this.update(cx, |this, cx| {
+                this.here = Some(names);
+                this.find(cx);
+            });
+        }));
+    }
+
+    fn look_in_project(&mut self, query: &str, cx: &mut Context<Self>) {
+        if self.asked == query {
+            return;
+        }
+        self.asked = query.to_owned();
+        if query.is_empty() {
+            (self.asking, self.found) = (None, Vec::new());
+            return;
+        }
+        let names = (self.finder)(Scope::Project(self.asked.clone()), cx);
+        self.asking = Some(cx.spawn(async move |this, cx| {
+            let names = names.await;
+            let _ = this.update(cx, |this, cx| {
+                (this.found, this.asking) = (names, None);
+                let chosen = this.items.get(this.chosen).cloned();
+                this.find(cx);
+                // Someone may already be on the way to another line.
+                if let Some(chosen) = chosen.filter(|_| this.chosen > 0) {
+                    let at = this.items.iter().position(|item| item.is_same(&chosen));
+                    this.chosen = at.unwrap_or(0);
+                }
+            });
+        }));
+    }
+
     fn find(&mut self, cx: &mut Context<Self>) {
         let query = self.input.read(cx).value().to_string();
+        let first = query.chars().next();
+        let is_everything = self.mode == Mode::Everything;
+        if self.mode == Mode::Names || (is_everything && first == Some('@')) {
+            self.look_here(cx);
+        }
+        // One letter would find nearly everything.
+        let is_word = first.is_some_and(|first| !":>@#".contains(first)) && query.len() > 1;
+        if self.mode == Mode::ProjectNames || (is_everything && is_word) {
+            self.look_in_project(query.trim(), cx);
+        } else if is_everything {
+            let wanted = query.strip_prefix('#').unwrap_or_default();
+            self.look_in_project(wanted.trim(), cx);
+        }
+        let here = |query: &str| {
+            let names = self.here.iter().flatten();
+            fuzzy::sort(query, names, |symbol| &symbol.name)
+                .into_iter()
+                .map(|symbol| Item::Name(symbol.clone()))
+        };
+        // While the next answer is on its way, the last one shows what still fits.
+        let in_project = |query: &str, most: usize| {
+            fuzzy::sort(query, self.found.iter(), |symbol| &symbol.name)
+                .into_iter()
+                .take(most)
+                .map(|symbol| Item::Name(symbol.clone()))
+        };
         let commands = |query: &str| {
             let all = Command::ALL
                 .iter()
@@ -132,29 +260,24 @@ impl Palette {
         let line = |query: &str| read_line(query).map(|(line, column)| Item::Line(line, column));
         self.items = match self.mode {
             Mode::Line => line(&query).into_iter().collect(),
+            Mode::Names => here(query.trim()).collect(),
+            Mode::ProjectNames => in_project(query.trim(), SHOWN).collect(),
             Mode::Files => files(&query, SHOWN).collect(),
             Mode::Themes => fuzzy::sort(&query, themes::all().iter(), |theme| &theme.name)
                 .into_iter()
                 .map(Item::Theme)
                 .collect(),
-            Mode::Everything => match query.chars().next() {
+            Mode::Everything => match first {
                 Some(':') => line(&query).into_iter().collect(),
+                Some('@') => here(query[1..].trim()).collect(),
+                Some('#') => in_project(query[1..].trim(), SHOWN).collect(),
                 Some('>') => commands(&query[1..]).collect(),
                 None => files("", 6).chain(commands("")).collect(),
                 Some(_) => {
-                    let mut files: Vec<_> = files(&query, SHOWN).collect();
-                    let commands: Vec<_> = commands(&query).collect();
-                    let best = |item: Option<&Item>| match item {
-                        Some(Item::File(_, name)) => fuzzy::score(&query, name),
-                        Some(Item::Command(command)) => fuzzy::score(&query, command.label()),
-                        _ => None,
-                    };
-                    if best(commands.first()) > best(files.first()) {
-                        commands.into_iter().chain(files).collect()
-                    } else {
-                        files.extend(commands);
-                        files
-                    }
+                    let files = files(&query, SHOWN).collect();
+                    let commands = commands(&query).collect();
+                    let names = in_project(query.trim(), SHOWN).collect();
+                    best_first(&query, [files, commands, names])
                 }
             },
         };
@@ -172,6 +295,7 @@ impl Palette {
             Item::File(path, _) => cx.emit(PaletteEvent::Open(path)),
             Item::Command(command) => cx.emit(PaletteEvent::Run(command)),
             Item::Line(line, column) => cx.emit(PaletteEvent::GoTo(line, column)),
+            Item::Name(symbol) => cx.emit(PaletteEvent::Show(symbol.path, symbol.place)),
             Item::Theme(theme) => {
                 preferences::choose_theme(theme, cx);
                 cx.emit(PaletteEvent::Close);
@@ -236,6 +360,11 @@ impl Palette {
                 format!("Go to line {line}"),
                 None,
             ),
+            Item::Name(symbol) => (
+                outline::sign(symbol.kind, cx).into_any_element(),
+                symbol.name.clone(),
+                Some(symbol.detail.clone()),
+            ),
             Item::Theme(theme) => {
                 let p = &theme.palette;
                 let colors = [p.bg, p.accent, p.keyword, p.string]
@@ -291,8 +420,13 @@ impl Render for Palette {
         )
         .track_scroll(&self.scroll)
         .h(u(34. * count.min(11) as f32));
+        let is_looking =
+            self.asking.is_some() || (self.here.is_none() && self.looking_here.is_some());
         let nothing = match (self.mode, self.input.read(cx).value().is_empty()) {
             (Mode::Line, _) => "Write the number of a line",
+            _ if is_looking => "Looking",
+            (Mode::ProjectNames, true) => "Write a part of the name",
+            (Mode::Names, true) => "There are no names in this file",
             (_, true) => "Nothing here yet",
             _ => "Nothing found",
         };
@@ -363,5 +497,31 @@ mod tests {
         assert_eq!(read_line("12:5"), Some((12, 5)));
         assert_eq!(read_line("12:"), Some((12, 1)));
         assert_eq!(read_line("a"), None);
+    }
+
+    #[test]
+    fn puts_what_fits_best_first() {
+        let file = Item::File("/a/src/buoy.cpp".into(), "src/buoy.cpp".to_owned());
+        let name = Item::Name(Symbol {
+            name: "Boat".to_owned(),
+            detail: String::new(),
+            kind: clover_language::outline::Kind::Type,
+            depth: 0,
+            path: "/a/src/boat.h".into(),
+            place: Position::default(),
+            end: None,
+        });
+        let command = Item::Command(Command::BreakpointOptions);
+        let groups = || {
+            [
+                vec![file.clone()],
+                vec![command.clone()],
+                vec![name.clone()],
+            ]
+        };
+        let first = |query: &str| best_first(query, groups()).remove(0);
+        assert!(first("boat").is_same(&name));
+        assert!(first("buoy").is_same(&file));
+        assert!(first("breakpoint").is_same(&command));
     }
 }

@@ -84,6 +84,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(ToggleSidebar),
                 Some(History),
+                Some(Outline),
                 Some(Tests),
                 Some(Libraries),
                 Some(AddLibrary),
@@ -117,6 +118,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             &[
                 Some(GoToFile),
                 Some(GoToLine),
+                Some(GoToName),
+                Some(GoToNameInProject),
                 None,
                 Some(GoToDefinition),
                 Some(FindReferences),
@@ -402,6 +405,8 @@ impl Workbench {
 
             Command::Palette => self.open_palette(Mode::Everything, window, cx),
             Command::GoToFile => self.open_palette(Mode::Files, window, cx),
+            Command::GoToName => self.open_palette(Mode::Names, window, cx),
+            Command::GoToNameInProject => self.open_palette(Mode::ProjectNames, window, cx),
             Command::GoToLine => self.open_palette(Mode::Line, window, cx),
             Command::ChooseTheme => self.open_palette(Mode::Themes, window, cx),
             Command::ToggleSidebar => {
@@ -450,6 +455,11 @@ impl Workbench {
                     self.focus_editor(window, cx);
                 }
             }
+            Command::Outline if self.side == Some(Side::Outline) => {
+                self.side = None;
+                self.focus_editor(window, cx);
+            }
+            Command::Outline => self.show_side(Side::Outline, cx),
             Command::History if self.side == Some(Side::History) => {
                 self.side = None;
                 self.focus_editor(window, cx);

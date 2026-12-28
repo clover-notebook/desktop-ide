@@ -81,6 +81,14 @@ It also works for all tests at once, which shows what no test looks at, for the 
 
 ![The lines of a program that ran and those that didn't](../pictures/coverage.webp)
 
+## Outline
+
+**View > Outline** lists what is in the open file: functions, types with what is inside of them, variables and macros, or the headings of a Markdown text. In a notebook, both come together, with the names of each cell below its heading. A click goes there, and the place of the cursor is marked in the list.
+
+**Go > Go to name in this file** (Ctrl F12) and **Go to name in the project** (Ctrl T) find one by a few of its letters, without the panel. Search everything finds them too, and `@` or `#` in front looks only for names of the file or of the project.
+
+![The outline of a header](../pictures/outline.webp)
+
 ## Profiler
 
 **Build > Run with the profiler** shows where a program spends its time. The picture in the panel has each function below the one that called it, and the wider it is, the more time it took. A click goes nearer to a function and a double-click opens its code. The list beside it has the time of each function alone and with everything that it called, and in the code, each line that matters shows its share.

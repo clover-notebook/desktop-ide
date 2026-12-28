@@ -18,7 +18,7 @@ use clover_debug::expression;
 use clover_language::format::{self, Style};
 use clover_language::lsp_types::{self, *};
 use clover_language::server::{Answer, Event, Server};
-use clover_language::{advice, clangd, convert, database};
+use clover_language::{advice, clangd, convert, database, outline};
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::{Diagnostic as Problem, Severity};
 use clover_toolchain::language::{self, Language};
@@ -48,6 +48,9 @@ const MOST_KEPT: usize = 20;
 /// It is started again after a crash, but not forever.
 const MOST_CRASHES: usize = 3;
 const CRASHES_WITHIN: Duration = Duration::from_secs(300);
+
+/// Each with its file, or its cell in a notebook.
+pub type Names = Vec<(PathBuf, outline::Name)>;
 
 pub enum CodeEvent {
     /// The mistakes of this file are different now.
@@ -825,6 +828,44 @@ impl Code {
         let editor = document.editor_in_use(cx)?;
         let position = editor.read(cx).text().offset_to_position(offset);
         self.ask(server, path, cell, position)
+    }
+
+    /// Asks for the names in an open file. In a notebook, each comes with its cell.
+    pub fn names_in(&mut self, path: &Path, cx: &App) -> Option<Task<Result<Names, String>>> {
+        let server = self.send_document(path, cx)?;
+        let (uri, sheets) = (self.open.get(path)?.uri.clone(), self.sheets());
+        let answer = server.request::<request::DocumentSymbolRequest>(DocumentSymbolParams {
+            text_document: TextDocumentIdentifier::new(uri.clone()),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        });
+        let path = path.to_owned();
+        Some(cx.background_executor().spawn(async move {
+            let answer = answer.get().await;
+            let names = outline::names(answer.map_err(|error| error.to_string())?);
+            let placed = names.into_iter().filter_map(|mut name| {
+                if sheets.is_file(&uri) {
+                    return Some((path.clone(), name));
+                }
+                let place = |range| sheets.location(Location::new(uri.clone(), range));
+                let own = place(name.place)?;
+                // One that is cut off somehow still has its name.
+                name.range = place(name.range).map_or(own.range, |whole| whole.range);
+                name.place = own.range;
+                Some((clangd::path(&own.uri)?, name))
+            });
+            Ok(placed.collect())
+        }))
+    }
+
+    /// Asks for names in all files that clangd has read, those of the system too.
+    pub fn names_in_project(
+        &self,
+        query: String,
+    ) -> Option<(Answer<Option<Vec<SymbolInformation>>>, Sheets)> {
+        let wanted = outline::Wanted { query, limit: 0 };
+        let answer = self.server.as_ref()?.request::<outline::FindNames>(wanted);
+        Some((answer, self.sheets()))
     }
 
     /// Asks for the layout of an open file or of one `cell` in it, or of a part.

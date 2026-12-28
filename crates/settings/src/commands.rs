@@ -69,7 +69,7 @@ commands! {
     Print "file.print" File "Print or save as PDF…" ["", "", ""];
     NewFolder "file.new-folder" File "New folder" ["mod-shift-n", "", ""];
     OpenFile "file.open" File "Open file…" ["mod-o", "mod-o", "mod-o"];
-    OpenFolder "file.open-folder" File "Open folder…" ["mod-shift-o", "mod-shift-o", "mod-shift-o"];
+    OpenFolder "file.open-folder" File "Open folder…" ["mod-shift-o", "", "mod-shift-o"];
     Save "file.save" File "Save" ["mod-s", "mod-s", "mod-s"];
     SaveAs "file.save-as" File "Save as…" ["mod-shift-s", "mod-shift-s", ""];
     SaveAll "file.save-all" File "Save all" ["mod-alt-s", "", "mod-alt-shift-s"];
@@ -98,6 +98,7 @@ commands! {
     ToggleSidebar "view.sidebar" View "Side panel" ["mod-b", "mod-b", "alt-1"];
     ToggleTerminal "view.terminal" View "Terminal panel" ["ctrl-`", "ctrl-`", "alt-f12"];
     History "view.history" View "History of the file" ["", "", ""];
+    Outline "view.outline" View "Outline" ["", "", "alt-7"];
     Tests "view.tests" View "Tests" ["", "", ""];
     Libraries "view.libraries" View "Libraries" ["", "", ""];
     AddLibrary "libraries.add-own" View "Add your own library…" ["", "", ""];
@@ -122,6 +123,8 @@ commands! {
 
     GoToFile "go.file" Go "Go to file…" ["mod-p", "mod-p", "mod-shift-n"];
     GoToLine "go.line" Go "Go to line…" ["mod-g", "mod-g", "mod-g"];
+    GoToName "go.name" Go "Go to name in this file…" ["mod-f12", "mod-shift-o", "mod-f12"];
+    GoToNameInProject "go.name-in-project" Go "Go to name in the project…" ["mod-t", "mod-t", "mod-alt-shift-n"];
     GoToDefinition "go.definition" Go "Go to definition" ["f12", "f12", "mod-b"];
     FindReferences "go.references" Go "Find references" ["shift-f12", "shift-f12", "alt-f7"];
     SwitchHeader "go.header" Go "Switch between source and header" ["f4", "alt-o", "f10"];

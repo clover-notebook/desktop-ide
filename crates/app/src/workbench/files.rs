@@ -421,6 +421,7 @@ impl Workbench {
                     self.runner.mark_outdated(&path);
                 }
                 self.code.update(cx, |code, cx| code.changed(&path, cx));
+                self.outline_changed(&path, cx);
                 self.move_breakpoints(document, cx);
             }
             DocumentEvent::Run(which) => {

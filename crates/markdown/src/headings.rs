@@ -59,6 +59,41 @@ fn find(node: &Node, name: &str, names: &mut HeadingNames) -> Option<usize> {
     children.find_map(|child| find(child, name, names))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heading {
+    /// From 1, the largest.
+    pub level: u8,
+    pub text: String,
+    /// The line of its text, from 1.
+    pub line: usize,
+}
+
+/// All headings of a text, from its first to its last.
+pub fn headings(source: &str) -> Vec<Heading> {
+    let mut found = Vec::new();
+    if let Ok(root) = to_mdast(source, &ParseOptions::gfm()) {
+        collect(&root, &mut found);
+    }
+    found
+}
+
+fn collect(node: &Node, found: &mut Vec<Heading>) {
+    if let Node::Heading(heading) = node {
+        let text = text_of(&heading.children);
+        if let Some(place) = heading.position.as_ref().filter(|_| !text.is_empty()) {
+            found.push(Heading {
+                level: heading.depth,
+                text,
+                line: place.start.line,
+            });
+        }
+        return;
+    }
+    for child in node.children().into_iter().flatten() {
+        collect(child, found);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +107,18 @@ mod tests {
         assert_eq!(find_heading(source, "notes"), source.find("Notes"));
         assert_eq!(find_heading(source, "notes-1"), source.rfind("Notes"));
         assert_eq!(find_heading(source, "text"), None);
+    }
+
+    #[test]
+    fn lists_headings_with_their_lines() {
+        let source = "# My `list.c`\n\ntext\n\nNotes\n---\n\n#\n\n```\n# no\n```\n### Last\n";
+        let found = headings(source).into_iter();
+        let found: Vec<_> = found.map(|it| (it.level, it.text, it.line)).collect();
+        let expected = [(1, "My list.c", 1), (2, "Notes", 5), (3, "Last", 13)];
+        assert_eq!(
+            found,
+            expected.map(|(level, text, line)| (level, text.into(), line))
+        );
     }
 
     #[test]

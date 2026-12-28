@@ -45,6 +45,7 @@ mod markdown;
 mod markdown_page;
 mod minimap;
 mod notebook;
+mod outline;
 mod own_library_form;
 mod pages;
 mod palette;

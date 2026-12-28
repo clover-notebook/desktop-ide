@@ -19,6 +19,7 @@ mod libraries;
 mod new_code;
 mod new_project;
 mod notebook;
+mod outline;
 mod own_libraries;
 mod page;
 mod problems;
@@ -65,6 +66,7 @@ use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
 use crate::look::{c, look, zoom};
 use crate::notebook::{cell_of, file_of};
+use crate::outline::Outline as OutlinePanel;
 use crate::pages::Shown;
 use crate::palette::{Mode, Palette, PaletteEvent};
 use crate::places;
@@ -135,6 +137,7 @@ enum Side {
     Search,
     Git,
     GitHub,
+    Outline,
     History,
     Debug,
     Tests,
@@ -175,6 +178,8 @@ pub struct Workbench {
     focus_mode: bool,
     explorer: Entity<Explorer>,
     search: Entity<SearchPanel>,
+    outline: Entity<OutlinePanel>,
+    outlined: outline::Outlined,
     history: Entity<HistoryPanel>,
     tests: Entity<TestsPanel>,
     testing: testing::Testing,
@@ -235,6 +240,7 @@ impl Workbench {
         let git_panel = cx.new(|cx| GitPanel::new(git.clone(), window, cx));
         let explorer = cx.new(|cx| Explorer::new(git.clone(), cx));
         let search = cx.new(|cx| SearchPanel::new(window, cx));
+        let outline = cx.new(|cx| OutlinePanel::new(window, cx));
         let history = cx.new(|_| HistoryPanel::default());
         let tests = cx.new(|_| TestsPanel::default());
         let start_page = cx.new(StartPage::new);
@@ -287,9 +293,11 @@ impl Workbench {
             cx.subscribe_in(&search, window, Self::on_search),
             cx.subscribe_in(&history, window, Self::on_history),
             cx.subscribe_in(&tests, window, Self::on_tests),
+            cx.subscribe_in(&outline, window, Self::on_outline),
             cx.observe_self(|this, cx| {
                 this.follow_tests(cx);
                 this.follow_history(cx);
+                this.follow_outline(cx);
                 this.follow_libraries(cx);
                 if let Some(document) = this.active_document() {
                     this.last_document = Some(document.downgrade());
@@ -354,6 +362,8 @@ impl Workbench {
             focus_mode: false,
             explorer,
             search,
+            outline,
+            outlined: Default::default(),
             history,
             tests,
             testing: testing::Testing::default(),
@@ -525,7 +535,8 @@ impl Workbench {
         let named = recent.iter().copied().chain(others);
         let named = named.map(|path| (path.clone(), self.short_path(path)));
         let files = Arc::new(named.collect());
-        let palette = cx.new(|cx| Palette::new(mode, files, window, cx));
+        let finder = self.finder(cx);
+        let palette = cx.new(|cx| Palette::new(mode, files, finder, window, cx));
         let events = cx.subscribe_in(&palette, window, |this, _, event, window, cx| {
             // The event may open another search, so this one goes first.
             this.palette = None;
@@ -537,6 +548,7 @@ impl Workbench {
                 PaletteEvent::Open(path) => {
                     this.open_file(path, window, cx);
                 }
+                PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {
                     if let Some(document) = this.active_document() {
                         this.remember_place(cx);
@@ -768,6 +780,7 @@ impl Render for Workbench {
             Side::Search => self.search.clone().into_any_element(),
             Side::Git => self.git_panel.clone().into_any_element(),
             Side::GitHub => self.github_panel.clone().into_any_element(),
+            Side::Outline => self.outline.clone().into_any_element(),
             Side::History => self.history.clone().into_any_element(),
             Side::Debug => self.debug_panel.clone().into_any_element(),
             Side::Tests => self.tests.clone().into_any_element(),
@@ -916,6 +929,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::GitPanel => this.side == Some(Side::Git),
         Command::GitHubPanel => this.side == Some(Side::GitHub),
         Command::DebugPanel => this.side == Some(Side::Debug),
+        Command::Outline => this.side == Some(Side::Outline),
         Command::Tests => this.side == Some(Side::Tests),
         Command::Coverage => this.panel == Some(Panel::Coverage),
         Command::Profiler => this.panel == Some(Panel::Profiler),
