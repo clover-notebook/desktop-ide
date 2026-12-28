@@ -12,6 +12,7 @@ mod checks;
 mod code;
 mod code_map;
 mod commands;
+mod comments;
 mod commits;
 mod compare;
 mod conflicts;
@@ -46,6 +47,7 @@ mod signature;
 mod snippets;
 mod sync;
 mod tabs;
+pub use tabs::editor_menu;
 pub mod tasks;
 mod testing;
 mod todos;
@@ -1123,6 +1125,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::Memory => this.panel == Some(Panel::Memory),
         Command::MachineCode => this.panel == Some(Panel::Machine),
         Command::ToggleWrap => settings.editor.wrap,
+        Command::ToggleSpelling => settings.spelling.check,
         Command::ToggleVim => settings.editor.vim,
         Command::RecordMacro => Workbench::is_recording_macro(cx),
         Command::ToggleMinimap => settings.editor.minimap,

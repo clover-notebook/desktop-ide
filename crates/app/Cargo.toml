@@ -20,6 +20,7 @@ clover-language.workspace = true
 clover-make.workspace = true
 clover-meson.workspace = true
 clover-blocks.workspace = true
+clover-comments.workspace = true
 clover-map.workspace = true
 clover-markdown.workspace = true
 clover-page.workspace = true

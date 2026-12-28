@@ -15,6 +15,7 @@ use crate::themes::{self, Color, Palette, Theme};
 pub struct Settings {
     pub appearance: Appearance,
     pub editor: Editor,
+    pub spelling: Spelling,
     pub files: Files,
     pub build: Build,
     pub terminal: Terminal,
@@ -85,6 +86,17 @@ pub struct Editor {
     pub vim_ctrl: bool,
     /// What Vim copies and pastes is what other programs do.
     pub vim_clipboard: bool,
+}
+
+/// The words in comments and texts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Spelling {
+    pub check: bool,
+    /// The dictionaries: `en`, `en-GB` and `fr`. A word is right if one has it.
+    pub languages: Vec<String>,
+    /// The person's own words.
+    pub words: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +197,16 @@ impl Default for Editor {
             vim: false,
             vim_ctrl: true,
             vim_clipboard: false,
+        }
+    }
+}
+
+impl Default for Spelling {
+    fn default() -> Self {
+        Self {
+            check: false,
+            languages: vec!["en".into()],
+            words: Vec::new(),
         }
     }
 }

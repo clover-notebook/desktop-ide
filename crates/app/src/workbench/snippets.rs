@@ -18,7 +18,7 @@ use crate::snippet_form;
 use crate::snippets;
 
 /// Tab and Escape belong to a snippet while someone fills it in. Tab also takes a name
-/// from the list of suggestions.
+/// from the list of suggestions. Enter goes on with a comment.
 pub(super) fn listen(cx: &mut Context<Workbench>) -> Subscription {
     let this = cx.weak_entity();
     let mut chose = false;
@@ -28,12 +28,13 @@ pub(super) fn listen(cx: &mut Context<Workbench>) -> Subscription {
         let is_plain = !(modifiers.control || modifiers.alt || modifiers.platform);
         let key = keystroke.key.as_str();
         let had_chosen = std::mem::replace(&mut chose, is_plain && matches!(key, "up" | "down"));
-        if !is_plain || !matches!(key, "tab" | "escape") {
+        if !is_plain || !matches!(key, "tab" | "escape" | "enter") {
             return;
         }
         let forward = !modifiers.shift;
         let taken = this.update(cx, |this, cx| match key {
             "tab" => this.tab_in_snippet(forward, had_chosen, window, cx),
+            "enter" => forward && this.enter_in_comment(window, cx),
             _ => this.leave_snippet(window, cx),
         });
         if taken.unwrap_or(false) {
@@ -58,7 +59,7 @@ fn lines_of(text: &Rope, chosen: Range<usize>) -> Range<usize> {
 
 impl Workbench {
     /// The editor of the open file that has the keyboard.
-    fn editor_with_keys(
+    pub(super) fn editor_with_keys(
         &self,
         window: &Window,
         cx: &App,
@@ -124,7 +125,7 @@ impl Workbench {
     }
 
     #[expect(clippy::too_many_arguments)]
-    fn write_snippet(
+    pub(super) fn write_snippet(
         &mut self,
         document: &Entity<Document>,
         editor: &Entity<EditorState>,

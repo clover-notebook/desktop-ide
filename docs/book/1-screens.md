@@ -181,6 +181,25 @@ The map never guesses. Where several functions have a name and the text doesn't 
 
 ![A macro with two others inside, replaced one after the other](../pictures/macro-steps.webp)
 
+## Spelling
+
+**Edit > Check spelling** marks words in comments, Markdown files and notes that no dictionary has. It is off at first, so that nobody gets marks they didn't ask for. A right click on a word offers others, and so does **Show corrections**.
+
+![Other words for a mistake in a comment](../pictures/spelling.webp)
+
+- Names, paths and code are left out, also inside of comments. A text in another language gets no marks at all.
+- The settings have American English, British English and French, also together, and your own words.
+
+## Comments for Doxygen
+
+**Edit > Describe the function** writes the comment for the function at the cursor, with its parameters. Tab goes from one place to the next. Enter after `/**` above a function does the same, and inside of a comment it begins the next line with a star.
+
+![What the comment says, shown while the mouse is over the function](../pictures/doxygen.webp)
+
+- The comment gets the form of the others in the file, such as `///` or `\param`.
+- After `@` or `\`, the commands of Doxygen are offered.
+- With the mouse over a comment or a name, you see it as a formatted text.
+
 ## Snippets
 
 Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Insert a snippet**. **Edit > Surround with** puts an `if`, a loop or another piece around the lines that you chose.

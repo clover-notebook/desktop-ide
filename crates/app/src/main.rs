@@ -80,6 +80,7 @@ mod snippet_form;
 mod snippet_settings;
 mod snippets;
 mod sound;
+mod spelling;
 mod start_page;
 mod sync;
 mod sync_form;
@@ -115,6 +116,7 @@ fn main() {
         cx.set_global(document::Stores::new());
         let problems = preferences::start(cx);
         snippets::start(cx);
+        spelling::start(cx);
         cx.set_menus(workbench::system_menus());
         let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
         let options = WindowOptions {

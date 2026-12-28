@@ -618,6 +618,10 @@ impl NotebookView {
             .bordered(false)
             .font(look(cx).code_font.clone())
             .h(height)
+            .context_menu({
+                let (is_code, editor) = (self.is_in_code(editor), editor.clone());
+                move |menu, _, cx| crate::workbench::editor_menu(menu, &editor, is_code, cx)
+            })
     }
 
     fn render_output(

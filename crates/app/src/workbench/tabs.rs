@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use clover_settings::commands::Command;
-use gpui_kit::component::input::{self, Editor};
+use gpui_kit::component::input::{self, Editor, EditorState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
@@ -375,7 +375,8 @@ impl Workbench {
                     .aria_label(read.name())
                     .context_menu({
                         let is_code = matches!(read.language, "c" | "cpp");
-                        move |menu, _, _| editor_menu(menu, is_code)
+                        let editor = editor.clone();
+                        move |menu, _, cx| editor_menu(menu, &editor, is_code, cx)
                     });
                 let path = read.path_of_code().map(ToOwned::to_owned);
                 let here = self.debugger.read(cx).here();
@@ -743,15 +744,22 @@ impl Workbench {
     }
 }
 
-/// What a right click in code offers.
-fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
+/// What a right click in a text or a cell offers.
+pub fn editor_menu(
+    menu: NativeMenu,
+    editor: &Entity<EditorState>,
+    is_code: bool,
+    cx: &App,
+) -> NativeMenu {
     let ours = |menu: NativeMenu, commands: &[Command]| {
         commands.iter().fold(menu, |menu, command| {
             menu.menu(command.label(), Box::new(Do(*command)))
         })
     };
-    let menu = if is_code {
-        ours(
+    let menu = match crate::spelling::menu(menu, editor, cx) {
+        // A word of a comment has no definition or references.
+        Ok(menu) => menu,
+        Err(menu) if is_code => ours(
             menu,
             &[
                 Command::GoToDefinition,
@@ -766,9 +774,8 @@ fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
                 Command::Format,
             ],
         )
-        .separator()
-    } else {
-        menu
+        .separator(),
+        Err(menu) => menu,
     };
     menu.menu("Cut", Box::new(input::Cut))
         .menu("Copy", Box::new(input::Copy))

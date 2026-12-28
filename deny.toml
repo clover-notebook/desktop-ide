@@ -35,6 +35,8 @@ exceptions = [
   { allow = ["MPL-2.0"], crate = "cssparser" },
   { allow = ["MPL-2.0"], crate = "cssparser-macros" },
   { allow = ["MPL-2.0"], crate = "dtoa-short" },
+  # Checks spelling with the dictionaries of Hunspell. Never changed by us.
+  { allow = ["MPL-2.0"], crate = "spellbook" },
   # Used while building only, and never changed by us.
   { allow = ["MPL-2.0"], crate = "cbindgen" },
   { allow = ["MPL-2.0"], crate = "option-ext" },

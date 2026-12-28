@@ -69,6 +69,7 @@ For every pull request, GitHub runs all of these on Linux and checks that the co
 | `crates/templates` | The files that a new project starts with, and new classes and headers                         |
 | `crates/cmake`     | Runs CMake: which programs a project has, how each file is compiled, builds, mistakes. Helps to write its files |
 | `crates/blocks`    | Reads C and C++ as nested blocks, and turns a change of a block into a new text               |
+| `crates/comments`  | Spelling in comments and Markdown, and comments for Doxygen: their commands, templates, preview |
 | `crates/map`       | Reads which functions the code has and what calls what, and arranges them as a drawing        |
 | `crates/make`      | Finds out what a Makefile builds, with which options, and lets Make build it                  |
 | `crates/meson`     | Reads what a Meson project builds, and builds it with Ninja                                   |
@@ -153,6 +154,14 @@ CLOVER_CODE=folder cargo test --release -p clover-blocks -- --ignored --nocaptur
 **How clangd learns about files:** it reads the list of files that `database.rs` in `crates/language` writes, and looks at it again only when it reads another file. A list that lacks files makes a rename incomplete. So clangd starts once all files of the folder are known, and `Order` keeps an older list from replacing a newer one.
 
 **How macros are explained:** `macros/` in `crates/toolchain` has the compiler list all macros at a line of the unsaved text. `expand.rs` replaces them one after the other by the rules of the standard, so that each step can be shown. The compiler also makes the end of it, and where both differ, its words win: `__LINE__` and mistakes are only known to it. For the value, the compiler compares the code with a number that nobody uses, and its complaint names both. `code/macros.rs` in the app finds the options of the file, also those of CMake, and `macro_form.rs` is the window.
+
+**How spelling works:** `words.rs` in `crates/comments` picks the words of a comment or a Markdown text that are worth looking up, so no names, paths or code, and `spelling.rs` looks them up with spellbook in dictionaries of Hunspell. A text with more than half of its words unknown is in another language and gets no marks. The dictionaries only come into memory once someone turns it on. It is off at first, because nobody should get more marks than they asked for. `app/src/spelling.rs` marks the words after a pause in typing and offers others, with a right click and among the corrections. To see what it finds in real code:
+
+```sh
+CLOVER_CODE=folder cargo test -p clover-comments --test real_code -- --ignored --nocapture
+```
+
+**How comments for Doxygen work:** `template.rs` in `crates/comments` reads a function without clangd, also an unfinished one, and writes its comment in the style that the file already has. `doxygen.rs` turns such a comment into Markdown for the explanations. In the app, `code/comments.rs` offers the commands after `@` and shows a comment under the mouse, and `workbench/comments.rs` has the command and what Enter does inside of a comment.
 
 **How changes to code work:** `refactor` in `crates/language` makes them itself, because clangd has nearly none for C. It asks clangd for the tree of the function around the selection (`textDocument/ast`), and every decision comes from there: what each name belongs to, what is read or changed, and all types. When something isn't certain, it refuses and says why. Only a function of a class that is written apart from it goes to clangd, which also has the smaller changes in `known.rs`. A command of clangd answers with a change of its own (`change_of`), which gets the layout of the file afterwards. The tests change real programs and compare what they print before and after. `workbench/refactoring.rs` has the commands.
 

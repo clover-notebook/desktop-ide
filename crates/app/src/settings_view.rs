@@ -118,6 +118,23 @@ fn choice<T: Copy + PartialEq + 'static>(
     item(title, detail, field.default_value(default))
 }
 
+/// Whether a dictionary is used.
+fn dictionary(title: &'static str, id: &'static str) -> SettingItem {
+    let field = SettingField::switch(
+        move |cx| settings(cx).spelling.languages.iter().any(|it| it == id),
+        move |on, cx| {
+            change(cx, |values| {
+                let languages = &mut values.spelling.languages;
+                languages.retain(|it| it != id);
+                if on {
+                    languages.push(id.to_owned());
+                }
+            });
+        },
+    );
+    item(title, "", field.default_value(id == "en"))
+}
+
 /// A word list of the settings, such as folders, with commas between them.
 fn list(
     title: &'static str,
@@ -447,7 +464,23 @@ fn editor() -> SettingPage {
             |values| values.editor.vim_clipboard,
             |values, on| values.editor.vim_clipboard = on,
         ));
-    SettingPage::new("Editor").groups([font, text, indentation, help, around, vim])
+    let spelling = SettingGroup::new()
+        .title("Spelling")
+        .item(switch(
+            "Check spelling",
+            "In comments, Markdown and notes. “Show corrections” in the Edit menu offers other words.",
+            |values| values.spelling.check,
+            |values, on| values.spelling.check = on,
+        ))
+        .item(dictionary("American English", "en"))
+        .item(dictionary("British English", "en-GB"))
+        .item(dictionary("French", "fr"))
+        .item(list(
+            "Your words",
+            "Names and others that are right, with commas between them.",
+            |values| &mut values.spelling.words,
+        ));
+    SettingPage::new("Editor").groups([font, text, indentation, help, spelling, around, vim])
 }
 
 fn files() -> SettingPage {
