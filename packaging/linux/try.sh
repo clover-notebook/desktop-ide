@@ -99,7 +99,8 @@ clicked="$HOME/Clover Notebook/clicked/clicked.c"
 ok "the code of a link is there" wait_until 20 test -f "$clicked"
 sleep 2
 picture 5-link-opened
-pkill -x clover-notebook
+# Debian comes without pkill.
+kill "$(grep -lx clover-notebook /proc/[0-9]*/comm 2> /dev/null | cut -d / -f 3)"
 
 remove
 ok "nothing is left of the app" absent "$installed"

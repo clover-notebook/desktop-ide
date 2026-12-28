@@ -376,6 +376,7 @@ add_subdirectory(deep)
 }
 
 /// CMake looks for modules in such files, which GCC 14 and newer can't in such a folder.
+/// For Clang, it also wants the files of the module `std`.
 #[test]
 fn builds_modern_cpp_in_a_folder_with_accents() {
     let Some(mut place) = place(&[
@@ -395,7 +396,8 @@ fn builds_modern_cpp_in_a_folder_with_accents() {
     let nowhere = Path::new("/nowhere");
     let mut compilers = compiler::find_all(nowhere, nowhere);
     compilers.extend(compiler::find_others(&compilers, &[]));
-    compilers.retain(|compiler| compiler.family == Family::Gcc);
+    let first = place.setup.compiler.clone();
+    compilers.retain(|compiler| compiler.family == Family::Gcc || *compiler == first);
     for (index, compiler) in compilers.into_iter().enumerate() {
         println!("{} {}", compiler.cpp.display(), compiler.version);
         place.setup.compiler = compiler;

@@ -34,7 +34,8 @@ fi
 from=$unpacked/$name
 rm -rf "$folder"
 mkdir -p "$folder/bin" "$folder/lib/clang"
-programs=(clang clang++ clang-23 clangd ld.lld llvm-ar llvm-cov llvm-profdata llvm-symbolizer lldb-dap lldb-server)
+programs=(clang clang++ clang-23 clangd ld.lld llvm-ar llvm-cov llvm-profdata llvm-symbolizer lldb-dap lldb-server
+  clang-scan-deps clang-scan-deps-real)
 libraries=(liblldb libpython3.14 libLLVM-23 libclang-cpp libc++ libunwind libwinpthread-1 libomp libclang_rt.asan_dynamic-x86_64)
 for program in "${programs[@]}"; do mv "$from/bin/$program.exe" "$folder/bin/"; done
 for library in "${libraries[@]}"; do mv "$from/bin/$library.dll" "$folder/bin/"; done
@@ -42,6 +43,9 @@ for library in "${libraries[@]}"; do mv "$from/bin/$library.dll" "$folder/bin/";
 mv "$from"/bin/{mingw32-common,x86_64-w64-windows-gnu,x86_64-pc-windows-gnu}.cfg "$folder/bin/"
 mv "$from/include" "$from/x86_64-w64-mingw32" "$from/LICENSE.TXT" "$folder/"
 mv "$from"/lib/clang/* "$folder/lib/clang/"
+# The module `std`. CMake refuses every project in C++20 or newer without these files.
+mkdir "$folder/share"
+mv "$from/share/libc++" "$folder/share/"
 rm -rf "$folder"/lib/clang/*/lib/linux
 find "$folder"/lib/clang/*/lib/windows -type f ! -name '*x86_64*' -delete
 # LLDB starts Python, whose library it looks for in this place. It needs only the
