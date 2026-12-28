@@ -109,7 +109,25 @@ pub fn look(question: &Question, stop: &AtomicBool) -> Result<Answer, String> {
     let Some(Ok(read)) = values.next() else {
         return Ok(Answer::Unreadable);
     };
-    Ok(Answer::Found(problems(&read, &question.folder)))
+    let mut found = problems(&read, &question.folder);
+    name_like(&question.path, &mut found);
+    Ok(Answer::Found(found))
+}
+
+/// Clang writes the real name of a file, such as the long one of a short name on
+/// Windows. The mistakes belong to the file under the name that it was asked with.
+fn name_like(asked: &Path, found: &mut [Diagnostic]) {
+    let Ok(real) = asked.canonicalize() else {
+        return;
+    };
+    for problem in found {
+        let notes = problem.notes.iter_mut().map(|note| &mut note.file);
+        for file in notes.chain([&mut problem.file]) {
+            if file.canonicalize().is_ok_and(|it| it == real) {
+                *file = asked.to_owned();
+            }
+        }
+    }
 }
 
 fn list<'a>(value: &'a Value, name: &str) -> &'a [Value] {
@@ -248,11 +266,16 @@ fn in_bytes(line: &str, letter: u32) -> u32 {
     before.map(char::len_utf8).sum::<usize>() as u32 + 1
 }
 
-/// `file:///home/a%20b/c.c`, `file:///C:/a.c`, or a name beside the folder.
+/// `file:///home/a%20b/c.c`, `file:///C:/a.c`, `file:///C:///a.c` as Clang writes it on
+/// Windows, or a name beside the folder.
 fn path_of(address: &str, folder: &Path) -> PathBuf {
     let path = decoded(address.strip_prefix("file://").unwrap_or(address));
     let has_drive = path.starts_with('/') && path.as_bytes().get(2) == Some(&b':');
-    folder.join(if has_drive { &path[1..] } else { &path })
+    if !has_drive {
+        return folder.join(path);
+    }
+    let (drive, rest) = path[1..].split_at(2);
+    folder.join(format!("{drive}/{}", rest.trim_start_matches('/')))
 }
 
 fn decoded(address: &str) -> String {
@@ -283,7 +306,35 @@ mod tests {
         let address = "file:///home/%C3%A9t%C3%A9%20a/100%25.c";
         assert_eq!(path_of(address, folder), Path::new("/home/été a/100%.c"));
         assert_eq!(path_of("file:///C:/a/b.c", folder), folder.join("C:/a/b.c"));
+        let address = "file:///C:///a%20b/b.c";
+        assert_eq!(
+            path_of(address, folder).to_str(),
+            folder.join("C:/a b/b.c").to_str()
+        );
         assert_eq!(decoded("50% %zz"), "50% %zz");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn gives_a_file_the_name_that_it_was_asked_with() {
+        let folder = tempfile::tempdir().unwrap();
+        let (real, short) = (
+            folder.path().join("long name"),
+            folder.path().join("LONG~1"),
+        );
+        fs::create_dir(&real).unwrap();
+        fs::write(real.join("a.c"), "").unwrap();
+        std::os::unix::fs::symlink(&real, &short).unwrap();
+        let at = |file: &Path| Diagnostic {
+            file: file.to_owned(),
+            ..Diagnostic::about_program("It crashes".into())
+        };
+        let mut found = [at(&real.join("a.c"))];
+        found[0].notes = vec![at(&real.join("a.c")), at(Path::new("/usr/b.h"))];
+        name_like(&short.join("a.c"), &mut found);
+        assert_eq!(found[0].file, short.join("a.c"));
+        assert_eq!(found[0].notes[0].file, short.join("a.c"));
+        assert_eq!(found[0].notes[1].file, Path::new("/usr/b.h"));
     }
 
     #[test]
