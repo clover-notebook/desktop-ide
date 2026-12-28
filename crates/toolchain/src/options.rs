@@ -353,7 +353,13 @@ impl Options {
             (true, Family::Gcc, true) => {
                 vec!["-fsanitize=undefined", "-fsanitize-undefined-trap-on-error"]
             }
-            (true, ..) => vec!["-fsanitize=address,undefined", "-fno-sanitize-recover=all"],
+            // Apple's Clang keeps global variables without a value in a common place,
+            // where the check for memory doesn't see them.
+            (true, ..) => vec![
+                "-fsanitize=address,undefined",
+                "-fno-sanitize-recover=all",
+                "-fno-common",
+            ],
         }
     }
 }
