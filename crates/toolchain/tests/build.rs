@@ -402,6 +402,37 @@ fn builds_every_standard() {
 }
 
 #[test]
+fn checks_run_programs_of_several_files() {
+    let project = Project::new(&[
+        ("lamp.h", "#pragma once\nconst char *name(int number);\n"),
+        (
+            "lamp.c",
+            "#include \"lamp.h\"\nint asked;\nconst char *name(int number) { asked++; return number ? \"red\" : \"green\"; }\n",
+        ),
+        (
+            "main.c",
+            "#include <stdio.h>\n#include \"lamp.h\"\nint lamps = 1;\nint main(void) { puts(name(lamps)); return 0; }\n",
+        ),
+    ]);
+    let options = Options {
+        checks: true,
+        ..Options::default()
+    };
+    for compiler in compilers() {
+        let outcome = project.build(&compiler, "main.c", &options);
+        // Some systems install the compiler without its checks.
+        if let Outcome::Failed { problems, .. } = &outcome
+            && problems[0].message.contains("without its checks")
+            && !compiler.included
+        {
+            continue;
+        }
+        assert_eq!(project.sources(&outcome), ["main.c", "lamp.c"]);
+        assert_eq!(output(&compiler, &outcome), "red\n");
+    }
+}
+
+#[test]
 fn checks_stop_at_a_mistake_with_memory() {
     let project = Project::new(&[(
         "main.c",
