@@ -39,7 +39,7 @@ The base has to be excellent, because everything stands on it.
 | Local history of every file, with a view to compare and go back                                                             | W C   | done    |
 | Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets                            | V C   | done    |
 | Start page and the source file tutorial                                                                                     | W     | done    |
-| First-use setup (done), guided tour                                                                                         | W     | in part |
+| First-use setup, guided tour                                                                                                | W     | done    |
 | Warning before building or running a stranger's code                                                                        | W V   | done    |
 | **Popular libraries with one button**, with an example and documentation for each                                           | N     | done    |
 

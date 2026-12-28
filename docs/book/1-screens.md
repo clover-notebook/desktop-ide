@@ -41,7 +41,11 @@ Shown when nothing is open. Your recent projects are one click away, and the two
 
 This is the page in the app, before anything was opened. The notebook tutorial is a notebook to run and change.
 
-![The start page of the app with both tutorials](../pictures/start-app.webp)
+![The start page of the app with both tutorials and the welcome card](../pictures/start-app.webp)
+
+The first start offers a tour. It lights up one part of the window after the other and opens the panels it talks about. Escape ends it, and everything is as before. It stays on this page and in the Help menu.
+
+![The fifth stop of the tour, with the terminal lit up](../pictures/tour.webp)
 
 ## New project
 

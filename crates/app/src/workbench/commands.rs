@@ -214,6 +214,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             &[
                 Some(Tutorial),
                 Some(NotebookTutorial),
+                Some(Tour),
                 Some(Setup),
                 Some(Shortcuts),
                 None,
@@ -253,6 +254,7 @@ impl Workbench {
             crate::ask::come_forward(window, cx);
             return;
         }
+        self.leave_tour_for(command, window, cx);
         if self.run_apart(command, window, cx) {
             cx.notify();
             return;
@@ -303,6 +305,7 @@ impl Workbench {
                 self.explorer
                     .update(cx, |explorer, cx| explorer.rename_selected(window, cx));
             }
+            Command::Tour => self.start_tour(window, cx),
             Command::Tutorial => self.open_tutorial(window, cx),
             Command::NotebookTutorial => self.open_notebook_tutorial(window, cx),
             Command::Setup => {

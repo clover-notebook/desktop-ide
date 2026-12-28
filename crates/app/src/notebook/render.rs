@@ -247,8 +247,8 @@ impl NotebookView {
             self.wants_focus = None;
             let editor = (!is_rendered && !is_folded).then(|| self.make_editor(index, window, cx));
             cx.defer_in(window, move |this, window, cx| match editor {
-                // What someone types is for the question over the notebook.
-                _ if window.has_active_dialog(cx) => {}
+                // What someone types is for the question or the tour over the notebook.
+                _ if window.has_active_dialog(cx) || crate::tour::is_open(cx) => {}
                 Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
                 None => window.focus(&this.focus, cx),
             });

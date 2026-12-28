@@ -31,6 +31,8 @@ pub struct Session {
     /// Expressions that the debugger shows at every stop.
     pub watches: Vec<String>,
     pub stops_at_exceptions: bool,
+    /// The tour was taken or declined, so it isn't offered again.
+    pub tour_offered: bool,
     /// When the app last asked for a new version, in seconds since 1970.
     pub looked_for_updates: u64,
     /// The newest version that it heard of.

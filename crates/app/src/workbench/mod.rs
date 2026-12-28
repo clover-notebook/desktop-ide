@@ -19,6 +19,7 @@ mod programs;
 mod run;
 mod tabs;
 mod topics;
+mod tour;
 mod updates;
 mod vim;
 
@@ -63,6 +64,7 @@ use crate::start_page::{StartEvent, StartPage};
 use crate::terminal_view::TerminalView;
 use crate::topics::Topics;
 use crate::topics::page::TopicPage;
+use crate::tour::{Spot, mark};
 use crate::vim::VimKeys;
 use crate::widgets::{column, row};
 use clover_cells::plan::Which;
@@ -162,6 +164,7 @@ pub struct Workbench {
     /// The file that someone worked in last, also while a page is in front.
     last_document: Option<WeakEntity<Document>>,
     palette: Option<(Entity<Palette>, Subscription)>,
+    guided: Option<tour::Guided>,
     terminals: Vec<Entity<TerminalView>>,
     terminal: usize,
     terminal_place: apart::Place,
@@ -313,6 +316,7 @@ impl Workbench {
             library_page,
             last_document: None,
             palette: None,
+            guided: None,
             terminals: Vec::new(),
             terminal: 0,
             terminal_place: apart::Place::default(),
@@ -682,6 +686,7 @@ impl Render for Workbench {
                         // The code above always keeps some room, also in a small window.
                         .max_h(relative(0.8))
                         .child(self.render_panel(cx))
+                        .children(mark(Spot::LowerPanel, cx))
                         .child(self.render_edge(Edge::Panel, cx)),
                 )
             })
@@ -715,6 +720,7 @@ impl Render for Workbench {
                         .max_w(relative(0.6))
                         .bg(c(look.side))
                         .child(view)
+                        .children(mark(Spot::SidePanel, cx))
                         .child(self.render_edge(Edge::Side, cx)),
                 )
             })
@@ -768,6 +774,9 @@ impl Render for Workbench {
             })
             .child(self.hints.clone())
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
+            .children(self.render_invitation(cx))
+            // Last, because it looks where the other parts are.
+            .children(self.guided.as_ref().map(|guided| guided.view.clone()))
     }
 }
 

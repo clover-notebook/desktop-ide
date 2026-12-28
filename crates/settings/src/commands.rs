@@ -184,6 +184,7 @@ commands! {
 
     Tutorial "help.tutorial" Help "Source file tutorial" ["", "", ""];
     NotebookTutorial "help.notebook-tutorial" Help "Notebook tutorial" ["", "", ""];
+    Tour "help.tour" Help "Guided tour" ["", "", ""];
     Setup "help.setup" Help "Set up C and C++…" ["", "", ""];
     Shortcuts "help.shortcuts" Help "Shortcuts" ["", "", ""];
     LookForUpdates "help.updates" Help "Look for a new version" ["", "", ""];

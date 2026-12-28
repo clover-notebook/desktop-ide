@@ -123,6 +123,8 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 
 **How the setup window works:** `app/src/setup.rs` opens it after the first new program. Its examples and the warnings they get are in `toolchain/src/advice.rs`, and a test compiles them at every level, so change both together.
 
+**How the guided tour works:** `app/src/tour/steps.rs` has its stops. A part of the window tells where it is with `.children(mark(Spot::…, cx))`, which costs nothing while no tour is open. The tour is drawn last, so it knows all places in the same picture. `workbench/tour.rs` opens the panels of a stop and puts everything back at the end. When a part that it shows moves or changes, look at the tour too.
+
 **How the code fonts work:** `app/src/fonts.rs` has them all inside the app and gives one to the toolkit only when it is used. `scripts/fonts.py` made the files. Some licenses reserve the name of the font, so those files must stay as their makers published them. A new font also goes in `packaging/licenses.sh`.
 
 **How the colors work:** `crates/settings/src/themes.rs` has the themes. `colors.rs` beside it lists the few colors that people can change and derives the others from them, so a new color of the interface has to work with all of these choices too. The settings file only has the changed ones, for each theme apart.

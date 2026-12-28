@@ -11,6 +11,7 @@ use crate::art::view::ArtView;
 use crate::look::{c, look, u};
 use crate::places;
 use crate::preferences::{Do, shortcut};
+use crate::tour::{Spot, blue, mark};
 use crate::widgets::{column, heading, icon, logo, paragraph, row, text};
 
 pub enum StartEvent {
@@ -135,7 +136,7 @@ impl Render for StartPage {
         let look = look(cx).clone();
         let run = shortcut(Command::Run, cx).unwrap_or_default();
         let keys = |command| shortcut(command, cx).unwrap_or_default();
-        let blue = Color(if look.dark { 0x6cb6_ffff } else { 0x0b69_c7ff });
+        let blue = blue(&look);
         let green = look.accent;
         let command = |command: Command| {
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -172,46 +173,63 @@ impl Render for StartPage {
                 )
                 .on_click(command(Command::NotebookTutorial)),
             )
-            .child(pair(
+            .child(
                 self.card(
-                    "new-c",
-                    "file-plus-corner",
-                    "C program",
-                    "One file",
+                    "tour",
+                    "map",
+                    "Guided tour",
+                    "Where everything is, in a minute",
                     green,
                     cx,
                 )
-                .on_click(new(false)),
-                self.card(
-                    "new-cpp",
-                    "file-plus-corner",
-                    "C++ program",
-                    "One file",
-                    green,
-                    cx,
-                )
-                .on_click(new(true)),
-            ))
-            .child(pair(
-                self.card(
-                    "new-c-notebook",
-                    "notebook-text",
-                    "C notebook",
-                    "Code, text, results",
-                    green,
-                    cx,
-                )
-                .on_click(command(Command::NewNotebook)),
-                self.card(
-                    "new-cpp-notebook",
-                    "notebook-text",
-                    "C++ notebook",
-                    "Code, text, results",
-                    green,
-                    cx,
-                )
-                .on_click(command(Command::NewCppNotebook)),
-            ))
+                .on_click(command(Command::Tour)),
+            )
+            .child(
+                column()
+                    .relative()
+                    .gap(u(9.))
+                    .child(pair(
+                        self.card(
+                            "new-c",
+                            "file-plus-corner",
+                            "C program",
+                            "One file",
+                            green,
+                            cx,
+                        )
+                        .on_click(new(false)),
+                        self.card(
+                            "new-cpp",
+                            "file-plus-corner",
+                            "C++ program",
+                            "One file",
+                            green,
+                            cx,
+                        )
+                        .on_click(new(true)),
+                    ))
+                    .child(pair(
+                        self.card(
+                            "new-c-notebook",
+                            "notebook-text",
+                            "C notebook",
+                            "Code, text, results",
+                            green,
+                            cx,
+                        )
+                        .on_click(command(Command::NewNotebook)),
+                        self.card(
+                            "new-cpp-notebook",
+                            "notebook-text",
+                            "C++ notebook",
+                            "Code, text, results",
+                            green,
+                            cx,
+                        )
+                        .on_click(command(Command::NewCppNotebook)),
+                    ))
+                    .children(mark(Spot::NewFiles, cx)),
+            )
             .child(pair(
                 self.card(
                     "open-folder",

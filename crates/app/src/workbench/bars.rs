@@ -12,6 +12,7 @@ use super::run::State;
 use super::{Panel, Side, Workbench, is_on};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{Do, settings, shortcut};
+use crate::tour::{Spot, mark};
 use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
 
 fn send(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
@@ -70,6 +71,7 @@ impl Workbench {
             .child(icon("search", 14., look.muted))
             .child(text("Search everything", 12.5, look.muted).flex_1())
             .child(text(keys, 11., look.hint))
+            .children(mark(Spot::Search, cx))
             .on_click(send(Command::Palette));
         TitleBar::new()
             // On Linux the app can draw this button itself. Without this, it closes
@@ -106,6 +108,7 @@ impl Workbench {
         row()
             .gap(u(1.))
             .flex_none()
+            .children(mark(Spot::Menus, cx))
             .children(menus().into_iter().map(|(group, commands)| {
                 let this = this.clone();
                 Button::new(group.label())
@@ -122,7 +125,7 @@ impl Workbench {
     /// All menus behind one button, for a narrow window or a large zoom.
     fn render_one_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity();
-        Button::new("menus")
+        let button = Button::new("menus")
             .ghost()
             .small()
             .label("Menu")
@@ -137,7 +140,12 @@ impl Workbench {
                     });
                 }
                 menu
-            })
+            });
+        div()
+            .relative()
+            .flex_none()
+            .child(button)
+            .children(mark(Spot::Menus, cx))
             .into_any_element()
     }
 
@@ -173,13 +181,17 @@ impl Workbench {
         row()
             .gap(u(6.))
             .flex_none()
-            .child(command_button("shield-check", Command::RunChecked, cx))
+            .child(
+                command_button("shield-check", Command::RunChecked, cx)
+                    .children(mark(Spot::Checks, cx)),
+            )
             .children(self.render_programs(cx))
             .children(
-                (!self.debugger.read(cx).is_active())
-                    .then(|| command_button("bug", Command::Debug, cx)),
+                (!self.debugger.read(cx).is_active()).then(|| {
+                    command_button("bug", Command::Debug, cx).children(mark(Spot::Debug, cx))
+                }),
             )
-            .child(button)
+            .child(button.children(mark(Spot::Run, cx)))
             .into_any_element()
     }
 
@@ -240,18 +252,18 @@ impl Workbench {
             .bg(c(look.rail))
             .border_r_1()
             .border_color(c(look.edge))
-            .child(files)
+            .child(files.children(mark(Spot::FilesButton, cx)))
             .child(search)
-            .child(git)
-            .child(github)
+            .child(git.children(mark(Spot::Git, cx)))
+            .child(github.children(mark(Spot::GitHub, cx)))
             .child(debug)
-            .child(history)
-            .child(libraries)
+            .child(history.children(mark(Spot::History, cx)))
+            .child(libraries.children(mark(Spot::Libraries, cx)))
             .child(problems)
-            .child(terminal)
+            .child(terminal.children(mark(Spot::TerminalButton, cx)))
             .child(div().flex_1())
-            .child(themes)
-            .child(settings)
+            .child(themes.children(mark(Spot::Themes, cx)))
+            .child(settings.children(mark(Spot::Settings, cx)))
             .into_any_element()
     }
 
