@@ -10,6 +10,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::listed::{self, Listed};
+
 const CLIENT: &str = "client-clover-notebook";
 const TARGETS: &str = "codemodel-v2";
 const FILES: &str = "cmakeFiles-v1";
@@ -29,6 +31,8 @@ pub struct Configuration {
     /// Such as "Debug".
     pub name: String,
     pub targets: Vec<Target>,
+    /// Those that the project lists for CTest.
+    pub tests: Vec<Listed>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,6 +183,7 @@ pub fn read(source: &Path, place: &Path) -> io::Result<Model> {
             }
         }
         configurations.push(Configuration {
+            tests: listed::read(source, place, &one.name),
             name: one.name,
             targets,
         });

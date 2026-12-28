@@ -27,6 +27,12 @@ impl Tools {
         self.number >= PRESETS
     }
 
+    /// It comes with CMake.
+    pub fn ctest(&self) -> PathBuf {
+        let name = format!("ctest{}", env::consts::EXE_SUFFIX);
+        self.cmake.with_file_name(name)
+    }
+
     /// CMake only says what to do. Another program starts the compilers.
     pub fn can_build(&self) -> bool {
         self.ninja.is_some() || self.has_make

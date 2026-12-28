@@ -21,7 +21,7 @@ use crate::places;
 /// One program that counts its lines.
 pub(super) struct Recording {
     recorder: Recorder,
-    program: PathBuf,
+    programs: Vec<PathBuf>,
     title: String,
     /// The project, whose files are the ones that count.
     root: PathBuf,
@@ -65,13 +65,19 @@ impl Recording {
             .map_err(|error| format!("What the last run counted can't be removed: {error}"))?;
         let recording = Self {
             recorder,
-            program: program.to_owned(),
+            programs: vec![program.to_owned()],
             title: title.to_owned(),
             root: root.to_owned(),
             saved,
             cells: None,
         };
         Ok((recording, variables))
+    }
+
+    /// Several programs that run after each other instead.
+    pub fn with_programs(mut self, programs: Vec<PathBuf>) -> Self {
+        self.programs = programs;
+        self
     }
 
     /// `main` is the program that was made of the cells.
@@ -99,7 +105,7 @@ impl Recording {
             // GCC also names texts that we put around the cells, which are no files.
             is_cell(path) || (path.is_file() && place(path).is_some_and(is_own))
         };
-        let Some(read) = self.recorder.read(&self.program, &is_wanted)? else {
+        let Some(read) = self.recorder.read(&self.programs, &is_wanted)? else {
             return Ok(None);
         };
         let mut coverage = Coverage::default();

@@ -141,6 +141,14 @@ impl Setup {
         }
     }
 
+    /// What starts the tests that the project lists.
+    pub fn ctest(&self) -> Option<PathBuf> {
+        match self {
+            Self::CMake(setup) => Some(setup.tools.ctest()),
+            _ => None,
+        }
+    }
+
     fn read(&self, stop: &AtomicBool) -> io::Result<Outcome<Model>> {
         match self {
             Self::CMake(setup) => setup.read(stop),

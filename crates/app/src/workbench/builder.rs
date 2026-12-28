@@ -22,7 +22,7 @@ use clover_toolchain::reports::Reporter;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::{prelude::*, *};
 
-use super::run::{Goal, Plan, State, Target};
+use super::run::{Goal, ListedTests, Plan, State, Target};
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::builder::{
@@ -80,6 +80,7 @@ impl Workbench {
             let path = document.read(cx).path.clone();
             self.mark_problems(&path, cx);
         }
+        self.list_tests_again(cx);
         self.tests_after_reading(window, cx);
         let builder = self.builder.read(cx);
         let is_known = builder.model().is_some();
@@ -689,6 +690,14 @@ impl Workbench {
             Outcome::Done { warnings, .. } => {
                 let target = configuration.as_ref().and_then(|it| it.target(name));
                 let program = target.and_then(|target| target.file.clone());
+                if let Some((ctest, known)) = setup.ctest().zip(configuration.as_ref()) {
+                    plan.listed = Some(ListedTests {
+                        ctest,
+                        place: setup.place().to_owned(),
+                        configuration: known.name.clone(),
+                        tests: known.tests.clone(),
+                    });
+                }
                 plan.search = configuration.map_or(Vec::new(), |it| it.library_folders());
                 Built::Built {
                     program: program.unwrap_or_default(),

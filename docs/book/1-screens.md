@@ -85,6 +85,10 @@ Beside each test in the code is a small Run button. A click runs only this test,
 
 A program with a name such as `list_test.c` that uses no test library counts too: it passes when it ends with 0.
 
+Tests that a CMake project lists with `add_test` are there too, below the CMakeLists.txt that names them. They start with the arguments, folder and time limit of the project, also in the debugger.
+
+![Tests of a CMake project, with the reason why two failed](../pictures/ctest.webp)
+
 ![Tests, one of which failed, in the panel and beside the code](../pictures/tests.webp)
 
 ## Coverage

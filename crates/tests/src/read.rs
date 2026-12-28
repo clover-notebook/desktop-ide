@@ -6,6 +6,7 @@ use std::time::Duration;
 use clover_run::ending::Ending;
 
 use crate::boost::{self, Line};
+use crate::ctest;
 use crate::xml::{self, Piece};
 use crate::{Failure, Framework, Report, State};
 
@@ -32,6 +33,15 @@ enum Form {
     Lines(Framework),
     Xml(Box<Xml>),
     Boost(Boost),
+    CTest(CTest),
+}
+
+#[derive(Default)]
+struct CTest {
+    /// The number of the test that runs.
+    number: String,
+    /// CTest still says how it starts it.
+    introduces: bool,
 }
 
 #[derive(Default)]
@@ -60,6 +70,7 @@ impl Reader {
             form: match framework {
                 Framework::Catch2 | Framework::Doctest => Form::Xml(Box::default()),
                 Framework::Boost => Form::Boost(Boost::default()),
+                Framework::CTest => Form::CTest(CTest::default()),
                 lines => Form::Lines(lines),
             },
             current: None,
@@ -78,6 +89,7 @@ impl Reader {
                 _ => self.write(line),
             },
             Form::Boost(_) => self.read_boost(line),
+            Form::CTest(_) => self.read_ctest(line),
             Form::Xml(xml) => {
                 for piece in xml.reader.read(line) {
                     self.read_piece(piece);
@@ -255,6 +267,45 @@ impl Reader {
                         add_line(&mut failure.message, line.trim_end());
                     }
                     _ => self.write(line),
+                }
+            }
+        }
+    }
+
+    fn read_ctest(&mut self, line: &str) {
+        let Form::CTest(state) = &mut self.form else {
+            return;
+        };
+        let running = self.current.as_ref();
+        let running = running.map(|report| (state.number.as_str(), report.name.as_str()));
+        match ctest::read(line, running) {
+            ctest::Line::Starts(number, name) => {
+                (state.number, state.introduces) = (number.to_owned(), true);
+                self.start(name);
+            }
+            ctest::Line::Text(text) => {
+                let is_about = |about: &&str| text.starts_with(*about);
+                // Variables come below their title.
+                state.introduces &= text.starts_with(' ') || ctest::ABOUT.iter().any(is_about);
+                if !state.introduces {
+                    self.write(text);
+                }
+            }
+            ctest::Line::Ends(state, time, why) => {
+                if let Some((report, why)) = self.current.as_mut().zip(why) {
+                    let places = report.output.lines().filter_map(place_in);
+                    report.failures.extend(places);
+                    report.failures.push(Failure {
+                        message: why,
+                        ..Failure::default()
+                    });
+                }
+                self.end(state, time);
+            }
+            // It says why it can't start one, for example.
+            ctest::Line::Other => {
+                if self.current.is_none() {
+                    self.write(line);
                 }
             }
         }
@@ -625,5 +676,63 @@ mod tests {
         assert_eq!(place_in("at 12:30:11 it ended"), None);
         let (reports, _) = read(Framework::Plain, lines[0], &Ending::default());
         assert_eq!(reports[0].state, State::Passed);
+    }
+
+    #[test]
+    fn reads_ctest() {
+        let text = "UpdateCTestConfiguration  from :/b/DartConfiguration.tcl
+test 1
+      Start  1: floats
+
+1: Test command: /b/boat \"0\"
+1: Working Directory: /b
+1: Test timeout computed to be: 10000000
+1: Environment variables: 
+1:  A=B
+1: code 0
+1:   1/2 Test #1: floats ...   Passed 1.00 sec
+ 1/11 Test  #1: floats ...........................   Passed    0.02 sec
+test 2
+      Start  2: a. (deep)
+2: Test command: /b/boat
+2: src/boat.c:12: it leaks
+ 2/11 Test  #2: a. (deep) ........................***Failed  Required regular expression not found. Regex=[ok
+]  0.00 sec
+ 2/11 Test  #2: a. (deep) ........................***Failed    0.00 sec
+      Start  4: off
+ 4/11 Test  #4: off ..............................***Not Run (Disabled)   0.00 sec
+      Start  5: crash
+ 5/11 Test  #5: crash ............................Subprocess aborted***Exception:   0.00 sec
+      Start  6: slow
+ 6/11 Test  #6: slow .............................***Timeout   1.00 sec
+      Start  7: ghost
+Could not find executable /b/late
+ 7/11 Test  #7: ghost ............................***Not Run   0.00 sec
+
+The following tests FAILED:
+";
+        let (reports, _) = read(Framework::CTest, text, &Ending::of(Some(8), None));
+        println!("{reports:#?}");
+        let states: Vec<_> = reports
+            .iter()
+            .map(|it| (it.name.as_str(), it.state))
+            .collect();
+        assert_eq!(
+            states,
+            [
+                ("floats", State::Passed),
+                ("a. (deep)", State::Failed),
+                ("off", State::Skipped),
+                ("crash", State::Failed),
+                ("slow", State::Failed),
+                ("ghost", State::Failed),
+            ]
+        );
+        assert_eq!(reports[0].time, Some(Duration::from_millis(20)));
+        let output = "code 0\n  1/2 Test #1: floats ...   Passed 1.00 sec";
+        assert_eq!(reports[0].output, output);
+        let first = &reports[1].failures[0];
+        assert_eq!((first.file.as_str(), first.line), ("src/boat.c", 12));
+        assert!(reports[3].failures[0].message.contains("assert"));
     }
 }

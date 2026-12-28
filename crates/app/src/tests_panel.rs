@@ -402,6 +402,7 @@ impl TestsPanel {
                     }));
                 let about = match found.framework {
                     Framework::Plain => "Passes if it ends with 0".to_owned(),
+                    Framework::CTest => "Tests that this project lists for CTest".to_owned(),
                     framework => format!("Tests of {}", framework.name()),
                 };
                 base.role(Role::Button)
@@ -625,7 +626,7 @@ impl Render for TestsPanel {
             let words = match self.has_looked {
                 false => return page,
                 true => {
-                    "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0."
+                    "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0. So does everything that a CMake project lists with add_test."
                 }
             };
             let libraries = quiet_button("libraries", "boxes", "Open Libraries", cx).on_click(

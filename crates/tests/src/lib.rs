@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 mod boost;
+mod ctest;
 pub mod find;
 pub mod read;
 pub mod run;
@@ -17,6 +18,8 @@ pub enum Framework {
     Doctest,
     Boost,
     Unity,
+    /// Whatever a project of CMake lists. CTest starts the programs.
+    CTest,
     /// A program that ends with 0 if everything was as expected.
     Plain,
 }
@@ -29,6 +32,7 @@ impl Framework {
             Self::Doctest => "doctest",
             Self::Boost => "Boost.Test",
             Self::Unity => "Unity",
+            Self::CTest => "CTest",
             Self::Plain => "Program",
         }
     }
@@ -56,9 +60,16 @@ impl Framework {
             ]
             .map(String::from)
             .into(),
+            // With all that they write, one after the other.
+            Self::CTest => ["-V", "-j", "1"].map(String::from).into(),
             Self::Unity | Self::Plain => return Vec::new(),
         };
-        arguments.extend(chosen.and_then(|chosen| self.filter(chosen)));
+        if let Some(filter) = chosen.and_then(|chosen| self.filter(chosen)) {
+            if self == Self::CTest {
+                arguments.push("-R".into());
+            }
+            arguments.push(filter);
+        }
         arguments
     }
 
@@ -70,6 +81,7 @@ impl Framework {
             Self::Catch2 => names.join(","),
             Self::Doctest => format!("-tc={}", names.join(",")),
             Self::Boost => format!("--run_test={}", names.join(":")),
+            Self::CTest => format!("^({})$", names.join("|")),
             Self::Unity | Self::Plain => return None,
         };
         // Windows takes at most 32,767 letters. Then all of them run.
@@ -165,6 +177,9 @@ impl Test {
                     Kind::Single => format!("{start}{name}"),
                     _ => format!("{name}<*"),
                 }
+            }
+            (Framework::CTest, _) => {
+                escaped(&['\\', '^', '$', '.', '[', ']', '|', '(', ')', '*', '+', '?'])
             }
             (Framework::Boost, Kind::Types) => format!("{}<*", self.name),
             (Framework::Boost, _) => self.name.clone(),

@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
+use clover_cmake::listed::Listed;
 use clover_coverage::Recorder;
 use clover_profile::Profiler;
 use clover_project::Program;
@@ -158,6 +159,15 @@ impl Runner {
     }
 }
 
+/// The tests that CMake wrote down for one build, and what starts them.
+pub(super) struct ListedTests {
+    pub ctest: PathBuf,
+    /// Where they were built.
+    pub place: PathBuf,
+    pub configuration: String,
+    pub tests: Vec<Listed>,
+}
+
 /// Everything about a program that is decided before it is built.
 pub(super) struct Plan {
     pub target: Target,
@@ -177,6 +187,8 @@ pub(super) struct Plan {
     pub profiler: Option<Profiler>,
     /// The program writes down its mistakes.
     pub reporter: Option<Reporter>,
+    /// What the project lists for CTest, of this build.
+    pub listed: Option<ListedTests>,
     /// When all files were saved for this build.
     pub saved: SystemTime,
 }
@@ -203,6 +215,7 @@ impl Plan {
             recorder: None,
             profiler: None,
             reporter: None,
+            listed: None,
             saved: SystemTime::now(),
         };
         if let Some(program) = program {
@@ -403,7 +416,7 @@ impl Workbench {
     }
 
     pub(super) fn run(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
-        self.take_debugged_test();
+        self.forget_debugged_test();
         let target = match self.chosen_program() {
             Ok(chosen) => chosen.or_else(|| self.open_program(cx)),
             Err(problem) => return failed(problem, window, cx),
@@ -776,7 +789,7 @@ impl Workbench {
         match goal {
             Goal::Build => {}
             Goal::Debug => {
-                plan.arguments.extend(self.take_debugged_test());
+                self.take_debugged_test(&mut plan);
                 self.start_debugging(program, plan, window, cx);
             }
             Goal::Test => self.tests_built(program, plan, window, cx),
