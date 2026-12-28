@@ -25,6 +25,16 @@ fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
     folder
 }
 
+/// Windows adds a beginning that people never have in a path, and that tools can't read.
+fn real(folder: &Path) -> PathBuf {
+    let shown = folder
+        .canonicalize()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    PathBuf::from(shown.strip_prefix(r"\\?\").unwrap_or(&shown))
+}
+
 fn setup(folder: &Path) -> Option<Setup> {
     let Some(make) = find_make() else {
         assert!(
@@ -41,7 +51,7 @@ fn setup(folder: &Path) -> Option<Setup> {
     );
     Some(Setup {
         make,
-        folder: folder.canonicalize().unwrap(),
+        folder: real(folder),
         compiler: compilers
             .into_iter()
             .find(|one| !one.boxed)

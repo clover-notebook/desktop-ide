@@ -216,7 +216,7 @@ int main() {
     double sum = total(many) + total(few);
     other.join();
     std::vector<std::string> words;
-    for (int i = 0; i < 400000; i++) words.push_back(std::to_string(i * 7919L % 400000) + " and more letters");
+    for (int i = 0; i < 400000; i++) words.push_back(std::to_string(i * 7919LL % 400000) + " and more letters");
     std::sort(words.begin(), words.end());
     return sum + work.result > 0 && !words.empty() ? 0 : 1;
 }

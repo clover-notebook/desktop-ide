@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
@@ -64,7 +64,7 @@ impl Recorder {
                 for file in files_with(&self.output, "gcda") {
                     fs::remove_file(file)?;
                 }
-                Ok(Vec::new())
+                Ok(records_beside_objects(&self.output))
             }
             Tools::Llvm { .. } => {
                 let folder = self.records();
@@ -156,6 +156,23 @@ impl Recorder {
             gcov::leave_out_hidden_ways(lines, text);
         }
     }
+}
+
+/// GCC writes into the program where its records go. On Windows, newer versions do it in
+/// letters that the program then reads in another way, so folders with an accent are not
+/// found. A variable can name the folder instead.
+fn records_beside_objects(output: &Path) -> Vec<(String, String)> {
+    let place = output.to_string_lossy();
+    if !cfg!(windows) || place.is_ascii() {
+        return Vec::new();
+    }
+    let count = output
+        .components()
+        .filter(|part| !matches!(part, Component::RootDir));
+    vec![
+        ("GCOV_PREFIX".to_owned(), place.into_owned()),
+        ("GCOV_PREFIX_STRIP".to_owned(), count.count().to_string()),
+    ]
 }
 
 fn answer(command: Command) -> Result<String, String> {

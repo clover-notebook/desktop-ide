@@ -55,7 +55,18 @@ fn project() -> tempfile::TempDir {
     folder
 }
 
+/// Windows adds a beginning that people never have in a path, and that tools can't read.
+fn real(folder: &Path) -> PathBuf {
+    let shown = folder
+        .canonicalize()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    PathBuf::from(shown.strip_prefix(r"\\?\").unwrap_or(&shown))
+}
+
 fn setup(folder: &Path) -> Option<Setup> {
+    let folder = real(folder);
     let Some(tools) = find(&[]) else {
         assert!(std::env::var_os("CI").is_none(), "Meson is missing");
         return None;

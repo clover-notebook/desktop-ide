@@ -58,6 +58,21 @@ struct Made {
     links: Vec<String>,
 }
 
+/// A folder as this system writes it. Some versions of Make for Windows come from the
+/// world of Linux and say `/c/code` or `/cygdrive/c/code`.
+fn place(folder: &str) -> PathBuf {
+    let of_disk = || {
+        let rest = folder.strip_prefix("/cygdrive").unwrap_or(folder);
+        let mut letters = rest.strip_prefix('/')?.chars();
+        let disk = letters.next().filter(char::is_ascii_alphabetic)?;
+        let rest = letters.as_str();
+        (rest.is_empty() || rest.starts_with('/'))
+            .then(|| format!("{disk}:/{}", rest.trim_start_matches('/')))
+    };
+    let known = cfg!(windows).then(of_disk).flatten();
+    joined(Path::new(""), known.as_deref().unwrap_or(folder))
+}
+
 /// The folders that Make says it enters and leaves, in a place that can be followed line
 /// by line.
 pub struct Folders(Vec<PathBuf>);
@@ -82,7 +97,7 @@ impl Folders {
         }
         if let Some(folder) = words.strip_prefix("Entering directory ") {
             let folder = folder.trim_start_matches(['\'', '`']);
-            self.0.push(folder.trim_end_matches('\'').into());
+            self.0.push(place(folder.trim_end_matches('\'')));
             return true;
         }
         let leaves = words.starts_with("Leaving directory ");
@@ -317,7 +332,10 @@ fn name_all(targets: &mut [Target], root: &Path) {
             .as_ref()
             .and_then(|file| file.strip_prefix(root).ok());
         target.name = match path {
-            Some(path) if !is_only => path.to_string_lossy().replace('\\', "/"),
+            Some(path) if !is_only => {
+                let path = path.to_string_lossy().replace('\\', "/");
+                path.strip_suffix(".exe").unwrap_or(&path).to_owned()
+            }
             _ => name.clone(),
         };
     }

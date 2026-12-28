@@ -128,7 +128,9 @@ fn knows_which_lines_ran() {
                 .get(&line)
                 .map(|it| it.state())
         };
-        let first = built.run(&[]).unwrap();
+        let first = built
+            .run(&[])
+            .unwrap_or_else(|| panic!("{name} wrote nothing down"));
         assert_eq!(first.files.len(), 3, "{name}: {first:?}");
         assert_eq!(first.files[&built.code.join("fleet.c")][&8].count, 3);
         assert_eq!(first.files[&built.code.join("fleet.h")][&4].count, 3);
@@ -178,7 +180,9 @@ int main() {
 "#;
     with_every_compiler(&[("main.cpp", main)], |compiler, built| {
         let name = compiler.name();
-        let all = built.run(&[]).unwrap();
+        let all = built
+            .run(&[])
+            .unwrap_or_else(|| panic!("{name} wrote nothing down"));
         assert_eq!(all.files.len(), 1);
         let lines = &all.files[&built.code.join("main.cpp")];
         // Two copies of the template, with another outcome each.

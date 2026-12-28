@@ -145,6 +145,7 @@ impl Run {
         self.notebook.join(format!("cell-{number}.c"))
     }
 
+    #[track_caller]
     fn wait(&mut self, wanted: impl Fn(&Event) -> bool) -> Event {
         let mut before = Vec::new();
         loop {
@@ -183,6 +184,7 @@ impl Run {
     }
 
     /// The next stop: its number, and the cell and line.
+    #[track_caller]
     fn stopped(&mut self) -> (Stop, PathBuf, u32) {
         let event = self.wait(|event| matches!(event, Event::Stopped(_) | Event::Ended));
         let Event::Stopped(stop) = event else {

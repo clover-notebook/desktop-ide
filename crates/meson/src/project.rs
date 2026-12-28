@@ -45,6 +45,8 @@ impl Setup {
         command.env("CC", quoted(&self.compiler.c));
         command.env("CXX", quoted(&self.compiler.cpp));
         command.env("NINJA", &self.tools.ninja);
+        // Python would write names of files in the old letters of Windows.
+        command.env("PYTHONIOENCODING", "utf-8");
         command.env("NINJA_STATUS", "[%f/%t] ");
         if let Some(path) = self.path() {
             command.env("PATH", path);

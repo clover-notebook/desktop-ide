@@ -1,6 +1,7 @@
 //! Asks Make what a project builds, and lets it build.
 
 use std::env;
+use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -46,6 +47,32 @@ pub fn find_make() -> Option<PathBuf> {
     places.find(|place| place.is_file())
 }
 
+/// As a word of a command, which a shell reads. It would drop the separators of Windows.
+fn quoted(program: &Path) -> String {
+    let mut text = program.to_string_lossy().into_owned();
+    if cfg!(windows) {
+        text = text.replace('\\', "/");
+    }
+    match text.contains(' ') {
+        true => format!("\"{text}\""),
+        false => text,
+    }
+}
+
+/// Where capitals don't matter, Make finds `Makefile` as `makefile` and calls it so.
+fn as_on_disk(path: PathBuf) -> PathBuf {
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+        return path;
+    };
+    let names = fs::read_dir(folder).into_iter().flatten().flatten();
+    let names: Vec<_> = names.map(|entry| entry.file_name()).collect();
+    if names.iter().any(|it| it == name) {
+        return path;
+    }
+    let alike = names.iter().find(|it| it.eq_ignore_ascii_case(name));
+    alike.map_or_else(|| path.clone(), |name| folder.join(name))
+}
+
 impl Setup {
     /// The compiler is a variable of the environment, so a Makefile can name another.
     fn command(&self) -> Command {
@@ -54,8 +81,8 @@ impl Setup {
         for name in ["MAKEFLAGS", "MFLAGS", "MAKELEVEL"] {
             command.env_remove(name);
         }
-        command.env("CC", &self.compiler.c);
-        command.env("CXX", &self.compiler.cpp);
+        command.env("CC", quoted(&self.compiler.c));
+        command.env("CXX", quoted(&self.compiler.cpp));
         // At the end, for a Makefile that asks for a compiler which isn't there.
         let before = env::var_os("PATH").unwrap_or_default();
         let own = self.compiler.c.parent().map(Path::to_owned);
@@ -159,7 +186,7 @@ impl Setup {
                 first_upper(words)
             };
             let mut mistake = Diagnostic::about_program(words);
-            mistake.file = folders.now().join(file);
+            mistake.file = as_on_disk(folders.now().join(file));
             (mistake.line, mistake.column) = (number, 1);
             return Some(mistake);
         }

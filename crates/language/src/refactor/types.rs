@@ -46,9 +46,20 @@ pub fn without_const(name: &str) -> &str {
         .map_or(name, |pointer| &name[..pointer.len() + 1])
 }
 
+/// The name of strings that people write. What the library makes can come with all its
+/// parts and, from newer versions of Clang, without its namespace.
+fn short(kind: &str) -> String {
+    const WHOLE: &str = "basic_string<char, std::char_traits<char>, std::allocator<char>>";
+    let kind = kind
+        .replace("std::__1::", "std::")
+        .replace(WHOLE, "basic_string<char>");
+    let kind = kind.replace("std::basic_string<char>", "std::string");
+    kind.replace("basic_string<char>", "std::string")
+}
+
 /// Such as `int *name`, `int name[3]` or `void (*name)(int)`.
 pub fn declare(kind: &str, name: &str) -> String {
-    let kind = kind.replace("std::basic_string<char>", "std::string");
+    let kind = short(kind);
     let kind = kind.as_str();
     if let Some(at) = kind.find("(*") {
         let end = kind[at..].find(')').map_or(kind.len(), |end| at + end);
@@ -133,6 +144,14 @@ mod tests {
             ("double (*)[4]", "double (*a)[4]"),
             ("void (*)(int)", "void (*a)(int)"),
             ("std::string &", "std::string &a"),
+            (
+                "basic_string<char, std::char_traits<char>, std::allocator<char>>",
+                "std::string a",
+            ),
+            (
+                "const std::vector<std::__1::basic_string<char>> &",
+                "const std::vector<std::string> &a",
+            ),
         ] {
             assert_eq!(declare(kind, "a"), declared);
         }
