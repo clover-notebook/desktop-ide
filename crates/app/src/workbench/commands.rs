@@ -30,6 +30,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             Group::File,
             &[
                 Some(NewFile),
+                Some(NewCode),
                 Some(NewNotebook),
                 Some(NewCppNotebook),
                 Some(NewFolder),
@@ -278,6 +279,7 @@ impl Workbench {
                     .update(cx, |explorer, cx| explorer.new_file(window, cx));
             }
             Command::NewFile => self.new_program(false, window, cx),
+            Command::NewCode => self.new_code(None, window, cx),
             Command::NewNotebook => self.new_untitled("ccnb", "", window, cx),
             Command::NewCppNotebook => self.new_untitled("cppcnb", "", window, cx),
             Command::NewProject => self.new_project(window, cx),

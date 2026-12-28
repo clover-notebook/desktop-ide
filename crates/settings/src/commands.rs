@@ -61,6 +61,7 @@ macro_rules! commands {
 
 commands! {
     NewFile "file.new" File "New file" ["mod-n", "mod-n", "mod-n"];
+    NewCode "file.new-code" File "New class or header…" ["", "", ""];
     NewNotebook "file.new-notebook" File "New C notebook" ["", "", ""];
     NewCppNotebook "file.new-cpp-notebook" File "New C++ notebook" ["", "", ""];
     NewProject "file.new-project" File "New project…" ["", "", ""];

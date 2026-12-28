@@ -14,6 +14,7 @@ mod git;
 mod github;
 mod history;
 mod libraries;
+mod new_code;
 mod new_project;
 mod notebook;
 mod page;
@@ -523,6 +524,7 @@ impl Workbench {
                 self.open_file(path, window, cx);
                 window.focus(&self.explorer.focus_handle(cx), cx);
             }
+            ExplorerEvent::NewCode(folder) => self.new_code(Some(folder.clone()), window, cx),
             ExplorerEvent::Moved { from, to } => self.moved(from, to, window, cx),
             ExplorerEvent::Deleted(path) => self.deleted(path, window, cx),
         }

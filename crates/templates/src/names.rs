@@ -2,39 +2,44 @@
 
 use crate::Kind;
 
-/// Words of C and C++, and names of standard headers, which would be found first.
-const TAKEN: &[&str] = &[
+/// Words that C or C++ keep for themselves.
+const KEYWORDS: &[&str] = &[
     "alignas",
     "alignof",
     "and",
     "asm",
-    "assert",
     "auto",
     "bool",
     "break",
     "case",
     "catch",
     "char",
+    "char16_t",
+    "char32_t",
+    "char8_t",
     "class",
-    "complex",
+    "co_await",
+    "co_return",
+    "co_yield",
     "concept",
     "const",
+    "const_cast",
+    "consteval",
     "constexpr",
+    "constinit",
     "continue",
-    "ctype",
     "decltype",
     "default",
     "delete",
     "do",
     "double",
+    "dynamic_cast",
     "else",
     "enum",
-    "errno",
     "explicit",
     "export",
     "extern",
     "false",
-    "fenv",
     "float",
     "for",
     "friend",
@@ -42,13 +47,8 @@ const TAKEN: &[&str] = &[
     "if",
     "inline",
     "int",
-    "inttypes",
-    "iso646",
-    "limits",
-    "locale",
     "long",
     "main",
-    "math",
     "mutable",
     "namespace",
     "new",
@@ -61,16 +61,55 @@ const TAKEN: &[&str] = &[
     "protected",
     "public",
     "register",
+    "reinterpret_cast",
     "requires",
     "restrict",
     "return",
-    "setjmp",
     "short",
-    "signal",
     "signed",
     "sizeof",
     "static",
+    "static_assert",
+    "static_cast",
     "std",
+    "struct",
+    "switch",
+    "template",
+    "this",
+    "thread_local",
+    "throw",
+    "true",
+    "try",
+    "typedef",
+    "typeid",
+    "typename",
+    "typeof",
+    "union",
+    "unsigned",
+    "using",
+    "virtual",
+    "void",
+    "volatile",
+    "wchar_t",
+    "while",
+    "xor",
+];
+
+/// Standard headers without `.h`. One of a project would be found in their place.
+const HEADERS: &[&str] = &[
+    "assert",
+    "complex",
+    "ctype",
+    "errno",
+    "fenv",
+    "float",
+    "inttypes",
+    "iso646",
+    "limits",
+    "locale",
+    "math",
+    "setjmp",
+    "signal",
     "stdalign",
     "stdarg",
     "stdatomic",
@@ -83,31 +122,28 @@ const TAKEN: &[&str] = &[
     "stdlib",
     "stdnoreturn",
     "string",
-    "struct",
-    "switch",
-    "template",
     "tgmath",
-    "this",
     "threads",
-    "throw",
     "time",
-    "true",
-    "try",
-    "typedef",
-    "typeof",
-    "typename",
     "uchar",
-    "union",
-    "unsigned",
-    "using",
-    "virtual",
-    "void",
-    "volatile",
     "wchar",
     "wctype",
-    "while",
-    "xor",
 ];
+
+pub fn is_keyword(word: &str) -> bool {
+    KEYWORDS.contains(&word)
+}
+
+pub fn is_standard_header(stem: &str) -> bool {
+    HEADERS.contains(&stem.to_lowercase().as_str())
+}
+
+/// Something that C can call a name.
+pub fn is_word(word: &str) -> bool {
+    word.chars()
+        .all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
+        && word.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
+}
 
 /// What CMake or our own templates already call something.
 const TARGETS: &[&str] = &[
@@ -145,7 +181,7 @@ impl Names {
             Some(first) if first.is_ascii_digit() => format!("{other} {words}"),
             Some(_) => words.to_owned(),
         };
-        if TARGETS.contains(&words.as_str()) || TAKEN.contains(&words.as_str()) {
+        if TARGETS.contains(&words.as_str()) || is_keyword(&words) || is_standard_header(&words) {
             words = format!("{words} {other}");
         }
         Self {

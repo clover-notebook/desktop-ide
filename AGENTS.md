@@ -58,7 +58,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/wire`      | The form of the messages that clangd and LLDB share                                           |
 | `crates/safe-box`  | The program `clover-box`: compiles and runs WebAssembly where Windows blocks new programs     |
 | `crates/project`   | `clover-project.json`, the same file as in the web IDE                                        |
-| `crates/templates` | The files that a new project starts with                                                      |
+| `crates/templates` | The files that a new project starts with, and new classes and headers                         |
 | `crates/cmake`     | Runs CMake: which programs a project has, how each file is compiled, builds, mistakes. Helps to write its files |
 | `crates/settings`  | Settings and their file, themes, the list of commands, shortcuts                              |
 | `crates/app`       | The window, made with GPUI Kit: editor, panels, terminal, start page, settings page           |
@@ -74,6 +74,8 @@ Only `app` knows anything about windows, so every other part can be tested alone
 ```sh
 cargo test -p clover-templates -- --ignored
 ```
+
+**How new classes and headers are made:** `code.rs` in `crates/templates` writes them. `Style` looks at the project for the endings, `#pragma once` and capitals in names, and `Folders` for where headers and sources go. `code_form.rs` in the app is the window. In a CMake project, `sources.rs` in `crates/cmake` adds the source file to the list of the program that someone chose, written like the lines around it. It doesn't run CMake, so it also works in a folder that isn't trusted, and where the list isn't clear it changes nothing.
 
 **How CMake projects work:** `crates/cmake` runs the CMake of the computer and asks its file API what the project builds. The folder that CMake fills is always one in our cache, another for each compiler, kind and preset, for the debugger and for checks. The compiler, the build tool and our options go in as environment variables, so that the project and its presets can choose others. Reading a project already runs its code, so nothing starts before its folder is trusted. `app/src/cmake.rs` reads it again when one of its files changes and has the last answer ready at once after a start. `workbench/cmake.rs` decides what CMake builds: a file that belongs to none of its programs is built by the app as always. clangd gets the commands of CMake (`known` in `crates/language/src/database.rs`). A computer without CMake or Ninja gets them from PyPI (`own.rs`), at a fixed version whose archives have to match a fingerprint. Stopping sends Ninja a signal that it passes on, because it starts each compiler in a group of its own. The tests need CMake.
 

@@ -14,6 +14,7 @@ mod bytes_page;
 mod change_marks;
 mod cmake;
 mod code;
+mod code_form;
 mod color_settings;
 mod commits;
 mod comparison;

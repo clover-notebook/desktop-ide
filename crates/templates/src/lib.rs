@@ -13,6 +13,7 @@ use clover_toolchain::options::{CStandard, CppStandard};
 use serde_json::json;
 
 mod cmake;
+pub mod code;
 mod names;
 mod notebook;
 mod sets;

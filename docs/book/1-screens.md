@@ -53,6 +53,12 @@ Pick what you want to make, give it a name and run it. The app gets the librarie
 
 ![New project window](../pictures/new-project.webp)
 
+## New class or header
+
+A class, a header or a header with its source file, in the folders and with the endings that the project uses. In a CMake project it also goes into the program that you pick.
+
+![New class window](../pictures/new-class.webp)
+
 ## Debugger
 
 The values show beside the code, and under the pointer. The panel has the variables, the expressions you watch, the functions that called each other, the threads and the breakpoints. The controls float over the editor.

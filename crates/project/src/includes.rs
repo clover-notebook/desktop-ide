@@ -166,7 +166,23 @@ pub(crate) fn with_slashes(path: &Path) -> String {
     parts.join("/")
 }
 
-pub(crate) fn relative(folder: &Path, file: &Path) -> Option<String> {
+/// How a file in `folder` names a header after `#include`.
+pub fn name_from(folder: &Path, header: &Path, include_folders: &[PathBuf]) -> Option<String> {
+    if header.parent() != Some(folder) {
+        // The shortest name comes from the folder that is closest to the header.
+        let around = include_folders
+            .iter()
+            .filter_map(|include| header.strip_prefix(include).ok())
+            .min_by_key(|rest| rest.components().count());
+        if let Some(rest) = around {
+            return Some(with_slashes(rest));
+        }
+    }
+    relative(folder, header)
+}
+
+/// The way to a file, with `/` and `..`.
+pub fn relative(folder: &Path, file: &Path) -> Option<String> {
     let common = folder
         .ancestors()
         .find(|ancestor| file.starts_with(ancestor))?;
@@ -180,6 +196,18 @@ pub(crate) fn relative(folder: &Path, file: &Path) -> Option<String> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn names_a_header_the_shortest_way() {
+        let root = std::env::temp_dir().join("été");
+        let folders = [root.join("include"), root.clone()];
+        let name = |header: &str| name_from(&root.join("src"), &root.join(header), &folders);
+        assert_eq!(name("src/a.h").as_deref(), Some("a.h"));
+        assert_eq!(name("include/game/a.h").as_deref(), Some("game/a.h"));
+        assert_eq!(name("other/a.h").as_deref(), Some("other/a.h"));
+        let without = name_from(&root.join("src"), &root.join("other/a.h"), &[]);
+        assert_eq!(without.as_deref(), Some("../other/a.h"));
+    }
 
     struct Project(tempfile::TempDir);
 

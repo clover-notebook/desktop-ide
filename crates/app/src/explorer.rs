@@ -22,6 +22,8 @@ pub enum ExplorerEvent {
     Open(PathBuf),
     /// Opens it, but the keyboard stays with the files, for Rename and Delete.
     Look(PathBuf),
+    /// Someone wants a class or a header in this folder.
+    NewCode(PathBuf),
     Moved {
         from: PathBuf,
         to: PathBuf,
@@ -181,7 +183,7 @@ impl Explorer {
 
     /// Where something new goes: into the selected folder, or beside the
     /// selected file.
-    fn target(&self) -> Option<PathBuf> {
+    pub fn target(&self) -> Option<PathBuf> {
         let root = self.root.clone()?;
         let selected = self
             .selected
@@ -452,6 +454,16 @@ impl Explorer {
                 this.selected = Some(path).filter(|path| path.parent().is_some());
                 this.new_file(window, cx);
             }))
+            .item(item(
+                "New class or header…",
+                place.clone(),
+                |this, path, _, cx| {
+                    this.selected = Some(path).filter(|path| path.parent().is_some());
+                    if let Some(folder) = this.target() {
+                        cx.emit(ExplorerEvent::NewCode(folder));
+                    }
+                },
+            ))
             .item(item(
                 "New folder",
                 place.clone(),
