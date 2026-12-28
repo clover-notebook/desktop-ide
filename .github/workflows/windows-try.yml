@@ -20,28 +20,24 @@ jobs:
         run: |
           ./scripts/toolchain.sh toolchain
           echo "CLOVER_TOOLCHAIN=$(cygpath -w "$PWD/toolchain")" >> "$GITHUB_ENV"
-      - run: |
-          pipx install meson==1.13.1
-          pipx install ninja==1.13.2
-      - run: cargo test --locked --no-fail-fast -p clover-make -p clover-meson -p clover-toolchain -p clover-cmake
+      - name: Debug cells side by side
+        shell: bash
+        run: |
+          mkdir logs
+          export CLOVER_DEBUG_LOG="$(cygpath -w "$PWD/logs")"
+          for turn in 1 2 3 4 5 6; do
+            rm -f logs/*
+            if ! cargo test --locked -p clover-cells --test debug; then
+              for file in logs/*; do echo "== $file"; cut -c1-900 "$file" | grep -v '"event":"module"\|"event":"output"' | tail -120; done
+              exit 1
+            fi
+          done
+      - run: cargo test --locked -p clover-profile
+        if: always()
   macos:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
-      - name: See how the checks treat global variables
-        run: |
-          mkdir try && cd try
-          printf 'int table[4];\nint main(int count, char **names) {\n  int *volatile first = table;\n  return first[count + 3];\n}\n' > main.c
-          sed 's/int table\[4\];/int table[4] = {1};/' main.c > filled.c
-          for file in main filled; do
-            for options in "-O0" "-O0 -fno-common" "-O0 -g" "-O0 -Wl,-no_dead_strip_inits_and_terms"; do
-              echo "== $file $options"
-              cc -fsanitize=address,undefined -fno-sanitize-recover=all $options $file.c -o program || true
-              ./program 2>&1 | head -12 || true
-              nm program | grep -i "table\|asan_glob\|register" || true
-              otool -l program | grep -A3 "sectname __asan" || true
-            done
-          done
       - run: cargo test --locked --no-fail-fast -p clover-make -p clover-run -p clover-toolchain -p clover-cmake
