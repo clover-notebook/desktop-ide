@@ -229,6 +229,25 @@ impl Options {
         flags
     }
 
+    /// The checks for a build that another tool makes: options for the compiler and for
+    /// the linker.
+    pub fn flags_of_checks(compiler: &Compiler) -> (Vec<String>, Vec<String>) {
+        let options = Self {
+            checks: true,
+            ..Self::default()
+        };
+        let checks = options.check_flags(compiler).into_iter().map(str::to_owned);
+        let link: Vec<String> = checks.collect();
+        let mut compile = link.clone();
+        compile.extend(["-g".to_owned(), "-fno-omit-frame-pointer".to_owned()]);
+        let mut link = link;
+        if needs_pdb(compiler) {
+            compile.push("-gcodeview".to_owned());
+            link.push("-Wl,--pdb=".to_owned());
+        }
+        (compile, link)
+    }
+
     /// Variables that a program built with these options runs with.
     pub fn environment(&self, compiler: &Compiler) -> Vec<(&'static str, &'static str)> {
         if self.checks && needs_pdb(compiler) {

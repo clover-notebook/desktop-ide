@@ -16,7 +16,7 @@ The base has to be excellent, because everything stands on it.
 | Says when a new version is out, and opens its page                                                                          | V C   | done    |
 | Editor: very long files, many cursors, folding, bracket pairs, indentation, find and replace with patterns                  | W V C | done    |
 | Vim keys, off at first: modes, motions, registers, macros and the line after a colon, in files and cells                    | V C   | done    |
-| Block selection                                                                                                             | V C   | open    |
+| Block selection, by dragging with Alt                                                                                       | V C   | done    |
 | Colors for C, C++, CMake, Make, JSON, Markdown and other common files                                                       | W V   | done    |
 | Tabs, side-by-side editors, breadcrumbs, minimap (notebooks too), focus view, zoom, back and forward, from source to header | W V C | done    |
 | Files panel: folders, drag and drop, changes made outside the app                                                           | W V   | done    |
@@ -41,6 +41,7 @@ The base has to be excellent, because everything stands on it.
 | Start page and the source file tutorial                                                                                     | W     | done    |
 | First-use setup, guided tour                                                                                                | W     | done    |
 | Warning before building or running a stranger's code                                                                        | W V   | done    |
+| CMake projects: their programs, presets, Debug and Release, mistakes, and the options of each file in the editor            | V C   | done    |
 | **Popular libraries with one button**, with an example and documentation for each                                           | N     | done    |
 
 ## 0.2 Projects and libraries
@@ -49,7 +50,7 @@ The base has to be excellent, because everything stands on it.
 | ---------------------------------------------------------------------------------------- | ---- |
 | New project: program, game, app with buttons, library, notebook, from GitHub             | C N  |
 | New class, header with source file, test                                                 | C    |
-| CMake projects with targets, presets, Debug and Release. Editing help inside CMake files | V C  |
+| Editing help inside CMake files, and CMake itself with one button                        | V C  |
 | Open projects made with Make, Meson or only a list of commands                           | C    |
 | Code help without any build system                                                       | C    |
 | Thousands more through vcpkg, from the same search                                       | V N  |

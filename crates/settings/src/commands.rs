@@ -129,6 +129,8 @@ commands! {
     BuildOnly "build.build" Build "Build" ["f7", "mod-shift-b", "mod-f9"];
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
+    BuildAll "build.all" Build "Build the whole CMake project" ["", "", ""];
+    ReadCMake "build.cmake" Build "Read the CMake project again" ["", "", ""];
     ProgramOptions "build.options" Build "Arguments and options…" ["", "", ""];
 
     Debug "debug.start" Debug "Debug" ["f5", "f5", "shift-f9"];

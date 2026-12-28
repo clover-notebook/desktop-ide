@@ -12,6 +12,7 @@ publish = false
 
 [workspace.dependencies]
 clover-cells = { path = "crates/cells" }
+clover-cmake = { path = "crates/cmake" }
 clover-debug = { path = "crates/debug" }
 clover-formats = { path = "crates/formats" }
 clover-git = { path = "crates/git" }

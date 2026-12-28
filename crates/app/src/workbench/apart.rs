@@ -44,6 +44,7 @@ fn stays(command: Command) -> bool {
             | RunBoxed
             | BuildOnly
             | CleanBuild
+            | BuildAll
             | Stop
             | NewTerminal
             | ToggleTerminal

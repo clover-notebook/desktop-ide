@@ -601,9 +601,7 @@ fn weak_definitions(objects: &[Object]) -> Vec<String> {
 fn uses_of(objects: &[Object], name: &str) -> Option<Diagnostic> {
     let bare = name.split('(').next().unwrap_or(name);
     let word = bare.rsplit("::").next().unwrap_or(bare);
-    let mut problem = Diagnostic::about_program(format!(
-        "\"{bare}\" is used, but no file of this project defines it."
-    ));
+    let mut problem = Diagnostic::about_program(diagnostics::undefined(name));
     let is_part = |char: char| char.is_alphanumeric() || char == '_';
     for object in objects {
         let text =
@@ -627,22 +625,7 @@ fn uses_of(objects: &[Object], name: &str) -> Option<Diagnostic> {
 }
 
 fn link_problem(errors: &str) -> String {
-    let lower = errors.to_lowercase();
-    if lower.contains("permission denied") || lower.contains("text file busy") {
-        return "The program is still running, so it can't be replaced. Stop it and try again."
-            .to_owned();
-    }
-    if lower.contains("libclang_rt") || lower.contains("lasan") || lower.contains("lubsan") {
-        return "This compiler came without its checks. Turn off \"Run with checks\" or choose \
-                another compiler in the settings."
-            .to_owned();
-    }
-    let meaningful = errors.lines().find(|line| {
-        line.contains("error:")
-            || line.contains("multiple definition")
-            || line.contains("cannot find")
-    });
-    meaningful.unwrap_or(&first_line(errors)).to_owned()
+    diagnostics::link_problem(errors).unwrap_or_else(|| first_line(errors))
 }
 
 /// Builds that run at the same time would write the same files.

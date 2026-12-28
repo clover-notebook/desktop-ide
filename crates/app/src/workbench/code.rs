@@ -75,11 +75,13 @@ impl Workbench {
         };
         // All of this computer, because files outside of the project can use every one.
         options.ready = self.libraries.read(cx).ready(&compiler);
+        self.follow_cmake(&compiler, cx);
         let setup = Setup {
             compiler,
             options,
             folder,
             trusted: is_trusted,
+            commands: self.cmake_commands(cx),
         };
         let files = self.files.clone();
         self.code
@@ -118,6 +120,12 @@ impl Workbench {
     /// and the build knows the files that aren't open and what the linker said.
     pub(super) fn problems(&self, cx: &App) -> Vec<Problem> {
         let mut all = self.runner.problems.clone();
+        // What CMake said when it read the project. A build repeats some of it.
+        for problem in &self.cmake.read(cx).problems {
+            if !all.contains(problem) {
+                all.push(problem.clone());
+            }
+        }
         for problem in self.code.read(cx).all_problems(cx) {
             let same = |other: &Problem| {
                 other.file == problem.file

@@ -50,6 +50,7 @@ impl Workbench {
         let Some(debugger) = lldb::find(&plan.compiler) else {
             return explain_missing_debugger(window, cx);
         };
+        let search = plan.library_folders();
         let launch = Launch {
             program,
             arguments: plan.arguments,
@@ -65,7 +66,7 @@ impl Workbench {
                     environment: environment
                         .map(|(name, value)| (name.into(), value.into()))
                         .collect(),
-                    search: plan.compiler.library_folders(),
+                    search,
                     input: plan.input,
                     ..Start::default()
                 },

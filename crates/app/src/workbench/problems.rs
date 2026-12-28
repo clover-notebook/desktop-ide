@@ -11,7 +11,11 @@ impl Workbench {
     pub(super) fn render_problems(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let problems = self.problems(cx);
-        if problems.is_empty() && self.runner.details.is_empty() {
+        let details = match self.runner.details.is_empty() {
+            true => self.cmake.read(cx).details.clone(),
+            false => self.runner.details.clone(),
+        };
+        if problems.is_empty() && details.is_empty() {
             return row()
                 .size_full()
                 .justify_center()
@@ -32,9 +36,9 @@ impl Workbench {
         for (index, problem) in problems.iter().enumerate() {
             list = list.child(self.render_problem(index, problem, cx));
         }
-        if !self.runner.details.is_empty() {
+        if !details.is_empty() {
             list = list.child(
-                paragraph(self.runner.details.clone(), 12., look.muted)
+                paragraph(details, 12., look.muted)
                     .font(look.code_font.clone())
                     .px(u(40.))
                     .py(u(8.)),

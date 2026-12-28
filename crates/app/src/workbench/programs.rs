@@ -34,6 +34,9 @@ impl Workbench {
 
     /// The program that someone chose beside Run, if the project still has it.
     pub(super) fn chosen_program(&mut self) -> Result<Option<Target>, String> {
+        if let Some(target) = self.chosen_target() {
+            return Ok(Some(target));
+        }
         let (Some(folder), Some(name)) = (self.folder.clone(), self.chosen_name().cloned()) else {
             return Ok(None);
         };
@@ -42,6 +45,12 @@ impl Workbench {
             self.session.programs.remove(&folder);
             return Ok(None);
         };
+        if !program.target.is_empty() {
+            return Ok(Some(Target {
+                program: Some(name),
+                ..Target::of_cmake(&folder, &program.target)
+            }));
+        }
         let main = inside(&folder, &program.main);
         if !main.is_file() {
             return Err(format!(
@@ -52,6 +61,7 @@ impl Workbench {
         Ok(Some(Target {
             main,
             program: Some(name),
+            cmake: None,
         }))
     }
 
@@ -63,6 +73,7 @@ impl Workbench {
             Some(name) => self.session.programs.insert(folder, name),
             None => self.session.programs.remove(&folder),
         };
+        self.choose_target(None, cx);
         self.save_session(cx);
         cx.notify();
     }
@@ -72,8 +83,15 @@ impl Workbench {
         let folder = self.folder.clone()?;
         let look = look(cx).clone();
         let chosen = self.chosen_name().cloned();
-        let words = chosen.clone().or_else(|| {
-            let main = self.open_program(cx)?.main;
+        let target = self.chosen_target().and_then(|target| target.cmake);
+        let is_file = chosen.is_none() && target.is_none();
+        let words = target.or(chosen.clone()).or_else(|| {
+            let open = self.open_program(cx)?;
+            let main = &open.main;
+            // CMake knows the file by another name, which is what will run.
+            if let Some(name) = open.cmake.clone().or_else(|| self.target_of(main, cx)) {
+                return Some(name);
+            }
             Some(main.file_name()?.to_string_lossy().into_owned())
         });
         // A long name would push the search field away.
@@ -89,7 +107,7 @@ impl Workbench {
             .text_size(u(13.))
             .text_color(c(look.soft))
             .when_some(words, |button, name| button.label(name));
-        let menu = button.dropdown_menu(move |menu, _, _| {
+        let menu = button.dropdown_menu(move |menu, _, cx| {
             let choose = |name: Option<String>| {
                 let this = this.clone();
                 move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
@@ -100,16 +118,17 @@ impl Workbench {
             let project = clover_project::load(&folder).unwrap_or_default();
             let mut menu = menu.label("What Run starts").item(
                 PopupMenuItem::new("The open file")
-                    .checked(chosen.is_none())
+                    .checked(is_file)
                     .on_click(choose(None)),
             );
-            for program in project.programs.into_iter().flatten() {
+            for program in project.programs.iter().flatten().cloned() {
                 menu = menu.item(
                     PopupMenuItem::new(program.name.clone())
                         .checked(chosen.as_ref() == Some(&program.name))
                         .on_click(choose(Some(program.name))),
                 );
             }
+            menu = this.read(cx).cmake_menu(menu, &project, &this, cx);
             let this = this.clone();
             menu.separator()
                 .item(
@@ -138,6 +157,7 @@ impl Workbench {
                 Some(Target {
                     main,
                     program: Some(name),
+                    cmake: None,
                 })
             }
         };
@@ -156,20 +176,36 @@ impl Workbench {
             Ok(project) => project,
             Err(problem) => return failed(problem, window, cx),
         };
-        let known = match &target.program {
-            Some(name) => project.program(name),
-            None => project.program_of(&folder, &target.main),
+        let is_chosen = target.cmake.is_some();
+        let by_cmake = match (&target.cmake, &target.program) {
+            (None, None) => self.target_of(&target.main, cx),
+            (name, _) => name.clone(),
         };
-        match known.cloned() {
-            Some(program) => {
-                let before = Some(program.name.clone());
-                self.open_form(&folder, before, program, false, window, cx);
+        let known = match (&target.program, &by_cmake) {
+            (Some(name), _) => project.program(name),
+            (None, Some(name)) => {
+                let mut all = project.programs.iter().flatten();
+                all.find(|program| program.target == *name)
             }
-            None => {
-                let program = new_program(&folder, &target.main, &project);
-                self.open_form(&folder, None, program, false, window, cx);
-            }
+            (None, None) => project.program_of(&folder, &target.main),
+        };
+        if let Some(program) = known.cloned() {
+            let before = Some(program.name.clone());
+            return self.open_form(&folder, before, program, false, window, cx);
         }
+        let program = match by_cmake {
+            Some(name) => {
+                let main = self.main_of(&name, cx);
+                let main = main.and_then(|main| within(&folder, &main));
+                Program {
+                    main: main.unwrap_or_default(),
+                    target: name.clone(),
+                    ..named(&name, &project)
+                }
+            }
+            None => new_program(&folder, &target.main, &project),
+        };
+        self.open_form(&folder, None, program, is_chosen, window, cx);
     }
 
     fn add_program(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -197,11 +233,17 @@ impl Workbench {
     ) {
         let this = cx.weak_entity();
         let old = before.clone();
+        let target = Some(program.target.clone()).filter(|target| !target.is_empty());
         let done = move |name: Option<String>, cx: &mut App| {
             let _ = this.update(cx, |this, cx| {
                 let was_chosen = old.is_some() && this.chosen_name() == old.as_ref();
-                if choose || was_chosen {
-                    this.choose_to_run(name, cx);
+                match (name, &target) {
+                    // Without its options, it is still a program of CMake.
+                    (None, Some(target)) if was_chosen => {
+                        this.choose_target(Some(target.clone()), cx);
+                    }
+                    (name, _) if choose || was_chosen => this.choose_to_run(name, cx),
+                    _ => {}
                 }
                 this.list_files(cx);
             });
@@ -325,15 +367,21 @@ impl Workbench {
 /// A program that starts in this file, with a name that no other has.
 fn new_program(folder: &Path, main: &Path, project: &Project) -> Program {
     let stem = main.file_stem().unwrap_or_default().to_string_lossy();
+    Program {
+        main: within(folder, main).unwrap_or_default(),
+        ..named(&stem, project)
+    }
+}
+
+fn named(wish: &str, project: &Project) -> Program {
     let name = (1..)
         .map(|count| match count {
-            1 => stem.to_string(),
-            _ => format!("{stem} {count}"),
+            1 => wish.to_owned(),
+            _ => format!("{wish} {count}"),
         })
         .find(|name| project.program(name).is_none());
     Program {
         name: name.unwrap_or_default(),
-        main: within(folder, main).unwrap_or_default(),
         ..Program::default()
     }
 }

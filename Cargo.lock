@@ -1240,6 +1240,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-cmake"
+version = "0.1.0"
+dependencies = [
+ "clover-toolchain",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "clover-debug"
 version = "0.1.0"
 dependencies = [
@@ -1329,6 +1340,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "clover-cells",
+ "clover-cmake",
  "clover-debug",
  "clover-formats",
  "clover-git",

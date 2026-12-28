@@ -41,6 +41,9 @@ pub struct Program {
     pub name: String,
     /// The file with `main`, from the folder of the project file.
     pub main: String,
+    /// What CMake calls it, if CMake builds it. `main` is then only for the web IDE.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub target: String,
     /// As people type them in a terminal.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub arguments: String,
@@ -49,7 +52,7 @@ pub struct Program {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub input: String,
     /// Where it runs, from the folder of the project file. Only the desktop app
-    /// knows this field and the next one.
+    /// knows this field, the next one and `target`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub folder: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

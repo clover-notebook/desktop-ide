@@ -55,8 +55,8 @@ fn open() -> Option<Project> {
     .into();
     let data = place.path().join("data");
     let options = Options::default();
-    assert!(database::write(&data, compiler, &options, &folder, &files).unwrap());
-    assert!(!database::write(&data, compiler, &options, &folder, &files).unwrap());
+    assert!(database::write(&data, compiler, &options, &folder, &files, &[]).unwrap());
+    assert!(!database::write(&data, compiler, &options, &folder, &files, &[]).unwrap());
     let (send, events) = mpsc::channel();
     let server = clangd::start(&program, compiler, &folder, &data, true, move |event| {
         let _ = send.send(event);

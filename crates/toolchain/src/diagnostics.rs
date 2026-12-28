@@ -143,6 +143,23 @@ pub fn undefined_names(text: &str) -> Vec<String> {
     names
 }
 
+/// What to say about a name that a linker didn't find.
+pub fn undefined(name: &str) -> String {
+    let bare = name.split('(').next().unwrap_or(name);
+    format!("\"{bare}\" is used, but no file of this project defines it.")
+}
+
+/// Some systems have the checks of a compiler in a package of their own.
+pub fn missing_checks(errors: &str) -> Option<String> {
+    let lower = errors.to_lowercase();
+    let names = ["libclang_rt", "lasan", "lubsan"];
+    names.iter().any(|name| lower.contains(name)).then(|| {
+        "This compiler came without its checks. Turn off \"Run with checks\" or choose \
+         another compiler in the settings."
+            .to_owned()
+    })
+}
+
 /// GCC 11 to 13.2 for Windows has this function twice in C++23, once in its headers
 /// and once in its library, and then refuses programs that are right. It only counts
 /// if nothing else is defined twice or missing.
@@ -156,6 +173,26 @@ pub fn is_mistake_of_gcc(errors: &str) -> bool {
             line.contains("libstdc++")
                 && line.contains("multiple definition of `std::type_info::operator==(")
         })
+}
+
+/// Why a linker stopped, if that isn't about a name that nobody defines.
+pub fn link_problem(errors: &str) -> Option<String> {
+    let lower = errors.to_lowercase();
+    if lower.contains("permission denied") || lower.contains("text file busy") {
+        return Some(
+            "The program is still running, so it can't be replaced. Stop it and try again."
+                .to_owned(),
+        );
+    }
+    if let Some(words) = missing_checks(errors) {
+        return Some(words);
+    }
+    let is_reason = |line: &&str| {
+        line.contains("error:")
+            || line.contains("multiple definition")
+            || line.contains("cannot find")
+    };
+    errors.lines().find(is_reason).map(str::to_owned)
 }
 
 #[cfg(test)]

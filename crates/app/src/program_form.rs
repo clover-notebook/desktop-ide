@@ -191,7 +191,9 @@ impl Written {
             slashes(self.input),
             slashes(self.folder),
         );
-        if main.is_empty() || !inside(folder, &main).is_file() {
+        // CMake knows by itself what its programs are made of.
+        let is_ours = old.target.is_empty();
+        if is_ours && (main.is_empty() || !inside(folder, &main).is_file()) {
             return Err("Say which file has main, from the folder of the project.".into());
         }
         if !input.is_empty() && !inside(folder, &input).is_file() {
@@ -217,6 +219,7 @@ impl Written {
         Ok(Program {
             name: self.name,
             main,
+            target: old.target.clone(),
             arguments: self.arguments,
             input,
             folder: place,
@@ -247,7 +250,17 @@ impl Render for Form {
                     .items_start()
                     .gap(u(12.))
                     .child(field("Name", "", &self.name))
-                    .child(field("File with main", "", &self.main)),
+                    .map(|row| match self.program.target.as_str() {
+                        "" => row.child(field("File with main", "", &self.main)),
+                        // Only CMake decides what it is made of.
+                        target => row.child(
+                            column()
+                                .flex_1()
+                                .gap(u(5.))
+                                .child(text("Built by CMake as", 13., look.fg))
+                                .child(text(target.to_owned(), 13., look.muted).py(u(7.))),
+                        ),
+                    }),
             )
             .child(field(
                 "Arguments",

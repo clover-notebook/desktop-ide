@@ -12,6 +12,7 @@ mod beside;
 mod breakpoint_form;
 mod bytes_page;
 mod change_marks;
+mod cmake;
 mod code;
 mod color_settings;
 mod commits;

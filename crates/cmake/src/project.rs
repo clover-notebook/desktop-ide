@@ -1,0 +1,233 @@
+//! Reads a project with CMake and builds it.
+
+use std::env;
+use std::ffi::OsString;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::thread;
+
+use clover_toolchain::compiler::Compiler;
+use clover_toolchain::diagnostics::{self, Diagnostic, Severity};
+use clover_toolchain::process;
+
+use crate::messages;
+use crate::model::{self, Model};
+use crate::run::{Finished, run};
+use crate::tools::Tools;
+
+/// Everything that decides how a project is built.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Setup {
+    pub tools: Tools,
+    /// The folder with the first `CMakeLists.txt`.
+    pub source: PathBuf,
+    /// Where everything goes that is made. Another setup needs another folder.
+    pub place: PathBuf,
+    pub compiler: Compiler,
+    pub choice: Choice,
+    /// Options for the compiler and the linker, on top of those of the project.
+    pub compile_flags: Vec<String>,
+    pub link_flags: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Choice {
+    /// Such as "Debug".
+    Kind(String),
+    /// A preset of the project, by its name.
+    Preset(String),
+}
+
+#[derive(Debug)]
+pub enum Outcome<T> {
+    Done {
+        result: T,
+        warnings: Vec<Diagnostic>,
+    },
+    Failed {
+        problems: Vec<Diagnostic>,
+        details: String,
+    },
+    Stopped,
+}
+
+impl Setup {
+    /// The compiler and the build tool are given as variables and not as options, so
+    /// that a preset or the project can choose others.
+    fn command(&self) -> Command {
+        let mut command = process::command(&self.tools.cmake);
+        command.current_dir(&self.source);
+        // What another terminal had set would only confuse.
+        for name in ["CFLAGS", "CXXFLAGS", "LDFLAGS"] {
+            command.env_remove(name);
+        }
+        command.env("CC", &self.compiler.c);
+        command.env("CXX", &self.compiler.cpp);
+        command.env("CMAKE_COLOR_DIAGNOSTICS", "OFF");
+        command.env("CLICOLOR_FORCE", "0");
+        command.env("NINJA_STATUS", "[%f/%t] ");
+        // CMake 4 refuses old projects that name a version before this one, although
+        // nearly all of them still work.
+        if env::var_os("CMAKE_POLICY_VERSION_MINIMUM").is_none() {
+            command.env("CMAKE_POLICY_VERSION_MINIMUM", "3.5");
+        }
+        if let Some(generator) = self.generator() {
+            command.env("CMAKE_GENERATOR", generator);
+        }
+        if let Some(path) = self.path() {
+            command.env("PATH", path);
+        }
+        if !self.compile_flags.is_empty() {
+            let flags = self.compile_flags.join(" ");
+            command.env("CFLAGS", &flags).env("CXXFLAGS", &flags);
+        }
+        if !self.link_flags.is_empty() {
+            command.env("LDFLAGS", self.link_flags.join(" "));
+        }
+        command
+    }
+
+    fn generator(&self) -> Option<OsString> {
+        if let Some(chosen) = env::var_os("CMAKE_GENERATOR") {
+            return Some(chosen);
+        }
+        match &self.tools.ninja {
+            Some(_) => Some("Ninja".into()),
+            None if cfg!(windows) => Some("MinGW Makefiles".into()),
+            None => None,
+        }
+    }
+
+    /// With the folders of the tools in front, where programs of the compiler look for
+    /// each other.
+    fn path(&self) -> Option<OsString> {
+        let before = env::var_os("PATH").unwrap_or_default();
+        let ninja = self.tools.ninja.as_ref().and_then(|ninja| ninja.parent());
+        let folders = self
+            .compiler
+            .library_folders()
+            .into_iter()
+            .chain(ninja.map(Path::to_owned))
+            .chain(env::split_paths(&before));
+        env::join_paths(folders).ok()
+    }
+
+    /// Whether CMake was here before and finished.
+    pub fn is_read(&self) -> bool {
+        model::has_answer(&self.place)
+    }
+
+    /// Lets CMake read the project, and tells what it builds. That runs code of the
+    /// project, so someone has to trust it first.
+    pub fn read(&self, stop: &AtomicBool) -> io::Result<Outcome<Model>> {
+        model::ask(&self.place)?;
+        let mut command = self.command();
+        match &self.choice {
+            Choice::Kind(kind) => {
+                command.arg("-S").arg(&self.source);
+                command.arg(format!("-DCMAKE_BUILD_TYPE={kind}"));
+            }
+            Choice::Preset(name) => {
+                command.arg("--preset").arg(name);
+            }
+        }
+        // After the preset, whose own folder would be in the project.
+        command.arg("-B").arg(&self.place);
+        command.arg("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
+        let Some(finished) = run(command, stop, |_| {})? else {
+            return Ok(Outcome::Stopped);
+        };
+        let mut said = messages::read(&finished.output, &self.source);
+        if !finished.is_good {
+            // CMake tries the compiler first and would only call it broken.
+            let has_checks = !self.link_flags.is_empty();
+            let missing = diagnostics::missing_checks(&finished.output);
+            if let Some(words) = missing.filter(|_| has_checks) {
+                said = vec![Diagnostic::about_program(words)];
+            }
+            return Ok(failed(said, finished));
+        }
+        Ok(Outcome::Done {
+            result: self.model()?,
+            warnings: said,
+        })
+    }
+
+    /// What CMake said the last time. A build can make it read the project again.
+    pub fn model(&self) -> io::Result<Model> {
+        model::read(&self.source, &self.place)
+    }
+
+    /// Builds one target, or all. `on_percent` gets how much of it is done.
+    pub fn build(
+        &self,
+        configuration: &str,
+        target: Option<&str>,
+        stop: &AtomicBool,
+        mut on_percent: impl FnMut(u8),
+    ) -> io::Result<Outcome<()>> {
+        let mut command = self.command();
+        command.arg("--build").arg(&self.place);
+        if !configuration.is_empty() {
+            command.args(["--config", configuration]);
+        }
+        if let Some(target) = target {
+            command.args(["--target", target]);
+        }
+        // Without a number, Make would start everything at once.
+        let count = thread::available_parallelism().map_or(2, usize::from);
+        command.args(["--parallel", &count.to_string()]);
+        let on_line = |line: &str| {
+            if let Some(percent) = messages::percent(line) {
+                on_percent(percent);
+            }
+        };
+        let Some(finished) = run(command, stop, on_line)? else {
+            return Ok(Outcome::Stopped);
+        };
+        // Changed files of CMake are read again first, so both can speak.
+        let mut said = messages::read(&finished.output, &self.source);
+        said.extend(diagnostics::read(&finished.output, &self.place));
+        let said = diagnostics::unique(said);
+        if !finished.is_good {
+            return Ok(failed(said, finished));
+        }
+        Ok(Outcome::Done {
+            result: (),
+            warnings: said,
+        })
+    }
+
+    /// Forgets everything that was made.
+    pub fn clean(&self) -> io::Result<()> {
+        match fs::remove_dir_all(&self.place) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+}
+
+fn failed<T>(mut problems: Vec<Diagnostic>, finished: Finished) -> Outcome<T> {
+    let has_error = problems
+        .iter()
+        .any(|problem| problem.severity == Severity::Error);
+    if !has_error {
+        let names = diagnostics::undefined_names(&finished.output);
+        let mut reasons: Vec<String> = names
+            .iter()
+            .map(|name| diagnostics::undefined(name))
+            .collect();
+        if reasons.is_empty() {
+            let reason = diagnostics::link_problem(&finished.output);
+            reasons.push(reason.unwrap_or("The build stopped. Its messages say why.".to_owned()));
+        }
+        problems.splice(0..0, reasons.into_iter().map(Diagnostic::about_program));
+    }
+    Outcome::Failed {
+        problems,
+        details: finished.output,
+    }
+}

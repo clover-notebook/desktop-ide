@@ -3,6 +3,7 @@
 
 mod apart;
 mod bars;
+mod cmake;
 mod code;
 mod commands;
 mod commits;
@@ -35,6 +36,7 @@ use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
 
 use crate::change_marks::ChangeMarks;
+use crate::cmake::CMake;
 use crate::code::Code;
 use crate::commits::Commits;
 use crate::comparison::Comparison;
@@ -173,6 +175,7 @@ pub struct Workbench {
     /// The main window itself.
     window: AnyWindowHandle,
     runner: Runner,
+    cmake: Entity<CMake>,
     code: Entity<Code>,
     hints: Entity<Hints>,
     vim: Entity<VimKeys>,
@@ -229,6 +232,7 @@ impl Workbench {
         debug_marks::share(&debugger, cx);
         let debug_panel = cx.new(|cx| DebugPanel::new(debugger.clone(), window, cx));
         let debug_console = cx.new(|cx| DebugConsole::new(debugger.clone(), window, cx));
+        let cmake = cx.new(|_| CMake::new());
         let code = cx.new(|_| Code::new(debugger.clone()));
         let hints = cx.new(|_| Hints::new(code.clone()));
         let vim = VimKeys::new(cx);
@@ -244,6 +248,8 @@ impl Workbench {
             cx.subscribe_in(&git_panel, window, Self::on_git_panel),
             cx.subscribe_in(&github, window, Self::on_github),
             cx.subscribe_in(&github_panel, window, Self::on_github_panel),
+            cx.subscribe_in(&cmake, window, Self::on_cmake),
+            cx.observe(&cmake, |_, _, cx| cx.notify()),
             cx.subscribe_in(&code, window, Self::on_code),
             cx.observe(&code, |_, _, cx| cx.notify()),
             cx.subscribe_in(&explorer, window, Self::on_explorer),
@@ -324,6 +330,7 @@ impl Workbench {
             terminal_place: apart::Place::default(),
             window: window.window_handle(),
             runner: Runner::default(),
+            cmake,
             code,
             hints,
             vim,
@@ -393,6 +400,7 @@ impl Workbench {
             terminal.read(cx).stop();
         }
         self.runner.stop();
+        self.cmake.update(cx, |cmake, _| cmake.stop());
         self.debugger.update(cx, |debugger, cx| debugger.stop(cx));
         self.dock_terminals(cx);
     }

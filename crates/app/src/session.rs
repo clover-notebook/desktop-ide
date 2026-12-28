@@ -9,6 +9,7 @@ use clover_debug::breakpoints::Breakpoint;
 use clover_github::repositories::Account;
 use serde::{Deserialize, Serialize};
 
+use crate::cmake::Chosen;
 use crate::pages::LastShown;
 use crate::updates::Version;
 
@@ -28,6 +29,8 @@ pub struct Session {
     /// The program that Run starts in each folder, by its name in the project
     /// file. Without one it is the open file.
     pub programs: BTreeMap<PathBuf, String>,
+    /// What was chosen for the CMake project of each folder.
+    pub cmake: BTreeMap<PathBuf, Chosen>,
     pub breakpoints: Vec<Breakpoint>,
     /// Expressions that the debugger shows at every stop.
     pub watches: Vec<String>,

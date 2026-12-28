@@ -117,6 +117,14 @@ A notebook, a Markdown file or code becomes one web page with everything inside,
 
 ![A notebook as a web page and as a PDF](../pictures/export.webp)
 
+## CMake projects
+
+A folder with a `CMakeLists.txt` opens as it is. CMake reads it, and everything follows: Run and Debug build the program of the open file with everything it needs, the editor knows the options of each file, and mistakes in the CMake files show beside the others. The menu beside Run lists the programs, the ways to build, such as Debug and Release, and the presets of the project. When a CMake file changes, it is read again.
+
+What CMake makes stays in the app's own cache folder, never in the project. Reading a project runs code from it, so the app first asks whether you trust the folder.
+
+![A CMake project, stopped at a breakpoint, with its programs and presets](../pictures/cmake.webp)
+
 ## Git and GitHub
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.

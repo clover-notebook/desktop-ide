@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
+use clover_project::Program;
 use clover_run::blocked::StartError;
 use clover_run::terminal::Command;
 use clover_toolchain::build::{Outcome, Request, Turns, build};
@@ -66,6 +67,19 @@ pub struct Target {
     pub main: PathBuf,
     /// Several programs can start in the same file, with other arguments.
     pub program: Option<String>,
+    /// What CMake calls it, if CMake builds it.
+    pub cmake: Option<String>,
+}
+
+impl Target {
+    /// It has no file of its own, so the one that describes it stands for it.
+    pub fn of_cmake(folder: &Path, name: &str) -> Self {
+        Self {
+            main: folder.join(clover_cmake::FILE_NAME),
+            program: None,
+            cmake: Some(name.to_owned()),
+        }
+    }
 }
 
 impl From<PathBuf> for Target {
@@ -73,6 +87,7 @@ impl From<PathBuf> for Target {
         Self {
             main,
             program: None,
+            cmake: None,
         }
     }
 }
@@ -82,6 +97,8 @@ pub struct Runner {
     /// `None` while they are looked for.
     pub compilers: Option<Vec<Compiler>>,
     pub state: State,
+    /// How far a build is, if anyone knows.
+    pub progress: Option<String>,
     pub problems: Vec<Diagnostic>,
     /// A file with problems was changed after they were found.
     pub outdated: bool,
@@ -92,6 +109,8 @@ pub struct Runner {
     pub(super) last: Option<Target>,
     /// What to do once Apple's compiler is installed.
     waiting_for_apple: Option<(Target, Goal)>,
+    /// What to do once CMake has read the project.
+    pub(super) waiting_for_cmake: Option<(Target, Goal)>,
 }
 
 impl Runner {
@@ -121,7 +140,7 @@ impl Runner {
 
 /// Everything about a program that is decided before it is built.
 pub(super) struct Plan {
-    target: Target,
+    pub target: Target,
     pub title: String,
     pub folder: PathBuf,
     pub arguments: Vec<String>,
@@ -130,9 +149,47 @@ pub(super) struct Plan {
     pub environment: BTreeMap<String, String>,
     pub input: Option<PathBuf>,
     pub compiler: Compiler,
+    /// Folders with libraries of the project, for `PATH` on Windows.
+    pub search: Vec<PathBuf>,
 }
 
 impl Plan {
+    /// `program` has what the project says about how to start it.
+    pub fn new(
+        target: Target,
+        title: String,
+        folder: &Path,
+        program: Option<&Program>,
+        compiler: Compiler,
+    ) -> Result<Self, String> {
+        let mut plan = Self {
+            target,
+            title,
+            place: folder.to_owned(),
+            folder: folder.to_owned(),
+            arguments: Vec::new(),
+            environment: BTreeMap::new(),
+            input: None,
+            compiler,
+            search: Vec::new(),
+        };
+        if let Some(program) = program {
+            let launch = program.launch(folder)?;
+            plan.arguments = launch.arguments;
+            plan.place = launch.folder;
+            plan.environment = launch.environment;
+            plan.input = launch.input;
+        }
+        Ok(plan)
+    }
+
+    /// Folders that a program needs in `PATH` to find its libraries.
+    pub fn library_folders(&self) -> Vec<PathBuf> {
+        let mut folders = self.compiler.library_folders();
+        folders.extend(self.search.iter().cloned());
+        folders
+    }
+
     /// The file that was asked for.
     pub fn main(&self) -> &Path {
         &self.target.main
@@ -236,29 +293,7 @@ impl Workbench {
                 name.to_string_lossy().into_owned()
             }
         };
-        let launch = program.map(|program| program.launch(&folder));
-        Ok(match launch.transpose()? {
-            Some(launch) => Plan {
-                target,
-                title,
-                folder,
-                arguments: launch.arguments,
-                place: launch.folder,
-                environment: launch.environment,
-                input: launch.input,
-                compiler,
-            },
-            None => Plan {
-                target,
-                title,
-                place: folder.clone(),
-                folder,
-                arguments: Vec::new(),
-                environment: BTreeMap::new(),
-                input: None,
-                compiler,
-            },
-        })
+        Plan::new(target, title, &folder, program, compiler)
     }
 
     pub(super) fn run(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
@@ -267,6 +302,9 @@ impl Workbench {
             Err(problem) => return failed(problem, window, cx),
         };
         let Some(target) = target else {
+            if self.run_some_target(goal, window, cx) {
+                return;
+            }
             return tell(
                 "Open the C or C++ file that has main, then run it.",
                 window,
@@ -376,6 +414,9 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.build_with_cmake(&target, goal, window, cx) {
+            return;
+        }
         let compiler = if goal == Goal::RunBoxed {
             self.safe_box()
         } else {
@@ -471,7 +512,7 @@ impl Workbench {
         cx.notify();
     }
 
-    fn built(
+    pub(super) fn built(
         &mut self,
         outcome: std::io::Result<Outcome>,
         plan: Plan,
@@ -485,7 +526,8 @@ impl Workbench {
                 warnings, sources, ..
             }) => {
                 let files = match sources.len() {
-                    1 => String::new(),
+                    // CMake doesn't say how many.
+                    0 | 1 => String::new(),
                     count => format!(" from {count} files"),
                 };
                 let place = match plan.compiler.boxed {
@@ -519,7 +561,10 @@ impl Workbench {
             },
             Ok(Outcome::Failed { problems, .. }) => {
                 self.show_panel(Panel::Problems, cx);
-                self.offer_library(&problems, plan.target, goal, window, cx);
+                // A project of CMake gets its libraries through CMake.
+                if plan.target.cmake.is_none() && !self.misses_cmake(&plan.target, window, cx) {
+                    self.offer_library(&problems, plan.target, goal, window, cx);
+                }
             }
             Ok(Outcome::Stopped) => {}
             Ok(Outcome::NoMain { programs }) => {
@@ -694,8 +739,8 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let search = plan.library_folders();
         let title = plan.title;
-        let search = plan.compiler.library_folders();
         let (program, mut arguments) = plan.compiler.launch(&program, &plan.environment);
         arguments.extend(plan.arguments.into_iter().map(Into::into));
         let command = Command {
@@ -735,7 +780,8 @@ impl Workbench {
             None => error.message,
         };
         let mut answers = vec![Answer::close("Close").main()];
-        let can_help = error.blocked.is_some() && !is_boxed;
+        // CMake can't build for the box.
+        let can_help = error.blocked.is_some() && !is_boxed && target.cmake.is_none();
         if can_help && self.safe_box().is_some() {
             detail.push_str(SAFE_BOX);
             let this = cx.entity();
@@ -854,6 +900,7 @@ impl Workbench {
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
         self.runner.stop();
+        self.runner.waiting_for_cmake = None;
         if let Some(notebook) = self.running_notebook(cx) {
             notebook.update(cx, |notebook, _| notebook.stop());
         }

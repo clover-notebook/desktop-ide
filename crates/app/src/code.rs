@@ -77,6 +77,8 @@ pub struct Setup {
     /// The open folder, if there is one.
     pub folder: Option<PathBuf>,
     pub trusted: bool,
+    /// How CMake compiles its files, if the folder is one of its projects.
+    pub commands: Arc<Vec<serde_json::Value>>,
 }
 
 struct Open {
@@ -219,7 +221,15 @@ impl Code {
         cx.background_executor().spawn(async move {
             let folder = setup.folder.clone().unwrap_or_else(places::home);
             let (place, options) = (Self::place(&setup), &setup.options);
-            database::write(&place, &setup.compiler, options, &folder, &files).map(drop)
+            database::write(
+                &place,
+                &setup.compiler,
+                options,
+                &folder,
+                &files,
+                &setup.commands,
+            )
+            .map(drop)
         })
     }
 

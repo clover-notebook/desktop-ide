@@ -2,6 +2,7 @@
 //! `compile_commands.json`, which is kept with the app's own files, so nothing is
 //! added to the project. What clangd learns about the project stays beside it.
 
+use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -16,16 +17,21 @@ use crate::server::Server;
 
 const FILE_NAME: &str = "compile_commands.json";
 
-/// Whether the list was different before.
+/// Whether the list was different before. `known` are entries that a build tool made,
+/// which knows its files better than we do.
 pub fn write(
     place: &Path,
     compiler: &Compiler,
     options: &Options,
     folder: &Path,
     files: &[PathBuf],
+    known: &[Value],
 ) -> io::Result<bool> {
-    let entries: Vec<Value> = files
+    let names = known.iter().filter_map(|entry| entry["file"].as_str());
+    let names: HashSet<&Path> = names.map(Path::new).collect();
+    let own = files
         .iter()
+        .filter(|file| !names.contains(file.as_path()))
         .filter_map(|file| {
             let language = language::of_source(file)?;
             Some(json!({
@@ -33,8 +39,8 @@ pub fn write(
                 "arguments": command(compiler, options, language, file),
                 "file": file,
             }))
-        })
-        .collect();
+        });
+    let entries: Vec<Value> = known.iter().cloned().chain(own).collect();
     let text = serde_json::to_string(&entries)?;
     let list = place.join(FILE_NAME);
     if std::fs::read_to_string(&list).is_ok_and(|before| before == text) {
