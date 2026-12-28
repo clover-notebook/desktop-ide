@@ -100,7 +100,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | The history as a graph, and what each commit changed                             | W V C | done  |
 | New branch from a commit, bring its change here, undo it, take back the last one | V C   | done  |
 | Conflicts: take one side, or edit the file                                       | V C   | done  |
-| Conflicts solved with three versions in view                                     | V C   | open  |
+| Conflicts solved with three versions in view                                     | V C   | done  |
 | Colors in the files panel for what is new or changed                             | V C   | done  |
 | Sign in to GitHub in the browser. The key stays in the system's own safe         | W V C | done  |
 | Open or create a repository from a list, never an address                        | W     | done  |

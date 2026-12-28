@@ -419,6 +419,15 @@ Marks beside the line numbers show what changed since the last commit: green is 
 
 ![A change shown under its lines](../pictures/change-marks.webp)
 
+When two branches changed the same lines, a click on the file shows three columns: mine, the file as it is now, and what comes in.
+
+- **Take** uses one side, **Both** uses one after the other, and a second click turns their order around. **Neither** leaves both out, and the pencil goes to these lines in the file for something of your own.
+- Lines that only one side changed are in the file already. They have a color, so that you see what else came in.
+- The arrows, or **Next change**, go from one conflict to the next. **All** takes one side wherever nothing is decided, or starts again.
+- **Mark as solved** goes on with the next file. When one side deleted a file, or when it isn't text, you choose a side as a whole.
+
+![A conflict with my lines, the file and what comes in](../pictures/conflicts.webp)
+
 Commits opens from the Git panel. Lines show where branches begin and meet. A right click on a commit has everything that can be done with it.
 
 ![The commits with their lines](../pictures/commits.webp)
@@ -447,4 +456,4 @@ See [chapter 4](4-windows-blocking.md) for what is behind it.
 
 ## Still to draw
 
-Search results, performance view, a merge conflict, the first-use setup, and narrow windows.
+Search results, performance view, the first-use setup, and narrow windows.

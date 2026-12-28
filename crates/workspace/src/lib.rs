@@ -5,6 +5,7 @@ pub mod compare;
 pub mod files;
 pub mod history;
 pub mod json;
+pub mod merge;
 pub mod names;
 pub mod pack;
 pub mod recovery;

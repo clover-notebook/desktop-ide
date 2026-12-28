@@ -14,6 +14,7 @@ mod code_map;
 mod commands;
 mod commits;
 mod compare;
+mod conflicts;
 mod coverage;
 mod debug;
 mod drawing;
@@ -92,6 +93,7 @@ use crate::libraries::{Libraries, Moved, OwnChanged};
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
 use crate::look::{c, look, zoom};
+use crate::merge_page::MergePage;
 use crate::notebook::{cell_of, file_of};
 use crate::outline::Outline as OutlinePanel;
 use crate::pages::Shown;
@@ -140,6 +142,7 @@ pub enum Tab {
     CodeMap(Entity<CodeMap>),
     Blocks(Entity<BlocksPage>),
     Drawing(Entity<DrawingPage>),
+    Merge(Entity<MergePage>),
 }
 
 impl Tab {
@@ -154,6 +157,7 @@ impl Tab {
             | Self::CodeMap(_)
             | Self::Blocks(_)
             | Self::Drawing(_)
+            | Self::Merge(_)
             | Self::Topic(_) => None,
         }
     }
@@ -603,6 +607,9 @@ impl Workbench {
             return window.focus(&map.focus_handle(cx), cx);
         }
         if let Some(Tab::Drawing(page)) = self.active_tab() {
+            return window.focus(&page.focus_handle(cx), cx);
+        }
+        if let Some(Tab::Merge(page)) = self.active_tab() {
             return window.focus(&page.focus_handle(cx), cx);
         }
         if let Some(Tab::Blocks(page)) = self.active_tab() {

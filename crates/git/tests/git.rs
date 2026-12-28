@@ -292,6 +292,56 @@ fn solves_a_conflict_with_one_side() {
 }
 
 #[test]
+fn shows_both_sides_of_a_conflict() {
+    for (doing, style) in [(Doing::Merge, "merge"), (Doing::Rebase, "diff3")] {
+        let place = Place::new();
+        let git = &place.git;
+        git.run(&["config", "merge.conflictStyle", style]).unwrap();
+        let name = "src/été [1].c";
+        place.write(name, "a\nb\nc\nd\ne\n");
+        place.write("gone.c", "one\n");
+        place.commit_all("First");
+        git.run(&["branch", "-M", "main"]).unwrap();
+        git.run(&["switch", "-q", "-c", "other"]).unwrap();
+        place.write(name, "a\ntheirs\nc\nd\nmore\n");
+        fs::remove_file(git.root.join("gone.c")).unwrap();
+        place.commit_all("Theirs");
+        git.run(&["switch", "-q", "main"]).unwrap();
+        place.write(name, "a\nmine\nc\nd\ne\n");
+        place.write("gone.c", "two\n");
+        place.commit_all("Mine");
+        git.run(&[doing.command(), "other"]).unwrap_err();
+        // What someone wrote meanwhile isn't touched.
+        let left = fs::read_to_string(git.root.join(name)).unwrap();
+        place.write(name, "own\n");
+        let status = place.status();
+        let of = |name: &str| status.changes.iter().find(|it| it.name == name).unwrap();
+        let sides = git.sides(of(name), status.doing).unwrap().unwrap();
+        assert_eq!(sides.is_first_mine, doing == Doing::Merge);
+        let (mine, theirs) = match sides.is_first_mine {
+            true => (&sides.first, &sides.second),
+            false => (&sides.second, &sides.first),
+        };
+        assert_eq!(mine, b"a\nmine\nc\nd\ne\n");
+        assert_eq!(theirs, b"a\ntheirs\nc\nd\nmore\n");
+        // The names after the marks are other ones.
+        let plain = |text: &str| {
+            let lines = text.lines().map(|line| match line.split_once(' ') {
+                Some((mark, _)) if mark.len() == 7 => mark.to_owned(),
+                _ => line.to_owned(),
+            });
+            lines.collect::<Vec<_>>()
+        };
+        let merged = String::from_utf8(sides.merged).unwrap();
+        assert_eq!(plain(&merged), plain(&left));
+        assert!(git.sides(of("gone.c"), status.doing).unwrap().is_none());
+        let now = fs::read_to_string(git.root.join(name)).unwrap();
+        assert_eq!(now, "own\n");
+        assert_eq!(place.status().changes, status.changes);
+    }
+}
+
+#[test]
 fn counts_lines() {
     let place = Place::new();
     place.write("a.c", "1\n2\n3\n");

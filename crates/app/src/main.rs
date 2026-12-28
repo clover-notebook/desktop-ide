@@ -50,6 +50,7 @@ mod line_authors;
 mod look;
 mod markdown;
 mod markdown_page;
+mod merge_page;
 mod minimap;
 mod moving_form;
 mod notebook;

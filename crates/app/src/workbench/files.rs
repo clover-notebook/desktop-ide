@@ -392,6 +392,7 @@ impl Workbench {
         let path = document.read(cx).path.clone();
         self.add_tab(Tab::Document(document), window, cx);
         self.follow_in_comparisons(&path, cx);
+        self.follow_in_merge_pages(&path, cx);
     }
 
     pub(super) fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {

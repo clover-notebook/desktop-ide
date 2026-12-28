@@ -239,6 +239,7 @@ commands! {
     ChooseChange "git.choose-change" Git "Put this change in the next commit" ["", "", ""];
     UndoChange "git.undo-change" Git "Undo this change" ["", "", ""];
     PutAside "git.put-aside" Git "Put all changes aside…" ["", "", ""];
+    SolveConflicts "git.solve-conflicts" Git "Solve conflicts" ["", "", ""];
 
     RunCell "notebook.run" Notebook "Run cell" ["mod-enter", "mod-enter", "mod-enter"];
     RunCellAndNext "notebook.run-next" Notebook "Run cell and go to the next" ["shift-enter", "shift-enter", "shift-enter"];

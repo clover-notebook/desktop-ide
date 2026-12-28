@@ -428,7 +428,7 @@ impl GitPanel {
         let doing = status.doing?;
         let look = look(cx).clone();
         let words = if status.has_conflicts() {
-            "Both sides changed the files with “!”. Open each and keep the lines that are right, or choose a side with a right click. Then tick the file."
+            "Both sides changed the files with “!”. Click each to put both together, or choose a side with a right click."
         } else if doing == Doing::Merge {
             "All conflicts are solved. Commit to finish."
         } else {

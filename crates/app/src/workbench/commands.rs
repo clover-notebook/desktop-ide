@@ -261,6 +261,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(LineAuthors),
                 Some(UndoFile),
                 Some(PutAside),
+                Some(SolveConflicts),
                 None,
                 Some(PullRequests),
                 Some(Issues),
@@ -677,7 +678,8 @@ impl Workbench {
             | Command::PreviousChange
             | Command::ChooseChange
             | Command::UndoChange
-            | Command::PutAside => self.run_git_command(command, window, cx),
+            | Command::PutAside
+            | Command::SolveConflicts => self.run_git_command(command, window, cx),
             Command::RunCell
             | Command::RunCellAndNext
             | Command::RunThrough

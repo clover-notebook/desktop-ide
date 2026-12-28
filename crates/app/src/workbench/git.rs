@@ -7,6 +7,7 @@ use clover_git::branches::{Branch, Join};
 use clover_git::program::{Problem, Repository, root_around};
 use clover_git::status::{Change, Doing, Status};
 use clover_settings::commands::Command;
+use clover_workspace::merge::has_marks;
 use clover_workspace::trash;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
@@ -109,6 +110,7 @@ impl Workbench {
             }
         }
         self.follow_all_changes(window, cx);
+        self.follow_conflicts(*other_commit, window, cx);
         // Git has a message ready for a merge.
         let doing = git.read(cx).picture().status.doing;
         if self.git_panel.read(cx).doing != doing {
@@ -348,6 +350,9 @@ impl Workbench {
         if let Some(Tab::Comparison(comparison)) = self.active_tab().filter(|_| is_step) {
             return comparison.update(cx, |comparison, cx| comparison.go(is_forward, cx));
         }
+        if let Some(Tab::Merge(page)) = self.active_tab().filter(|_| is_step) {
+            return page.update(cx, |page, cx| page.go(is_forward, cx));
+        }
         let Some(document) = self.active_document() else {
             return tell("Open a file first.", window, cx);
         };
@@ -398,6 +403,7 @@ impl Workbench {
             Command::Commits => self.show_commits(None, window, cx),
             Command::NewBranch => self.new_branch(window, cx),
             Command::PutAside => self.put_aside(window, cx),
+            Command::SolveConflicts => self.solve_conflicts(window, cx),
             Command::LineAuthors => self.toggle_line_authors(window, cx),
             Command::NextChange
             | Command::PreviousChange
@@ -407,6 +413,7 @@ impl Workbench {
                 let file = match self.active_tab() {
                     Some(Tab::Document(document)) => document.read(cx).path.clone(),
                     Some(Tab::Comparison(comparison)) => comparison.read(cx).file.clone(),
+                    Some(Tab::Merge(page)) => page.read(cx).change.path.clone(),
                     _ => return tell("Open a file first.", window, cx),
                 };
                 if command == Command::FileCommits {
@@ -437,7 +444,7 @@ impl Workbench {
                 self.git.update(cx, |git, cx| git.look_from_the_start(cx));
             }
             GitPanelEvent::Compare(change) if change.is_conflict() => {
-                self.open_file(&change.path, window, cx);
+                self.show_conflict(change, window, cx);
             }
             GitPanelEvent::Compare(change) => {
                 if let Some(before) = self.committed(&change.path, cx) {
@@ -598,7 +605,7 @@ impl Workbench {
         .detach();
     }
 
-    fn choose(
+    pub(super) fn choose(
         &mut self,
         changes: Vec<Change>,
         on: bool,
@@ -612,7 +619,7 @@ impl Workbench {
         if let Some(change) = unsolved {
             let name = change.name.clone();
             let this = cx.entity();
-            let path = change.path.clone();
+            let unsolved = change.clone();
             return ask(
                 format!("{name} still has both sides in it"),
                 "The lines between <<<<<<< and >>>>>>> come from both sides. Keep what is right and remove the marks. The program can't be built with them.",
@@ -625,10 +632,8 @@ impl Workbench {
                             });
                         }
                     }),
-                    Answer::new("Open the file", move |window, cx| {
-                        this.update(cx, |this, cx| {
-                            this.open_file(&path, window, cx);
-                        });
+                    Answer::new("Solve it", move |window, cx| {
+                        this.update(cx, |this, cx| this.show_conflict(&unsolved, window, cx));
                     })
                     .main(),
                 ],
@@ -663,7 +668,13 @@ impl Workbench {
         );
     }
 
-    fn take(&mut self, change: Change, mine: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn take(
+        &mut self,
+        change: Change,
+        mine: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let doing = self.git.read(cx).picture().status.doing;
         if !self.keep_versions(std::slice::from_ref(&change), window, cx) {
             return;
@@ -1362,12 +1373,6 @@ pub(super) fn branch_name(typed: &str) -> String {
     typed.split_whitespace().collect::<Vec<_>>().join("-")
 }
 
-/// Whether both sides of a conflict are still in a text.
-fn has_marks(text: &str) -> bool {
-    let has = |mark: &str| text.lines().any(|line| line.starts_with(mark));
-    has("<<<<<<< ") && has(">>>>>>> ")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1383,9 +1388,7 @@ mod tests {
     }
 
     #[test]
-    fn notices_marks_of_a_conflict() {
-        assert!(has_marks("a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> other\n"));
-        assert!(!has_marks("std::cout << a;\n// =======\n"));
+    fn makes_names_for_branches() {
         assert_eq!(branch_name("  my new idea "), "my-new-idea");
     }
 }
