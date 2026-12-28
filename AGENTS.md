@@ -46,6 +46,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/run`       | Terminals, how programs end, who blocked one                                                  |
 | `crates/cells`     | Notebooks: their file, one program made of the cells, running it and what it needs for that   |
 | `crates/markdown`  | Formulas and diagrams of Markdown texts, drawn as SVG pictures                                |
+| `crates/page`      | Notebooks, Markdown and code as one web page with everything inside, also for printing        |
 | `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
 | `crates/vim`       | What each key of Vim does with a text, without an editor                                      |
 | `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line        |
@@ -93,6 +94,8 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 ```
 
 **How formulas and diagrams in notes work:** the toolkit reads Markdown and asks `markdown.rs` in the app about formulas and blocks of code. `crates/markdown` decides what is a formula, by the rules of GitHub that the web IDE follows too, and draws it with RaTeX, and Mermaid diagrams with Merman, in the colors of the window. Both give an SVG picture, which the app turns into pixels in the background for the exact size on the screen. A text can be anyone's, so keep the limits there.
+
+**How export and printing work:** `crates/page` writes one HTML page with its styles, pictures, charts and formulas inside. `workbench/export.rs` in the app collects what goes in it and gives it the colors of code. The app has no printing of its own: Print writes the page in the light theme to the cache folder and opens it in the browser, which asks for a printer or a PDF. A text can be anyone's, so HTML in it only keeps the tags that `html.rs` lists, without their attributes, and links only lead to `http`, `https`, `mailto` and places beside the page. `source.rs` in `crates/cells` makes the source file of a notebook. It is for people, while `plan.rs` is for the compiler. When the look of notebooks changes, change `page.css` too.
 
 **How clangd helps in notebooks:** for clangd, a notebook is one program, which `reading.rs` in `crates/cells` makes of all its cells as they are now, also those that didn't run. It only exists in clangd's memory, under a name in the cache folder. `app/src/code/cells.rs` turns every answer about it into one about cells, which have names such as `notes.ccnb/cell-3.c`, as in the messages of the compiler. A change that would reach the lines around the cells is refused as a whole. `notebook/texts.rs` uses the same names for Search, so that a cell is found and changed like a file, also in notebooks that aren't open.
 

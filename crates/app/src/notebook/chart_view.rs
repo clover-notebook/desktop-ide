@@ -13,8 +13,8 @@ use clover_settings::themes::Color;
 use gpui_kit::component::WindowExt;
 use gpui_kit::{prelude::*, *};
 
-use super::media_view::save_file;
 use crate::look::{Look, c, look, u, zoom};
+use crate::save_file::save_file;
 use crate::widgets::{column, icon, icon_button, row, text};
 
 const HEIGHT: f32 = 230.;

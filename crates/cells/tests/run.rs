@@ -13,6 +13,7 @@ use clover_cells::plan::{Plan, Step, Which};
 use clover_cells::recorder::Drawn;
 use clover_cells::run::{Ending, Event, Launch, Running};
 use clover_cells::session::{self, Session};
+use clover_cells::source;
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::headers;
@@ -410,5 +411,48 @@ fn a_program_can_have_its_own_plot() {
         assert_eq!(place.one(1), "3");
         let drawn = place.run(Which::One(2), Mode::Free, "");
         assert_eq!(drawn.pictures.len(), 1);
+    }
+}
+
+/// The file must do what the notebook does, without anything of ours beside it.
+#[test]
+fn a_notebook_becomes_a_source_file() {
+    let c = [
+        (Markdown, "# Squares\nOf the *first* numbers."),
+        (Code, "int i = 3;\nprintf(\"%d\\n\", i * i);"),
+        (Declarations, "static int twice(int x) { return 2 * x; }"),
+        (
+            Code,
+            "#include <string.h>\nint i = 4;\nprintf(\"%d %zu\\n\", twice(i), strlen(\"é\"));",
+        ),
+    ];
+    let cpp = [
+        (Code, "#include <vector>\nstd::vector<int> all{1, 2};"),
+        (Code, "for (int one : all) std::cout << one << '\\n';"),
+        (Code, "std::cout << R\"(a\n  b)\" << '\\n';"),
+    ];
+    for (is_cpp, cells, expected) in [
+        (false, &c[..], "9\n8 2\n"),
+        (true, &cpp[..], "1\n2\na\n  b\n"),
+    ] {
+        for mut place in places(is_cpp, cells) {
+            let result = place.run(Which::All, Mode::TopToBottom, "");
+            let all: String = result.texts.into_iter().map(|(_, text)| text).collect();
+            assert_eq!(all.replace('\r', ""), expected, "{}", place.compiler.name());
+
+            let mut plan =
+                Plan::new(&place.cells, Which::All, Mode::TopToBottom, &[], is_cpp).unwrap();
+            plan.source = source::write(cells.iter().copied(), is_cpp);
+            let (_running, events) = place.start(&plan);
+            let mut written = String::new();
+            loop {
+                match events.recv_timeout(Duration::from_secs(60)).unwrap() {
+                    Event::Text(text) => written.push_str(&text),
+                    Event::Ended(_) => break,
+                    _ => {}
+                }
+            }
+            assert_eq!(written.replace('\r', ""), expected, "{}", plan.source);
+        }
     }
 }

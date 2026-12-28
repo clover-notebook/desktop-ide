@@ -1,0 +1,271 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--back);
+  color: var(--text);
+  font:
+    15px/1.6 Inter,
+    system-ui,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+main {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 40px 28px 64px;
+}
+section {
+  margin: 0 0 14px;
+}
+.note {
+  overflow-wrap: anywhere;
+}
+.note + .code,
+.output + .note,
+.code + .note {
+  margin-top: 22px;
+}
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 1.2em 0 0.5em;
+  line-height: 1.25;
+}
+h1 {
+  font-size: 1.9em;
+}
+h2 {
+  font-size: 1.45em;
+}
+h3 {
+  font-size: 1.2em;
+}
+h4,
+h5,
+h6 {
+  font-size: 1em;
+}
+.note > :first-child {
+  margin-top: 0;
+}
+.note > :last-child {
+  margin-bottom: 0;
+}
+p,
+ul,
+ol,
+table,
+blockquote,
+pre {
+  margin: 0 0 0.8em;
+}
+li.task {
+  list-style: none;
+}
+li.task > input {
+  margin: 0 0.3em 0 -1.5em;
+}
+a {
+  color: var(--accent);
+}
+blockquote {
+  padding-inline-start: 1em;
+  border-inline-start: 3px solid var(--line);
+  color: var(--soft);
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.6em 0;
+}
+table {
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  text-align: start;
+}
+th {
+  background: var(--panel);
+}
+.right {
+  text-align: end;
+}
+.middle {
+  text-align: center;
+}
+img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+.formula {
+  max-width: 100%;
+}
+.drawn {
+  margin: 0 0 0.8em;
+  text-align: center;
+}
+kbd,
+code,
+pre {
+  font-family: var(--code-font), "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace;
+  font-size: 13px;
+  font-variant-ligatures: var(--ligatures);
+}
+kbd,
+p code,
+li code,
+td code,
+th code {
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: var(--panel);
+}
+kbd {
+  border: 1px solid var(--line);
+}
+pre {
+  color: var(--code);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+.note pre,
+.code,
+.output {
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: var(--cell);
+  padding: 10px 14px;
+}
+.code pre,
+.output pre,
+.output figure:last-child {
+  margin: 0;
+}
+.label {
+  margin: 0 0 6px;
+  color: var(--hint);
+  font-size: 12px;
+}
+.line {
+  display: block;
+}
+.numbers {
+  counter-reset: line;
+}
+.numbers .line {
+  position: relative;
+  padding-inline-start: 3.2em;
+  counter-increment: line;
+}
+.numbers .line::before {
+  content: counter(line);
+  position: absolute;
+  inset-inline-start: 0;
+  width: 2.2em;
+  text-align: right;
+  color: var(--hint);
+}
+/* An output belongs to the cell above. */
+.code:has(+ .output) {
+  margin-bottom: 0;
+  border-radius: 9px 9px 0 0;
+}
+.code + .output {
+  border-top: 0;
+  border-radius: 0 0 9px 9px;
+}
+.output pre {
+  color: var(--text);
+}
+.bad,
+.output pre.bad {
+  color: var(--bad);
+}
+figure {
+  margin: 0 0 14px;
+}
+.output pre + figure {
+  margin-top: 12px;
+}
+figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 6px;
+  color: var(--soft);
+  font-size: 12px;
+}
+figcaption i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 7px;
+  border-radius: 50%;
+}
+.small {
+  image-rendering: pixelated;
+}
+.missing {
+  color: var(--muted);
+}
+.footnotes {
+  margin-top: 1.6em;
+  padding-top: 0.8em;
+  border-top: 1px solid var(--line);
+  color: var(--soft);
+  font-size: 0.9em;
+}
+@media print {
+  @page {
+    margin: 16mm 15mm;
+  }
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  body {
+    /* The edges of the paper stay white, so the rest does too. */
+    background: none;
+    font-size: 10.5pt;
+  }
+  kbd,
+  code,
+  pre {
+    font-size: 9pt;
+  }
+  main {
+    max-width: none;
+    padding: 0;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  .label {
+    break-after: avoid;
+  }
+  .line,
+  figure,
+  img,
+  tr {
+    break-inside: avoid;
+  }
+  p {
+    orphans: 3;
+    widows: 3;
+  }
+}

@@ -7,6 +7,7 @@ mod code;
 mod commands;
 mod commits;
 mod debug;
+mod export;
 mod files;
 mod git;
 mod github;

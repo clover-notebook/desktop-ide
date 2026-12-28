@@ -5,11 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clover_cells::media::{Picture, Sound, enlarged};
-use clover_workspace::save;
 use gpui_kit::{prelude::*, *};
 
-use crate::ask::{failed, no_file_window};
 use crate::look::{c, look, u};
+use crate::save_file::save_file;
 use crate::sound::{self, Playing};
 use crate::widgets::{column, hint, icon, icon_button, row, text};
 
@@ -18,50 +17,6 @@ const SMALL: u32 = 128;
 const ENLARGED: f32 = 192.;
 /// How often the line of a sound moves on.
 const STEP: Duration = Duration::from_millis(50);
-
-/// Asks for a place and saves what `make` returns for it. The first name comes from a
-/// title, which can have any letters.
-pub(super) fn save_file<T: 'static>(
-    title: &str,
-    otherwise: &str,
-    extension: &str,
-    folder: &Path,
-    make: impl FnOnce(&Path) -> Result<Vec<u8>, String> + Send + 'static,
-    window: &mut Window,
-    cx: &mut Context<T>,
-) {
-    let fits = |letter: char| letter.is_alphanumeric() || " _-".contains(letter);
-    let name: String = title
-        .chars()
-        .map(|letter| if fits(letter) { letter } else { ' ' })
-        .take(80)
-        .collect();
-    let words: Vec<_> = name.split_whitespace().collect();
-    let name = if words.is_empty() {
-        otherwise.to_owned()
-    } else {
-        words.join(" ")
-    };
-    let answer = cx.prompt_for_new_path(folder, Some(&format!("{name}.{extension}")));
-    cx.spawn_in(window, async move |this, cx| {
-        let path = match answer.await {
-            Ok(Ok(Some(path))) => path,
-            Ok(Err(error)) => {
-                let _ = this.update_in(cx, |_, window, cx| no_file_window(&error, window, cx));
-                return;
-            }
-            _ => return,
-        };
-        let work = cx.background_executor().spawn(async move {
-            let bytes = make(&path)?;
-            save::write(&path, &bytes).map_err(|error| format!("It wasn't saved: {error}."))
-        });
-        if let Err(problem) = work.await {
-            let _ = this.update_in(cx, |_, window, cx| failed(problem, window, cx));
-        }
-    })
-    .detach();
-}
 
 pub struct PictureView {
     picture: Arc<Picture>,

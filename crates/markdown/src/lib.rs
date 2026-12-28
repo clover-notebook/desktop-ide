@@ -5,11 +5,13 @@
 //! never takes the app with it.
 
 mod diagram;
+mod drawn;
 mod formula;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 pub use diagram::draw_diagram;
+pub use drawn::Drawn;
 pub use formula::{Formula, draw_formula, only_formulas};
 
 /// The colors of the window, as `0xRRGGBB`.

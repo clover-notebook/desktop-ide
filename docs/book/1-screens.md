@@ -75,6 +75,12 @@ Notes can have formulas and Mermaid diagrams, as on GitHub. They follow the colo
 
 ![A note with formulas and a diagram](../pictures/notebook-formulas.webp)
 
+## Export and print
+
+A notebook, a Markdown file or code becomes one web page with everything inside, in the colors of the window. "Print or save as PDF" opens a light version in the browser, which asks for a printer or makes a PDF. "Save as a source file" turns a notebook into a C or C++ program that any compiler takes.
+
+![A notebook as a web page and as a PDF](../pictures/export.webp)
+
 ## Git and GitHub
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.
@@ -115,4 +121,4 @@ See [chapter 4](4-windows-blocking.md) for what is behind it.
 
 ## Still to draw
 
-Tests panel, search results, performance view, a merge conflict, printing, the first-use setup, and narrow windows.
+Tests panel, search results, performance view, a merge conflict, the first-use setup, and narrow windows.

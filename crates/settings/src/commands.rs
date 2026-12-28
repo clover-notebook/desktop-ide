@@ -63,6 +63,8 @@ commands! {
     NewFile "file.new" File "New file" ["mod-n", "mod-n", "mod-n"];
     NewNotebook "file.new-notebook" File "New C notebook" ["", "", ""];
     NewCppNotebook "file.new-cpp-notebook" File "New C++ notebook" ["", "", ""];
+    ExportPage "file.export-page" File "Export as a web page…" ["", "", ""];
+    Print "file.print" File "Print or save as PDF…" ["", "", ""];
     NewFolder "file.new-folder" File "New folder" ["mod-shift-n", "", ""];
     OpenFile "file.open" File "Open file…" ["mod-o", "mod-o", "mod-o"];
     OpenFolder "file.open-folder" File "Open folder…" ["mod-shift-o", "mod-shift-o", "mod-shift-o"];
@@ -172,6 +174,7 @@ commands! {
     DeleteCell "notebook.delete" Notebook "Delete cell" ["", "", ""];
     RestoreCell "notebook.undo-delete" Notebook "Undo delete" ["", "", ""];
     ClearOutputs "notebook.clear-outputs" Notebook "Clear outputs" ["", "", ""];
+    SaveAsSource "notebook.save-source" Notebook "Save as a source file…" ["", "", ""];
     RestartNotebook "notebook.restart" Notebook "Restart and forget the variables" ["", "", ""];
 
     Tutorial "help.tutorial" Help "Open the tutorial" ["", "", ""];

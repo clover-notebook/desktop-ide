@@ -1303,6 +1303,7 @@ dependencies = [
 name = "clover-markdown"
 version = "0.1.0"
 dependencies = [
+ "markdown",
  "merman",
  "ratex-layout",
  "ratex-parser",
@@ -1324,6 +1325,7 @@ dependencies = [
  "clover-language",
  "clover-libraries",
  "clover-markdown",
+ "clover-page",
  "clover-project",
  "clover-run",
  "clover-settings",
@@ -1338,6 +1340,19 @@ dependencies = [
  "serde_json",
  "tempfile",
  "url",
+]
+
+[[package]]
+name = "clover-page"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "clover-cells",
+ "clover-markdown",
+ "clover-settings",
+ "markdown",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

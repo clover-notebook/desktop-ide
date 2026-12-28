@@ -159,7 +159,8 @@ pub fn apply(settings: &Settings, cx: &mut App) {
 }
 
 /// The colors of code, by the names of Tree-sitter.
-fn highlight(p: &Palette, dark: bool) -> Option<HighlightTheme> {
+/// The colors of code in a theme, also in one that the window doesn't use.
+pub fn highlight(p: &Palette, dark: bool) -> Option<HighlightTheme> {
     let hex = |color: Color| format!("#{:08x}", color.0);
     let plain = |color: Color| json!({ "color": hex(color) });
     let italic = |color: Color| json!({ "color": hex(color), "font_style": "italic" });

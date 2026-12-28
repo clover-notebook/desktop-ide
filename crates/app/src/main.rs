@@ -42,6 +42,7 @@ mod places;
 mod preferences;
 mod program_form;
 mod repository_form;
+mod save_file;
 mod search_panel;
 mod session;
 mod settings_view;

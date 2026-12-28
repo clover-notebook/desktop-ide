@@ -41,6 +41,9 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(SaveAs),
                 Some(SaveAll),
                 None,
+                Some(ExportPage),
+                Some(Print),
+                None,
                 Some(CloseTab),
                 Some(ReopenTab),
                 None,
@@ -197,6 +200,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(ClearOutputs),
                 Some(RestartNotebook),
+                None,
+                Some(SaveAsSource),
             ],
         ),
         menu(
@@ -493,6 +498,9 @@ impl Workbench {
             | Command::RestoreCell
             | Command::ClearOutputs
             | Command::RestartNotebook => self.run_notebook_command(command, window, cx),
+            Command::ExportPage | Command::Print | Command::SaveAsSource => {
+                self.run_export_command(command, window, cx);
+            }
             Command::LookForUpdates => self.look_now(window, cx),
             Command::Licenses => match places::licenses() {
                 Some(page) => cx.open_with_system(&page),

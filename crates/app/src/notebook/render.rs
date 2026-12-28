@@ -11,7 +11,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size, WindowExt};
 use gpui_kit::{prelude::*, *};
 
 use super::map::map;
-use super::{Cell, Drawings, NotebookView};
+use super::{Cell, Drawings, NotebookView, OUTSIDE};
 use crate::look::{Look, c, look, u};
 use crate::markdown;
 use crate::preferences::settings;
@@ -266,11 +266,8 @@ impl NotebookView {
             vim::around(view, &editor, cx)
         };
         let is_plain = is_rendered && !is_active;
-        let label = (self.cells[index].kind == Kind::Declarations && !is_folded).then(|| {
-            text("Declarations, outside of main", 11., look.hint)
-                .px(u(14.))
-                .pt(u(7.))
-        });
+        let label = (self.cells[index].kind == Kind::Declarations && !is_folded)
+            .then(|| text(OUTSIDE, 11., look.hint).px(u(14.)).pt(u(7.)));
         let block = column()
             .id(("cell", id))
             .track_focus(&self.cells[index].focus)

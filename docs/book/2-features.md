@@ -117,7 +117,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Charts, pictures and sound from any other program                | W    | open  |
 | Completion, Rename and Go to definition in cells                 | W V  | done  |
 | Debug a cell                                                     | V    | open  |
-| Export to PDF, web page or source file                           | W V  | open  |
+| Export to PDF, web page or source file                           | W V  | done  |
 | The notebook tutorial                                            | W    | open  |
 
 ## 0.6 Tests and quality
@@ -139,7 +139,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Feature                                                              | From |
 | -------------------------------------------------------------------- | ---- |
 | Viewers: pictures, JSON, CSV, PDF, binary, Markdown                  | W V  |
-| Print and export code and Markdown, what you see is what you get     | W    |
+| Designs for printed code, with borders, titles and a first page      | W    |
 | ZIP import and export, links that open code                          | W    |
 | The interface in the 11 languages of the web IDE, also right to left | W    |
 | Spelling in comments, Doxygen comments and preview                   | V C  |

@@ -1,0 +1,22 @@
+[package]
+name = "clover-page"
+description = "Notebooks, Markdown and code as one web page with everything inside"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+clover-cells.workspace = true
+clover-markdown.workspace = true
+clover-settings.workspace = true
+markdown.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true

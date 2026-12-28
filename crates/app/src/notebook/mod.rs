@@ -18,6 +18,7 @@ use clover_cells::file::{self, Kind, MOST_CELLS, Mode, Notebook, Output};
 use clover_cells::plan::{Step, Which};
 use clover_cells::reading::Reading;
 use clover_cells::session::Session;
+use clover_page::Part;
 use clover_toolchain::diagnostics::Diagnostic;
 use gpui_kit::component::input::{
     EditorState, InputEvent, InputState, RangeDecorationCollection, Rope,
@@ -53,6 +54,9 @@ struct Drawings {
     charts: Vec<Entity<ChartView>>,
     pictures: Vec<Entity<PictureView>>,
 }
+
+/// Above the cells whose code stands outside of `main`.
+const OUTSIDE: &str = "Declarations, outside of main";
 
 pub struct Cell {
     /// Stays when the cell moves.
@@ -264,6 +268,33 @@ impl NotebookView {
             })
             .collect();
         file.write()
+    }
+
+    /// The kind and the text of every cell.
+    pub fn sources(&self, cx: &App) -> Vec<(Kind, String)> {
+        let cells = self.cells.iter();
+        cells.map(|cell| (cell.kind, cell.source(cx))).collect()
+    }
+
+    /// The notebook for a page. What people hid stays hidden there.
+    pub fn parts(&self, cx: &App) -> Vec<Part> {
+        let mut parts = Vec::new();
+        for cell in &self.cells {
+            let text = cell.source(cx);
+            if cell.kind == Kind::Markdown {
+                parts.push(Part::Note(text));
+                continue;
+            }
+            parts.push(Part::Code {
+                text,
+                language: if self.is_cpp { "cpp" } else { "c" }.to_owned(),
+                label: (cell.kind == Kind::Declarations).then(|| OUTSIDE.to_owned()),
+            });
+            if let Some(output) = cell.output.clone().filter(|_| !cell.hides_output) {
+                parts.push(Part::Output(output));
+            }
+        }
+        parts
     }
 
     pub fn is_cpp(&self) -> bool {

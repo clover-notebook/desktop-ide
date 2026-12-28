@@ -5,7 +5,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use clover_markdown::{Drawing, Formula, Ink, draw_diagram, draw_formula, only_formulas};
+use clover_markdown::{Drawing, Drawn, Formula, Ink, draw_diagram, draw_formula};
 use clover_settings::themes::Color;
 use gpui_kit::component::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
@@ -174,11 +174,8 @@ impl MarkdownPlugin for InText {
         let Node::InlineMath(math) = node else {
             return None;
         };
-        let place = math.position.as_ref()?;
-        let before = cx.source().get(..place.start.offset)?.chars().next_back();
-        let after = cx.source().get(place.end.offset..)?.chars().next();
+        let formula = Formula::in_text(math, cx.source())?;
         let written = cx.node_source(node)?;
-        let formula = Formula::read(before, written, after)?;
         let part = Part::new(written, draw_formula(&formula, &self.ink));
         Some(MarkdownNode::new(self.name(), part).text(written.to_owned()))
     }
@@ -232,24 +229,6 @@ struct Parts {
     is_diagram: bool,
 }
 
-/// The text of a paragraph that has nothing but text between double dollar signs.
-fn formulas_in(paragraph: &[Node], cx: &MarkdownParseContext<'_>) -> Option<Vec<Formula>> {
-    let mut text = String::new();
-    for node in paragraph {
-        match node {
-            // Its value lacks the marks that a quote has before each line.
-            Node::InlineMath(math) if cx.node_source(node)?.starts_with("$$") => {
-                text.push_str("$$");
-                text.push_str(&math.value);
-                text.push_str("$$");
-            }
-            Node::Text(between) if between.value.trim().is_empty() => text.push(' '),
-            _ => return None,
-        }
-    }
-    only_formulas(&text)
-}
-
 impl MarkdownPlugin for Apart {
     fn is_block(&self) -> bool {
         true
@@ -260,20 +239,12 @@ impl MarkdownPlugin for Apart {
     }
 
     fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        let mut is_diagram = false;
-        let all = match node {
-            Node::Paragraph(paragraph) => self.formulas(&formulas_in(&paragraph.children, cx)?),
-            Node::Math(math) if !math.value.trim().is_empty() => {
-                self.formulas(&[Formula::large(math.value.trim())])
+        let (all, is_diagram) = match Drawn::read(node, cx.source())? {
+            Drawn::Formulas(formulas) => (self.formulas(&formulas), false),
+            Drawn::Diagram(text) => {
+                let drawing = draw_diagram(&text, &self.ink);
+                (vec![Part::new(&text, drawing)], true)
             }
-            Node::Code(code) if code.lang.as_deref() == Some("math") => {
-                self.formulas(&[Formula::large(code.value.trim())])
-            }
-            Node::Code(code) if code.lang.as_deref() == Some("mermaid") => {
-                is_diagram = true;
-                vec![Part::new(&code.value, draw_diagram(&code.value, &self.ink))]
-            }
-            _ => return None,
         };
         let written = cx.node_source(node)?.to_owned();
         let parts = Parts { all, is_diagram };
