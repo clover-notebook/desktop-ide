@@ -55,10 +55,9 @@ pub fn run(language: Language, arguments: &[String]) -> Result<i32> {
     let engine = engine::for_tools()?;
     let module = engine::prepared(&engine, &files.tool(tool))?;
     let mut folders = vec![files.folder()];
-    let paths = arguments.iter().map(|argument| {
-        // "-IC:/headers" has its path at the end.
-        argument.strip_prefix("-I").unwrap_or(argument)
-    });
+    let paths = arguments
+        .iter()
+        .map(|argument| with_folder(argument).map_or(argument.as_str(), |(_, folder)| folder));
     folders.extend(everything(paths));
     let surroundings = Surroundings {
         arguments,
@@ -100,6 +99,16 @@ fn is_c23(arguments: &[String]) -> bool {
         .is_some_and(|standard| standard.ends_with("23") || standard.ends_with("2x"))
 }
 
+/// Divides an option such as "-IC:/headers", which has its folder at the end.
+fn with_folder(argument: &str) -> Option<(&str, &str)> {
+    let options = ["-I", "-L", "-iquote"];
+    let length = options
+        .iter()
+        .find(|&&option| argument.starts_with(option) && argument != option)?
+        .len();
+    Some(argument.split_at(length))
+}
+
 /// Programs in the box have no current folder, so paths are completed here. Other
 /// values stay as they are, such as one for `#define`.
 fn with_full_paths(arguments: &[String]) -> Result<Vec<String>> {
@@ -109,10 +118,7 @@ fn with_full_paths(arguments: &[String]) -> Result<Vec<String>> {
     let mut full = Vec::new();
     let mut before = "";
     for argument in arguments {
-        let (option, path) = match argument.strip_prefix("-I").or(argument.strip_prefix("-L")) {
-            Some(folder) if !folder.is_empty() => (&argument[..2], folder),
-            _ => ("", argument.as_str()),
-        };
+        let (option, path) = with_folder(argument).unwrap_or(("", argument));
         let is_path = !path.starts_with('-') && !not_a_path.contains(&before);
         full.push(if is_path {
             let path = std::path::absolute(path)?;
@@ -200,6 +206,9 @@ mod tests {
         assert!(full[3].starts_with("-I") && full[3].ends_with("/include"));
         assert!(full[5].len() > "/a.o".len() && full[5].ends_with("/a.o"));
         assert!(full[6].ends_with("/a b.c"));
+        let quoted = with_full_paths(&list(&["-iquotemine"])).unwrap();
+        assert!(quoted[0].starts_with("-iquote") && quoted[0].ends_with("/mine"));
+        assert_eq!(with_folder("-iquoteC:/a"), Some(("-iquote", "C:/a")));
     }
 
     #[test]

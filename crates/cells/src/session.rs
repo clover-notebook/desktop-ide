@@ -40,7 +40,7 @@ const SUPPORT: &str = include_str!("support.c");
 
 /// Names that programs find under another one, where the support file can't take
 /// their place directly.
-pub fn renamed(for_windows: bool, is_boxed: bool) -> &'static [&'static str] {
+pub fn renamed(is_boxed: bool) -> &'static [&'static str] {
     if is_boxed {
         &[
             "time",
@@ -49,9 +49,6 @@ pub fn renamed(for_windows: bool, is_boxed: bool) -> &'static [&'static str] {
             "gettimeofday",
             "timespec_get",
         ]
-    } else if for_windows {
-        // There, time() is only another way to write _time64().
-        &["_time64", "clock"]
     } else {
         &[]
     }
@@ -63,8 +60,8 @@ pub fn plain_message(message: &str) -> String {
 }
 
 /// The options that rename them.
-pub fn definitions(for_windows: bool, is_boxed: bool) -> Vec<String> {
-    let names = renamed(for_windows, is_boxed).iter();
+pub fn definitions(is_boxed: bool) -> Vec<String> {
+    let names = renamed(is_boxed).iter();
     names
         .map(|name| format!("{name}=clover_taken_{name}"))
         .collect()
