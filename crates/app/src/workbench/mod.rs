@@ -20,6 +20,7 @@ mod github;
 mod hierarchy;
 mod history;
 mod libraries;
+pub mod macros;
 mod new_code;
 mod new_project;
 mod notebook;
@@ -289,6 +290,7 @@ impl Workbench {
         let hints = cx.new(|_| Hints::new(code.clone()));
         let vim = VimKeys::new(cx);
         let subscriptions = vec![
+            macros::listen(cx),
             snippets::listen(cx),
             vim::listen(cx),
             cx.observe(&vim, |_, _, cx| cx.notify()),
@@ -613,6 +615,7 @@ impl Workbench {
                 }
             }
         });
+        self.leave_out_of_macro(cx);
         self.palette = Some((palette, events));
         cx.notify();
     }
@@ -991,6 +994,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::DebugConsole => this.panel == Some(Panel::Console),
         Command::ToggleWrap => settings.editor.wrap,
         Command::ToggleVim => settings.editor.vim,
+        Command::RecordMacro => Workbench::is_recording_macro(cx),
         Command::ToggleMinimap => settings.editor.minimap,
         Command::ShowPage => this.shows(Shown::Page, cx),
         Command::ShowBoth => this.shows(Shown::Both, cx),

@@ -95,6 +95,9 @@ commands! {
     InsertSnippet "edit.snippet" Edit "Insert a snippet…" ["", "", "mod-j"];
     Surround "edit.surround" Edit "Surround with…" ["", "", "mod-alt-t"];
     NewSnippet "edit.new-snippet" Edit "New snippet from the selection…" ["", "", ""];
+    RecordMacro "edit.record-macro" Edit "Record a macro" ["mod-alt-r", "mod-alt-r", "mod-alt-r"];
+    PlayMacro "edit.play-macro" Edit "Play the macro" ["mod-alt-p", "mod-alt-p", "mod-alt-p"];
+    PlayMacroOften "edit.play-macro-often" Edit "Play the macro several times…" ["", "", ""];
     Format "edit.format" Edit "Format code" ["alt-shift-f", "alt-shift-f", "mod-alt-l"];
     Complete "edit.complete" Edit "Complete name" ["ctrl-space", "ctrl-space", "ctrl-space"];
     ShowParameters "edit.parameters" Edit "Show parameters" ["ctrl-shift-space", "ctrl-shift-space", "ctrl-shift-space"];

@@ -1174,7 +1174,7 @@ impl CompletionProvider for Helper {
     }
 
     fn is_completion_trigger(&self, _: usize, new_text: &str, cx: &mut App) -> bool {
-        if !settings(cx).editor.completion {
+        if !settings(cx).editor.completion || crate::workbench::macros::is_active(cx) {
             return false;
         }
         let mut typed = new_text.chars();

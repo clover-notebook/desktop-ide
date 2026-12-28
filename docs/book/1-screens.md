@@ -115,6 +115,17 @@ Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole 
 
 After **Edit > Find**, Escape closes the bar and leaves the cursor at the match, so that you can change it at once. F3 then goes to the next one and Shift F3 to the one before, also in other files and in the cells of a notebook.
 
+## Macros
+
+A macro presses keys for you. Choose **Edit > Record a macro** (Ctrl Alt R), do something once, such as changing one line and going to the next, and stop with the same keys. Ctrl Alt P does it again, and **Play the macro several times** as often as you want.
+
+![Recording a macro](../pictures/macro.webp)
+
+- Escape stops a macro. It also stops by itself when you click somewhere else, such as in the terminal.
+- Before it plays several times, the history of the file keeps the text as it was.
+- Only keys count, not the mouse. Suggestions don't open by themselves meanwhile, so that it does the same every time.
+- The last macro stays until you close the app. It is never saved, because someone could type a password while recording.
+
 ## Bookmarks
 
 **Go > Bookmark** (Ctrl Alt K) marks a line that you want to find again, in any file or in a cell with code. **Bookmark with a note** also keeps what you write about it. Alt Page Down and Alt Page Up go to the next one and to the one before, and **View > Bookmarks** lists all of them.

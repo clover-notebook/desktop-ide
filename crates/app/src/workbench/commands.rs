@@ -84,6 +84,10 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Surround),
                 Some(NewSnippet),
                 None,
+                Some(RecordMacro),
+                Some(PlayMacro),
+                Some(PlayMacroOften),
+                None,
                 Some(ToggleVim),
             ],
         ),
@@ -326,6 +330,9 @@ impl Workbench {
             }
             Command::InsertSnippet | Command::Surround | Command::NewSnippet => {
                 self.run_snippet_command(command, window, cx);
+            }
+            Command::RecordMacro | Command::PlayMacro | Command::PlayMacroOften => {
+                self.run_macro_command(command, window, cx);
             }
             Command::NewProject => self.new_project(window, cx),
             Command::NewFolder if self.folder.is_some() => {
