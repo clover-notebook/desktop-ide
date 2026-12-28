@@ -22,6 +22,7 @@ These are the parts it includes, with thanks to the people who made them.</p>
 {{#each licenses}}
 <details>
 <summary>{{#each used_by}}{{#unless @first}}, {{/unless}}{{crate.name}}{{/each}} <span>· {{name}}</span></summary>
+<p>Source: {{#each used_by}}{{#unless @first}}, {{/unless}}<a href="https://crates.io/crates/{{crate.name}}/{{crate.version}}">{{crate.name}} {{crate.version}}</a>{{/each}}</p>
 <pre>{{text}}</pre>
 </details>
 {{/each}}

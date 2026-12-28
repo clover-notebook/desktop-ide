@@ -50,6 +50,7 @@ assets=$root/crates/app/assets
   add "IBM Plex Mono" "SIL Open Font License" "$assets/fonts/IBMPlexMono-OFL.txt"
   add "Source Code Pro" "SIL Open Font License" "$assets/fonts/SourceCodePro-OFL.txt"
   add "Atkinson Hyperlegible Mono" "SIL Open Font License" "$assets/fonts/AtkinsonHyperlegibleMono-OFL.txt"
+  add "KaTeX fonts, for formulas" "SIL Open Font License" "$assets/fonts/KaTeX-OFL.txt"
   add "Lucide" "ISC License" "$assets/icons/LICENSE"
 } > "$work/more.html"
 awk -v more="$work/more.html" '/<!-- more -->/ { while ((getline line < more) > 0) print line; next } { print }' "$work/parts.html" > "$page"

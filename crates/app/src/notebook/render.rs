@@ -7,13 +7,13 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Editor, EditorState, Input, MoveDown, MoveUp, RopeExt};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::text::TextView;
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size, WindowExt};
 use gpui_kit::{prelude::*, *};
 
 use super::map::map;
 use super::{Cell, Drawings, NotebookView};
 use crate::look::{Look, c, look, u};
+use crate::markdown;
 use crate::preferences::settings;
 use crate::widgets::{column, hint, hint_of, icon, icon_button, row, text};
 
@@ -515,15 +515,7 @@ impl NotebookView {
             text("Double-click to write something", 13.5, look.hint).into_any_element()
         } else {
             let folder = self.path.parent().map(std::path::Path::to_owned);
-            TextView::markdown(("page", id), source)
-                .selectable(true)
-                .text_size(u(14.5))
-                .image_source(move |address| match &folder {
-                    // Pictures beside the notebook.
-                    Some(folder) if !address.contains(':') => folder.join(address.as_ref()).into(),
-                    _ => address.clone().into(),
-                })
-                .into_any_element()
+            markdown::page(("page", id), source, folder, cx).into_any_element()
         };
         let hidden = cell.is_closed.then(|| {
             let count = self.chapters(cx).get(index).map_or(0, |place| place.inside);

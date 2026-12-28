@@ -45,6 +45,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/toolchain` | Finds compilers, turns choices into options, finds the source files of a program, diagnostics |
 | `crates/run`       | Terminals, how programs end, who blocked one                                                  |
 | `crates/cells`     | Notebooks: their file, one program made of the cells, running it and what it needs for that   |
+| `crates/markdown`  | Formulas and diagrams of Markdown texts, drawn as SVG pictures                                |
 | `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
 | `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line        |
 | `crates/git`       | Runs the Git of the computer: what changed, commits, branches, servers                        |
@@ -73,6 +74,8 @@ scripts/safe-box.sh target/release/clover-box safe-box
 ```
 
 **How the app understands code:** clangd does the thinking, as a program of its own. `crates/language` speaks its protocol and writes the list of files and options in the cache folder, never in the project. `app/src/code.rs` keeps clangd in step with the editors, answers their questions and starts it again after a crash. clangd reads closed files only once, so the app also opens those there that changed on the disk. `app/src/workbench/code.rs` has the commands, such as Rename, and joins its mistakes with those of the last build. `app/src/hints.rs` shows the parameters of a call. clangd also formats: without a `.clang-format` file in the project, `crates/language/src/format.rs` shows it the text under a name in the cache folder, beside our own style. The options of a project only count once its folder is trusted.
+
+**How formulas and diagrams in notes work:** the toolkit reads Markdown and asks `markdown.rs` in the app about formulas and blocks of code. `crates/markdown` decides what is a formula, by the rules of GitHub that the web IDE follows too, and draws it with RaTeX, and Mermaid diagrams with Merman, in the colors of the window. Both give an SVG picture, which the app turns into pixels in the background for the exact size on the screen. A text can be anyone's, so keep the limits there.
 
 **How clangd helps in notebooks:** for clangd, a notebook is one program, which `reading.rs` in `crates/cells` makes of all its cells as they are now, also those that didn't run. It only exists in clangd's memory, under a name in the cache folder. `app/src/code/cells.rs` turns every answer about it into one about cells, which have names such as `notes.ccnb/cell-3.c`, as in the messages of the compiler. A change that would reach the lines around the cells is refused as a whole. `notebook/texts.rs` uses the same names for Search, so that a cell is found and changed like a file, also in notebooks that aren't open.
 
