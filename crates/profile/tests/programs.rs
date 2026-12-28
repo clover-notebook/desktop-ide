@@ -102,6 +102,8 @@ fn longest(profile: &Profile) -> Vec<&str> {
     names
 }
 
+/// Both functions work in turns, because a busy computer can become three times slower in
+/// between, and then the later one would take the larger share.
 const MAIN: &str = r#"#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,7 +125,7 @@ __attribute__((noinline)) static int sorted(int count) {
     return first;
 }
 int main(int count, char **words) {
-    double sum = heavy(300000000) + light(100000000);
+    double sum = 0; for (int i = 0; i < 40; i++) sum += heavy(7500000) + light(2500000);
     printf("%f %d\n", sum, sorted(count > 1 ? 3000000 : 1000));
     if (count > 1 && !strcmp(words[1], "crash"))
         abort();

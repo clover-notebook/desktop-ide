@@ -423,7 +423,6 @@ impl Workbench {
             return;
         };
         let this = cx.entity();
-        let texts = self.code.update(cx, |code, cx| code.texts(cx));
         let old = name.clone();
         ask_words(
             format!("Rename “{name}”"),
@@ -435,40 +434,71 @@ impl Workbench {
                 if new.is_empty() || new == old {
                     return;
                 }
-                let answer = asked.server.request::<request::Rename>(RenameParams {
-                    text_document_position: asked.place(),
-                    new_name: new.clone(),
-                    work_done_progress_params: Default::default(),
-                });
-                let names = (old.clone(), new);
-                let sheets = asked.sheets.clone();
-                this.update(cx, |_, cx| {
-                    cx.spawn_in(window, async move |this, cx| {
-                        let answer = answer.get().await;
-                        let _ = this.update_in(cx, |this, window, cx| match answer {
-                            Ok(Some(edit)) => match sheets.edit(edit, None) {
-                                Some(edit) => this.check_rename(names, edit, texts, window, cx),
-                                None => failed(
-                                    format!("“{}” is also used outside of the cells, so it wasn't renamed.", names.0),
-                                    window,
-                                    cx,
-                                ),
-                            },
-                            Ok(None) => {
-                                tell(format!("“{}” can't be renamed.", names.0), window, cx)
-                            }
-                            Err(error) => {
-                                let why = why_not_renamed(&error.to_string());
-                                failed(format!("“{}” wasn't renamed. {why}", names.0), window, cx)
-                            }
-                        });
-                    })
-                    .detach();
+                this.update(cx, |this, cx| {
+                    this.rename_to(asked.clone(), old.clone(), new, window, cx);
                 });
             },
             window,
             cx,
         );
+    }
+
+    /// The question about the name at a place, and the name.
+    pub(super) fn ask_at(
+        &mut self,
+        path: &Path,
+        offset: usize,
+        cx: &mut Context<Self>,
+    ) -> Option<(Asked, String)> {
+        let text = self.open_texts(cx).remove(path)?;
+        let is_letter = |char: &char| char.is_alphanumeric() || *char == '_';
+        let name: String = text.get(offset..)?.chars().take_while(is_letter).collect();
+        let mut file = path;
+        if let Some((notebook, cell)) = cell_of(path) {
+            let document = self.document_at(notebook, cx)?;
+            let view = document.read(cx).notebook().cloned()?;
+            view.update(cx, |view, cx| view.choose_cell(cell, cx));
+            file = notebook;
+        }
+        let asked = self.code.update(cx, |code, cx| code.at(file, offset, cx))?;
+        Some((asked, name))
+    }
+
+    /// Gives a name another one wherever it means the same.
+    pub(super) fn rename_to(
+        &mut self,
+        asked: Asked,
+        old: String,
+        new: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let texts = self.code.update(cx, |code, cx| code.texts(cx));
+        let answer = asked.server.request::<request::Rename>(RenameParams {
+            text_document_position: asked.place(),
+            new_name: new.clone(),
+            work_done_progress_params: Default::default(),
+        });
+        let sheets = asked.sheets.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.get().await;
+            let _ = this.update_in(cx, |this, window, cx| match answer {
+                Ok(Some(edit)) => match sheets.edit(edit, None) {
+                    Some(edit) => this.check_rename((old, new), edit, texts, window, cx),
+                    None => failed(
+                        format!("“{old}” is also used outside of the cells, so it wasn't renamed."),
+                        window,
+                        cx,
+                    ),
+                },
+                Ok(None) => tell(format!("“{old}” can't be renamed."), window, cx),
+                Err(error) => {
+                    let why = why_not_renamed(&error.to_string());
+                    failed(format!("“{old}” wasn't renamed. {why}"), window, cx)
+                }
+            });
+        })
+        .detach();
     }
 
     /// clangd doesn't see what comes after an unfinished line, so it can miss uses. This

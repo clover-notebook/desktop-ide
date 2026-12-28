@@ -210,6 +210,26 @@ pub fn folders(shelf: &Path) -> Vec<PathBuf> {
     folders
 }
 
+/// The folders of all packages that are on the shelf, also of older versions. Nothing else
+/// there is ours.
+pub fn kept(shelf: &Path) -> Vec<PathBuf> {
+    let Ok(all) = fs::read_dir(shelf) else {
+        return Vec::new();
+    };
+    let is_ours = |name: &str| {
+        let kind = name.split_once('-').map(|(kind, _)| kind);
+        PACKAGES
+            .iter()
+            .any(|package| kind == Some(package.name.to_lowercase().as_str()))
+    };
+    let names = all.flatten().filter(|entry| entry.path().is_dir());
+    let names = names.map(|entry| entry.file_name());
+    names
+        .filter(|name| name.to_str().is_some_and(is_ours))
+        .map(PathBuf::from)
+        .collect()
+}
+
 /// Downloads these and puts each in a folder of its own on the shelf.
 pub fn get(
     packages: &[&Package],
@@ -334,6 +354,19 @@ mod tests {
         let problem = package.unpack(&archive, shelf.path()).unwrap_err();
         assert!(matches!(problem, Problem::Changed));
         assert_eq!(fs::read_dir(shelf.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn knows_which_folders_are_ours() {
+        let shelf = tempfile::tempdir().unwrap();
+        assert!(kept(&shelf.path().join("nothing")).is_empty());
+        for name in ["cmake-4.0.0", "ninja-1.12", "photos", "cmakes-1", ".tmp123"] {
+            fs::create_dir(shelf.path().join(name)).unwrap();
+        }
+        fs::write(shelf.path().join("cmake-notes"), "").unwrap();
+        let mut all = kept(shelf.path());
+        all.sort();
+        assert_eq!(all, ["cmake-4.0.0", "ninja-1.12"].map(PathBuf::from));
     }
 
     #[test]

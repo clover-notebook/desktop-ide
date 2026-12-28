@@ -11,6 +11,11 @@ use serde::Deserialize;
 pub struct Color(pub u32);
 
 impl Color {
+    /// As CSS writes it.
+    pub fn css(self) -> String {
+        format!("#{:08x}", self.0)
+    }
+
     /// Reads `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`.
     pub fn parse(text: &str) -> Option<Self> {
         let digits = text.strip_prefix('#')?;

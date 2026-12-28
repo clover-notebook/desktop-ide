@@ -1,9 +1,10 @@
 //! The page of libraries: one button adds one to the project.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use clover_libraries::own::Own as Added;
 use clover_libraries::recipe::{self, Category, Recipe};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
@@ -19,7 +20,9 @@ const CARD: f32 = 300.;
 const GAP: f32 = 14.;
 
 pub enum LibraryEvent {
-    /// Adds it to the project, or only downloads it while no folder is open.
+    /// Downloads and builds them, so that every program can use them.
+    Install(Vec<&'static Recipe>),
+    /// Notes it in the project and includes it in the open file.
     Add(&'static Recipe),
     Remove(&'static Recipe),
     Delete(&'static Recipe),
@@ -141,6 +144,8 @@ pub struct LibraryPage {
     libraries: Entity<Libraries>,
     search: Entity<InputState>,
     group: Group,
+    /// Those that a click installs together, in the order of the catalog.
+    picked: BTreeSet<&'static str>,
     scroll: ScrollHandle,
     /// The name of the open folder.
     pub project: Option<String>,
@@ -169,6 +174,7 @@ impl LibraryPage {
             libraries,
             search,
             group: Group::All,
+            picked: BTreeSet::new(),
             scroll: ScrollHandle::new(),
             project: None,
             chosen: BTreeMap::new(),
@@ -185,6 +191,96 @@ impl LibraryPage {
             search.focus(window, cx);
         });
         cx.notify();
+    }
+
+    fn pick(&mut self, recipe: &'static Recipe, is_on: bool, cx: &mut Context<Self>) {
+        match is_on {
+            true => self.picked.insert(&recipe.id),
+            false => self.picked.remove(recipe.id.as_str()),
+        };
+        cx.notify();
+    }
+
+    /// What someone can choose now: all that are shown and not here yet.
+    fn choosable(&self, cx: &App) -> Vec<&'static Recipe> {
+        let words = self.search.read(cx).value().trim().to_lowercase();
+        let libraries = self.libraries.read(cx);
+        let all = recipe::all().iter().filter(|recipe| {
+            let is_shown = match words.is_empty() {
+                true => self.fits(recipe, self.group, cx),
+                false => recipe.matches(&words),
+            };
+            is_shown && !libraries.has(&recipe.id) && libraries.progress(&recipe.id).is_none()
+        });
+        all.collect()
+    }
+
+    /// Installs everything that was chosen.
+    fn render_picked(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let libraries = self.libraries.read(cx);
+        let picked = recipe::all().iter().filter(|recipe| {
+            self.picked.contains(recipe.id.as_str()) && !libraries.has(&recipe.id)
+        });
+        let picked: Vec<_> = picked.collect();
+        if picked.is_empty() {
+            return None;
+        }
+        let look = look(cx).clone();
+        let names: Vec<_> = picked.iter().map(|recipe| recipe.name.as_str()).collect();
+        let act = match picked.len() {
+            1 => "Install 1 library".to_owned(),
+            count => format!("Install {count} libraries"),
+        };
+        let others = self.choosable(cx);
+        let has_more = others
+            .iter()
+            .any(|it| !self.picked.contains(it.id.as_str()));
+        let all = has_more.then(|| {
+            quiet_button("pick-all", "", "Choose all shown", cx).on_click(cx.listener(
+                |this, _, _, cx| {
+                    let all = this.choosable(cx);
+                    this.picked
+                        .extend(all.iter().map(|recipe| recipe.id.as_str()));
+                    cx.notify();
+                },
+            ))
+        });
+        let bar = row()
+            .flex_none()
+            .flex_wrap()
+            .gap(u(10.))
+            .px(u(24.))
+            .py(u(12.))
+            .border_t_1()
+            .border_color(c(look.edge))
+            .bg(c(look.panel))
+            .child(
+                column()
+                    .flex_1()
+                    .min_w(u(200.))
+                    .gap(u(2.))
+                    .child(text(names.join(", "), 13., look.fg).truncate())
+                    .child(text("For every project on this computer", 12., look.muted).truncate()),
+            )
+            .children(all)
+            .child(
+                quiet_button("pick-none", "", "Clear", cx).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.picked.clear();
+                        cx.notify();
+                    },
+                )),
+            )
+            .child(
+                main_button("install-picked", "download", &act, cx).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.picked.clear();
+                        cx.emit(LibraryEvent::Install(picked.clone()));
+                        cx.notify();
+                    },
+                )),
+            );
+        Some(bar)
     }
 
     /// Shows the libraries that the person added.
@@ -332,12 +428,16 @@ impl LibraryPage {
         let made_with = self.chosen.get(id);
         let picture = icon(sign(recipe.category), 18., look.accent).into_any_element();
         let detail = format!("{}  ·  {}", recipe.version, recipe.license);
-        let mut card = self.card(id, picture, &recipe.name, detail, cx).child(
-            div()
-                .flex_1()
-                .min_h(u(38.))
-                .child(paragraph(recipe.summary.clone(), 12.5, look.soft)),
-        );
+        let is_picked = self.picked.contains(id);
+        let mut card = self
+            .card(id, picture, &recipe.name, detail, cx)
+            .relative()
+            .when(is_picked, |card| card.border_color(c(look.accent)))
+            .child(div().flex_1().min_h(u(38.)).child(paragraph(
+                recipe.summary.clone(),
+                12.5,
+                look.soft,
+            )));
         if let Some(terms) = &recipe.terms {
             card = card.tooltip(hint(terms.clone()));
         }
@@ -348,6 +448,16 @@ impl LibraryPage {
                 .into_any_element();
         }
         let id = |what: &str| SharedString::from(format!("{what}-{}", recipe.id));
+        if !is_here {
+            let name = recipe.name.clone();
+            let pick = Checkbox::new(id("pick"))
+                .checked(is_picked)
+                .accessibility_label(format!("Choose {name}"))
+                .on_click(cx.listener(move |this, is_on: &bool, _, cx| {
+                    this.pick(recipe, *is_on, cx);
+                }));
+            card = card.child(div().absolute().top(u(14.)).right(u(14.)).child(pick));
+        }
         let emit = |event: fn(&'static Recipe) -> LibraryEvent| {
             cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(event(recipe)))
         };
@@ -366,20 +476,21 @@ impl LibraryPage {
                     icon_button(id("remove"), "x", "Take it out of this project", cx)
                         .on_click(emit(LibraryEvent::Remove)),
                 )
-        } else if self.project.is_some() {
-            row().child(
-                main_button(id("add"), "plus", "Add to project", cx)
-                    .on_click(emit(LibraryEvent::Add)),
-            )
         } else if is_here {
+            let words = "Name it in this project, so that others get it too, and include it in the open file";
+            let add = self.project.is_some().then(|| {
+                icon_button(id("add"), "plus", words, cx).on_click(emit(LibraryEvent::Add))
+            });
             row()
                 .gap(u(7.))
                 .h(u(30.))
                 .child(icon("circle-check", 15., look.accent))
                 .child(text("Ready to use", 12.5, look.accent))
+                .children(add)
         } else {
             row().child(
-                main_button(id("add"), "download", "Get it", cx).on_click(emit(LibraryEvent::Add)),
+                main_button(id("install"), "download", "Install", cx)
+                    .on_click(emit(|recipe| LibraryEvent::Install(vec![recipe]))),
             )
         };
         let delete = (is_here && made_with.is_none()).then(|| {
@@ -744,16 +855,13 @@ impl Render for LibraryPage {
             _ if self.group == Group::Added => {
                 "Programs use them as soon as they include one of their headers.".to_owned()
             }
-            Some(name) => format!(
-                "One button downloads it, builds it for this computer and adds it to {name}."
-            ),
-            None => "One button downloads it and builds it for this computer. Then any program can include it.".to_owned(),
+            _ => "Install one, or choose several and install them together. After that, every program on this computer can include them.".to_owned(),
         };
         let title = column()
             .flex_1()
             .min_w(u(280.))
             .gap(u(6.))
-            .child(text("Add a library", 22., look.fg).font_weight(FontWeight::SEMIBOLD))
+            .child(text("Libraries", 22., look.fg).font_weight(FontWeight::SEMIBOLD))
             .child(paragraph(detail, 13., look.muted));
         let head = row().flex_wrap().gap(u(16.)).child(title).child(
             row()
@@ -820,6 +928,13 @@ impl Render for LibraryPage {
             .bg(c(look.bg))
             .child(measure.absolute().size_full())
             .children(is_wide.then(|| self.render_list(true, cx)))
-            .child(page)
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(page)
+                    .children(self.render_picked(cx)),
+            )
     }
 }

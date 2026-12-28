@@ -107,6 +107,7 @@ impl Stop {
             return (*words).to_owned();
         }
         match self.reason.as_str() {
+            _ if self.changed().is_some() => "Paused after a value changed".into(),
             "breakpoint" | "function breakpoint" => "Paused at a breakpoint".into(),
             "step" | "pause" | "goto" | "entry" => "Paused".into(),
             // Clang and GCC both name the function that throws.
@@ -120,6 +121,15 @@ impl Stop {
                 other => format!("Paused: {other}"),
             },
         }
+    }
+
+    /// The number of the followed variable that changed.
+    pub fn changed(&self) -> Option<i64> {
+        let starts = ["watchpoint ", "data breakpoint "];
+        let number = starts
+            .iter()
+            .find_map(|start| self.description.strip_prefix(start))?;
+        number.trim().parse().ok()
     }
 
     /// The program did something that it can't go on after.
@@ -208,6 +218,8 @@ pub struct Session {
     line: Line,
     abilities: Abilities,
     pausing: Pausing,
+    /// The program ran before the debugger came, so it stays when that goes.
+    has_joined: bool,
     child: Option<Child>,
 }
 
@@ -216,6 +228,25 @@ impl Session {
     pub fn start(
         debugger: &Path,
         launch: &Launch,
+        on_event: impl Fn(Event) + Send + 'static,
+    ) -> io::Result<Self> {
+        Self::open(debugger, "launch", start_message(launch), on_event)
+    }
+
+    /// Looks at a program that already runs.
+    pub fn join(
+        debugger: &Path,
+        process: u32,
+        on_event: impl Fn(Event) + Send + 'static,
+    ) -> io::Result<Self> {
+        let start = json!({ "pid": process, "enableAutoVariableSummaries": true });
+        Self::open(debugger, "attach", start, on_event)
+    }
+
+    fn open(
+        debugger: &Path,
+        how: &'static str,
+        start: Json,
         on_event: impl Fn(Event) + Send + 'static,
     ) -> io::Result<Self> {
         let mut child = process::command(debugger)
@@ -242,6 +273,7 @@ impl Session {
             },
             abilities: Arc::new(Mutex::new(Json::Null)),
             pausing: Pausing::default(),
+            has_joined: how == "attach",
             child: Some(child),
         };
 
@@ -257,7 +289,6 @@ impl Session {
                 "supportsRunInTerminalRequest": true,
             }),
         );
-        let start = start_message(launch);
         let (line, abilities) = (session.line.clone(), session.abilities.clone());
         let pausing = session.pausing.clone();
         let on_event = move |event| match event {
@@ -276,7 +307,7 @@ impl Session {
                 if let Some(answer) = hello.as_ref().and_then(Answer::<Json>::now) {
                     hello = None;
                     *lock(&abilities) = answer.unwrap_or_default();
-                    started = Some(line.ask::<Json>("launch", start.clone()));
+                    started = Some(line.ask::<Json>(how, start.clone()));
                 }
                 if let Some(answer) = started.as_ref().and_then(Answer::<Json>::now) {
                     started = None;
@@ -331,6 +362,78 @@ impl Session {
             json!({ "path": file, "name": file.file_name().map(|name| name.to_string_lossy()) });
         let body = json!({ "source": source, "breakpoints": wanted, "sourceModified": false });
         self.line.ask("setBreakpoints", body)
+    }
+
+    /// Replaces the functions to stop in, also those of libraries. The condition is for
+    /// all of them.
+    pub fn stop_in_functions<'a>(
+        &self,
+        names: impl Iterator<Item = &'a str>,
+        condition: &str,
+    ) -> Answer<BreakpointsAnswer> {
+        let wanted: Vec<_> = names
+            .map(|name| match condition {
+                "" => json!({ "name": name }),
+                condition => json!({ "name": name, "condition": condition }),
+            })
+            .collect();
+        self.line
+            .ask("setFunctionBreakpoints", json!({ "breakpoints": wanted }))
+    }
+
+    /// Stops the program from now on when this variable changes, such as `ship.speed`.
+    /// It is one that the function knows, and LLDB forgets it when that has ended.
+    pub fn follow(&self, variable: &str, frame: i64) -> Answer<Value> {
+        // The way for this in the protocol only came with version 19, and it goes on
+        // after the end of the function, when the place belongs to something else.
+        self.command(&format!("watchpoint set variable {variable}"), Some(frame))
+    }
+
+    pub fn follow_no_more(&self, number: i64) -> Answer<Value> {
+        self.command(&format!("watchpoint delete {number}"), None)
+    }
+
+    /// See `followed::read`.
+    pub fn followed(&self) -> Answer<Value> {
+        self.command("watchpoint list -v", None)
+    }
+
+    /// Bytes from the place that an expression points to. See `memory::read`.
+    pub fn memory(&self, place: &str, count: usize, frame: Option<i64>) -> Answer<Value> {
+        // Version 18 ends when it gets the question that the protocol has for this.
+        let command = format!(
+            "memory read --force --format x --size 1 --num-per-line 16 --count {count} -- {place}"
+        );
+        self.command(&command, frame)
+    }
+
+    /// The instructions of a function that is running. See `machine::read`.
+    pub fn machine(&self, frame: i64) -> Answer<Value> {
+        // Only these processors have two ways to write them.
+        let flavor = match cfg!(target_arch = "x86_64") {
+            true => " --flavor intel",
+            false => "",
+        };
+        let command = format!("disassemble --frame --mixed --force{flavor}");
+        self.command(&command, Some(frame))
+    }
+
+    /// Runs one instruction of the program.
+    pub fn go_one(&self, over: bool, frame: i64) -> Answer<Value> {
+        let command = match over {
+            true => "thread step-inst-over",
+            false => "thread step-inst",
+        };
+        self.command(command, Some(frame))
+    }
+
+    pub(crate) fn command(&self, command: &str, frame: Option<i64>) -> Answer<Value> {
+        if let Some(frame) = frame {
+            // This is how LLDB learns which function its commands are about. The frame
+            // of a command alone doesn't tell it in version 18.
+            drop(self.scopes(frame));
+        }
+        self.evaluate(&format!("`{command}"), frame, Ask::Console)
     }
 
     /// Stops when C++ throws an exception, also one that is caught later.
@@ -410,9 +513,9 @@ impl Session {
         self.line.ask("setVariable", body)
     }
 
-    /// Ends the program. [`Event::Ended`] follows.
+    /// Ends the program, or lets go of one that ran before. [`Event::Ended`] follows.
     pub fn stop(&self) {
-        let body = json!({ "restart": false, "terminateDebuggee": true });
+        let body = json!({ "restart": false, "terminateDebuggee": !self.has_joined });
         drop(self.line.ask::<Json>("disconnect", body));
     }
 }

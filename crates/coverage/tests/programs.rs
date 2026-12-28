@@ -50,7 +50,8 @@ impl Built {
         command.args(arguments).envs(variables);
         command.status().unwrap();
         let is_wanted = |path: &Path| path.starts_with(&self.code);
-        self.recorder.read(&self.program, &is_wanted).unwrap()
+        let programs = std::slice::from_ref(&self.program);
+        self.recorder.read(programs, &is_wanted).unwrap()
     }
 }
 
@@ -196,5 +197,45 @@ int main() {
         assert_eq!(lines[&11].state(), State::Partly, "{name}");
         assert_eq!(lines[&12].state(), State::Missed, "{name}");
         assert_eq!(lines[&14].state(), State::Reached, "{name}");
+    });
+}
+
+/// Tests of CTest are often several programs, which run after each other.
+#[test]
+fn adds_what_several_programs_did() {
+    let other = "int main(void) {\n    return 0;\n}\n";
+    // Clang adds up functions of the same name that look the same, also of two programs.
+    let second = "int main(int count, char **all) {\n    return count > 5 ? 1 : 0;\n}\n";
+    let files = [("main.c", other), ("second.c", second)];
+    with_every_compiler(&files, |compiler, built| {
+        let second = built.code.join("second.c");
+        let options = Options {
+            coverage: true,
+            ..Options::default()
+        };
+        let outcome = build(&Request {
+            compiler,
+            options: &options,
+            main: &second,
+            files: std::slice::from_ref(&second),
+            folder: &built.code,
+            output: built.recorder.output(),
+            stop: &AtomicBool::new(false),
+        });
+        let Outcome::Built { program, .. } = outcome.unwrap() else {
+            panic!("{}", compiler.name())
+        };
+        let programs = [built.program.clone(), program];
+        let variables = built.recorder.start().unwrap();
+        for program in &programs {
+            let mut command = Command::new(program);
+            command.envs(variables.clone()).status().unwrap();
+        }
+        let is_wanted = |path: &Path| path.starts_with(&built.code);
+        let all = built.recorder.read(&programs, &is_wanted).unwrap().unwrap();
+        for file in ["main.c", "second.c"] {
+            let lines = &all.files[&built.code.join(file)];
+            assert_eq!(lines[&2].count, 1, "{} {file}", compiler.name());
+        }
     });
 }

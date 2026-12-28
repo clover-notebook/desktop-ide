@@ -131,6 +131,10 @@ pub struct Options {
     /// links into the program for it.
     #[serde(skip)]
     pub profiler: Option<PathBuf>,
+    /// Note which memory the program asks for, also for one run. This is what
+    /// `crates/debug` links into the program for it.
+    #[serde(skip)]
+    pub heap: Option<PathBuf>,
     /// Source files that belong to the program although nothing asks for them, such as
     /// tests that register themselves. Only a build tool knows them.
     #[serde(skip)]
@@ -154,6 +158,20 @@ pub struct Ready {
     /// Another one means that its files changed, so programs with it are compiled again.
     pub version: String,
 }
+
+/// The functions for memory that `heap.c` in `crates/debug` has its own version of.
+const WATCHED: [&str; 5] = ["malloc", "calloc", "realloc", "free", "strdup"];
+/// On Windows these are missing, or a part of the program.
+const WATCHED_ELSEWHERE: [&str; 8] = [
+    "strndup",
+    "aligned_alloc",
+    "_Znwm",
+    "_Znam",
+    "_ZdlPv",
+    "_ZdaPv",
+    "_ZdlPvm",
+    "_ZdaPvm",
+];
 
 impl Options {
     /// The options for one source file, without its name.
@@ -234,6 +252,15 @@ impl Options {
             .map(str::to_owned)
             .collect();
         flags.extend(self.profiler.iter().map(|it| it.display().to_string()));
+        if let Some(heap) = &self.heap {
+            flags.push(heap.display().to_string());
+            // The linker of a Mac doesn't know this and doesn't need it.
+            if compiler.for_windows || cfg!(not(target_os = "macos")) {
+                let more = WATCHED_ELSEWHERE.iter().filter(|_| !compiler.for_windows);
+                let names = WATCHED.iter().chain(more);
+                flags.extend(names.map(|name| format!("-Wl,--wrap={name}")));
+            }
+        }
         // The linker takes only what the program uses. Libraries of the system come
         // after all that could need them.
         let archives = self

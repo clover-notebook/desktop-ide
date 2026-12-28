@@ -17,6 +17,7 @@ use crate::widgets::{
     row, text,
 };
 use clover_settings::commands::Command;
+use clover_settings::themes::Color;
 
 /// A test can write without end, and nobody reads more than this here.
 const MOST_LINES: usize = 40;
@@ -36,6 +37,19 @@ enum Mark {
     Waiting,
     Running,
     Done(State),
+}
+
+impl Mark {
+    fn sign(self, cx: &App) -> (&'static str, Color) {
+        let look = look(cx);
+        match self {
+            Mark::Waiting => ("clock", look.hint),
+            Mark::Running => ("circle-dot", look.accent),
+            Mark::Done(State::Passed) => ("circle-check", look.accent),
+            Mark::Done(State::Failed) => ("circle-x", look.bad),
+            Mark::Done(State::Skipped) => ("circle-slash", look.muted),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -327,15 +341,17 @@ impl TestsPanel {
     }
 
     fn sign(&self, mark: Option<Mark>, cx: &App) -> Svg {
-        let look = look(cx);
-        match mark {
-            None => icon("dot", 14., look.hint),
-            Some(Mark::Waiting) => icon("clock", 14., look.hint),
-            Some(Mark::Running) => icon("circle-dot", 14., look.accent),
-            Some(Mark::Done(State::Passed)) => icon("circle-check", 14., look.accent),
-            Some(Mark::Done(State::Failed)) => icon("circle-x", 14., look.bad),
-            Some(Mark::Done(State::Skipped)) => icon("circle-slash", 14., look.muted),
-        }
+        let (name, color) = match mark {
+            None => ("dot", look(cx).hint),
+            Some(mark) => mark.sign(cx),
+        };
+        icon(name, 14., color)
+    }
+
+    /// The icon that says how a test went, once it was started.
+    pub fn sign_of(&self, file: &Path, name: &str, cx: &App) -> Option<(&'static str, Color)> {
+        let outcome = self.outcomes.get(&(file.to_owned(), name.to_owned()));
+        outcome.map(|outcome| outcome.mark.sign(cx))
     }
 
     fn render_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -386,6 +402,7 @@ impl TestsPanel {
                     }));
                 let about = match found.framework {
                     Framework::Plain => "Passes if it ends with 0".to_owned(),
+                    Framework::CTest => "Tests that this project lists for CTest".to_owned(),
                     framework => format!("Tests of {}", framework.name()),
                 };
                 base.role(Role::Button)
@@ -609,7 +626,7 @@ impl Render for TestsPanel {
             let words = match self.has_looked {
                 false => return page,
                 true => {
-                    "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0."
+                    "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0. So does everything that a CMake project lists with add_test."
                 }
             };
             let libraries = quiet_button("libraries", "boxes", "Open Libraries", cx).on_click(

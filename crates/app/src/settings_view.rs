@@ -16,7 +16,9 @@ use gpui_kit::{prelude::*, *};
 
 use crate::color_settings::ColorSettings;
 use crate::compiler_settings::CompilerSettings;
+use crate::download_settings::DownloadSettings;
 use crate::fonts::{self, CODE_FONTS};
+use crate::libraries::Libraries;
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{self, change, settings};
 use crate::snippet_settings::SnippetSettings;
@@ -34,6 +36,7 @@ pub struct SettingsView {
     state: Entity<SettingsState>,
     colors: Entity<ColorSettings>,
     compilers: Entity<CompilerSettings>,
+    downloads: Entity<DownloadSettings>,
     snippets: Entity<SnippetSettings>,
 }
 
@@ -496,7 +499,7 @@ fn files() -> SettingPage {
     SettingPage::new("Files").groups([saving, start])
 }
 
-fn build(compilers: Entity<CompilerSettings>) -> SettingPage {
+fn build(compilers: Entity<CompilerSettings>, downloads: Entity<DownloadSettings>) -> SettingPage {
     let compiler = SettingGroup::new().title("Compiler").item(
         SettingItem::render(move |_, _, _| compilers.clone())
             .keywords(["compiler", "gcc", "clang"]),
@@ -543,6 +546,16 @@ fn build(compilers: Entity<CompilerSettings>) -> SettingPage {
             |values| values.build.options.checks,
             |values, on| values.build.options.checks = on,
         ));
+    let kept = SettingGroup::new().title("Downloads").item(
+        SettingItem::render(move |_, _, _| downloads.clone()).keywords([
+            "downloads",
+            "libraries",
+            "folder",
+            "disk",
+            "cmake",
+            "ninja",
+        ]),
+    );
     let more = SettingGroup::new()
         .title("For special projects")
         .description("Several are divided by commas.")
@@ -558,7 +571,7 @@ fn build(compilers: Entity<CompilerSettings>) -> SettingPage {
         .item(list("Other compiler options", "", |values| {
             &mut values.build.options.extra
         }));
-    SettingPage::new("Building").groups([compiler, language, programs, more])
+    SettingPage::new("Building").groups([compiler, language, programs, kept, more])
 }
 
 fn snippets(own: Entity<SnippetSettings>) -> SettingPage {
@@ -656,11 +669,12 @@ fn shortcuts() -> SettingPage {
 }
 
 impl SettingsView {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(libraries: Entity<Libraries>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
             state: cx.new(|cx| SettingsState::new(window, cx)),
             colors: cx.new(|cx| ColorSettings::new(window, cx)),
             compilers: cx.new(|cx| CompilerSettings::new(window, cx)),
+            downloads: cx.new(|cx| DownloadSettings::new(libraries, cx)),
             snippets: cx.new(SnippetSettings::new),
         }
     }
@@ -708,7 +722,7 @@ impl Render for SettingsView {
                         editor(),
                         snippets(self.snippets.clone()),
                         files(),
-                        build(self.compilers.clone()),
+                        build(self.compilers.clone(), self.downloads.clone()),
                         terminal(),
                         shortcuts(),
                     ]),

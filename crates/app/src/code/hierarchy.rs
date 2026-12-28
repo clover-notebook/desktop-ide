@@ -78,7 +78,7 @@ fn full_name(name: &str, detail: Option<&str>) -> String {
     full.unwrap_or(name).to_owned()
 }
 
-fn known_place(place: Location, sheets: &Sheets) -> Option<(std::path::PathBuf, Position)> {
+pub fn known_place(place: Location, sheets: &Sheets) -> Option<(std::path::PathBuf, Position)> {
     let place = sheets.location(place)?;
     Some((clangd::path(&place.uri)?, place.range.start))
 }

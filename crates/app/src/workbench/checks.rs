@@ -56,9 +56,7 @@ impl Checking {
         let real = self.root.canonicalize().unwrap_or(self.root.clone());
         let inside = path.strip_prefix(&self.root).or(path.strip_prefix(&real));
         let path = self.root.join(inside.ok()?);
-        let is_own = path.is_file()
-            && !is_of_others(&path, &self.root)
-            && !path.starts_with(places::cache());
+        let is_own = path.is_file() && !is_of_others(&path, &self.root) && !places::is_ours(&path);
         is_own.then_some(path)
     }
 

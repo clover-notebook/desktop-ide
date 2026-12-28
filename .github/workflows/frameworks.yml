@@ -40,4 +40,7 @@ jobs:
         run: |
           ./scripts/toolchain.sh toolchain
           echo "CLOVER_TOOLCHAIN=$(cygpath -w "$PWD/toolchain")" >> "$GITHUB_ENV"
+      - name: Get Boost
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libboost-test-dev
       - run: cargo test --locked -p clover-tests --test real -- --ignored --nocapture

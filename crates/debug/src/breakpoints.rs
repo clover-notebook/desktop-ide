@@ -20,6 +20,14 @@ pub struct Breakpoint {
     pub message: String,
 }
 
+/// A function that stops the program whenever something calls it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Function {
+    pub name: String,
+    pub off: bool,
+}
+
 impl Breakpoint {
     pub fn new(file: &Path, line: u32) -> Self {
         Self {

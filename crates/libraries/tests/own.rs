@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
-use clover_libraries::own::{From, Origin, Own, OwnShelf};
-use clover_libraries::{Shelf, Watch};
+use clover_libraries::own::{From, Origin, Own, OwnShelf, Program};
+use clover_libraries::{Shelf, Watch, recipe};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::options::Options;
@@ -58,9 +58,14 @@ impl Computer {
             .collect();
         let text = fs::read_to_string(main).unwrap();
         let watch = Watch::default();
+        let program = Program {
+            main: &text,
+            files: &files,
+            folders: &[self.folder.path().join("own headers")],
+        };
         let made = self
             .own
-            .prepare(&text, &files, &[], &self.catalog, &self.compiler, &watch)
+            .prepare(&program, &[], &self.catalog, &self.compiler, &watch)
             .map_err(|problem| problem.to_string())?;
         if let Some(failure) = made.failures.first() {
             return Err(format!("{}: {:?}", failure.name, failure.problems));
@@ -119,6 +124,37 @@ fn greet(computer: &Computer) {
         "greet/LICENSE",
         "MIT License\n\nPermission is hereby granted, free\nof charge, to\n",
     );
+}
+
+#[test]
+fn every_program_can_use_what_was_downloaded() {
+    let Some(computer) = Computer::new() else {
+        return;
+    };
+    let json = recipe::with_header("nlohmann/json.hpp").unwrap();
+    let main = computer.write(
+        "app/main.cpp",
+        "#include \"part.h\"\n#include <iostream>\nint main() { std::cout << NAME; }\n",
+    );
+    computer.write("app/part.h", "#include <nlohmann/json.hpp>\n");
+    assert!(computer.run(&main).is_err());
+
+    // Only what is on this computer is taken.
+    let files = computer.catalog.files(json);
+    for folder in &json.build.include {
+        let header = files.join(folder).join("nlohmann/json.hpp");
+        fs::create_dir_all(header.parent().unwrap()).unwrap();
+        fs::write(header, "#define NAME \"downloaded\"\n").unwrap();
+    }
+    assert_eq!(computer.run(&main), Ok("downloaded".to_owned()));
+
+    // One that the project has itself wins.
+    computer.write("own headers/nlohmann/json.hpp", "#define NAME \"own\"\n");
+    let result = computer.run(&main);
+    assert!(result.is_err(), "{result:?}");
+    computer.write("app/nlohmann/json.hpp", "#define NAME \"own\"\n");
+    computer.write("app/part.h", "#include \"nlohmann/json.hpp\"\n");
+    assert_eq!(computer.run(&main), Ok("own".to_owned()));
 }
 
 #[test]

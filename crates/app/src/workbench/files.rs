@@ -448,6 +448,10 @@ impl Workbench {
                 }
                 self.code.update(cx, |code, cx| code.changed(&path, cx));
                 self.outline_changed(&path, cx);
+                self.todos_changed(cx);
+                self.code_map_changed(cx);
+                self.refresh_blocks(None, window, cx);
+                self.layout_changed(cx);
                 self.move_breakpoints(document, cx);
             }
             DocumentEvent::Run(which) => {

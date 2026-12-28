@@ -9,6 +9,7 @@ use std::time::Duration;
 use clover_cells::file::{Notebook, is_notebook};
 use clover_cells::plan::Which;
 use clover_language::format::same_letter;
+use clover_project::todos::Comments;
 use clover_settings::settings::AutoSave;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
@@ -28,6 +29,7 @@ use crate::pages::{Kind, Page, PageEvent, Shown};
 use crate::pdf_page::is_pdf;
 use crate::places;
 use crate::preferences::settings;
+use crate::todo_panel::color_tags;
 
 /// Unsaved text goes to the recovery folder this long after the last letter.
 const KEEP_AFTER: Duration = Duration::from_millis(400);
@@ -315,6 +317,9 @@ impl Document {
         // The position of the cursor is shown elsewhere in the window.
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         crate::workbench::finding::follow(&state, cx).detach();
+        if let Some(comments) = Comments::of(&self.path) {
+            color_tags(&state, comments, cx);
+        }
         self.content = Content::Text(state);
     }
 

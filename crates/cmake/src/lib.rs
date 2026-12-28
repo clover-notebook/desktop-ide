@@ -3,6 +3,7 @@
 
 pub mod assist;
 pub mod help;
+pub mod listed;
 pub mod messages;
 pub mod model;
 pub mod own;

@@ -1,32 +1,38 @@
 //! Finds the tests of the project, builds and starts their programs one after the
 //! other, and tells the panel how each went.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Instant, SystemTime};
 
+use clover_cmake::listed::Listed;
 use clover_run::ending::Ending;
 use clover_settings::commands::Command;
 use clover_tests::find::{Found, Read, in_file, together};
 use clover_tests::read::Event;
 use clover_tests::run::{Launch, Running, Told};
-use clover_tests::{Failure, Framework, Test};
+use clover_tests::{Failure, Framework, Kind, Test};
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language;
+use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
 use super::coverage::Recording;
 use super::run::{Goal, Plan, Target};
 use super::{Panel, Side, Workbench};
 use crate::ask::{failed, tell};
-use crate::builder::{State as Reading, System};
+use crate::builder::{ALL, State as Reading, System};
+use crate::debug_marks::Place;
+use crate::document::Document;
 use crate::terminal_view::took;
+use crate::test_signs;
 use crate::tests_panel::{TestsEvent, TestsPanel};
 
 /// Folders with the code of others, whose tests are their own business.
 const OF_OTHERS: &[&str] = &[
     "_deps",
+    "boost",
     "build",
     "catch2",
     "deps",
@@ -74,6 +80,14 @@ enum Which {
     Of(PathBuf, Option<Test>),
 }
 
+/// What the debugger starts instead of the whole program, once.
+enum Debugged {
+    /// With what makes a framework run only one test.
+    Filter(String),
+    /// As the project lists it for CTest.
+    Listed(Test),
+}
+
 /// What was read of a file, and of which version of it.
 type Known = HashMap<PathBuf, (SystemTime, u64, Option<Read>)>;
 
@@ -93,7 +107,9 @@ pub struct Testing {
     /// A library to offer once everything else ran.
     lacks: Option<(Vec<Diagnostic>, Target)>,
     /// The debugger starts with this one only.
-    debugged: Option<Vec<String>>,
+    debugged: Option<Debugged>,
+    /// The tests in the code, without what the project lists.
+    in_code: Vec<(PathBuf, Found)>,
     known: Arc<Mutex<Known>>,
     /// The list of files that was looked through last.
     looked_at: Option<Arc<Vec<PathBuf>>>,
@@ -126,10 +142,82 @@ impl Workbench {
         }));
     }
 
+    /// Shows the signs of tests in this document.
+    pub(super) fn follow_test_signs(
+        &mut self,
+        document: &Entity<Document>,
+        editor: &Entity<EditorState>,
+        place: Place,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.folder.as_deref().unwrap_or(Path::new(""));
+        if !is_own_source(&document.read(cx).path, root) {
+            return;
+        }
+        let signs = test_signs::follow(editor, place, &self.tests, &self.bookmarks, cx);
+        cx.observe(&signs, |_, _, cx| cx.notify()).detach();
+        self.test_signs.insert(document.entity_id(), signs);
+    }
+
+    /// CMake has read the project, which can list other tests now.
+    pub(super) fn list_tests_again(&mut self, cx: &mut Context<Self>) {
+        if self.testing.looked_at.is_some() {
+            self.show_tests(self.testing.in_code.clone(), cx);
+        }
+    }
+
     fn show_tests(&mut self, found: Vec<(PathBuf, Found)>, cx: &mut Context<Self>) {
         let root = self.folder.clone();
+        self.testing.in_code = found.clone();
+        let found = self.with_listed(found, cx);
         self.tests
             .update(cx, |panel, cx| panel.set_tests(root, found, cx));
+    }
+
+    /// Adds what a project of CMake lists for CTest, each test only once: those of a
+    /// framework are better known one by one from the code.
+    fn with_listed(&self, mut found: Vec<(PathBuf, Found)>, cx: &App) -> Vec<(PathBuf, Found)> {
+        let root = self.folder.clone().unwrap_or_default();
+        let Some(configuration) = self.builder.read(cx).configuration() else {
+            return found;
+        };
+        let has_framework = |file: &PathBuf| {
+            let mut known = found.iter();
+            known.any(|(path, found)| path == file && found.framework != Framework::Plain)
+        };
+        let mut listed: Vec<(PathBuf, Found)> = Vec::new();
+        let mut started = HashSet::new();
+        for test in &configuration.tests {
+            let mut targets = configuration.targets.iter();
+            let target = targets.find(|it| it.file.as_ref() == Some(&test.program));
+            let sources = target.map_or(&[][..], |target| &target.sources);
+            let is_ours = test.file.starts_with(&root) && !is_of_others(&test.file, &root);
+            if !is_ours || sources.iter().any(has_framework) {
+                continue;
+            }
+            started.extend(sources);
+            let test_found = Test {
+                suite: None,
+                name: test.name.clone(),
+                kind: Kind::Single,
+                line: test.line,
+            };
+            match listed.iter_mut().find(|(path, _)| *path == test.file) {
+                Some((_, found)) => found.tests.push(test_found),
+                None => {
+                    let found = Found {
+                        framework: Framework::CTest,
+                        tests: vec![test_found],
+                    };
+                    listed.push((test.file.clone(), found));
+                }
+            }
+        }
+        found
+            .retain(|(path, found)| found.framework != Framework::Plain || !started.contains(path));
+        found.extend(listed);
+        found.sort_by(|(a, _), (b, _)| a.cmp(b));
+        found
     }
 
     /// Reads only files that changed since the last time.
@@ -187,18 +275,17 @@ impl Workbench {
             Command::RunTestsCovered => self.run_covered_tests(window, cx),
             Command::RunFailedTests => self.run_failed_tests(window, cx),
             _ => {
-                let place = self.breakpoint_here(cx);
-                let Some(place) = place else {
+                let Some((file, line)) = self.test_place_here(cx) else {
                     return tell("Put the cursor in a test first.", window, cx);
                 };
                 self.with_tests(window, cx, move |this, window, cx| {
                     let files = this.tests.read(cx).files();
-                    let found = files.iter().find(|(path, _)| *path == place.file);
+                    let found = files.iter().find(|(path, _)| *path == file);
                     let found = found.map(|(_, found)| found.clone());
                     // The last one that starts at the cursor or above it.
                     let test = found.as_ref().and_then(|found| {
                         let tests = found.tests.iter();
-                        let above = tests.filter(|test| test.line <= place.line);
+                        let above = tests.filter(|test| test.line <= line);
                         above.max_by_key(|test| test.line).or(found.tests.first())
                     });
                     let Some(test) = test.cloned() else {
@@ -206,15 +293,25 @@ impl Workbench {
                         return tell(words, window, cx);
                     };
                     match command {
-                        Command::DebugTestHere => this.debug_test(&place.file, &test, window, cx),
+                        Command::DebugTestHere => this.debug_test(&file, &test, window, cx),
                         _ => {
                             this.count_lines_of_tests(false);
-                            this.start_tests(Which::Of(place.file, Some(test)), window, cx);
+                            this.start_tests(Which::Of(file, Some(test)), window, cx);
                         }
                     }
                 });
             }
         }
+    }
+
+    /// The line of the cursor, in code or where a project lists its tests.
+    fn test_place_here(&self, cx: &App) -> Option<(PathBuf, u32)> {
+        if let Some(place) = self.breakpoint_here(cx) {
+            return Some((place.file, place.line));
+        }
+        let document = self.active_document()?.read(cx);
+        let line = document.editor_in_use(cx)?.read(cx).cursor_position().line + 1;
+        clover_cmake::is_part(&document.path).then(|| (document.path.clone(), line))
     }
 
     pub(super) fn on_tests(
@@ -288,12 +385,16 @@ impl Workbench {
         }
         self.show_side(Side::Tests, cx);
         let files = self.tests.read(cx).files();
-        let Some((first, _)) = files.first() else {
-            return tell("There are no tests here yet.", window, cx);
-        };
+        let is_built = self.folder.as_deref().and_then(System::that_builds);
         let first = match &which {
-            Which::Of(file, _) => file.clone(),
-            _ => first.clone(),
+            Which::Of(file, _) => Some(file.clone()),
+            _ => files.first().map(|(file, _)| file.clone()),
+        };
+        // The project can list tests that nobody sees before it was read.
+        let folder = self.folder.as_ref().filter(|_| is_built.is_some());
+        let Some(first) = first.or(folder.map(|folder| folder.join(clover_cmake::FILE_NAME)))
+        else {
+            return tell("There are no tests here yet.", window, cx);
         };
         if !self.session.is_trusted(&first) {
             let folder = self.project_folder(&first);
@@ -303,10 +404,12 @@ impl Workbench {
             return self.ask_trust(folder, Goal::Test, again, window, cx);
         }
         // Without the project, nobody knows which files belong to one program.
-        let is_built = self.folder.as_deref().and_then(System::that_builds);
         if is_built.is_some() && self.builder.read(cx).state == Reading::Reading {
             self.testing.wanted = Some(which);
             return;
+        }
+        if self.tests.read(cx).files().is_empty() {
+            return tell("There are no tests here yet.", window, cx);
         }
         let jobs = self.jobs_of(&which, cx);
         if jobs.is_empty() {
@@ -343,10 +446,33 @@ impl Workbench {
 
     /// What builds and starts the tests of a file.
     fn target_of_tests(&self, file: &Path, cx: &App) -> Target {
+        let mut files = self.tests.read(cx).files().iter();
+        let found = files.find(|(path, _)| path == file);
+        if let Some((_, found)) = found.filter(|(_, it)| it.framework == Framework::CTest) {
+            return self.target_of_listed(&found.tests, cx);
+        }
         match self.folder.as_ref().zip(self.target_of(file, cx)) {
             Some((folder, name)) => Target::of_tool(folder, &name),
             None => file.to_owned().into(),
         }
+    }
+
+    /// The one program that these tests of CTest start, or everything.
+    fn target_of_listed(&self, tests: &[Test], cx: &App) -> Target {
+        let mut names = tests.iter().map(|test| self.program_of_listed(test, cx));
+        let first = names.next().flatten();
+        let one = first.filter(|first| names.all(|name| name.as_ref() == Some(first)));
+        let folder = self.folder.clone().unwrap_or_default();
+        Target::of_tool(&folder, one.as_deref().unwrap_or(ALL))
+    }
+
+    /// What the project builds for this test. A test can also start something else.
+    fn program_of_listed(&self, test: &Test, cx: &App) -> Option<String> {
+        let configuration = self.builder.read(cx).configuration()?;
+        let listed = find_listed(&configuration.tests, test)?;
+        let mut targets = configuration.targets.iter();
+        let target = targets.find(|it| it.file.as_ref() == Some(&listed.program))?;
+        Some(target.name.clone())
     }
 
     fn jobs_of(&self, which: &Which, cx: &App) -> Vec<Job> {
@@ -365,13 +491,32 @@ impl Workbench {
             }
         };
         let mut jobs: Vec<Job> = Vec::new();
+        let mut listed: Option<Job> = None;
         for (file, tests) in wanted {
             let found = panel.files().iter().find(|(path, _)| *path == file);
             let Some((_, found)) = found else { continue };
             let target = self.target_of_tests(&file, cx);
             // All of a file aren't all of a program with several files.
             let is_all = matches!(which, Which::All);
-            let tests = (!is_all).then(|| tests.unwrap_or(found.tests.clone()));
+            let is_listed = found.framework == Framework::CTest;
+            // CTest also knows tests that the panel leaves out.
+            let is_chosen = !is_all || is_listed;
+            let tests = is_chosen.then(|| tests.unwrap_or(found.tests.clone()));
+            if is_listed {
+                // It runs those of all folders at once.
+                let job = listed.get_or_insert(Job {
+                    target: target.clone(),
+                    framework: found.framework,
+                    files: Vec::new(),
+                    chosen: Some(Vec::new()),
+                });
+                job.files.push(file);
+                job.chosen
+                    .iter_mut()
+                    .zip(tests)
+                    .for_each(|(all, more)| all.extend(more));
+                continue;
+            }
             match jobs.iter_mut().find(|job| job.target == target) {
                 Some(job) => {
                     job.files.push(file);
@@ -387,6 +532,10 @@ impl Workbench {
                     chosen: tests,
                 }),
             }
+        }
+        if let Some(mut job) = listed {
+            job.target = self.target_of_listed(job.chosen.as_deref().unwrap_or_default(), cx);
+            jobs.push(job);
         }
         for job in &mut jobs {
             if !job.framework.can_choose() {
@@ -494,6 +643,9 @@ impl Workbench {
         let Some(job) = self.current_job(&plan.target, cx) else {
             return;
         };
+        if job.framework == Framework::CTest {
+            return self.start_listed(job, plan, window, cx);
+        }
         let root = self.folder.clone().unwrap_or(plan.folder.clone());
         self.testing.recording = match plan.record(&program, &root) {
             Ok(recording) => recording,
@@ -512,6 +664,53 @@ impl Workbench {
             environment: plan.environment.into_iter().collect(),
             search,
         };
+        self.start_job(job, launch, window, cx);
+    }
+
+    /// CTest starts the programs, with what the project says about each.
+    fn start_listed(
+        &mut self,
+        job: Job,
+        mut plan: Plan,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(listed) = plan.listed.take() else {
+            let words = "CMake didn't say how to start these tests.".to_owned();
+            return self.end_job(&job, vec![without_place(words)], window, cx);
+        };
+        let chosen: Vec<&Test> = job.chosen.iter().flatten().collect();
+        let programs = chosen
+            .iter()
+            .filter_map(|test| find_listed(&listed.tests, test));
+        let programs = programs.map(|test| test.program.clone());
+        // A script or a tool of the computer counts nothing.
+        let programs = programs.filter(|path| path.starts_with(&listed.place) && path.is_file());
+        let programs: BTreeSet<PathBuf> = programs.collect();
+        let root = self.folder.clone().unwrap_or(plan.folder.clone());
+        self.testing.recording = match plan.record(Path::new(""), &root) {
+            Ok(recording) => recording.map(|it| it.with_programs(programs.into_iter().collect())),
+            Err(problem) => return self.end_job(&job, vec![without_place(problem)], window, cx),
+        };
+        let mut arguments = job.framework.arguments(Some(&chosen));
+        if !listed.configuration.is_empty() {
+            arguments.extend(["-C".to_owned(), listed.configuration]);
+        }
+        let search = plan.library_folders();
+        // Colors would hide the results from us.
+        let plain = ("CLICOLOR_FORCE".to_owned(), "0".to_owned());
+        let launch = Launch {
+            program: listed.ctest,
+            arguments: arguments.into_iter().map(Into::into).collect(),
+            folder: listed.place,
+            environment: plan.environment.into_iter().chain([plain]).collect(),
+            search,
+        };
+        self.start_job(job, launch, window, cx);
+    }
+
+    fn start_job(&mut self, job: Job, launch: Launch, window: &mut Window, cx: &mut Context<Self>) {
+        let place = launch.folder.clone();
         let (sender, told) = async_channel::unbounded();
         let running = Running::start(job.framework, launch, move |it| {
             let _ = sender.try_send(it);
@@ -523,7 +722,6 @@ impl Workbench {
                 return self.end_job(&job, vec![without_place(words)], window, cx);
             }
         };
-        let place = plan.place;
         let task = cx.spawn_in(window, async move |this, cx| {
             while let Ok(first) = told.recv().await {
                 // Many tests can end in the time of one picture.
@@ -685,27 +883,69 @@ impl Workbench {
         let framework = files
             .clone()
             .find_map(|(path, found)| (path == file).then_some(found.framework));
+        let is_listed = framework == Some(Framework::CTest);
         let filter = framework.and_then(|framework| framework.filter(&[test]));
-        let target = self.target_of_tests(file, cx);
+        let (target, debugged) = if is_listed {
+            let Some(program) = self.program_of_listed(test, cx) else {
+                let words = "This test starts no program of the project, so there is nothing for the debugger.";
+                return tell(words, window, cx);
+            };
+            let folder = self.folder.clone().unwrap_or_default();
+            let target = Target::of_tool(&folder, &program);
+            (target, Some(Debugged::Listed(test.clone())))
+        } else {
+            let target = self.target_of_tests(file, cx);
+            (target, filter.map(Debugged::Filter))
+        };
         // Without a breakpoint, the test would be over before anyone sees it.
-        let line = first_line(file, test.line);
+        let (file, line) = match target.built_as.as_ref().filter(|_| is_listed) {
+            None => (file.to_owned(), first_line(file, test.line)),
+            Some(program) => {
+                let main = self.main_of(program, cx).unwrap_or_default();
+                let line = first_line(&main, line_of_main(&main));
+                (main, line)
+            }
+        };
         let folder = self.folder.clone().unwrap_or_default();
         self.debugger.update(cx, |debugger, _| {
             debugger.forget_cursor();
             // Those of other projects don't stop it.
             let mut known = debugger.breakpoints.iter();
             if !known.any(|known| !known.off && known.file.starts_with(&folder)) {
-                debugger.stop_first_at(file, line);
+                debugger.stop_first_at(&file, line);
             }
         });
         self.run_target(target, Goal::Debug, window, cx);
-        self.testing.debugged = Some(filter.into_iter().collect());
+        self.testing.debugged = debugged;
     }
 
-    /// What the debugger gives a program of tests, once.
-    pub(super) fn take_debugged_test(&mut self) -> Vec<String> {
-        self.testing.debugged.take().unwrap_or_default()
+    /// Has the debugger start only the chosen test, once.
+    pub(super) fn take_debugged_test(&mut self, plan: &mut Plan) {
+        match self.testing.debugged.take() {
+            None => {}
+            Some(Debugged::Filter(filter)) => plan.arguments.push(filter),
+            Some(Debugged::Listed(test)) => {
+                let listed = plan.listed.as_ref();
+                let listed = listed.and_then(|listed| find_listed(&listed.tests, &test));
+                if let Some(listed) = listed.cloned() {
+                    plan.arguments = listed.arguments;
+                    plan.place = listed.folder;
+                    plan.environment.extend(listed.environment);
+                }
+            }
+        }
     }
+
+    pub(super) fn forget_debugged_test(&mut self) {
+        self.testing.debugged = None;
+    }
+}
+
+/// Tests in different folders can have the same name.
+fn find_listed<'a>(listed: &'a [Listed], test: &Test) -> Option<&'a Listed> {
+    let mut named = listed.iter().filter(|listed| listed.name == test.name);
+    let first = named.clone().next();
+    named.find(|listed| listed.line == test.line).or(first)
 }
 
 /// Which tests of a file belong to a job, unless it is all of them.
@@ -733,6 +973,13 @@ pub(super) fn is_of_others(path: &Path, root: &Path) -> bool {
         let name = folder.as_os_str().to_string_lossy().to_lowercase();
         OF_OTHERS.contains(&name.as_str())
     })
+}
+
+fn line_of_main(file: &Path) -> u32 {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let mut lines = text.lines();
+    let at = lines.position(|line| line.contains("main(") || line.contains("main ("));
+    at.map_or(1, |at| at as u32 + 1)
 }
 
 /// The line with the first statement of a test, which starts at `line`.

@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, RwLock};
 use std::time::Duration;
 
 use clover_cmake::model::{Configuration, Model};
@@ -42,8 +42,22 @@ pub const ALL: &str = "all";
 
 /// Looking through `PATH` each time would be a waste.
 static MAKE: LazyLock<Option<PathBuf>> = LazyLock::new(clover_make::find_make);
-static MESON: LazyLock<Option<clover_meson::Tools>> =
-    LazyLock::new(|| clover_meson::find(&own::folders(&shelf())));
+/// `None` until someone asks for it.
+static MESON: RwLock<Option<Option<clover_meson::Tools>>> = RwLock::new(None);
+
+fn find_meson() -> Option<clover_meson::Tools> {
+    if let Some(known) = MESON.read().expect("no thread fails").as_ref() {
+        return known.clone();
+    }
+    let found = clover_meson::find(&own::folders(&shelf()));
+    *MESON.write().expect("no thread fails") = Some(found.clone());
+    found
+}
+
+/// Our own tools are in another folder now, and Meson can use our Ninja.
+pub fn forget_tools() {
+    *MESON.write().expect("no thread fails") = None;
+}
 
 /// What builds a project.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,7 +76,7 @@ impl System {
         if clover_cmake::is_project(folder) {
             return Some(Self::CMake);
         }
-        if clover_meson::is_project(folder) && MESON.is_some() {
+        if clover_meson::is_project(folder) && find_meson().is_some() {
             return Some(Self::Meson);
         }
         if clover_make::is_project(folder) && MAKE.is_some() {
@@ -124,6 +138,14 @@ impl Setup {
             Self::CMake(setup) => &setup.compiler,
             Self::Meson(setup) => &setup.compiler,
             Self::Make(setup) => &setup.compiler,
+        }
+    }
+
+    /// What starts the tests that the project lists.
+    pub fn ctest(&self) -> Option<PathBuf> {
+        match self {
+            Self::CMake(setup) => Some(setup.tools.ctest()),
+            _ => None,
         }
     }
 
@@ -503,7 +525,7 @@ fn make_setup(wanted: &Wanted) -> Option<clover_make::Setup> {
 }
 
 fn meson_setup(wanted: &Wanted, extra: Extra) -> Option<clover_meson::Setup> {
-    let tools = MESON.clone()?;
+    let tools = find_meson()?;
     let place = place(wanted, extra, "meson", (&tools.meson, &tools.version));
     let (compile_flags, link_flags) = flags(wanted, extra, &place);
     Some(clover_meson::Setup {
@@ -570,7 +592,7 @@ fn place(wanted: &Wanted, extra: Extra, prefix: &str, tool: (&PathBuf, &String))
 
 /// Where the downloaded tools are.
 pub fn shelf() -> PathBuf {
-    places::cache().join("tools")
+    places::downloads().join(places::TOOLS)
 }
 
 pub fn find_tools() -> Option<Tools> {

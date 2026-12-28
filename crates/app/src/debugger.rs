@@ -1,13 +1,20 @@
 //! The program that is being debugged: where it stopped, its values, and the
 //! places where it should stop. Everything that shows them asks here.
 
+mod inside;
+pub mod machine_view;
+pub mod memory_view;
+pub mod more_stops;
+pub mod recording;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
 use clover_cells::plan::OUTSIDE_OF_CELLS;
-use clover_debug::breakpoints::Breakpoint;
+use clover_debug::breakpoints::{Breakpoint, Function};
+use clover_debug::followed::Followed;
 use clover_debug::inline::{self, Known};
 use clover_debug::session::{Ask, Event, Go, Launch, Placed, Session, Stop};
 use clover_debug::values::{Frame, Scope, Thread, Variable, without_name};
@@ -16,6 +23,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::anchors::{Anchors, Moved};
 use crate::notebook::cell_of;
+use recording::Recording;
 
 /// Functions of a thread that are listed. A program that calls itself without
 /// end has very many.
@@ -30,6 +38,7 @@ const LONGEST_CONSOLE: usize = 1000;
 
 /// What the names of groups start with, so that they can't be variables.
 pub const LOCALS: &str = "locals";
+pub const REGISTERS: &str = "Registers";
 const WATCH: &str = "watch ";
 
 pub enum DebuggerEvent {
@@ -41,6 +50,8 @@ pub enum DebuggerEvent {
     },
     /// It stopped, or someone chose another function.
     Show(PathBuf, u32),
+    /// Someone looks at this line in a recording.
+    Mark(PathBuf, u32),
     /// It goes on, and not only for a short step.
     Runs,
     /// There are new values for this file.
@@ -80,6 +91,8 @@ pub struct Picture {
     order: Rc<[PathBuf]>,
     /// Values beside the lines of the open file.
     pub beside: Vec<(u32, String)>,
+    /// Values that stop the program when they change.
+    pub followed: Vec<Followed>,
 }
 
 struct Parts {
@@ -125,6 +138,13 @@ struct Run {
     looking: Option<Task<()>>,
     clearing: Option<Task<()>>,
     _listening: Task<()>,
+    has_joined: bool,
+    /// Functions that this program doesn't have.
+    missing: HashSet<String>,
+    /// Someone wanted to know when a value changes.
+    follows: bool,
+    /// It ran one instruction, so what is shown is where it is, also without code.
+    is_exact: bool,
     /// Someone was told that a condition can't be checked. Once is enough.
     warned: bool,
 }
@@ -141,6 +161,7 @@ pub enum Said {
 #[derive(Default)]
 pub struct Debugger {
     pub breakpoints: Vec<Breakpoint>,
+    pub functions: Vec<Function>,
     pub watches: Vec<String>,
     /// Stop when C++ throws an exception.
     pub at_exceptions: bool,
@@ -160,6 +181,13 @@ pub struct Debugger {
     pointed: Option<(PathBuf, u32)>,
     /// Counts starts, so that the last words of an old program don't matter.
     starts: u64,
+    pictures: u64,
+    stops: u64,
+    recording: Recording,
+    records_next: bool,
+    /// Someone looks at the drawing of the memory.
+    draws: bool,
+    drawing: Option<Task<()>>,
 }
 
 /// What is special when the program is a notebook.
@@ -169,6 +197,8 @@ pub struct Cells {
     pub gate: Option<String>,
     /// The cells in the order in which they run.
     pub order: Rc<[PathBuf]>,
+    /// Their code.
+    pub texts: HashMap<PathBuf, Vec<String>>,
 }
 
 impl Default for Cells {
@@ -176,15 +206,22 @@ impl Default for Cells {
         Self {
             gate: None,
             order: Rc::new([]),
+            texts: HashMap::new(),
         }
     }
 }
 
 impl Debugger {
     /// With what the last start of the app knew.
-    pub fn new(breakpoints: Vec<Breakpoint>, watches: Vec<String>, at_exceptions: bool) -> Self {
+    pub fn new(
+        breakpoints: Vec<Breakpoint>,
+        functions: Vec<Function>,
+        watches: Vec<String>,
+        at_exceptions: bool,
+    ) -> Self {
         Self {
             breakpoints,
+            functions,
             watches,
             at_exceptions,
             ..Self::default()
@@ -209,14 +246,18 @@ impl Debugger {
 
     /// The line where the program is, in the function that is shown.
     pub fn here(&self) -> Option<(&Path, u32)> {
-        self.picture()?.here()
+        self.marked().or_else(|| self.picture()?.here())
     }
 
     pub fn status(&self) -> Option<(String, bool)> {
         let run = self.run.as_ref()?;
         Some(match (run.state, &run.picture) {
             (State::Starting, _) => ("Starting the debugger…".into(), true),
-            (State::Stopped, Some(picture)) => (picture.stop.words(), !picture.stop.is_crash()),
+            _ if self.recording.is_going() => (
+                format!("Recording step {}", self.recording.steps.len()),
+                true,
+            ),
+            (State::Stopped, Some(picture)) => (picture.words(), !picture.stop.is_crash()),
             _ => ("Debugging".into(), true),
         })
     }
@@ -231,16 +272,32 @@ impl Debugger {
         cells: Cells,
         cx: &mut Context<Self>,
     ) -> std::io::Result<()> {
+        self.open(folder, cells, false, cx, |on_event| {
+            Session::start(debugger, launch, on_event)
+        })
+    }
+
+    fn open(
+        &mut self,
+        folder: PathBuf,
+        cells: Cells,
+        has_joined: bool,
+        cx: &mut Context<Self>,
+        start: impl FnOnce(Box<dyn Fn(Event) + Send>) -> std::io::Result<Session>,
+    ) -> std::io::Result<()> {
         self.run = None;
         self.console.clear();
         self.folder = folder;
+        self.recording =
+            Recording::new(std::mem::take(&mut self.records_next), cells.texts.clone());
+        self.drawing = None;
         self.cells = cells;
         self.starts += 1;
         let number = self.starts;
         let (sender, events) = async_channel::unbounded();
-        let session = Session::start(debugger, launch, move |event| {
+        let session = start(Box::new(move |event| {
             let _ = sender.try_send(event);
-        })?;
+        }))?;
         let listening = cx.spawn(async move |this, cx| {
             while let Ok(event) = events.recv().await {
                 let alive = this.update(cx, |this, cx| {
@@ -261,6 +318,10 @@ impl Debugger {
             looking: None,
             clearing: None,
             _listening: listening,
+            has_joined,
+            missing: HashSet::new(),
+            follows: false,
+            is_exact: false,
             warned: false,
         });
         cx.notify();
@@ -278,8 +339,12 @@ impl Debugger {
                 for file in files {
                     self.send(&file, cx);
                 }
-                if let Some(run) = &self.run {
+                self.send_functions(cx);
+                if let Some(run) = &mut self.run {
                     run.session.begin();
+                    if run.has_joined {
+                        run.state = State::Running;
+                    }
                 }
             }
             Event::Terminal {
@@ -295,13 +360,19 @@ impl Debugger {
                 });
             }
             Event::Stopped(stop) => {
+                if self.recording.is_going() && self.record(&stop, cx) {
+                    return;
+                }
+                let Some(run) = &mut self.run else { return };
                 run.state = State::Stopped;
                 run.clearing = None;
+                self.stops += 1;
                 if let Some(until) = self.until.take() {
                     self.send(&until.file, cx);
                 }
                 self.look(Some(stop), None, None, cx);
             }
+            Event::Continued if self.recording.is_going() => return,
             Event::Continued => self.goes_on(cx),
             Event::Placed(placed) => {
                 let known = |known: &Placed| known.id.is_some() && known.id == placed.id;
@@ -335,6 +406,7 @@ impl Debugger {
 
     fn finish(&mut self, cx: &mut Context<Self>) {
         self.until = None;
+        self.end_recording();
         if self.run.take().is_some() {
             cx.emit(DebuggerEvent::Ended);
         }
@@ -343,6 +415,7 @@ impl Debugger {
 
     /// Ends the program with the debugger.
     pub fn stop(&mut self, cx: &mut Context<Self>) {
+        self.stop_recording();
         self.finish(cx);
     }
 
@@ -366,6 +439,9 @@ impl Debugger {
             return;
         };
         let answer = run.session.go(how, picture.thread);
+        if let Some(run) = &mut self.run {
+            run.is_exact = false;
+        }
         self.goes_on(cx);
         cx.spawn(async move |this, cx| {
             if let Err(problem) = answer.get().await {
@@ -436,6 +512,7 @@ impl Debugger {
     /// The next start doesn't end at an old place of the cursor.
     pub fn forget_cursor(&mut self) {
         self.until = None;
+        self.records_next = false;
     }
 
     // Looking at the program.
@@ -454,6 +531,8 @@ impl Debugger {
             return;
         };
         let thread = thread.or(stop.thread_id);
+        let moved = frame.is_none();
+        let frame = frame.or(run.is_exact.then_some(0));
         let wanted = Wanted {
             thread,
             frame,
@@ -462,11 +541,12 @@ impl Debugger {
             watches: self.watches.clone(),
             folder: self.folder.clone(),
             order: self.cells.order.clone(),
+            follows: run.follows,
         };
         let session = run.session.clone();
         run.looking = Some(cx.spawn(async move |this, cx| {
             let picture = look(&session, wanted).await;
-            let _ = this.update(cx, |this, cx| this.show(picture, frame.is_none(), cx));
+            let _ = this.update(cx, |this, cx| this.show(picture, moved, cx));
         }));
     }
 
@@ -483,11 +563,15 @@ impl Debugger {
             }
         }
         run.picture = Some(picture);
+        self.pictures += 1;
         if let Some((path, line)) = place {
             if moved || !is_same {
                 cx.emit(DebuggerEvent::Show(path.clone(), line));
             }
             cx.emit(DebuggerEvent::Values(path));
+        }
+        if self.draws {
+            self.draw_stop(!moved, cx);
         }
         cx.notify();
     }
@@ -654,7 +738,12 @@ impl Debugger {
     // Breakpoints.
 
     fn all_places(&self) -> impl Iterator<Item = &Breakpoint> {
-        self.breakpoints.iter().chain(&self.until)
+        // A whole run is recorded without other stops.
+        let own = self
+            .breakpoints
+            .iter()
+            .filter(|_| !self.recording.is_going());
+        own.chain(&self.until)
     }
 
     pub fn breakpoint(&self, file: &Path, line: u32) -> Option<&Breakpoint> {
@@ -747,6 +836,10 @@ impl Debugger {
     }
 
     pub fn remove_all_breakpoints(&mut self, cx: &mut Context<Self>) {
+        if !self.functions.is_empty() {
+            self.functions.clear();
+            self.functions_changed(cx);
+        }
         let mut files: Vec<_> = self.breakpoints.drain(..).map(|known| known.file).collect();
         files.dedup();
         for file in files {
@@ -765,6 +858,7 @@ impl Debugger {
 
     /// Moves the breakpoints of an open file with its lines.
     pub fn follow(&mut self, file: &Path, text: &Rope, cx: &mut Context<Self>) {
+        self.recorded_text_changed(file);
         match self.anchors.follow(&mut self.breakpoints, file, text) {
             Moved::Nothing => return,
             Moved::Lines => {}
@@ -829,6 +923,7 @@ struct Wanted {
     watches: Vec<String>,
     folder: PathBuf,
     order: Rc<[PathBuf]>,
+    follows: bool,
 }
 
 async fn look(session: &Session, wanted: Wanted) -> Picture {
@@ -838,7 +933,9 @@ async fn look(session: &Session, wanted: Wanted) -> Picture {
     let thread = wanted.thread.or(first).unwrap_or_default();
     let frames = session.frames(thread, MOST_FRAMES).get().await;
     let frames = frames.map(|answer| answer.stack_frames).unwrap_or_default();
-    let is_step = matches!(wanted.stop.reason.as_str(), "step" | "breakpoint");
+    let reason = wanted.stop.reason.as_str();
+    let is_step = matches!(reason, "step" | "breakpoint" | "function breakpoint")
+        && wanted.stop.changed().is_none();
     let frame = wanted
         .frame
         .unwrap_or_else(|| interesting(&frames, &wanted.folder, is_step));
@@ -855,7 +952,11 @@ async fn look(session: &Session, wanted: Wanted) -> Picture {
         being_made: HashSet::new(),
         order: wanted.order,
         beside: Vec::new(),
+        followed: Vec::new(),
     };
+    if wanted.follows {
+        picture.followed = more_stops::followed(session).await.unwrap_or_default();
+    }
     let Some(id) = picture.frame_id() else {
         return picture;
     };
@@ -1158,6 +1259,7 @@ mod tests {
             being_made: HashSet::new(),
             order: Rc::new([]),
             beside: Vec::new(),
+            followed: Vec::new(),
         }
     }
 

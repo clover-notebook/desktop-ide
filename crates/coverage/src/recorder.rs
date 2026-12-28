@@ -89,10 +89,10 @@ impl Recorder {
     }
 
     /// What ran, once the program has ended. `None` if it wrote nothing down, because it
-    /// crashed or was stopped.
+    /// crashed or was stopped. Several programs can have run after one start.
     pub fn read(
         &self,
-        program: &Path,
+        programs: &[PathBuf],
         is_wanted: &dyn Fn(&Path) -> bool,
     ) -> Result<Option<Coverage>, String> {
         match &self.tools {
@@ -136,7 +136,13 @@ impl Recorder {
                 profile.push(&merged);
                 let ask = |form: &[&str]| {
                     let mut command = process::command(cov);
-                    command.arg("export").args(form).arg(&profile).arg(program);
+                    command.arg("export").args(form).arg(&profile);
+                    for (at, program) in programs.iter().enumerate() {
+                        if at > 0 {
+                            command.arg("-object");
+                        }
+                        command.arg(program);
+                    }
                     answer(command)
                 };
                 let mut all = lcov::read(&ask(&["--format=lcov"])?, is_wanted);

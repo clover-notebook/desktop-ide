@@ -1,5 +1,7 @@
 //! The open files with their tabs, and the panel below them.
 
+use std::time::Duration;
+
 use clover_settings::commands::Command;
 use gpui_kit::component::input::{self, Editor};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
@@ -19,9 +21,12 @@ use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
 use crate::profiler;
+use crate::test_signs;
 use crate::topics;
 use crate::vim;
-use crate::widgets::{carried, column, command_button, file_icon, icon, icon_button, row, text};
+use crate::widgets::{
+    carried, column, command_button, file_icon, hint, icon, icon_button, row, text,
+};
 
 /// A tab that is being moved.
 #[derive(Clone)]
@@ -59,6 +64,9 @@ impl Workbench {
             Some(Tab::Settings(view)) => view.clone().into_any_element(),
             Some(Tab::Libraries(view)) => view.clone().into_any_element(),
             Some(Tab::Comparison(view)) => view.clone().into_any_element(),
+            Some(Tab::CodeMap(view)) => view.clone().into_any_element(),
+            Some(Tab::Blocks(view)) => view.clone().into_any_element(),
+            Some(Tab::Drawing(view)) => view.clone().into_any_element(),
             Some(Tab::Topics(view)) => view.clone().into_any_element(),
             Some(Tab::Topic(view)) => view.clone().into_any_element(),
             Some(Tab::Commits(view)) => view.clone().into_any_element(),
@@ -92,6 +100,9 @@ impl Workbench {
                 Tab::Commits(commits) => (commits.read(cx).name(), false),
                 Tab::Topics(topics) => (topics.read(cx).name().to_owned(), false),
                 Tab::Topic(page) => (page.read(cx).name(), page.read(cx).has_words(cx)),
+                Tab::CodeMap(_) => ("Code map".to_owned(), false),
+                Tab::Drawing(_) => ("Memory".to_owned(), false),
+                Tab::Blocks(page) => (page.read(cx).title(), false),
                 Tab::Libraries(_) => ("Libraries".to_owned(), false),
                 Tab::Settings(_) => ("Settings".to_owned(), false),
             };
@@ -167,6 +178,9 @@ impl Workbench {
                 let page = page.read(cx);
                 topics::sign(page.kind, page.state(), 14., &look).into_any_element()
             }
+            Tab::CodeMap(_) => icon("workflow", 14., look.muted).into_any_element(),
+            Tab::Drawing(_) => icon("waypoints", 14., look.muted).into_any_element(),
+            Tab::Blocks(_) => icon("blocks", 14., look.muted).into_any_element(),
             Tab::Libraries(_) => icon("boxes", 14., look.muted).into_any_element(),
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
             _ => file_icon(&name, 15., cx),
@@ -358,6 +372,10 @@ impl Workbench {
                 let is_marked =
                     self.covered.read(cx).has(&read.path) || self.measured.read(cx).has(&read.path);
                 let view = debug_marks::around(view.into_any_element(), editor, path.clone(), cx);
+                let view = match self.test_signs.get(&document.entity_id()) {
+                    Some(signs) => test_signs::around(view, signs, cx),
+                    None => view,
+                };
                 let view = coverage::around(view, editor, path.clone(), is_debugged, cx);
                 let view = profiler::around(view, editor, path, is_debugged, cx);
                 let view = vim::around(view, editor, cx);
@@ -544,6 +562,21 @@ impl Workbench {
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Hierarchy, cx)))
         });
+        let layout = self.type_layout.read(cx).layout();
+        let layout = layout.map(|layout| layout.name.clone()).map(|name| {
+            let active = self.panel == Some(Panel::TypeLayout);
+            self.panel_tab("layout-tab".into(), active, cx)
+                .child(text(
+                    "Type layout",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .tooltip(hint(name))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.ask_layout_again(Duration::ZERO, cx);
+                    this.show_panel(Panel::TypeLayout, cx);
+                }))
+        });
         let has_console = !self.debugger.read(cx).console.is_empty();
         let has_console = has_console || self.panel == Some(Panel::Console);
         let console = has_console.then(|| {
@@ -555,6 +588,22 @@ impl Workbench {
                     if active { look.fg } else { look.muted },
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Console, cx)))
+        });
+        // Once opened, they stay as long as the program is debugged.
+        let is_debugging = self.debugger.read(cx).is_active();
+        let below = [
+            (Panel::Memory, "memory-tab", "Memory"),
+            (Panel::Machine, "machine-tab", "Machine code"),
+        ];
+        let below = below.map(|(panel, id, name)| {
+            let active = self.panel == Some(panel);
+            let was_open = self.below_code.contains(&panel);
+            (active || was_open && is_debugging).then(|| {
+                let color = if active { look.fg } else { look.muted };
+                self.panel_tab(id.into(), active, cx)
+                    .child(text(name, 12.5, color))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_panel(panel, cx)))
+            })
         });
         let covered = self.covered.read(cx);
         let percent = covered.percent();
@@ -619,9 +668,12 @@ impl Workbench {
             (Some(Panel::Uses), _) => self.render_uses(cx),
             (Some(Panel::Bookmarks), _) => self.bookmarks.clone().into_any_element(),
             (Some(Panel::Hierarchy), _) => self.hierarchy.clone().into_any_element(),
+            (Some(Panel::TypeLayout), _) => self.type_layout.clone().into_any_element(),
             (Some(Panel::Coverage), _) => self.covered.clone().into_any_element(),
             (Some(Panel::Profiler), _) => self.measured.clone().into_any_element(),
             (Some(Panel::Console), _) => self.debug_console.clone().into_any_element(),
+            (Some(Panel::Memory), _) => self.memory.clone().into_any_element(),
+            (Some(Panel::Machine), _) => self.machine.clone().into_any_element(),
             _ => self.render_problems(cx),
         };
         column()
@@ -641,7 +693,9 @@ impl Workbench {
                     .children(uses)
                     .children(bookmarks)
                     .children(hierarchy)
+                    .children(layout)
                     .children(console)
+                    .children(below.into_iter().flatten())
                     .children(coverage)
                     .children(profiler)
                     .children(terminals)
@@ -693,6 +747,9 @@ fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
                 Command::FindReferences,
                 Command::CallHierarchy,
                 Command::TypeHierarchy,
+                Command::TypeLayout,
+                Command::CodeMap,
+                Command::Blocks,
                 Command::Rename,
                 Command::ShowFixes,
                 Command::Format,

@@ -16,6 +16,7 @@ clover-wire.workspace = true
 async-channel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sysinfo.workspace = true
 
 [dev-dependencies]
 clover-run.workspace = true

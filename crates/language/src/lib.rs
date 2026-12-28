@@ -7,6 +7,7 @@ pub mod convert;
 pub mod database;
 pub mod format;
 pub mod hierarchy;
+pub mod layout;
 pub mod outline;
 pub mod refactor;
 pub mod server;

@@ -8,6 +8,7 @@ pub mod json;
 pub mod names;
 pub mod pack;
 pub mod recovery;
+pub mod relocate;
 pub mod save;
 pub mod search;
 pub mod text;

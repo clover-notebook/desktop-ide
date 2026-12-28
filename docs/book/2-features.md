@@ -53,6 +53,8 @@ The base has to be excellent, because everything stands on it.
 | Projects of other build tools, through their list of commands (`compile_commands.json`)                                     | V C   | done    |
 | **Popular libraries with one button**, with an example and documentation for each                                           | N     | done    |
 | Your own libraries, from a folder, a ZIP file or GitHub                                                                     | W     | done    |
+| Several libraries at once, ready for every project                                                                          | N     | done    |
+| Libraries and downloaded tools in a folder of your choice, on any disk                                                      | N     | done    |
 
 ## 0.2 Projects and libraries
 
@@ -68,17 +70,17 @@ The base has to be excellent, because everything stands on it.
 | Feature                                                                            | From  | State |
 | ---------------------------------------------------------------------------------- | ----- | ----- |
 | Breakpoints, also with conditions, counts and messages                             | V C   | done  |
-| Breakpoints on functions and on data                                               | V C   | open  |
+| Breakpoints on functions and on data                                               | V C   | done  |
 | Step, run to the cursor, pause, start again                                        | V C   | done  |
-| Attach to a program that already runs                                              | V C   | open  |
+| Attach to a program that already runs                                              | V C   | done  |
 | Values beside the code and under the pointer, variables, watches, changing a value | W V C | done  |
 | Call stack, threads, stopping at crashes and exceptions                            | V C   | done  |
 | Containers such as `std::vector` and `std::map` shown clearly                      | V C   | done  |
 | A console for questions and commands to LLDB                                       | V C   | done  |
 | Registers                                                                          | V C   | done  |
-| Memory and disassembly                                                             | V C   | open  |
-| The visualizer of the web IDE: pointers and structures as a drawing, for debugging | W     | open  |
-| Class layout: size, gaps and offsets                                               | C     | open  |
+| Memory and disassembly                                                             | V C   | done  |
+| The memory as a drawing, with every step of a run and a timeline to go back and forth | W     | done  |
+| Class layout: size, gaps and offsets, and an order that needs less                 | C     | done  |
 
 ## 0.4 Git and GitHub
 
@@ -128,8 +130,9 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 
 | Feature                                                                    | From  | State |
 | -------------------------------------------------------------------------- | ----- | ----- |
-| Tests panel: GoogleTest, Catch2, doctest, Unity and plain test programs    | W V C | done  |
-| Tests of Boost.Test and CTest, and signs beside the code of each test      | V C   |       |
+| Tests panel: GoogleTest, Catch2, doctest, Boost.Test, Unity and programs   | W V C | done  |
+| A button beside each test in the code, which then says how it went         | V C   | done  |
+| Tests that a CMake project lists for CTest                                 | V C   | done  |
 | Coverage in the editor, for programs, tests and notebooks                  | W V C | done  |
 | Profiler, with flame graph                                                 | W C   | done  |
 | Memory mistakes, races and undefined behavior, shown at the right line     | C     | done  |
@@ -140,7 +143,9 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Move code between files                                                    | V C   | done  |
 | Outline of a file, going to any name in it or in the project               | W V C | done  |
 | Call and type hierarchies, includes of a file                              | W V C | done  |
-| To do panel, code map and visual editor, once they are finished on the web | W C   |       |
+| To do panel: comments with TODO, FIXME and BUG                             | W C   | done  |
+| Code map: a drawing of what calls and uses what, for files, notebooks and projects | W C   | done  |
+| Visual editor: C and C++ as blocks, which change the text at once           | W C   | done  |
 | Result of macros and `constexpr`, step by step                             | C     |       |
 
 ## 0.7 Every file and every language

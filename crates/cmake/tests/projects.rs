@@ -324,3 +324,53 @@ fn stops_everything_that_it_started() {
     std::thread::sleep(Duration::from_secs(5).saturating_sub(start.elapsed()));
     assert!(!setup.place.join("ended").exists());
 }
+
+#[test]
+fn knows_the_tests_before_and_after_a_build() {
+    let lists = r#"cmake_minimum_required(VERSION 3.15)
+project(boats C)
+enable_testing()
+add_executable(boat boat.c)
+function(boat_test name)
+  add_test(NAME ${name} COMMAND boat ${ARGN})
+endfunction()
+boat_test(floats 0)
+add_subdirectory(deep)
+"#;
+    let deep = "add_test(NAME sinks COMMAND boat 1 \"a b\")\nset_tests_properties(sinks PROPERTIES WORKING_DIRECTORY \"${CMAKE_SOURCE_DIR}\" ENVIRONMENT \"A=1\")\n";
+    let Some(place) = place(&[
+        ("CMakeLists.txt", lists),
+        ("deep/CMakeLists.txt", deep),
+        (
+            "boat.c",
+            "int main(int count, char **all) { return count > 2; }\n",
+        ),
+    ]) else {
+        return;
+    };
+    let (model, _) = done(place.setup.read(&go()));
+    let check = |model: &Model| {
+        let known = model.configuration("Debug").unwrap();
+        let [floats, sinks] = &known.tests[..] else {
+            panic!("{:#?}", known.tests)
+        };
+        let source = &place.setup.source;
+        let boat = known.target("boat").unwrap().file.as_ref();
+        assert_eq!((boat, floats.line), (Some(&floats.program), 8));
+        assert_eq!(boat, Some(&sinks.program));
+        assert_eq!(floats.file, source.join("CMakeLists.txt"));
+        assert_eq!(sinks.file, source.join("deep/CMakeLists.txt"));
+        assert_eq!((&sinks.folder, sinks.line), (source, 1));
+        assert_eq!(sinks.arguments, ["1", "a b"]);
+        assert_eq!(sinks.environment, [("A".to_owned(), "1".to_owned())]);
+    };
+    check(&model);
+    done(place.setup.build("Debug", None, &go(), |_| {}));
+    check(&place.setup.model().unwrap());
+    let ctest = Command::new(place.setup.tools.ctest())
+        .args(["-R", "^(floats)$", "-C", "Debug"])
+        .current_dir(&place.setup.place)
+        .output()
+        .unwrap();
+    assert!(ctest.status.success(), "{ctest:?}");
+}

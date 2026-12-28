@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+mod boost;
+mod ctest;
 pub mod find;
 pub mod read;
 pub mod run;
@@ -14,7 +16,10 @@ pub enum Framework {
     GoogleTest,
     Catch2,
     Doctest,
+    Boost,
     Unity,
+    /// Whatever a project of CMake lists. CTest starts the programs.
+    CTest,
     /// A program that ends with 0 if everything was as expected.
     Plain,
 }
@@ -25,7 +30,9 @@ impl Framework {
             Self::GoogleTest => "GoogleTest",
             Self::Catch2 => "Catch2",
             Self::Doctest => "doctest",
+            Self::Boost => "Boost.Test",
             Self::Unity => "Unity",
+            Self::CTest => "CTest",
             Self::Plain => "Program",
         }
     }
@@ -45,9 +52,24 @@ impl Framework {
                 .map(String::from)
                 .into(),
             Self::Doctest => vec!["-r=xml".into(), "-d=true".into()],
+            // In lines, because its XML is one long line that comes at the end.
+            Self::Boost => [
+                "--log_level=test_suite",
+                "--report_level=no",
+                "--color_output=no",
+            ]
+            .map(String::from)
+            .into(),
+            // With all that they write, one after the other.
+            Self::CTest => ["-V", "-j", "1"].map(String::from).into(),
             Self::Unity | Self::Plain => return Vec::new(),
         };
-        arguments.extend(chosen.and_then(|chosen| self.filter(chosen)));
+        if let Some(filter) = chosen.and_then(|chosen| self.filter(chosen)) {
+            if self == Self::CTest {
+                arguments.push("-R".into());
+            }
+            arguments.push(filter);
+        }
         arguments
     }
 
@@ -58,6 +80,8 @@ impl Framework {
             Self::GoogleTest => format!("--gtest_filter={}", names.join(":")),
             Self::Catch2 => names.join(","),
             Self::Doctest => format!("-tc={}", names.join(",")),
+            Self::Boost => format!("--run_test={}", names.join(":")),
+            Self::CTest => format!("^({})$", names.join("|")),
             Self::Unity | Self::Plain => return None,
         };
         // Windows takes at most 32,767 letters. Then all of them run.
@@ -101,6 +125,8 @@ impl Test {
             let rest = reported.strip_prefix(self.name.as_str());
             return match self.kind {
                 Kind::Single => rest == Some(""),
+                // Boost makes a suite of it.
+                Kind::Values => rest.is_some_and(|rest| rest.starts_with("/_")),
                 // Catch2 writes "name - int" and doctest "name<int>".
                 _ => rest.is_some_and(|rest| rest.starts_with(" - ") || rest.starts_with('<')),
             };
@@ -152,6 +178,11 @@ impl Test {
                     _ => format!("{name}<*"),
                 }
             }
+            (Framework::CTest, _) => {
+                escaped(&['\\', '^', '$', '.', '[', ']', '|', '(', ')', '*', '+', '?'])
+            }
+            (Framework::Boost, Kind::Types) => format!("{}<*", self.name),
+            (Framework::Boost, _) => self.name.clone(),
             (_, Kind::Single) => self.full_name(),
             (_, Kind::Values) => format!("*{}/*", self.full_name()),
             (_, Kind::Types) => format!("*{suite}/*.{}", self.name),

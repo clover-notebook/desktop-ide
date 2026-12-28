@@ -1,7 +1,8 @@
 //! Libraries that people add themselves: ones they wrote, or small and medium ones from
 //! elsewhere. A folder stays where it is, so a change in it counts at the next build.
 //! What comes from a ZIP file or GitHub is copied. Programs use a library when they
-//! include one of its headers, so projects don't have to name it.
+//! include one of its headers, so projects don't have to name it. Those of the catalog
+//! that are on this computer work in the same way, so `prepare` here looks for both.
 
 mod manifest;
 mod place;
@@ -129,6 +130,17 @@ pub struct Made {
     /// The linker reads from left to right, so what others need comes last.
     pub ready: Vec<Ready>,
     pub failures: Vec<Failure>,
+}
+
+/// What shows which libraries a program needs.
+#[derive(Clone, Copy, Debug)]
+pub struct Program<'a> {
+    /// The text of its main file.
+    pub main: &'a str,
+    /// All files that can be parts of it.
+    pub files: &'a [PathBuf],
+    /// Where the project looks for headers itself. These win too.
+    pub folders: &'a [PathBuf],
 }
 
 type Stamp = (Option<SystemTime>, u64);
@@ -356,13 +368,14 @@ impl OwnShelf {
         names
     }
 
-    /// The libraries that a project includes and the ones that these need, each after what
-    /// it needs. A header of the project with the same name wins, as in the compiler.
-    fn used(&self, main: &str, files: &[PathBuf]) -> io::Result<Vec<Own>> {
-        let all = self.all()?;
-        if all.is_empty() {
-            return Ok(all);
-        }
+    /// What a program includes that can come from libraries. A header of the project with
+    /// the same name wins, as in the compiler.
+    fn wanted(&self, program: &Program, all: &[Own]) -> BTreeSet<String> {
+        let Program {
+            main,
+            files,
+            folders,
+        } = *program;
         let mut names = self.included(main, files);
         let file_names: HashSet<&OsStr> =
             files.iter().filter_map(|path| path.file_name()).collect();
@@ -377,28 +390,50 @@ impl OwnShelf {
                     is_other && path.ends_with(name)
                 })
         });
-        let mut found = Vec::new();
-        let mut tried = HashSet::new();
-        for name in &names {
-            reach(name, None, &all, &mut tried, &mut found);
-        }
-        Ok(found)
+        names.retain(|name| !folders.iter().any(|folder| folder.join(name).is_file()));
+        names
     }
 
     /// Compiles the libraries that a program needs, if something changed since the last
-    /// time. `catalog` has those of the app that they are built on, and `ids` the ones
-    /// that the project uses already.
+    /// time. `catalog` has those of the app. A program can use each that was downloaded
+    /// before, as it does those of the person. `ids` are the ones that its project names.
     pub fn prepare(
         &self,
-        main: &str,
-        files: &[PathBuf],
+        program: &Program,
         ids: &[&str],
         catalog: &Shelf,
         compiler: &Compiler,
         watch: &Watch,
     ) -> Result<Made, Problem> {
-        let used = self.used(main, files)?;
-        self.make(&used, ids, catalog, compiler, watch)
+        let all = self.all()?;
+        let names = self.wanted(program, &all);
+        // Each after what it needs.
+        let mut used = Vec::new();
+        let mut tried = HashSet::new();
+        for name in &names {
+            reach(name, None, &all, &mut tried, &mut used);
+        }
+        let mut ids = ids.to_vec();
+        let in_main = read::includes(program.main);
+        for name in &names {
+            let known = recipe::with_header(name).filter(|recipe| catalog.has(recipe));
+            let Some(recipe) = known else { continue };
+            let id = recipe.id.as_str();
+            if ids.contains(&id) || used.iter().any(|own| own.header(name).is_some()) {
+                continue;
+            }
+            // Other files can belong to another program, which this one doesn't wait for.
+            let is_needed = in_main.iter().any(|include| include.name == name);
+            if !is_needed && catalog.ready(&[id], compiler).is_none() {
+                match catalog.prepare(&[id], compiler, watch) {
+                    Ok(_) => {}
+                    Err(Problem::Stopped) => return Err(Problem::Stopped),
+                    Err(_) => continue,
+                }
+            }
+            ids.push(id);
+        }
+        self.make(&used, &ids, catalog, compiler, watch)
     }
 
     /// Compiles one library, to see whether it works.

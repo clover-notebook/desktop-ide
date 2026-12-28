@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use clover_run::ending::Ending;
 
+use crate::boost::{self, Line};
+use crate::ctest;
 use crate::xml::{self, Piece};
 use crate::{Failure, Framework, Report, State};
 
@@ -20,7 +22,7 @@ const MOST_OUTPUT: usize = 100_000;
 pub struct Reader {
     form: Form,
     current: Option<Report>,
-    /// GoogleTest is still explaining the last failure.
+    /// GoogleTest or Boost is still explaining the last failure.
     explains: bool,
     events: Vec<Event>,
     /// What belongs to no test.
@@ -30,6 +32,24 @@ pub struct Reader {
 enum Form {
     Lines(Framework),
     Xml(Box<Xml>),
+    Boost(Boost),
+    CTest(CTest),
+}
+
+#[derive(Default)]
+struct CTest {
+    /// The number of the test that runs.
+    number: String,
+    /// CTest still says how it starts it.
+    introduces: bool,
+}
+
+#[derive(Default)]
+struct Boost {
+    /// Those that are open, from the outermost.
+    suites: Vec<String>,
+    /// Where the test is that runs.
+    file: String,
 }
 
 #[derive(Default)]
@@ -49,6 +69,8 @@ impl Reader {
         Self {
             form: match framework {
                 Framework::Catch2 | Framework::Doctest => Form::Xml(Box::default()),
+                Framework::Boost => Form::Boost(Boost::default()),
+                Framework::CTest => Form::CTest(CTest::default()),
                 lines => Form::Lines(lines),
             },
             current: None,
@@ -66,6 +88,8 @@ impl Reader {
                 Framework::Unity => self.read_unity(line),
                 _ => self.write(line),
             },
+            Form::Boost(_) => self.read_boost(line),
+            Form::CTest(_) => self.read_ctest(line),
             Form::Xml(xml) => {
                 for piece in xml.reader.read(line) {
                     self.read_piece(piece);
@@ -196,6 +220,94 @@ impl Reader {
             }
         } else {
             self.write(line);
+        }
+    }
+
+    fn read_boost(&mut self, line: &str) {
+        let Form::Boost(state) = &mut self.form else {
+            return;
+        };
+        let is_running = self.current.is_some();
+        match boost::read(line, is_running.then_some(state.file.as_str())) {
+            Line::Suite(name) => state.suites.push(name.to_owned()),
+            Line::SuiteEnds => {
+                state.suites.pop();
+            }
+            Line::Test { file, name } => {
+                state.file = file.to_owned();
+                let suites = state.suites.iter().map(String::as_str);
+                let name = suites.chain([name]).collect::<Vec<_>>().join("/");
+                self.explains = false;
+                self.start(&name);
+            }
+            Line::TestEnds(before, time) => {
+                self.write(before);
+                let report = self.current.as_ref();
+                let is_fine = report.is_some_and(|report| report.failures.is_empty());
+                let state = if is_fine {
+                    State::Passed
+                } else {
+                    State::Failed
+                };
+                self.end(state, time);
+            }
+            Line::Fails(before, failure) => {
+                self.write(before);
+                self.explains = true;
+                if let Some(report) = &mut self.current {
+                    report.failures.push(failure);
+                }
+            }
+            Line::Other => {}
+            Line::Text => {
+                let report = self.current.as_mut().filter(|_| self.explains);
+                match report.and_then(|report| report.failures.last_mut()) {
+                    // Boost doesn't say where its explanation ends.
+                    Some(failure) if failure.message.len() < MOST_OUTPUT => {
+                        add_line(&mut failure.message, line.trim_end());
+                    }
+                    _ => self.write(line),
+                }
+            }
+        }
+    }
+
+    fn read_ctest(&mut self, line: &str) {
+        let Form::CTest(state) = &mut self.form else {
+            return;
+        };
+        let running = self.current.as_ref();
+        let running = running.map(|report| (state.number.as_str(), report.name.as_str()));
+        match ctest::read(line, running) {
+            ctest::Line::Starts(number, name) => {
+                (state.number, state.introduces) = (number.to_owned(), true);
+                self.start(name);
+            }
+            ctest::Line::Text(text) => {
+                let is_about = |about: &&str| text.starts_with(*about);
+                // Variables come below their title.
+                state.introduces &= text.starts_with(' ') || ctest::ABOUT.iter().any(is_about);
+                if !state.introduces {
+                    self.write(text);
+                }
+            }
+            ctest::Line::Ends(state, time, why) => {
+                if let Some((report, why)) = self.current.as_mut().zip(why) {
+                    let places = report.output.lines().filter_map(place_in);
+                    report.failures.extend(places);
+                    report.failures.push(Failure {
+                        message: why,
+                        ..Failure::default()
+                    });
+                }
+                self.end(state, time);
+            }
+            // It says why it can't start one, for example.
+            ctest::Line::Other => {
+                if self.current.is_none() {
+                    self.write(line);
+                }
+            }
         }
     }
 
@@ -455,6 +567,49 @@ mod tests {
     }
 
     #[test]
+    fn reads_what_boost_writes() {
+        let text = "Running 5 test cases...\nEntering test module \"all\"\n\
+            t.cpp(8): Entering test case \"grows\"\nno endt.cpp(8): Leaving test case \"grows\"; testing time: 34us\n\
+            t.cpp(9): Entering test suite \"list\"\nt.cpp(10): Entering test case \"ends\"\na message\n\
+            xt.cpp(14): error: in \"list/ends\": check size == 3 has failed [2 != 3]\n\
+            Failure occurred in a following context:\n    a note\n\
+            unknown location(0): fatal error: in \"list/ends\": std::runtime_error: broken\n\
+            t.cpp(15): last checkpoint\nt.cpp(10): Leaving test case \"ends\"; testing time: 157us\n\
+            t.cpp(18): Test case \"list/waits\" is skipped because disabled\n\
+            t.cpp(9): Leaving test suite \"list\"; testing time: 237us\n\
+            t.cpp:26: Entering test suite \"values\"\nt.cpp:26: Entering test case \"_0\"\n\
+            t.cpp:26: error: in \"values/_0\": no\n";
+        let (reports, _) = read(Framework::Boost, text, &crash());
+        let names: Vec<_> = reports
+            .iter()
+            .map(|it| (it.name.as_str(), it.state))
+            .collect();
+        let expected = [
+            ("grows", State::Passed),
+            ("list/ends", State::Failed),
+            ("values/_0", State::Failed),
+        ];
+        assert_eq!(names, expected);
+        assert_eq!(reports[0].output, "no end");
+        assert_eq!(reports[0].time, Some(Duration::from_micros(34)));
+        assert_eq!(reports[1].output, "a message\nx");
+        let [first, second] = &reports[1].failures[..] else {
+            panic!("{reports:?}")
+        };
+        assert_eq!((first.file.as_str(), first.line), ("t.cpp", 14));
+        assert!(
+            first
+                .message
+                .starts_with("check size == 3 has failed [2 != 3]\n")
+        );
+        assert!(first.message.ends_with("a note"));
+        assert_eq!((second.file.as_str(), second.line), ("", 0));
+        assert_eq!(second.message, "std::runtime_error: broken");
+        assert_eq!(reports[2].failures[0].line, 26);
+        assert_eq!(reports[2].failures.len(), 2, "the crash counts too");
+    }
+
+    #[test]
     fn reads_what_googletest_writes() {
         let text = "Note: filter\n[ RUN      ] List.Grows\nhello[       OK ] List.Grows (12 ms)\n\
             [ RUN      ] List.Ends\nC:\\p\\list.cc(7): error: Expected equality of these values:\n  1\n  2\n\n\
@@ -521,5 +676,63 @@ mod tests {
         assert_eq!(place_in("at 12:30:11 it ended"), None);
         let (reports, _) = read(Framework::Plain, lines[0], &Ending::default());
         assert_eq!(reports[0].state, State::Passed);
+    }
+
+    #[test]
+    fn reads_ctest() {
+        let text = "UpdateCTestConfiguration  from :/b/DartConfiguration.tcl
+test 1
+      Start  1: floats
+
+1: Test command: /b/boat \"0\"
+1: Working Directory: /b
+1: Test timeout computed to be: 10000000
+1: Environment variables: 
+1:  A=B
+1: code 0
+1:   1/2 Test #1: floats ...   Passed 1.00 sec
+ 1/11 Test  #1: floats ...........................   Passed    0.02 sec
+test 2
+      Start  2: a. (deep)
+2: Test command: /b/boat
+2: src/boat.c:12: it leaks
+ 2/11 Test  #2: a. (deep) ........................***Failed  Required regular expression not found. Regex=[ok
+]  0.00 sec
+ 2/11 Test  #2: a. (deep) ........................***Failed    0.00 sec
+      Start  4: off
+ 4/11 Test  #4: off ..............................***Not Run (Disabled)   0.00 sec
+      Start  5: crash
+ 5/11 Test  #5: crash ............................Subprocess aborted***Exception:   0.00 sec
+      Start  6: slow
+ 6/11 Test  #6: slow .............................***Timeout   1.00 sec
+      Start  7: ghost
+Could not find executable /b/late
+ 7/11 Test  #7: ghost ............................***Not Run   0.00 sec
+
+The following tests FAILED:
+";
+        let (reports, _) = read(Framework::CTest, text, &Ending::of(Some(8), None));
+        println!("{reports:#?}");
+        let states: Vec<_> = reports
+            .iter()
+            .map(|it| (it.name.as_str(), it.state))
+            .collect();
+        assert_eq!(
+            states,
+            [
+                ("floats", State::Passed),
+                ("a. (deep)", State::Failed),
+                ("off", State::Skipped),
+                ("crash", State::Failed),
+                ("slow", State::Failed),
+                ("ghost", State::Failed),
+            ]
+        );
+        assert_eq!(reports[0].time, Some(Duration::from_millis(20)));
+        let output = "code 0\n  1/2 Test #1: floats ...   Passed 1.00 sec";
+        assert_eq!(reports[0].output, output);
+        let first = &reports[1].failures[0];
+        assert_eq!((first.file.as_str(), first.line), ("src/boat.c", 12));
+        assert!(reports[3].failures[0].message.contains("assert"));
     }
 }

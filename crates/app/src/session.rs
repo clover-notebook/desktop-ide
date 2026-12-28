@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use clover_debug::breakpoints::Breakpoint;
+use clover_debug::breakpoints::{Breakpoint, Function};
 use clover_github::repositories::Account;
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +55,8 @@ pub struct Session {
     /// What was chosen for the CMake project of each folder.
     pub cmake: BTreeMap<PathBuf, Chosen>,
     pub breakpoints: Vec<Breakpoint>,
+    /// Functions that stop the program.
+    pub stop_functions: Vec<Function>,
     pub bookmarks: Vec<Bookmark>,
     /// Expressions that the debugger shows at every stop.
     pub watches: Vec<String>,

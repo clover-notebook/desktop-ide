@@ -4,6 +4,7 @@
 pub mod build_files;
 mod cells;
 pub mod hierarchy;
+pub mod layout;
 pub mod moving;
 pub mod signature;
 mod survey;
@@ -36,6 +37,7 @@ use gpui_kit::component::input::{
 };
 use gpui_kit::{prelude::*, *};
 
+use crate::debug_marks;
 use crate::debugger::Debugger;
 use crate::document::Document;
 use crate::notebook::{self, NotebookView};
@@ -118,6 +120,7 @@ struct Open {
 }
 
 /// A question about a place in an open file, for clangd.
+#[derive(Clone)]
 pub struct Asked {
     pub server: Rc<Server>,
     pub uri: Uri,
@@ -779,7 +782,7 @@ impl Code {
         self.send(path, &text, document.language == "cpp")
     }
 
-    fn sheets(&self) -> Sheets {
+    pub fn sheets(&self) -> Sheets {
         let sheets = self.open.values();
         Sheets::new(sheets.filter_map(|open| Some((open.place.clone(), open.sheet.clone()?))))
     }
@@ -1277,6 +1280,9 @@ impl HoverProvider for Helper {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<anyhow::Result<Option<Hover>>> {
+        if debug_marks::is_beside_code(cx) {
+            return Task::ready(Ok(None));
+        }
         let value = self.value_at(text, offset, cx);
         let explained = self.explain(text, offset, cx);
         cx.background_executor().spawn(async move {

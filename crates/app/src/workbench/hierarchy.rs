@@ -14,6 +14,7 @@ use crate::code::hierarchy::{function, function_at, type_, type_at};
 use crate::hierarchy::{Asker, Direction, Found, Hierarchy, HierarchyEvent, Subject, Target};
 use crate::notebook::{cell_of, with_cells};
 use crate::preferences::settings;
+use crate::type_layout::TypeLayout;
 
 impl Workbench {
     pub(super) fn show_calls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -146,7 +147,12 @@ impl Workbench {
     pub(super) fn forget_answers(&mut self, cx: &mut Context<Self>) {
         self.uses = None;
         self.hierarchy.update(cx, Hierarchy::clear);
-        if matches!(self.panel, Some(Panel::Uses | Panel::Hierarchy)) {
+        self.asking_layout = None;
+        self.type_layout.update(cx, TypeLayout::clear);
+        if matches!(
+            self.panel,
+            Some(Panel::Uses | Panel::Hierarchy | Panel::TypeLayout)
+        ) {
             self.panel = None;
         }
     }

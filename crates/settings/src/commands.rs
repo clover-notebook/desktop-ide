@@ -120,6 +120,7 @@ commands! {
     ToggleTerminal "view.terminal" View "Terminal panel" ["ctrl-`", "ctrl-`", "alt-f12"];
     History "view.history" View "History of the file" ["", "", ""];
     Outline "view.outline" View "Outline" ["", "", "alt-7"];
+    Todo "view.todo" View "To do" ["", "", ""];
     Tests "view.tests" View "Tests" ["", "", ""];
     Libraries "view.libraries" View "Libraries" ["", "", ""];
     AddLibrary "libraries.add-own" View "Add your own library…" ["", "", ""];
@@ -151,6 +152,9 @@ commands! {
     FindReferences "go.references" Go "Find references" ["shift-f12", "shift-f12", "alt-f7"];
     CallHierarchy "go.calls" Go "Call hierarchy" ["ctrl-alt-h", "shift-alt-h", "ctrl-alt-h"];
     TypeHierarchy "go.types" Go "Type hierarchy" ["", "", "ctrl-h"];
+    CodeMap "go.map" Go "Code map" ["", "", ""];
+    Blocks "go.blocks" Go "Code as blocks" ["", "", ""];
+    TypeLayout "go.layout" Go "Type layout" ["", "", ""];
     IncludeHierarchy "go.includes" Go "Include hierarchy" ["", "", ""];
     SwitchHeader "go.header" Go "Switch between source and header" ["f4", "alt-o", "f10"];
     Back "go.back" Go "Back" ["alt-left", "alt-left", "mod-alt-left"];
@@ -187,18 +191,27 @@ commands! {
 
     Debug "debug.start" Debug "Debug" ["f5", "f5", "shift-f9"];
     Continue "debug.continue" Debug "Continue" ["", "", "f9"];
+    Record "debug.record" Debug "Record a run step by step" ["", "", ""];
+    JoinProgram "debug.join" Debug "Debug a running program…" ["", "", ""];
     PauseProgram "debug.pause" Debug "Pause" ["f6", "f6", ""];
     RestartDebug "debug.restart" Debug "Start again" ["", "ctrl-shift-f5", ""];
     StepOver "debug.over" Debug "Step over" ["f10", "f10", "f8"];
     StepInto "debug.into" Debug "Step into" ["f11", "f11", "f7"];
     StepOut "debug.out" Debug "Step out" ["shift-f11", "shift-f11", "shift-f8"];
+    StepInstruction "debug.instruction" Debug "Next instruction" ["", "", ""];
+    StepIntoInstruction "debug.into-instruction" Debug "Next instruction, also into a function" ["", "", ""];
     RunToCursor "debug.to-cursor" Debug "Run to the cursor" ["ctrl-f10", "ctrl-f10", "alt-f9"];
     DebugTestHere "tests.debug-here" Debug "Debug the test at the cursor" ["", "", ""];
     ToggleBreakpoint "debug.breakpoint" Debug "Breakpoint" ["f9", "f9", "mod-f8"];
     BreakpointOptions "debug.breakpoint-options" Debug "Breakpoint with a condition…" ["shift-f9", "shift-f9", "mod-shift-f8"];
+    StopInFunction "debug.function" Debug "Stop in a function…" ["", "", ""];
+    StopAtChange "debug.change" Debug "Stop when this value changes" ["", "", ""];
     RemoveBreakpoints "debug.remove-breakpoints" Debug "Remove all breakpoints" ["", "mod-shift-f9", ""];
     DebugPanel "debug.panel" Debug "Values and breakpoints" ["mod-shift-d", "mod-shift-d", "alt-5"];
     DebugConsole "debug.console" Debug "Debug console" ["mod-shift-y", "mod-shift-y", ""];
+    Memory "debug.memory" Debug "Memory" ["", "", ""];
+    Drawing "debug.drawing" Debug "Memory as a drawing" ["", "", ""];
+    MachineCode "debug.machine-code" Debug "Machine code" ["", "", ""];
 
     GitPanel "git.panel" Git "Changes" ["mod-shift-g", "ctrl-shift-g", "alt-0"];
     GitHubPanel "github.panel" Git "GitHub" ["", "", ""];

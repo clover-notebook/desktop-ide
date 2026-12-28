@@ -192,6 +192,7 @@ impl Workbench {
         let documents = self.documents();
         let is_open = |id: &EntityId| documents.iter().any(|it| it.entity_id() == *id);
         self.changes.retain(|id, _| is_open(id));
+        self.test_signs.retain(|id, _| is_open(id));
         self.authors.retain(|id, _| is_open(id));
         for document in documents {
             self.follow_changes(&document, window, cx);

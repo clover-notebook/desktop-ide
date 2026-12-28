@@ -5,15 +5,18 @@ mod advice;
 mod apart;
 mod archive;
 mod bars;
+mod blocks;
 mod bookmarks;
 mod builder;
 mod checks;
 mod code;
+mod code_map;
 mod commands;
 mod commits;
 mod compare;
 mod coverage;
 mod debug;
+mod drawing;
 mod export;
 mod files;
 pub mod finding;
@@ -41,12 +44,15 @@ mod snippets;
 mod tabs;
 pub mod tasks;
 mod testing;
+mod todos;
 mod topics;
 mod tour;
+mod type_layout;
 mod updates;
 mod vim;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,10 +62,12 @@ use clover_settings::commands::Command;
 use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
 
+use crate::blocks::BlocksPage;
 use crate::bookmarks::Bookmarks;
 use crate::builder::Builder;
 use crate::change_marks::ChangeMarks;
 use crate::code::Code;
+use crate::code_map::CodeMap;
 use crate::commits::Commits;
 use crate::comparison::Comparison;
 use crate::coverage::Covered;
@@ -67,7 +75,10 @@ use crate::debug_console::DebugConsole;
 use crate::debug_marks;
 use crate::debug_panel::DebugPanel;
 use crate::debugger::Debugger;
+use crate::debugger::machine_view::MachineView;
+use crate::debugger::memory_view::MemoryView;
 use crate::document::Document;
+use crate::drawing_page::DrawingPage;
 use crate::explorer::{Explorer, ExplorerEvent};
 use crate::git::Git;
 use crate::git_panel::GitPanel;
@@ -76,7 +87,7 @@ use crate::github_panel::GitHubPanel;
 use crate::hierarchy::Hierarchy;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
-use crate::libraries::{Libraries, OwnChanged};
+use crate::libraries::{Libraries, Moved, OwnChanged};
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
 use crate::look::{c, look, zoom};
@@ -92,10 +103,13 @@ use crate::session::Session;
 use crate::settings_view::SettingsView;
 use crate::start_page::{StartEvent, StartPage};
 use crate::terminal_view::TerminalView;
+use crate::test_signs::TestSigns;
 use crate::tests_panel::TestsPanel;
+use crate::todo_panel::TodoPanel;
 use crate::topics::Topics;
 use crate::topics::page::TopicPage;
 use crate::tour::{Spot, mark};
+use crate::type_layout::TypeLayout;
 use crate::vim::VimKeys;
 use crate::widgets::{column, row};
 use clover_cells::plan::Which;
@@ -122,6 +136,9 @@ pub enum Tab {
     Libraries(Entity<LibraryPage>),
     Topics(Entity<Topics>),
     Topic(Entity<TopicPage>),
+    CodeMap(Entity<CodeMap>),
+    Blocks(Entity<BlocksPage>),
+    Drawing(Entity<DrawingPage>),
 }
 
 impl Tab {
@@ -133,6 +150,9 @@ impl Tab {
             | Self::Settings(_)
             | Self::Libraries(_)
             | Self::Topics(_)
+            | Self::CodeMap(_)
+            | Self::Blocks(_)
+            | Self::Drawing(_)
             | Self::Topic(_) => None,
         }
     }
@@ -153,12 +173,13 @@ enum Side {
     Git,
     GitHub,
     Outline,
+    Todo,
     History,
     Debug,
     Tests,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Panel {
     Terminal,
     Problems,
@@ -168,8 +189,14 @@ enum Panel {
     Bookmarks,
     /// Who calls it, or what a type or file comes from.
     Hierarchy,
+    /// How a structure or class lies in the memory.
+    TypeLayout,
     /// What the debugger says.
     Console,
+    /// The bytes of the program that stopped.
+    Memory,
+    /// Its instructions.
+    Machine,
     /// Which lines a program reached.
     Coverage,
     /// Where it spent its time.
@@ -203,6 +230,10 @@ pub struct Workbench {
     search: Entity<SearchPanel>,
     outline: Entity<OutlinePanel>,
     outlined: outline::Outlined,
+    todo_panel: Entity<TodoPanel>,
+    todos: todos::Todos,
+    mapped: code_map::Mapped,
+    shown_as_blocks: Option<blocks::Shown>,
     history: Entity<HistoryPanel>,
     tests: Entity<TestsPanel>,
     testing: testing::Testing,
@@ -227,6 +258,10 @@ pub struct Workbench {
     debugger: Entity<Debugger>,
     debug_panel: Entity<DebugPanel>,
     debug_console: Entity<DebugConsole>,
+    memory: Entity<MemoryView>,
+    machine: Entity<MachineView>,
+    /// Which of these two someone opened.
+    below_code: HashSet<Panel>,
     debugged: Option<debug::Debugged>,
     covered: Entity<Covered>,
     recorded: coverage::Recorded,
@@ -249,9 +284,12 @@ pub struct Workbench {
     marked: HashSet<EntityId>,
     /// What changed since the last commit, for each open document.
     changes: HashMap<EntityId, Entity<ChangeMarks>>,
+    test_signs: HashMap<EntityId, Entity<TestSigns>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
     uses: Option<code::Uses>,
     hierarchy: Entity<Hierarchy>,
+    type_layout: Entity<TypeLayout>,
+    asking_layout: Option<Task<()>>,
     bookmarks: Entity<Bookmarks>,
     closed: Vec<PathBuf>,
     back: Vec<Place>,
@@ -268,12 +306,14 @@ impl Workbench {
         let explorer = cx.new(|cx| Explorer::new(git.clone(), cx));
         let search = cx.new(|cx| SearchPanel::new(window, cx));
         let hierarchy = cx.new(|_| Hierarchy::default());
+        let type_layout = cx.new(|_| TypeLayout::default());
         let outline = cx.new(|cx| OutlinePanel::new(window, cx));
+        let todo_panel = cx.new(|cx| TodoPanel::new(window, cx));
         let history = cx.new(|_| HistoryPanel::default());
         let tests = cx.new(|_| TestsPanel::default());
         let start_page = cx.new(StartPage::new);
-        let settings_view = cx.new(|cx| SettingsView::new(window, cx));
         let libraries = cx.new(Libraries::new);
+        let settings_view = cx.new(|cx| SettingsView::new(libraries.clone(), window, cx));
         let library_page = cx.new(|cx| LibraryPage::new(libraries.clone(), window, cx));
         let session = Session::load(&Self::session_path());
         let (account, copies) = (session.github.clone(), session.copies.clone());
@@ -282,6 +322,7 @@ impl Workbench {
         let debugger = cx.new(|_| {
             Debugger::new(
                 session.breakpoints.clone(),
+                session.stop_functions.clone(),
                 session.watches.clone(),
                 session.stops_at_exceptions,
             )
@@ -290,6 +331,8 @@ impl Workbench {
         let bookmarks = cx.new(|_| Bookmarks::new(session.bookmarks.clone()));
         let debug_panel = cx.new(|cx| DebugPanel::new(debugger.clone(), window, cx));
         let debug_console = cx.new(|cx| DebugConsole::new(debugger.clone(), window, cx));
+        let memory = cx.new(|cx| MemoryView::new(debugger.clone(), window, cx));
+        let machine = cx.new(|cx| MachineView::new(debugger.clone(), cx));
         let covered = cx.new(|_| Covered::default());
         crate::coverage::share(&covered, cx);
         let measured = cx.new(|_| Measured::default());
@@ -325,13 +368,19 @@ impl Workbench {
             cx.subscribe_in(&history, window, Self::on_history),
             cx.subscribe_in(&tests, window, Self::on_tests),
             cx.subscribe_in(&hierarchy, window, Self::on_hierarchy),
+            cx.subscribe_in(&type_layout, window, Self::on_type_layout),
             cx.subscribe_in(&bookmarks, window, Self::on_bookmarks),
             cx.observe(&bookmarks, |_, _, cx| cx.notify()),
             cx.subscribe_in(&outline, window, Self::on_outline),
+            cx.subscribe_in(&todo_panel, window, Self::on_todos),
             cx.observe_self(|this, cx| {
                 this.follow_tests(cx);
                 this.follow_history(cx);
                 this.follow_outline(cx);
+                this.follow_todos(cx);
+                this.follow_code_map(cx);
+                this.follow_drawing(cx);
+                this.mark_blocks(cx);
                 this.follow_libraries(cx);
                 if let Some(document) = this.active_document() {
                     this.last_document = Some(document.downgrade());
@@ -342,6 +391,11 @@ impl Workbench {
             cx.observe(&libraries, |_, _, cx| cx.notify()),
             cx.subscribe(&libraries, |this, _, _: &OwnChanged, cx| {
                 this.set_up_code(cx)
+            }),
+            cx.subscribe(&libraries, |this, _, _: &Moved, cx| {
+                this.set_up_code(cx);
+                this.builder
+                    .update(cx, |builder, cx| builder.read_again(cx));
             }),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
@@ -399,7 +453,13 @@ impl Workbench {
             explorer,
             search,
             outline,
+            todo_panel,
+            todos: Default::default(),
+            mapped: Default::default(),
+            shown_as_blocks: None,
             hierarchy,
+            type_layout,
+            asking_layout: None,
             bookmarks,
             outlined: Default::default(),
             history,
@@ -424,6 +484,9 @@ impl Workbench {
             debugger,
             debug_panel,
             debug_console,
+            memory,
+            machine,
+            below_code: HashSet::new(),
             debugged: None,
             covered,
             recorded: coverage::Recorded::default(),
@@ -440,6 +503,7 @@ impl Workbench {
             topic_pages: Vec::new(),
             marked: HashSet::new(),
             changes: HashMap::new(),
+            test_signs: HashMap::new(),
             authors: HashMap::new(),
             uses: None,
             closed: Vec::new(),
@@ -534,6 +598,15 @@ impl Workbench {
         if let Some(Tab::Topics(topics)) = self.active_tab() {
             return window.focus(&topics.focus_handle(cx), cx);
         }
+        if let Some(Tab::CodeMap(map)) = self.active_tab() {
+            return window.focus(&map.focus_handle(cx), cx);
+        }
+        if let Some(Tab::Drawing(page)) = self.active_tab() {
+            return window.focus(&page.focus_handle(cx), cx);
+        }
+        if let Some(Tab::Blocks(page)) = self.active_tab() {
+            return window.focus(&page.focus_handle(cx), cx);
+        }
         match editor {
             _ if let Some(page) = page => window.focus(&page.focus_handle(cx), cx),
             Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
@@ -618,6 +691,7 @@ impl Workbench {
                 PaletteEvent::Task(which, is_change) => {
                     this.use_task(which, *is_change, window, cx);
                 }
+                PaletteEvent::Join(program) => this.join_program(program, window, cx),
                 PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {
                     if let Some(document) = this.active_document() {
@@ -657,6 +731,52 @@ impl Workbench {
         }
     }
 
+    /// The files of the project and those that are open, and the texts of the open ones.
+    fn files_and_texts(&self, cx: &App) -> (Vec<PathBuf>, HashMap<PathBuf, String>) {
+        let open = self.open_texts(cx);
+        let mut files = self.files.to_vec();
+        let others: BTreeSet<_> = open.keys().map(|path| file_of(path)).collect();
+        let others = others
+            .into_iter()
+            .filter(|path| !files.iter().any(|it| it == path));
+        let others: Vec<_> = others.map(Path::to_path_buf).collect();
+        files.extend(others);
+        (files, open)
+    }
+
+    /// Selects a part of a file or of a cell.
+    fn open_range(
+        &mut self,
+        path: &Path,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.remember_place(cx);
+        if let Some((notebook, cell)) = cell_of(path) {
+            let document = self.open_file(notebook, window, cx);
+            if let Some(document) = &document {
+                document.update(cx, |document, cx| document.show_text(cx));
+            }
+            let view = document.and_then(|document| document.read(cx).notebook().cloned());
+            if let Some(view) = view {
+                view.update(cx, |view, cx| view.select(cell, range, window, cx));
+            }
+            return;
+        }
+        if let Some(document) = self.open_file(path, window, cx)
+            && let Some(editor) = document.read(cx).editor().cloned()
+        {
+            document.update(cx, |document, cx| document.show_text(cx));
+            editor.update(cx, |editor, cx| {
+                let text = editor.text().clone();
+                let start = range.start.min(text.len());
+                let end = range.end.min(text.len());
+                editor.set_selected_range(start..end, cx);
+            });
+        }
+    }
+
     fn on_search(
         &mut self,
         search: &Entity<SearchPanel>,
@@ -666,14 +786,7 @@ impl Workbench {
     ) {
         match event {
             SearchEvent::Prepare => {
-                let open = self.open_texts(cx);
-                let mut files = self.files.to_vec();
-                let others: BTreeSet<_> = open.keys().map(|path| file_of(path)).collect();
-                let others = others
-                    .into_iter()
-                    .filter(|path| !files.iter().any(|it| it == path));
-                let others: Vec<_> = others.map(Path::to_path_buf).collect();
-                files.extend(others);
+                let (files, open) = self.files_and_texts(cx);
                 let root = self.folder.clone();
                 search.update(cx, |search, _| {
                     search.files = Arc::new(files);
@@ -681,33 +794,7 @@ impl Workbench {
                     search.root = root;
                 });
             }
-            SearchEvent::Open(path, range) => {
-                self.remember_place(cx);
-                if let Some((notebook, cell)) = cell_of(path) {
-                    let document = self.open_file(notebook, window, cx);
-                    if let Some(document) = &document {
-                        document.update(cx, |document, cx| document.show_text(cx));
-                    }
-                    let view = document.and_then(|document| document.read(cx).notebook().cloned());
-                    if let Some(view) = view {
-                        view.update(cx, |view, cx| {
-                            view.select(cell, range.clone(), window, cx);
-                        });
-                    }
-                    return;
-                }
-                if let Some(document) = self.open_file(path, window, cx)
-                    && let Some(editor) = document.read(cx).editor().cloned()
-                {
-                    document.update(cx, |document, cx| document.show_text(cx));
-                    editor.update(cx, |editor, cx| {
-                        let text = editor.text().clone();
-                        let start = range.start.min(text.len());
-                        let end = range.end.min(text.len());
-                        editor.set_selected_range(start..end, cx);
-                    });
-                }
-            }
+            SearchEvent::Open(path, range) => self.open_range(path, range.clone(), window, cx),
             SearchEvent::Replace {
                 query,
                 replacement,
@@ -861,6 +948,7 @@ impl Render for Workbench {
             Side::Git => self.git_panel.clone().into_any_element(),
             Side::GitHub => self.github_panel.clone().into_any_element(),
             Side::Outline => self.outline.clone().into_any_element(),
+            Side::Todo => self.todo_panel.clone().into_any_element(),
             Side::History => self.history.clone().into_any_element(),
             Side::Debug => self.debug_panel.clone().into_any_element(),
             Side::Tests => self.tests.clone().into_any_element(),
@@ -1010,10 +1098,13 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::GitHubPanel => this.side == Some(Side::GitHub),
         Command::DebugPanel => this.side == Some(Side::Debug),
         Command::Outline => this.side == Some(Side::Outline),
+        Command::Todo => this.side == Some(Side::Todo),
         Command::Tests => this.side == Some(Side::Tests),
         Command::Coverage => this.panel == Some(Panel::Coverage),
         Command::Profiler => this.panel == Some(Panel::Profiler),
         Command::DebugConsole => this.panel == Some(Panel::Console),
+        Command::Memory => this.panel == Some(Panel::Memory),
+        Command::MachineCode => this.panel == Some(Panel::Machine),
         Command::ToggleWrap => settings.editor.wrap,
         Command::ToggleVim => settings.editor.vim,
         Command::RecordMacro => Workbench::is_recording_macro(cx),

@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
+use clover_cmake::listed::Listed;
 use clover_coverage::Recorder;
 use clover_profile::Profiler;
 use clover_project::Program;
@@ -28,6 +29,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::checks::Checking;
 use super::coverage::Recording;
+use super::libraries::{headers_of_project, libraries_of};
 use super::profiler::Measuring;
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
@@ -157,6 +159,15 @@ impl Runner {
     }
 }
 
+/// The tests that CMake wrote down for one build, and what starts them.
+pub(super) struct ListedTests {
+    pub ctest: PathBuf,
+    /// Where they were built.
+    pub place: PathBuf,
+    pub configuration: String,
+    pub tests: Vec<Listed>,
+}
+
 /// Everything about a program that is decided before it is built.
 pub(super) struct Plan {
     pub target: Target,
@@ -176,6 +187,8 @@ pub(super) struct Plan {
     pub profiler: Option<Profiler>,
     /// The program writes down its mistakes.
     pub reporter: Option<Reporter>,
+    /// What the project lists for CTest, of this build.
+    pub listed: Option<ListedTests>,
     /// When all files were saved for this build.
     pub saved: SystemTime,
 }
@@ -202,6 +215,7 @@ impl Plan {
             recorder: None,
             profiler: None,
             reporter: None,
+            listed: None,
             saved: SystemTime::now(),
         };
         if let Some(program) = program {
@@ -300,6 +314,12 @@ pub(super) fn profiler_for(
     Ok(profiler)
 }
 
+/// Adds what a drawing of the memory needs. Debugging works without it too.
+pub(super) fn note_memory(main: &Path, options: &mut Options, compiler: &Compiler) {
+    let output = output_folder(main, options, compiler.boxed);
+    options.heap = clover_debug::heap::object(compiler, &output).ok();
+}
+
 impl Workbench {
     pub(super) fn find_compilers(&mut self, cx: &mut Context<Self>) {
         let own = settings(cx).build.own_compilers.clone();
@@ -377,6 +397,7 @@ impl Workbench {
     pub(super) fn open_program(&self, cx: &App) -> Option<Target> {
         let active = self
             .active_document()
+            .or_else(|| self.document_of_blocks(cx))
             .map(|document| document.read(cx).path.clone());
         let source = active.filter(|path| language::of_source(path).is_some() || is_notebook(path));
         source
@@ -402,7 +423,7 @@ impl Workbench {
     }
 
     pub(super) fn run(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
-        self.take_debugged_test();
+        self.forget_debugged_test();
         let target = match self.chosen_program() {
             Ok(chosen) => chosen.or_else(|| self.open_program(cx)),
             Err(problem) => return failed(problem, window, cx),
@@ -577,6 +598,9 @@ impl Workbench {
             (options.checks, options.races) = (false, true);
         }
         options.debugged = goal == Goal::Debug;
+        if options.debugged {
+            note_memory(&plan.target.main, &mut options, &compiler);
+        }
         options.coverage = self.counts_lines(goal);
         if goal == Goal::RunProfiled {
             match profiler_for(&plan.target.main, &mut options, &compiler) {
@@ -620,10 +644,11 @@ impl Workbench {
             (_, true) => Others::Known(self.files.clone()),
             _ => Others::In(folder.clone()),
         };
-        let libraries = match self.libraries_of(&project, &plan.folder, &source, cx) {
+        let libraries = match libraries_of(&project) {
             Ok(ids) => self.libraries.update(cx, |libraries, cx| {
                 let program = Including {
                     main: source,
+                    folders: headers_of_project(&options, &plan.folder),
                     others,
                 };
                 libraries.prepare(ids, Some(program), &compiler, stop.clone(), cx)
@@ -774,7 +799,7 @@ impl Workbench {
         match goal {
             Goal::Build => {}
             Goal::Debug => {
-                plan.arguments.extend(self.take_debugged_test());
+                self.take_debugged_test(&mut plan);
                 self.start_debugging(program, plan, window, cx);
             }
             Goal::Test => self.tests_built(program, plan, window, cx),

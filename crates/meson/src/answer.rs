@@ -36,6 +36,7 @@ pub fn read(place: &Path, kind: &str) -> io::Result<Model> {
         configurations: vec![Configuration {
             name: kind.to_owned(),
             targets: targets.collect(),
+            tests: Vec::new(),
         }],
         files: files.iter().map(|file| joined(place, file)).collect(),
         commands: Arc::new(commands),

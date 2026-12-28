@@ -111,6 +111,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(ToggleSidebar),
                 Some(History),
                 Some(Outline),
+                Some(Todo),
                 Some(Tests),
                 Some(Libraries),
                 Some(AddLibrary),
@@ -152,6 +153,9 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(FindReferences),
                 Some(CallHierarchy),
                 Some(TypeHierarchy),
+                Some(TypeLayout),
+                Some(CodeMap),
+                Some(Blocks),
                 Some(IncludeHierarchy),
                 Some(SwitchHeader),
                 Some(NextProblem),
@@ -203,6 +207,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             Group::Debug,
             &[
                 Some(Debug),
+                Some(Record),
+                Some(JoinProgram),
                 Some(Continue),
                 Some(PauseProgram),
                 Some(RestartDebug),
@@ -210,15 +216,22 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(StepOver),
                 Some(StepInto),
                 Some(StepOut),
+                Some(StepInstruction),
+                Some(StepIntoInstruction),
                 Some(RunToCursor),
                 Some(DebugTestHere),
                 None,
                 Some(ToggleBreakpoint),
                 Some(BreakpointOptions),
+                Some(StopInFunction),
+                Some(StopAtChange),
                 Some(RemoveBreakpoints),
                 None,
                 Some(DebugPanel),
                 Some(DebugConsole),
+                Some(Memory),
+                Some(Drawing),
+                Some(MachineCode),
             ],
         ),
         menu(
@@ -328,6 +341,9 @@ impl Workbench {
         self.leave_tour_for(command, window, cx);
         if self.run_apart(command, window, cx) {
             cx.notify();
+            return;
+        }
+        if self.run_in_blocks(command, window, cx) {
             return;
         }
         if self.leave_page_for(command, window, cx) {
@@ -518,6 +534,11 @@ impl Workbench {
                 self.focus_editor(window, cx);
             }
             Command::Outline => self.show_side(Side::Outline, cx),
+            Command::Todo if self.side == Some(Side::Todo) => {
+                self.side = None;
+                self.focus_editor(window, cx);
+            }
+            Command::Todo => self.show_side(Side::Todo, cx),
             Command::History if self.side == Some(Side::History) => {
                 self.side = None;
                 self.focus_editor(window, cx);
@@ -614,8 +635,17 @@ impl Workbench {
             | Command::RunToCursor
             | Command::ToggleBreakpoint
             | Command::BreakpointOptions
+            | Command::Record
+            | Command::Drawing
+            | Command::JoinProgram
+            | Command::StopInFunction
+            | Command::StopAtChange
             | Command::RemoveBreakpoints
             | Command::DebugPanel
+            | Command::StepInstruction
+            | Command::StepIntoInstruction
+            | Command::Memory
+            | Command::MachineCode
             | Command::DebugConsole => self.run_debug_command(command, window, cx),
             Command::Tests
             | Command::RunTests
@@ -691,6 +721,9 @@ impl Workbench {
             Command::FindReferences => self.find_uses(window, cx),
             Command::CallHierarchy => self.show_calls(window, cx),
             Command::TypeHierarchy => self.show_types(window, cx),
+            Command::CodeMap => self.show_code_map(window, cx),
+            Command::Blocks => self.show_blocks(window, cx),
+            Command::TypeLayout => self.show_layout(window, cx),
             Command::IncludeHierarchy => self.show_includes(window, cx),
             Command::ShowParameters => {
                 self.focus_editor(window, cx);

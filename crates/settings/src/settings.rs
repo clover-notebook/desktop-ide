@@ -113,6 +113,9 @@ pub struct Build {
     pub compiler: String,
     /// The places of compilers that the app doesn't find by itself.
     pub own_compilers: Vec<String>,
+    /// The folder for libraries, CMake and Ninja, or nothing for the usual one. The app
+    /// moves them when it is changed in the settings page, not in the file.
+    pub downloads: String,
     /// The setup window was shown, so it doesn't open by itself again.
     pub setup_done: bool,
     #[serde(flatten)]

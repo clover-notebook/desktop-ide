@@ -65,13 +65,35 @@ The values show beside the code, and under the pointer. The panel has the variab
 
 ![Debugger stopped at a breakpoint](../pictures/debugger.webp)
 
+A program can also stop when a function is called, wherever that happens, and when a value changes. For the first, the plus button beside **Breakpoints** asks for the name. For the second, the eye beside a variable is enough, and the panel then says what the value was before and what it is now. The processor does the watching, so the program stays fast, but only a few small values fit.
+
+![Stopped because a value changed, with the old and the new one](../pictures/stops.webp)
+
+**Memory** shows the bytes behind a pointer or a variable. A button beside each variable opens it there, and what changed since the last stop has another color. **Machine code** shows what the compiler made of each line, and goes on by one instruction at a time.
+
+![The memory of a variable that just changed](../pictures/memory.webp)
+
+**Memory as a drawing** shows functions with their variables, and arrows from each pointer to what it leads to. Freed memory is red, and a yellow frame means that nothing leads to a piece of memory any more, so nobody can free it. **Record a run step by step** goes through the whole program by itself. Then the timeline goes back and forth or plays, and the line of each step is marked in the code. It also works in notebooks, and each stop while debugging becomes a step too.
+
+![A list in the memory, with a timeline above it](../pictures/drawing.webp)
+
+![The instructions between the lines they belong to](../pictures/machine-code.webp)
+
+**Debug, Debug a running program…** looks into one that already runs, those of the project first. When the debugging stops, the program goes on.
+
 ## Tests
 
 The panel finds the tests in your files, also before anything was built, and runs all of them, one file or a single one. A failed test shows what it expected, what it got and what it printed, and a click leads to the line. The debugger can start with one test. Under **Build** are also the failed tests again and the test at the cursor. If GoogleTest or another library is missing, the app offers to add it.
 
+Beside each test in the code is a small Run button. A click runs only this test, a right click debugs it, and afterwards the button says whether it passed. A click on the line number still sets a breakpoint.
+
 A program with a name such as `list_test.c` that uses no test library counts too: it passes when it ends with 0.
 
-![Tests, two of which failed](../pictures/tests.webp)
+Tests that a CMake project lists with `add_test` are there too, below the CMakeLists.txt that names them. They start with the arguments, folder and time limit of the project, also in the debugger.
+
+![Tests of a CMake project, with the reason why two failed](../pictures/ctest.webp)
+
+![Tests, one of which failed, in the panel and beside the code](../pictures/tests.webp)
 
 ## Coverage
 
@@ -89,6 +111,12 @@ It also works for all tests at once, which shows what no test looks at, for the 
 
 ![The outline of a header](../pictures/outline.webp)
 
+## To do
+
+**View > To do** lists the comments of the project that start with `TODO`, `FIXME` or `BUG`, by file, also in the cells of notebooks and in CMake files, Makefiles and scripts. It follows what someone types, before the file is saved. A click goes to the comment. The field filters by words or by the name of a file, and the three buttons show only one kind. In small letters, a word only counts with a colon behind it, so that "a bug in the driver" isn't on the list. The editor shows the three words in the same colors.
+
+![The comments of a project that say what is left to do](../pictures/todo.webp)
+
 ## Hierarchies
 
 Three commands of the **Go** menu show how the parts of a project belong together, as a tree in the lower panel:
@@ -100,6 +128,44 @@ Three commands of the **Go** menu show how the parts of a project belong togethe
 Each line opens further, for as long as there is more to show. A function that calls itself, also through others, is marked with "again". A click goes to the place.
 
 ![Who calls a function](../pictures/hierarchy.webp)
+
+## Code map
+
+**Code map** in the Go menu, or with a right click in the code, draws how the functions of a project belong together. It reads the text, so it is also there for code that can't be compiled yet, and it follows while someone types.
+
+- A solid arrow leads from a function to one that it calls, a dashed one to something that it uses, such as a global variable or the variable of another cell. **×2** means two places in the code. A small loop means that a function calls itself.
+- The blocks show parameters (IN), variables (VAR) and what comes back (OUT). From far away they only show their names.
+- A click on a block or on a line in it shows the details beside it: who calls it, what it calls, and which parameter gets which value. **Steps** lists its statements. A double click opens the code.
+- Above the picture are the choices: this file with what is connected to it, only what is around the selected block, or all files. Library functions are hidden at first. A large map begins with what is around the cursor.
+- Drag the background to move, turn the wheel to zoom, and drag blocks where they should be. The download button saves the whole map as an SVG picture.
+
+The map never guesses. Where several functions have a name and the text doesn't tell which is meant, or where a pointer holds the function, it says so.
+
+![Functions of three files with arrows between them](../pictures/code-map.webp)
+
+## Visual editor
+
+**Code as blocks** in the Go menu, or with a right click in the code, shows a C or C++ file or a cell as blocks. Every block is one statement, loops and functions hold others, and values sit inside. It isn't a second version of the program: each change is written into the text at once, so both can be open beside each other, and nothing has to be applied.
+
+- The list on the left has what fits at the chosen place. A click adds it below the chosen line, and it can be dragged to another. With a value chosen, the list has the names that are known there.
+- A click on a word changes it. Tab goes to the next one, Enter ends it. A sign such as `<` opens a menu with the others.
+- Blocks are moved by dragging them, with the arrows above or with the shortcuts for moving lines. A change that would break the code is refused, and the line at the bottom says why.
+- Another name for a variable or a function changes it everywhere, as **Rename symbol** does. The pencil at a function changes its parameters.
+- Code that has no block of its own, such as a macro, is shown as text and stays exactly as it is. Comments and the layout stay too.
+- Mistakes that the compiler finds are marked at their block.
+
+![A C file as blocks, with the list of blocks to add](../pictures/blocks.webp)
+
+## Type layout
+
+**Type layout** in the Go menu shows how the structure, class or union at the cursor lies in the memory. The cursor can also be on a variable.
+
+- The picture has eight bytes in each line. What nothing uses is hatched. Long arrays take one line.
+- The list beside it has the type, start and size of each field. The pointer finds a field in both, and a click goes to it in the code.
+- If another order of the fields needs less memory, it says which one.
+- It follows the code while someone types.
+
+![Fields of a structure with empty bytes between them](../pictures/type-layout.webp)
 
 ## Snippets
 
@@ -219,15 +285,19 @@ Only few rules are on at the start. **Project settings** has more by topic: mist
 
 ## Libraries
 
-One button per library. It downloads and builds it, notes it in the project and adds the include. When a program includes one that is missing, Run offers the same button.
+Tick the libraries that you want and install them together. They are downloaded and built once, and then every program on your computer can use them: it only has to include the header, in every project and without one. The **+** on a card notes a library in the project, so that others get it too, and writes the include. When a program includes one that is missing, Run offers to get it.
 
-![Libraries](../pictures/libraries.webp)
+![Two libraries are chosen, and three are ready to use](../pictures/libraries.webp)
 
 Under **Your libraries** are those that you add yourself: a folder with your own code, a ZIP file, or a repository of GitHub by its name. There is nothing to set up. A program uses one as soon as it includes its header, and the card says what is wrong when one can't be built.
 
 ![Your own libraries, one with a mistake](../pictures/own-libraries.webp)
 
 ![A game made with raylib, running beside its code](../pictures/raylib.webp)
+
+**Settings > Building > Downloads** says where libraries, CMake and Ninja are kept. Choose a folder on any disk, and what is there already moves along. The app makes a folder of its own in it, so nothing of yours gets mixed in.
+
+![Downloads on another disk](../pictures/downloads.webp)
 
 ## Notebook in a project
 

@@ -33,6 +33,7 @@ pub fn path() -> PathBuf {
 /// Loads the settings. Returns what was wrong with the file.
 pub fn start(cx: &mut App) -> Vec<String> {
     let loaded = store::load(&path());
+    places::set_downloads(&loaded.settings.build.downloads);
     let toolkit = cx.key_bindings().borrow().bindings().cloned().collect();
     cx.set_global(Preferences {
         settings: loaded.settings,

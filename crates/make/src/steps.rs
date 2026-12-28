@@ -356,6 +356,7 @@ pub fn read(text: &str, folder: &Path, goals: &Goals) -> Model {
         configurations: vec![Configuration {
             name: String::new(),
             targets,
+            tests: Vec::new(),
         }],
         files: Vec::new(),
         commands: Arc::new(found.commands),
