@@ -7,7 +7,6 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-use std::time::Duration;
 
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
@@ -24,7 +23,6 @@ pub type Files = BTreeMap<String, Vec<u8>>;
 /// memory.
 const MOST_BYTES: u64 = 400 << 20;
 const AT_ONCE: usize = 6;
-const TRIES: u32 = 5;
 
 /// Puts the files of a library in `place`, unless they are there already.
 pub fn fetch(recipe: &Recipe, place: &Path, watch: &Watch) -> Result<(), Problem> {
@@ -75,19 +73,10 @@ fn archive(agent: &Agent, source: &Source, watch: &Watch) -> Result<Files, Probl
             format!("https://gitlab.com/{repository}/-/archive/{commit}/{name}-{commit}.tar.gz")
         }
     };
-    patiently(watch, || {
-        let body = ask(agent, &address)?;
-        let reader = Counted {
-            inner: body.take(MOST_BYTES),
-            read: 0,
-            size: source.size,
-            watch,
-        };
-        unpack(reader, source).map_err(|error| match watch.is_stopped() {
-            true => Problem::Stopped,
-            false => Problem::Offline(error.to_string()),
-        })
-    })
+    let on_bytes = |read| watch.downloaded(read, source.size);
+    let take = |body: &mut dyn Read| unpack(body, source);
+    let stop = watch.stopping();
+    Ok(clover_web::download(agent, &address, stop, on_bytes, take)?)
 }
 
 fn unpack(reader: impl Read, source: &Source) -> io::Result<Files> {
@@ -136,14 +125,13 @@ fn one_by_one(agent: &Agent, source: &Source, watch: &Watch) -> Result<Files, Pr
                 "https://raw.githubusercontent.com/{}/{}/{name}",
                 source.repository, source.commit
             );
-            let bytes = patiently(watch, || {
+            let take = |body: &mut dyn Read| {
                 let mut bytes = Vec::new();
-                ask(agent, &address)?
-                    .take(MOST_BYTES)
-                    .read_to_end(&mut bytes)
-                    .map_err(|error| Problem::Offline(error.to_string()))?;
+                body.read_to_end(&mut bytes)?;
                 Ok(bytes)
-            });
+            };
+            let stop = watch.stopping();
+            let bytes = clover_web::download(agent, &address, stop, |_| {}, take);
             let mut found = found.lock().expect("no thread fails");
             match (bytes, &mut *found) {
                 (Ok(bytes), Ok(files)) => {
@@ -151,7 +139,7 @@ fn one_by_one(agent: &Agent, source: &Source, watch: &Watch) -> Result<Files, Pr
                     let read: usize = files.values().map(Vec::len).sum();
                     watch.downloaded(read as u64, source.size);
                 }
-                (Err(problem), Ok(_)) => *found = Err(problem),
+                (Err(failure), Ok(_)) => *found = Err(failure.into()),
                 (_, Err(_)) => return,
             }
         }
@@ -162,56 +150,6 @@ fn one_by_one(agent: &Agent, source: &Source, watch: &Watch) -> Result<Files, Pr
         }
     });
     found.into_inner().expect("no thread fails")
-}
-
-/// Servers have bad moments, mostly with many questions at once.
-fn patiently<T>(watch: &Watch, work: impl Fn() -> Result<T, Problem>) -> Result<T, Problem> {
-    let mut tries = 0;
-    loop {
-        if watch.is_stopped() {
-            return Err(Problem::Stopped);
-        }
-        tries += 1;
-        match work() {
-            Err(Problem::Offline(_)) if tries < TRIES => {
-                thread::sleep(Duration::from_millis(300) * 2_u32.pow(tries));
-            }
-            result => return result,
-        }
-    }
-}
-
-fn ask(agent: &Agent, address: &str) -> Result<impl Read, Problem> {
-    let answer = agent
-        .get(address)
-        .call()
-        .map_err(|error| Problem::Offline(error.to_string()))?;
-    let status = answer.status().as_u16();
-    match status {
-        200 => Ok(answer.into_body().into_reader()),
-        404 => Err(Problem::Gone),
-        _ => Err(Problem::Offline(format!("the server says {status}"))),
-    }
-}
-
-/// Tells how far a download is, and ends it when someone stops it.
-struct Counted<'a, R> {
-    inner: R,
-    read: u64,
-    size: u64,
-    watch: &'a Watch,
-}
-
-impl<R: Read> Read for Counted<'_, R> {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        if self.watch.is_stopped() {
-            return Err(io::Error::other("stopped"));
-        }
-        let count = self.inner.read(buffer)?;
-        self.read += count as u64;
-        self.watch.downloaded(self.read, self.size);
-        Ok(count)
-    }
 }
 
 /// Stands for the names and contents of all files. The archives themselves can

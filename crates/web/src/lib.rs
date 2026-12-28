@@ -1,11 +1,15 @@
 //! Connects to servers, the same way for every part of the app. Nothing here says
 //! anything about the user.
 
+mod download;
+
 use std::sync::Arc;
 use std::time::Duration;
 
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig};
+
+pub use download::{Failure, download};
 
 /// `limit` is the time for a whole answer. A download has none, only for the first
 /// words of the server.

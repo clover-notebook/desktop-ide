@@ -42,6 +42,7 @@ The base has to be excellent, because everything stands on it.
 | First-use setup, guided tour                                                                                                | W     | done    |
 | Warning before building or running a stranger's code                                                                        | W V   | done    |
 | CMake projects: their programs, presets, Debug and Release, mistakes, and the options of each file in the editor            | V C   | done    |
+| CMake and Ninja with one button, for computers that don't have them                                                         | N     | done    |
 | **Popular libraries with one button**, with an example and documentation for each                                           | N     | done    |
 
 ## 0.2 Projects and libraries
@@ -50,7 +51,7 @@ The base has to be excellent, because everything stands on it.
 | ---------------------------------------------------------------------------------------- | ---- |
 | New project: program, game, app with buttons, library, notebook, from GitHub             | C N  |
 | New class, header with source file, test                                                 | C    |
-| Editing help inside CMake files, and CMake itself with one button                        | V C  |
+| Editing help inside CMake files                                                          | V C  |
 | Open projects made with Make, Meson or only a list of commands                           | C    |
 | Code help without any build system                                                       | C    |
 | Thousands more through vcpkg, from the same search                                       | V N  |

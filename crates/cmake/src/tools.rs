@@ -18,11 +18,18 @@ pub struct Tools {
     pub version: String,
     pub number: (u32, u32),
     pub ninja: Option<PathBuf>,
+    /// It does the same work, more slowly.
+    pub has_make: bool,
 }
 
 impl Tools {
     pub fn knows_presets(&self) -> bool {
         self.number >= PRESETS
+    }
+
+    /// CMake only says what to do. Another program starts the compilers.
+    pub fn can_build(&self) -> bool {
+        self.ninja.is_some() || self.has_make
     }
 }
 
@@ -35,12 +42,22 @@ pub fn find(own: &[PathBuf]) -> Option<Tools> {
         .chain(usual_folders())
         .chain(own.iter().cloned())
         .collect();
+    find_in(&folders)
+}
+
+pub(crate) fn find_in(folders: &[PathBuf]) -> Option<Tools> {
     let named = |name: &str| {
         let name = format!("{name}{}", env::consts::EXE_SUFFIX);
         let places = folders.iter().map(move |folder| folder.join(&name));
         places.filter(|path| path.is_file())
     };
     let ninja = named("ninja").next();
+    let make = if cfg!(windows) {
+        "mingw32-make"
+    } else {
+        "make"
+    };
+    let has_make = named(make).next().is_some();
     named("cmake").find_map(|cmake| {
         let (version, number) = ask(&cmake)?;
         (number >= OLDEST).then(|| Tools {
@@ -48,6 +65,7 @@ pub fn find(own: &[PathBuf]) -> Option<Tools> {
             version,
             number,
             ninja: ninja.clone(),
+            has_make,
         })
     })
 }

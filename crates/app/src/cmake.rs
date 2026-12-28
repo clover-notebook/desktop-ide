@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use clover_cmake::model::{Configuration, Model};
+use clover_cmake::own::{self, Package};
 use clover_cmake::presets::{self, Preset};
 use clover_cmake::project::{Choice, Outcome, Setup};
 use clover_cmake::tools::{self, Tools};
@@ -65,7 +66,7 @@ pub enum State {
     None,
     /// Reading a project runs its code, so someone has to trust it first.
     Untrusted,
-    /// CMake isn't on this computer.
+    /// CMake, or what starts the compilers for it, isn't on this computer.
     Missing,
     Reading,
     Ready,
@@ -260,6 +261,11 @@ impl CMake {
         self.model.as_ref()
     }
 
+    /// What has to be downloaded first. Only for the state `Missing`.
+    pub fn missing(&self) -> Vec<&'static Package> {
+        own::missing(self.tools.as_ref())
+    }
+
     /// What is built now, of a project that knows several ways.
     pub fn configuration(&self) -> Option<&Configuration> {
         let wanted = self.wanted.as_ref()?;
@@ -314,21 +320,35 @@ fn setup(wanted: &Wanted, tools: Tools, has_checks: bool) -> Setup {
     }
 }
 
+/// Where the downloaded tools are.
+pub fn shelf() -> PathBuf {
+    places::cache().join("tools")
+}
+
+fn find_tools() -> Option<Tools> {
+    tools::find(&own::folders(&shelf()))
+}
+
+/// Where nothing can be downloaded, CMake may still know a way.
+fn is_enough(tools: &Tools) -> bool {
+    own::missing(Some(tools)).is_empty()
+}
+
 /// What the project built when it was read the last time, maybe days ago. With it,
 /// everything works while CMake looks for changes.
 fn known(wanted: &Wanted) -> Option<(Tools, Model)> {
-    let tools = tools::find(&[])?;
+    let tools = find_tools().filter(is_enough)?;
     let model = setup(wanted, tools.clone(), false).model().ok()?;
     Some((tools, model))
 }
 
 fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answer> {
     let mut answer = Answer {
-        tools: tools::find(&[]),
+        tools: find_tools(),
         presets: Vec::new(),
         outcome: None,
     };
-    let Some(tools) = answer.tools.clone() else {
+    let Some(tools) = answer.tools.clone().filter(is_enough) else {
         return Ok(answer);
     };
     match presets::list(&tools, &wanted.folder)? {

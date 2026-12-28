@@ -125,6 +125,10 @@ What CMake makes stays in the app's own cache folder, never in the project. Read
 
 ![A CMake project, stopped at a breakpoint, with its programs and presets](../pictures/cmake.webp)
 
+If CMake isn't on the computer, one button gets it, and then the program runs.
+
+![The question whether to download CMake](../pictures/get-cmake.webp)
+
 ## Git and GitHub
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.

@@ -1244,9 +1244,12 @@ name = "clover-cmake"
 version = "0.1.0"
 dependencies = [
  "clover-toolchain",
+ "clover-web",
+ "flate2",
  "rustix",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
 ]
 

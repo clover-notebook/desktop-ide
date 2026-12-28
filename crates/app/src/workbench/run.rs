@@ -562,7 +562,8 @@ impl Workbench {
             Ok(Outcome::Failed { problems, .. }) => {
                 self.show_panel(Panel::Problems, cx);
                 // A project of CMake gets its libraries through CMake.
-                if plan.target.cmake.is_none() && !self.misses_cmake(&plan.target, window, cx) {
+                if plan.target.cmake.is_none() && !self.misses_cmake(&plan.target, goal, window, cx)
+                {
                     self.offer_library(&problems, plan.target, goal, window, cx);
                 }
             }

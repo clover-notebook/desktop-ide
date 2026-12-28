@@ -53,7 +53,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `github`    | Talks to GitHub: signing in, repositories, pull requests, issues                                   | 0.4   |
 | `cells`     | Notebooks: their file, the program made of the cells, running it, charts, pictures and sound       | 0.5   |
 | `libraries` | The list of libraries, downloading, checking and building them                                     | 0.1   |
-| `web`       | Downloads from the internet, for GitHub and the libraries                                          | 0.1   |
+| `web`       | Downloads from the internet: GitHub, the libraries, CMake                                          | 0.1   |
 
 The text itself, with undo, many cursors and very long files, is the editor of [GPUI Kit](https://crates.io/crates/gpui-kit), and colors come from Tree-sitter. The terminal uses [portable-pty](https://crates.io/crates/portable-pty) to start programs and [alacritty_terminal](https://crates.io/crates/alacritty_terminal) for the screen.
 

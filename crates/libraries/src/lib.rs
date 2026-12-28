@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::options::Ready;
+use clover_web::Failure;
 
 pub use fetch::{download, fingerprint};
 pub use make::Missing;
@@ -42,6 +43,16 @@ pub enum Problem {
 impl From<io::Error> for Problem {
     fn from(error: io::Error) -> Self {
         Self::Disk(error)
+    }
+}
+
+impl From<Failure> for Problem {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Stopped => Self::Stopped,
+            Failure::Gone => Self::Gone,
+            Failure::Offline(why) => Self::Offline(why),
+        }
     }
 }
 

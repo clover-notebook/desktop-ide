@@ -65,3 +65,5 @@ jobs:
           echo "CLOVER_SAFE_BOX=$folder" >> "$GITHUB_ENV"
       - run: cargo clippy --workspace --all-targets --locked
       - run: cargo test --workspace --locked --no-fail-fast
+      # CMake and Ninja from the internet, which the app offers to download.
+      - run: cargo test --locked -p clover-cmake --lib -- --ignored

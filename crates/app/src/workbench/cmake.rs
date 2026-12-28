@@ -1,11 +1,14 @@
 //! Building and starting what a CMake project has.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
+use async_channel::Receiver;
 use clover_cmake::model::{Configuration, Kind, Model, Standard};
+use clover_cmake::own;
 use clover_cmake::project::{Outcome, Setup};
 use clover_project::Project;
 use clover_settings::commands::Command;
@@ -19,7 +22,7 @@ use gpui_kit::{prelude::*, *};
 use super::run::{Goal, Plan, State, Target};
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
-use crate::cmake::{CMake, CMakeEvent, Chosen, KINDS, State as Reading, Wanted, is_project};
+use crate::cmake::{CMake, CMakeEvent, Chosen, KINDS, State as Reading, Wanted, is_project, shelf};
 use crate::preferences::Do;
 use crate::terminal_view::took;
 
@@ -200,7 +203,7 @@ impl Workbench {
             }
             Reading::Missing => {
                 if is_needed {
-                    explain_missing(window, cx);
+                    self.offer_tools(Some((target.clone(), goal)), window, cx);
                 }
                 return is_needed;
             }
@@ -298,11 +301,106 @@ impl Workbench {
         true
     }
 
+    /// Asks before it downloads what this computer lacks. `waiting` runs afterwards.
+    fn offer_tools(
+        &self,
+        waiting: Option<(Target, Goal)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let packages = self.cmake.read(cx).missing();
+        let Some(first) = packages.first() else {
+            return explain_missing(window, cx);
+        };
+        let name = first.name;
+        let size: u64 = packages.iter().map(|package| package.size).sum();
+        let what = match packages.len() {
+            1 => "CMake is on this computer, but not a program that starts the compilers for it. Clover Notebook can download Ninja, which does.".to_owned(),
+            _ => "CMake says how this project is built, but it isn't on this computer. Clover Notebook can download it, together with Ninja, which starts the compilers.".to_owned(),
+        };
+        let detail = format!(
+            "{what} That is {:.1} MB, once. Only this app uses it, and nothing else on the computer changes.",
+            size as f64 / 1e6
+        );
+        let this = cx.entity();
+        let get = Answer::new(format!("Get {name}"), move |window, cx| {
+            this.update(cx, |this, cx| this.get_tools(waiting.clone(), window, cx));
+        });
+        let title = format!("This project needs {name}");
+        let answers = vec![Answer::close("Cancel"), get.main()];
+        ask(title, detail, answers, window, cx);
+    }
+
+    /// Looks like a build, so that Stop ends it too.
+    fn get_tools(
+        &mut self,
+        waiting: Option<(Target, Goal)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.runner.is_building() {
+            return;
+        }
+        let packages = self.cmake.read(cx).missing();
+        let Some(name) = packages.first().map(|package| package.name) else {
+            return;
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let (send, steps) = async_channel::unbounded();
+        self.runner.state = State::Building;
+        self.runner.progress = Some(format!("Downloading {name}…"));
+        let work = cx.background_executor().spawn(async move {
+            let last = Cell::new(0);
+            own::get(&packages, &shelf(), &stopped, |percent| {
+                if last.replace(percent) != percent {
+                    let _ = send.try_send(percent);
+                }
+            })
+        });
+        self.show_steps(format!("Downloading {name}"), steps, cx);
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let result = work.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.runner.building = None;
+                this.runner.progress = None;
+                this.runner.state = State::Idle;
+                match result {
+                    Ok(()) => {
+                        this.runner.waiting_for_cmake = waiting;
+                        this.cmake.update(cx, |cmake, cx| cmake.read_again(cx));
+                    }
+                    Err(own::Problem::Stopped) => {}
+                    Err(problem) => failed(format!("{name} isn't here yet. {problem}"), window, cx),
+                }
+                cx.notify();
+            });
+        });
+        self.runner.building = Some((stop, task));
+        cx.notify();
+    }
+
+    /// Shows in the status bar how far something is.
+    fn show_steps(&self, act: String, steps: Receiver<u8>, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            while let Ok(percent) = steps.recv().await {
+                let _ = this.update(cx, |this, cx| {
+                    if this.runner.is_building() {
+                        this.runner.progress = Some(format!("{act}, {percent} %"));
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+
     /// Without CMake the app builds what it can by itself. When that fails, the reason is
     /// more likely this than a mistake in the code.
     pub(super) fn misses_cmake(
         &self,
         target: &Target,
+        goal: Goal,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -310,8 +408,7 @@ impl Workbench {
         let is_missing = self.cmake.read(cx).state == Reading::Missing
             && folder.is_some_and(|folder| target.main.starts_with(folder));
         if is_missing {
-            let words = "CMake says how this project is built, but it isn't on this computer. The menu beside Run tells how to get it.";
-            tell(words, window, cx);
+            self.offer_tools(Some((target.clone(), goal)), window, cx);
         }
         is_missing
     }
@@ -334,7 +431,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> bool {
         if self.cmake.read(cx).state == Reading::Missing {
-            explain_missing(window, cx);
+            self.offer_tools(None, window, cx);
             return true;
         }
         let configuration = self.cmake.read(cx).configuration().cloned();
@@ -399,7 +496,7 @@ impl Workbench {
         let cmake = self.cmake.read(cx);
         let setup = cmake.setup(goal == Goal::Debug, goal == Goal::RunChecked);
         let Some(setup) = setup else {
-            return explain_missing(window, cx);
+            return self.offer_tools(Some((target, goal)), window, cx);
         };
         let turns = cmake.turns.clone();
         // The arguments that someone wrote down for it.
@@ -448,17 +545,7 @@ impl Workbench {
                 })
             })
         });
-        cx.spawn(async move |this, cx| {
-            while let Ok(percent) = steps.recv().await {
-                let _ = this.update(cx, |this, cx| {
-                    if this.runner.is_building() {
-                        this.runner.progress = Some(format!("Building {shown}, {percent} %"));
-                        cx.notify();
-                    }
-                });
-            }
-        })
-        .detach();
+        self.show_steps(format!("Building {shown}"), steps, cx);
         let task = cx.spawn_in(window, async move |this, cx| {
             let made = work.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -531,10 +618,11 @@ impl Workbench {
                 return menu.separator().item(read("Show the programs of CMake…"));
             }
             Reading::Missing => {
-                let explain = |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                    explain_missing(window, cx);
+                let this = this.clone();
+                let offer = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                    this.update(cx, |this, cx| this.offer_tools(None, window, cx));
                 };
-                let words = PopupMenuItem::new("This project needs CMake…").on_click(explain);
+                let words = PopupMenuItem::new("This project needs CMake…").on_click(offer);
                 return menu.separator().item(words);
             }
             _ => {}
@@ -631,7 +719,11 @@ impl Workbench {
     /// For the status bar.
     pub(super) fn cmake_status(&self, cx: &App) -> Option<&'static str> {
         let cmake = self.cmake.read(cx);
-        (cmake.state == Reading::Reading).then_some("Reading the CMake project…")
+        match cmake.state {
+            Reading::Reading => Some("Reading the CMake project…"),
+            Reading::Missing => Some("This project needs CMake"),
+            _ => None,
+        }
     }
 
     /// The file of a program with `main`, for the web IDE and for people who look.
@@ -687,20 +779,11 @@ fn make(
     })
 }
 
+/// For systems without a package.
 fn explain_missing(window: &mut Window, cx: &mut App) {
-    let how = if cfg!(windows) {
-        "Get it from cmake.org, and Ninja from ninja-build.org if you don't have a build tool."
-    } else if cfg!(target_os = "macos") {
-        "Get it from cmake.org, or type “brew install cmake ninja” in a terminal."
-    } else {
-        "Install it with the package manager of your system, for example with “sudo apt install cmake ninja-build”."
-    };
-    let detail = format!(
-        "This project is built with CMake, which isn't on this computer. {how} Then choose “Read the CMake project again” in the Build menu."
-    );
     ask(
         "This project needs CMake",
-        detail,
+        "This project is built with CMake and Ninja, which aren't on this computer. Install them with the package manager of your system. Then choose “Read the CMake project again” in the Build menu.",
         vec![Answer::close("OK").main()],
         window,
         cx,
