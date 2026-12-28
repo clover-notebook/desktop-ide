@@ -95,6 +95,11 @@ impl Recorder {
         std::mem::take(&mut self.drawn)
     }
 
+    /// The same without an end: the last chart can still grow.
+    pub fn so_far(&self) -> &Drawn {
+        &self.drawn
+    }
+
     /// An error is a mistake of the program, in words for the person who wrote it.
     pub fn read(&mut self, what: char, message: &[u8]) -> Result<Option<Media>, String> {
         let mut parts = Parts(message);

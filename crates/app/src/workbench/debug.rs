@@ -52,13 +52,14 @@ impl Workbench {
     pub(super) fn start_debugging(
         &mut self,
         program: PathBuf,
-        plan: Plan,
+        mut plan: Plan,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(debugger) = lldb::find(&plan.compiler) else {
             return explain_missing_debugger(window, cx);
         };
+        plan.draw();
         let search = plan.library_folders();
         let launch = Launch {
             program,

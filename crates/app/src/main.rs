@@ -31,6 +31,7 @@ mod debugger;
 mod document;
 mod download_settings;
 mod drawing_page;
+mod drawn_panel;
 mod edits;
 mod explorer;
 mod fonts;

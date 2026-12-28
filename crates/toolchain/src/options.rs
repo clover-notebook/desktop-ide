@@ -135,6 +135,10 @@ pub struct Options {
     /// `crates/debug` links into the program for it.
     #[serde(skip)]
     pub heap: Option<PathBuf>,
+    /// Lets `plot.h`, `picture.h` and `sound.h` draw in the app instead of saving a web
+    /// page. This is what `crates/cells` links into the program for it.
+    #[serde(skip)]
+    pub drawings: Option<PathBuf>,
     /// Source files that belong to the program although nothing asks for them, such as
     /// tests that register themselves. Only a build tool knows them.
     #[serde(skip)]
@@ -221,6 +225,9 @@ impl Options {
         // value, programs can define the same names without a warning.
         flags.push("-D_DEFAULT_SOURCE=".to_owned());
         flags.push("-D_USE_MATH_DEFINES=".to_owned());
+        if self.drawings.is_some() {
+            flags.push("-DCLOVER_NOTEBOOK".to_owned());
+        }
         flags.extend(self.defines.iter().map(|define| format!("-D{define}")));
         flags.extend(
             self.include_folders
@@ -251,7 +258,8 @@ impl Options {
             .chain(self.coverage_flags(compiler).iter().copied())
             .map(str::to_owned)
             .collect();
-        flags.extend(self.profiler.iter().map(|it| it.display().to_string()));
+        let parts = self.profiler.iter().chain(&self.drawings);
+        flags.extend(parts.map(|it| it.display().to_string()));
         if let Some(heap) = &self.heap {
             flags.push(heap.display().to_string());
             // The linker of a Mac doesn't know this and doesn't need it.

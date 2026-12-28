@@ -1,4 +1,4 @@
-/* The functions of plot.h, picture.h and sound.h in a notebook. They only send their
+/* The functions of plot.h, picture.h and sound.h in the app. They only send their
  * data to the app, where recorder.rs checks and collects it. A program can have a
  * function of its own with the same name, so these give way. */
 #define GIVES_WAY __attribute__((weak))
@@ -51,11 +51,15 @@ static void clover_add_text(clover_message *out, const char *text) {
     clover_add(out, "", 1);
 }
 
-/* Cells that ran before draw nothing again. */
+/* One at a time, also with several threads. */
+static volatile char clover_busy;
+
 static int clover_begin(clover_message *out, char what) {
     char start[] = "\033]clover;?;";
-    if (clover_step < clover_replayed) return 0;
+    if (!clover_draws()) return 0;
     fflush(stdout);
+    while (__atomic_test_and_set(&clover_busy, __ATOMIC_ACQUIRE)) {
+    }
     out->length = out->count = 0;
     start[9] = what;
     clover_letters(out, start, 11);
@@ -66,6 +70,7 @@ static void clover_send(clover_message *out) {
     if (out->count) clover_group(out);
     clover_letters(out, "\a", 1);
     write_all(out->text, out->length);
+    __atomic_clear(&clover_busy, __ATOMIC_RELEASE);
 }
 
 GIVES_WAY void plot(const char *series, double x, double y) {

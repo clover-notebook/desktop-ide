@@ -313,6 +313,10 @@ A cell can also draw charts, show pictures and play sounds with `plot.h`, `pictu
 
 ![A chart below the cell that draws it, with the values under the pointer](../pictures/charts.webp)
 
+Every other program can do the same. What it draws appears beside its output and grows while it runs, also in the debugger. Drag the edge between them, or hide the drawings with the cross. Programs that CMake, Make or Meson build save a web page instead, as they do outside of Clover Notebook, and so does the safe box.
+
+![Two curves and a picture beside the output of the program that draws them](../pictures/drawn.webp)
+
 Cells know each other and the files of the project: completion, explanations, mistakes, Rename and Go to definition work across all of them.
 
 ![Completion and the parameters of a function from the project, in a cell](../pictures/notebook-help.webp)

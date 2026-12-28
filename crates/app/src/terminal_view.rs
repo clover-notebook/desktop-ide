@@ -3,6 +3,7 @@
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
+use clover_cells::alone::{Reading, VARIABLE};
 use clover_run::blocked::StartError;
 use clover_run::ending::Ending;
 use clover_run::keys::Modifiers as Pressed;
@@ -13,13 +14,18 @@ use gpui_kit::{prelude::*, *};
 
 use crate::art::SceneKind;
 use crate::art::view::ArtView;
+use crate::drawn_panel::{DrawnPanel, DrawnPanelEvent};
 use crate::look::{Look, c, look, u, zoom};
 use crate::preferences::settings;
-use crate::widgets::{column, icon, paragraph, row, text};
+use crate::widgets::{column, icon, icon_button, paragraph, row, text};
 
 /// The space between the text and the edge.
 const EDGE: f32 = 12.;
 const LINE_HEIGHT: f32 = 1.45;
+
+/// How much of the width belongs to what the program draws, at first and at the ends.
+const DRAWN_SHARE: f32 = 0.42;
+const DRAWN_ENDS: (f32, f32) = (0.2, 0.8);
 
 /// What to say below the output.
 #[derive(Clone, Debug, PartialEq)]
@@ -59,6 +65,26 @@ pub struct TerminalView {
     art: Entity<ArtView>,
     /// Letters that an accent or an input method is still changing.
     marked: String,
+    drawn: Option<Drawn>,
+    /// Stays for the next run.
+    drawn_share: f32,
+}
+
+/// What a program draws beside its text.
+struct Drawn {
+    panel: Entity<DrawnPanel>,
+    is_hidden: bool,
+    reading: Reading,
+    _changes: Subscription,
+}
+
+/// The edge between the text and the drawings while it is moved.
+struct DrawnEdge;
+
+impl Render for DrawnEdge {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
 }
 
 impl TerminalView {
@@ -78,10 +104,13 @@ impl TerminalView {
             selecting: false,
             art: cx.new(|_| ArtView::new(SceneKind::Clovers)),
             marked: String::new(),
+            drawn: None,
+            drawn_share: DRAWN_SHARE,
         }
     }
 
     pub fn start(&mut self, command: &Command, cx: &mut Context<Self>) -> Result<(), StartError> {
+        self.drawn = self.follow_drawings(command, cx);
         let (sender, receiver) = async_channel::unbounded();
         let history = settings(cx).terminal.history as usize;
         let terminal = Terminal::start(command, self.cells, history, move |event| {
@@ -110,6 +139,43 @@ impl TerminalView {
         .detach();
         cx.notify();
         Ok(())
+    }
+
+    /// Shows what it draws, if it was built and started for that.
+    fn follow_drawings(&self, command: &Command, cx: &mut Context<Self>) -> Option<Drawn> {
+        let mut variables = command.environment.iter();
+        let (_, path) = variables.find(|(name, path)| name == VARIABLE && !path.is_empty())?;
+        let (sender, receiver) = async_channel::unbounded();
+        let reading = Reading::start(path.as_ref(), move |event| {
+            let _ = sender.try_send(event);
+        });
+        let panel = cx.new(|_| DrawnPanel::new(&command.folder));
+        let weak = panel.downgrade();
+        cx.spawn(async move |_, cx| {
+            while let Ok(event) = receiver.recv().await {
+                if weak.update(cx, |panel, cx| panel.add(event, cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.observe(&panel, |_, _, cx| cx.notify()).detach();
+        let changes = cx.subscribe(&panel, |this, _, event, cx| match event {
+            DrawnPanelEvent::Hide => this.hide_drawn(true, cx),
+        });
+        Some(Drawn {
+            panel,
+            is_hidden: false,
+            reading: reading.ok()?,
+            _changes: changes,
+        })
+    }
+
+    fn hide_drawn(&mut self, is_hidden: bool, cx: &mut Context<Self>) {
+        if let Some(drawn) = &mut self.drawn {
+            drawn.is_hidden = is_hidden;
+        }
+        cx.notify();
     }
 
     /// Everything that the program wrote, also what is scrolled away.
@@ -150,6 +216,9 @@ impl TerminalView {
                 if let Some(waiting) = self.waiting.take() {
                     let _ = waiting.try_send(ending.clone());
                 }
+                if let Some(drawn) = &self.drawn {
+                    drawn.reading.end();
+                }
                 let took = took(self.started.elapsed());
                 self.note = Some(Note {
                     good: ending.is_success() || ending.stopped,
@@ -189,6 +258,7 @@ impl TerminalView {
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.stop();
         self.terminal = None;
+        self.drawn = None;
         self.note = None;
         cx.notify();
     }
@@ -504,6 +574,30 @@ impl TerminalView {
     }
 }
 
+impl TerminalView {
+    /// The edge that people drag. A double click brings the usual size back.
+    fn render_drawn_edge(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let accent = c(look(cx).accent).opacity(0.5);
+        div()
+            .id("edge-drawn")
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(-2.))
+            .w(px(5.))
+            .cursor_ew_resize()
+            .occlude()
+            .hover(move |style| style.bg(accent))
+            .on_drag(DrawnEdge, |_, _, _, cx| cx.new(|_| DrawnEdge))
+            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                if event.click_count() == 2 {
+                    this.drawn_share = DRAWN_SHARE;
+                    cx.notify();
+                }
+            }))
+    }
+}
+
 /// Such as "0.02 s" or "3 min 12 s".
 pub fn took(time: Duration) -> String {
     match time.as_secs() {
@@ -668,6 +762,27 @@ impl Render for TerminalView {
                 .opacity(if self.terminal.is_some() { 0.45 } else { 1. })
                 .child(self.art.clone())
         });
+        let drawn = self.drawn.as_ref();
+        let drawn = drawn.filter(|drawn| !drawn.panel.read(cx).is_empty());
+        let hidden = drawn.filter(|drawn| drawn.is_hidden).map(|_| {
+            let words = "Show what the program draws";
+            icon_button("show-drawn", "chart-line", words, cx)
+                .absolute()
+                .top(u(6.))
+                .right(u(6.))
+                .on_click(cx.listener(|this, _, _, cx| this.hide_drawn(false, cx)))
+        });
+        let drawn = drawn.filter(|drawn| !drawn.is_hidden).map(|drawn| {
+            div()
+                .relative()
+                .flex_none()
+                .h_full()
+                .w(relative(self.drawn_share))
+                .child(drawn.panel.clone())
+                .child(self.render_drawn_edge(cx))
+        });
+        // Two things in motion beside each other are too much.
+        let art = art.filter(|_| drawn.is_none());
         let note = self.note.clone();
         let picture = canvas(
             |_, _, _| (),
@@ -695,16 +810,31 @@ impl Render for TerminalView {
             .on_key_down(cx.listener(Self::on_key))
             .child(
                 div()
-                    .relative()
+                    .flex()
                     .flex_1()
                     .min_h_0()
-                    .overflow_hidden()
-                    .cursor_text()
-                    .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
-                    .on_mouse_move(cx.listener(Self::on_mouse_move))
-                    .on_scroll(cx.listener(Self::on_wheel))
-                    .children(art)
-                    .child(picture.absolute().size_full()),
+                    .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<DrawnEdge>, _, cx| {
+                        let from = drag.bounds.right() - drag.event.position.x;
+                        let share = from / drag.bounds.size.width.max(px(1.));
+                        this.drawn_share = share.clamp(DRAWN_ENDS.0, DRAWN_ENDS.1);
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .overflow_hidden()
+                            .cursor_text()
+                            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                            .on_mouse_move(cx.listener(Self::on_mouse_move))
+                            .on_scroll(cx.listener(Self::on_wheel))
+                            .children(art)
+                            .child(picture.absolute().size_full())
+                            .children(hidden),
+                    )
+                    .children(drawn),
             )
             .children(note.map(|note| self.render_note(&note, cx)))
     }
