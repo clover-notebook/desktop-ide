@@ -154,6 +154,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Push),
                 Some(Fetch),
                 None,
+                Some(Commits),
                 Some(Branches),
                 Some(NewBranch),
                 None,
@@ -163,6 +164,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(UndoChange),
                 None,
                 Some(CompareCommitted),
+                Some(FileCommits),
                 Some(UndoFile),
                 Some(PutAside),
             ],
@@ -432,6 +434,8 @@ impl Workbench {
             | Command::NewBranch
             | Command::CompareCommitted
             | Command::UndoFile
+            | Command::Commits
+            | Command::FileCommits
             | Command::NextChange
             | Command::PreviousChange
             | Command::ChooseChange

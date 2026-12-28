@@ -12,6 +12,7 @@ mod breakpoint_form;
 mod change_marks;
 mod code;
 mod color_settings;
+mod commits;
 mod comparison;
 mod debug_console;
 mod debug_marks;

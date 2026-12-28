@@ -140,9 +140,11 @@ commands! {
     Pull "git.pull" Git "Pull" ["", "", "mod-t"];
     Push "git.push" Git "Push" ["", "", "mod-shift-k"];
     Fetch "git.fetch" Git "Look for new commits" ["", "", ""];
+    Commits "git.commits" Git "Commits" ["", "", "alt-9"];
     Branches "git.branches" Git "Branches" ["", "", "ctrl-shift-`"];
     NewBranch "git.new-branch" Git "New branch…" ["", "", ""];
     CompareCommitted "git.compare" Git "Show what changed in this file" ["", "", ""];
+    FileCommits "git.file-commits" Git "Commits of this file" ["", "", ""];
     UndoFile "git.undo-file" Git "Undo the changes of this file" ["", "", "mod-alt-z"];
     NextChange "git.next-change" Git "Next change" ["alt-f3", "alt-f3", "ctrl-alt-shift-down"];
     PreviousChange "git.previous-change" Git "Previous change" ["alt-shift-f3", "alt-shift-f3", "ctrl-alt-shift-up"];

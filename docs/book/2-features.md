@@ -86,12 +86,13 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Undo the changes of one file or all. The history of the app keeps what was there | W V C | done  |
 | Put changes aside and bring them back                                            | W V C | done  |
 | Branches: switch, create, rename, delete, merge                                  | W V C | done  |
-| Tags                                                                             | V C   | open  |
+| Tags                                                                             | V C   | done  |
 | Pull, also when both sides went on, and push, with any server                    | W V C | done  |
 | What changed in a file since the last commit, in one or two columns              | W V C | done  |
 | Changes marked in the editor. A click shows, undoes or commits one               | W V C | done  |
 | Who wrote a line                                                                 | W V C | open  |
-| The history as a graph, and what each commit changed                             | W V C | open  |
+| The history as a graph, and what each commit changed                             | W V C | done  |
+| New branch from a commit, bring its change here, undo it, take back the last one | V C   | done  |
 | Conflicts: take one side, or edit the file                                       | V C   | done  |
 | Conflicts solved with three versions in view                                     | V C   | open  |
 | Colors in the files panel for what is new or changed                             | V C   | done  |

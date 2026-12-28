@@ -60,6 +60,18 @@ impl Repository {
         self.run(&["switch", "-q", "-c", name]).map(|_| ())
     }
 
+    /// The same at another commit. Refused if open changes are in the way.
+    pub fn new_branch_at(&self, name: &str, commit: &str) -> Result<(), Problem> {
+        self.check_name(name)?;
+        self.run(&["switch", "-q", "--no-track", "-c", name, commit])
+            .map(|_| ())
+    }
+
+    /// Goes to an earlier commit without a branch, to look around.
+    pub fn visit(&self, commit: &str) -> Result<(), Problem> {
+        self.run(&["switch", "-q", "--detach", commit]).map(|_| ())
+    }
+
     pub fn rename_branch(&self, from: &str, to: &str) -> Result<(), Problem> {
         self.check_name(to)?;
         self.run(&["branch", "-m", from, to]).map(|_| ())
@@ -75,11 +87,11 @@ impl Repository {
         self.run(&["merge", "-q", "--no-edit", branch]).map(|_| ())
     }
 
-    fn check_name(&self, name: &str) -> Result<(), Problem> {
+    pub(crate) fn check_name(&self, name: &str) -> Result<(), Problem> {
         let checked = self.run(&["check-ref-format", "--branch", name]);
         checked.map(|_| ()).map_err(|_| {
             Problem::Refused(format!(
-                "“{name}” can't be the name of a branch. Leave out spaces and signs such as ~ ^ : ? * [ \\"
+                "“{name}” can't be a name. Leave out spaces and signs such as ~ ^ : ? * [ \\"
             ))
         })
     }
@@ -126,15 +138,17 @@ impl Repository {
                 "This is a commit and not a branch. Make a branch first.".into(),
             ));
         };
+        let remote = self.main_remote()?;
+        self.run_until(&["push", "-q", "-u", &remote, branch], stop)
+            .map(|_| ())
+    }
+
+    pub(crate) fn main_remote(&self) -> Result<String, Problem> {
         let remotes = self.remotes()?;
         let origin = remotes.iter().find(|remote| *remote == "origin");
-        let Some(remote) = origin.or(remotes.first()) else {
-            return Err(Problem::Refused(
-                "This repository has no server to send to yet.".into(),
-            ));
-        };
-        self.run_until(&["push", "-q", "-u", remote, branch], stop)
-            .map(|_| ())
+        let remote = origin.or(remotes.first()).cloned();
+        remote
+            .ok_or_else(|| Problem::Refused("This repository has no server to send to yet.".into()))
     }
 }
 
