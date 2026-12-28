@@ -6,16 +6,14 @@ use std::rc::Rc;
 
 use clover_debug::breakpoints::Breakpoint;
 use gpui_kit::base::input::{GutterColumn, InputHitArea, LineDecoration, LineDecorationProvider};
-use gpui_kit::component::input::{EditorState, RopeExt};
+use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
+use crate::beside;
 use crate::debugger::Debugger;
 use crate::document::Document;
-use crate::look::{c, look, zoom};
+use crate::look::{c, look};
 use crate::preferences::settings;
-
-/// The space between the code and the values.
-const GAP: f32 = 28.;
 
 struct Marks {
     debugger: Entity<Debugger>,
@@ -194,40 +192,16 @@ fn values(
         };
         let look = look(cx).clone();
         let editor = editor.read(cx);
-        let text = editor.text();
-        let size = px(f32::from(settings(cx).editor.font_size) * 0.92 * zoom(cx));
         let mut shown = Vec::new();
         for (line, words) in &picture.beside {
-            let row = *line as usize - 1;
-            if row >= text.lines_len() {
+            let Some(end) = beside::end_of(editor, *line as usize - 1) else {
                 continue;
-            }
-            let end = text.line_start_offset(row) + text.line_len(row);
-            let place: Option<Bounds<Pixels>> = editor.range_to_bounds(&(end..end));
-            let Some(place) = place else { continue };
+            };
             let color = if *line == here { look.soft } else { look.hint };
-            shown.push((place, words.clone(), c(color)));
+            shown.push((end, words.clone(), c(color)));
         }
-        for (place, words, color) in shown {
-            let font = Font {
-                style: FontStyle::Italic,
-                ..look.code_font.clone()
-            };
-            let run = TextRun {
-                len: words.len(),
-                font,
-                color,
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            let origin = point(place.left() + px(GAP * zoom(cx)), place.top());
-            let system = window.text_system().clone();
-            let shaped = system.shape_line(words.into(), size, &[run], None);
-            let height = place.size.height;
-            window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                let _ = shaped.paint(origin, height, TextAlign::Left, None, window, cx);
-            });
+        for (end, words, color) in shown {
+            beside::write(words, end, color, bounds, window, cx);
         }
     };
     canvas(

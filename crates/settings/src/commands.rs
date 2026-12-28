@@ -145,6 +145,7 @@ commands! {
     NewBranch "git.new-branch" Git "New branch…" ["", "", ""];
     CompareCommitted "git.compare" Git "Show what changed in this file" ["", "", ""];
     FileCommits "git.file-commits" Git "Commits of this file" ["", "", ""];
+    LineAuthors "git.line-authors" Git "Who wrote each line" ["", "", ""];
     UndoFile "git.undo-file" Git "Undo the changes of this file" ["", "", "mod-alt-z"];
     NextChange "git.next-change" Git "Next change" ["alt-f3", "alt-f3", "ctrl-alt-shift-down"];
     PreviousChange "git.previous-change" Git "Previous change" ["alt-shift-f3", "alt-shift-f3", "ctrl-alt-shift-up"];

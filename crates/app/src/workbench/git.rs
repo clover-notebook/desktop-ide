@@ -8,6 +8,7 @@ use clover_git::program::{Problem, Repository, root_around};
 use clover_git::status::{Change, Doing, Status};
 use clover_settings::commands::Command;
 use clover_workspace::trash;
+use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
 use super::{Side, Tab, Workbench};
@@ -17,6 +18,7 @@ use crate::comparison::Before;
 use crate::document::{Document, Stores};
 use crate::git::{Git, GitEvent};
 use crate::git_panel::{GitPanel, GitPanelEvent};
+use crate::line_authors::{LineAuthors, LineAuthorsEvent};
 use crate::look::{look, u};
 use crate::preferences::settings;
 use crate::widgets::{hint, icon, row, text};
@@ -182,14 +184,16 @@ impl Workbench {
 
     pub(super) fn follow_all_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let documents = self.documents();
-        self.changes
-            .retain(|id, _| documents.iter().any(|it| it.entity_id() == *id));
+        let is_open = |id: &EntityId| documents.iter().any(|it| it.entity_id() == *id);
+        self.changes.retain(|id, _| is_open(id));
+        self.authors.retain(|id, _| is_open(id));
         for document in documents {
             self.follow_changes(&document, window, cx);
         }
     }
 
-    /// Marks beside the lines of a document what changed since the last commit.
+    /// Marks beside the lines of a document what changed since the last commit, and
+    /// says who wrote them.
     pub(super) fn follow_changes(
         &mut self,
         document: &Entity<Document>,
@@ -200,7 +204,9 @@ impl Workbench {
         let Some(editor) = document.read(cx).editor().cloned() else {
             return;
         };
-        let source = self.source_of_changes(document, cx);
+        let source = self.committed_source(document, cx);
+        self.follow_authors(id, editor.clone(), source.clone(), window, cx);
+        let source = source.filter(|_| settings(cx).editor.change_marks);
         // A file that is renamed can get a new editor, with other colors.
         let known = self.changes.get(&id);
         let known = known.filter(|marks| *marks.read(cx).editor() == editor);
@@ -221,9 +227,68 @@ impl Workbench {
         marks.update(cx, |marks, cx| marks.follow(source, cx));
     }
 
-    fn source_of_changes(&self, document: &Entity<Document>, cx: &App) -> Option<Source> {
+    fn follow_authors(
+        &mut self,
+        id: EntityId,
+        editor: Entity<EditorState>,
+        source: Option<Source>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(source) = source else {
+            self.authors.remove(&id);
+            return;
+        };
+        let known = self.authors.get(&id);
+        let authors = match known.filter(|it| *it.read(cx).editor() == editor) {
+            Some(authors) => authors.clone(),
+            None => {
+                let authors = cx.new(|cx| LineAuthors::new(editor, cx));
+                cx.subscribe_in(&authors, window, Self::on_line_authors)
+                    .detach();
+                self.authors.insert(id, authors.clone());
+                authors
+            }
+        };
+        authors.update(cx, |authors, cx| authors.follow(source, cx));
+    }
+
+    fn on_line_authors(
+        &mut self,
+        authors: &Entity<LineAuthors>,
+        event: &LineAuthorsEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let LineAuthorsEvent::Open(commit) = event;
+        let editor = authors.read(cx).editor().clone();
+        let documents = self.documents();
+        let document = documents
+            .iter()
+            .find(|it| it.read(cx).editor() == Some(&editor));
+        if let Some(document) = document {
+            let path = document.read(cx).path.clone();
+            self.find_commit(&path, commit.clone(), window, cx);
+        }
+    }
+
+    /// Shows or hides the column with the author of each line.
+    fn toggle_line_authors(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.active_document() else {
+            return tell("Open a file first.", window, cx);
+        };
+        let Some(authors) = self.authors.get(&document.entity_id()) else {
+            return tell("The last commit doesn't have this file.", window, cx);
+        };
+        authors.update(cx, |authors, cx| {
+            authors.every_line = !authors.every_line;
+            cx.notify();
+        });
+    }
+
+    fn committed_source(&self, document: &Entity<Document>, cx: &App) -> Option<Source> {
         let document = document.read(cx);
-        if document.untitled || !settings(cx).editor.change_marks {
+        if document.untitled {
             return None;
         }
         let git = self.git.read(cx);
@@ -326,6 +391,7 @@ impl Workbench {
             Command::Commits => self.show_commits(None, window, cx),
             Command::NewBranch => self.new_branch(window, cx),
             Command::PutAside => self.put_aside(window, cx),
+            Command::LineAuthors => self.toggle_line_authors(window, cx),
             Command::NextChange
             | Command::PreviousChange
             | Command::ChooseChange

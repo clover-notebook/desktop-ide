@@ -5,6 +5,7 @@
 //! Git can run programs that a repository names in its own settings. Only use
 //! this for folders that the user trusts.
 
+pub mod authors;
 pub mod branches;
 pub mod changes;
 pub mod graph;

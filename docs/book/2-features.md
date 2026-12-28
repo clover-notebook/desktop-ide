@@ -90,7 +90,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Pull, also when both sides went on, and push, with any server                    | W V C | done  |
 | What changed in a file since the last commit, in one or two columns              | W V C | done  |
 | Changes marked in the editor. A click shows, undoes or commits one               | W V C | done  |
-| Who wrote a line                                                                 | W V C | open  |
+| Who wrote a line                                                                 | W V C | done  |
 | The history as a graph, and what each commit changed                             | W V C | done  |
 | New branch from a commit, bring its change here, undo it, take back the last one | V C   | done  |
 | Conflicts: take one side, or edit the file                                       | V C   | done  |

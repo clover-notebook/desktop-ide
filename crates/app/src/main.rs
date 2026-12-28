@@ -8,6 +8,7 @@
 mod art;
 mod ask;
 mod assets;
+mod beside;
 mod breakpoint_form;
 mod change_marks;
 mod code;
@@ -27,6 +28,7 @@ mod git;
 mod git_panel;
 mod hints;
 mod history_panel;
+mod line_authors;
 mod look;
 mod minimap;
 mod palette;

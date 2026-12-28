@@ -82,6 +82,8 @@ pub struct Commits {
     was_read: bool,
     problem: Option<String>,
     selected: Option<String>,
+    /// A commit to select once the list reaches it.
+    sought: Option<String>,
     details: Option<(String, Result<Details, String>)>,
     reading: Option<Task<()>>,
     reading_details: Option<Task<()>>,
@@ -126,6 +128,7 @@ impl Commits {
             was_read: false,
             problem: None,
             selected: None,
+            sought: None,
             details: None,
             reading: None,
             reading_details: None,
@@ -150,6 +153,15 @@ impl Commits {
         if self.subject != subject {
             self.subject = subject;
             self.start_again(cx);
+        }
+    }
+
+    /// Lists the commits of a file with this one selected.
+    pub fn find(&mut self, subject: Subject, commit: String, cx: &mut Context<Self>) {
+        self.show(Some(subject), cx);
+        self.sought = Some(commit);
+        if self.reading.is_none() {
+            self.keep_selection(cx);
         }
     }
 
@@ -245,6 +257,9 @@ impl Commits {
                     Ok(Some(commits)) => {
                         this.has_more = commits.len() == PAGE;
                         this.add(commits, cx);
+                        if this.sought.is_some() {
+                            this.keep_selection(cx);
+                        }
                         cx.notify();
                     }
                     // The list is another one now.
@@ -273,6 +288,16 @@ impl Commits {
     }
 
     fn keep_selection(&mut self, cx: &mut Context<Self>) {
+        if let Some(sought) = &self.sought {
+            let found = self.shown.iter().position(|it| it.commit.id == *sought);
+            if found.is_none() && self.has_more {
+                return self.read_more(cx);
+            }
+            self.sought = None;
+            if let Some(at) = found {
+                return self.select(at, cx);
+            }
+        }
         match self.position() {
             Some(_) => {}
             None if self.shown.is_empty() => {
@@ -550,7 +575,8 @@ impl Commits {
     }
 }
 
-fn time(seconds: i64) -> SystemTime {
+/// A moment as Git counts them.
+pub fn time(seconds: i64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(seconds.try_into().unwrap_or(0))
 }
 

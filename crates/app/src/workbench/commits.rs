@@ -19,31 +19,50 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let subject = match file {
-            None => None,
-            Some(path) => {
-                let git = self.git.read(cx);
-                let name = git.repository().and_then(|git| git.name_of(path));
-                let Some(name) = name else {
-                    return tell("This file isn't in the repository.", window, cx);
-                };
-                let path = path.to_owned();
-                Some(Subject { path, name })
-            }
-        };
+        let subject = file.map(|path| self.subject(path, cx));
+        if matches!(subject, Some(None)) {
+            return tell("This file isn't in the repository.", window, cx);
+        }
+        let commits = self.open_commits(window, cx);
+        commits.update(cx, |commits, cx| commits.show(subject.flatten(), cx));
+    }
+
+    /// Shows one commit among those of a file.
+    pub(super) fn find_commit(
+        &mut self,
+        file: &Path,
+        commit: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(subject) = self.subject(file, cx) {
+            let commits = self.open_commits(window, cx);
+            commits.update(cx, |commits, cx| commits.find(subject, commit, cx));
+        }
+    }
+
+    fn subject(&self, path: &Path, cx: &App) -> Option<Subject> {
+        let name = self.git.read(cx).repository()?.name_of(path)?;
+        let path = path.to_owned();
+        Some(Subject { path, name })
+    }
+
+    /// Brings the list to the front.
+    fn open_commits(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<Commits> {
         for (pane, tabs) in self.panes.iter().enumerate() {
             for (tab, content) in tabs.tabs.iter().enumerate() {
                 if let Tab::Commits(commits) = content {
-                    commits.update(cx, |commits, cx| commits.show(subject, cx));
-                    return self.activate(pane, tab, window, cx);
+                    let commits = commits.clone();
+                    self.activate(pane, tab, window, cx);
+                    return commits;
                 }
             }
         }
         let git = self.git.clone();
         let commits = cx.new(|cx| Commits::new(git, window, cx));
-        commits.update(cx, |commits, cx| commits.show(subject, cx));
         cx.subscribe_in(&commits, window, Self::on_commits).detach();
-        self.add_tab(Tab::Commits(commits), window, cx);
+        self.add_tab(Tab::Commits(commits.clone()), window, cx);
+        commits
     }
 
     fn on_commits(

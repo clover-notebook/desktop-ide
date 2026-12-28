@@ -75,6 +75,8 @@ pub struct Editor {
     pub compare_side_by_side: bool,
     /// What differs from the last commit, beside the lines.
     pub change_marks: bool,
+    /// Who wrote the line of the cursor, after its code.
+    pub line_author: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +167,7 @@ impl Default for Editor {
             format_on_save: false,
             compare_side_by_side: true,
             change_marks: true,
+            line_author: true,
         }
     }
 }
