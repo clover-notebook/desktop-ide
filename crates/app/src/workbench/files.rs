@@ -229,7 +229,8 @@ impl Workbench {
                         return;
                     }
                     this.files_changed(window, cx);
-                    this.cmake.update(cx, |cmake, cx| cmake.changed(&paths, cx));
+                    this.builder
+                        .update(cx, |builder, cx| builder.changed(&paths, cx));
                     this.code
                         .update(cx, |code, cx| code.changed_on_disk(paths, cx));
                 });
@@ -453,8 +454,8 @@ impl Workbench {
             DocumentEvent::Saved => {
                 let path = document.read(cx).path.clone();
                 self.code.update(cx, |code, cx| code.saved(&path, cx));
-                self.cmake.update(cx, |cmake, cx| {
-                    cmake.changed(std::slice::from_ref(&path), cx)
+                self.builder.update(cx, |builder, cx| {
+                    builder.changed(std::slice::from_ref(&path), cx)
                 });
                 self.history.update(cx, |history, cx| history.refresh(cx));
                 if document.read(cx).path == preferences::path() {

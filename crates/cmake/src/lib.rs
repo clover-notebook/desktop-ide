@@ -8,7 +8,7 @@ pub mod model;
 pub mod own;
 pub mod presets;
 pub mod project;
-mod run;
+pub mod run;
 pub mod script;
 pub mod sources;
 pub mod tools;

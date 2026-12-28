@@ -139,6 +139,14 @@ If CMake isn't on the computer, one button gets it, and then the program runs.
 
 ![The question whether to download CMake](../pictures/get-cmake.webp)
 
+## Projects with a Makefile
+
+A folder with a `Makefile` works in the same way, if GNU Make is on the computer. The app asks Make what it would do, without building, and finds the programs, their files and their options. Run lets Make build the program of the open file, the editor knows where the headers are, and a mistake in the Makefile shows with its line. Make writes where it always does, in the project.
+
+To debug a program that the Makefile builds without `-g`, or to run it with checks, the app builds it itself with the same options, in its own cache folder. Without Make, it builds like any other folder.
+
+![The programs of a Makefile beside Run](../pictures/make.webp)
+
 ## Git and GitHub
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.

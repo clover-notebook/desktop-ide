@@ -9,7 +9,7 @@ use clover_debug::breakpoints::Breakpoint;
 use clover_github::repositories::Account;
 use serde::{Deserialize, Serialize};
 
-use crate::cmake::Chosen;
+use crate::builder::Chosen;
 use crate::pages::LastShown;
 use crate::updates::Version;
 

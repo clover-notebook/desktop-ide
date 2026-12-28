@@ -482,7 +482,7 @@ impl Workbench {
             Command::Stop => self.stop(cx),
             Command::CleanBuild => self.clean_build(window, cx),
             Command::BuildAll => self.build_all(window, cx),
-            Command::ReadCMake => self.read_cmake(window, cx),
+            Command::ReadCMake => self.read_project(window, cx),
             Command::ProgramOptions => self.program_options(window, cx),
             Command::Debug
             | Command::Continue

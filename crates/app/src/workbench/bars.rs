@@ -306,8 +306,8 @@ impl Workbench {
                 let (words, good) = debugging.unwrap_or_default();
                 (Some(words), if good { look.accent } else { look.bad })
             }
-            State::Idle | State::Done(..) if self.cmake_status(cx).is_some() => {
-                (self.cmake_status(cx).map(str::to_owned), look.muted)
+            State::Idle | State::Done(..) if self.builder_status(cx).is_some() => {
+                (self.builder_status(cx).map(str::to_owned), look.muted)
             }
             State::Idle => (None, look.muted),
             State::Building => {
@@ -362,8 +362,8 @@ impl Workbench {
                     _ => "Text",
                 };
                 // In a project of CMake, its files say it and not the settings.
-                let by_cmake = self.cmake_standard(&document.path, cx);
-                let language = by_cmake.unwrap_or(language);
+                let by_tool = self.known_standard(&document.path, cx);
+                let language = by_tool.unwrap_or(language);
                 let place = row()
                     .id("place")
                     .role(Role::Button)

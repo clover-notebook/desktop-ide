@@ -1,19 +1,19 @@
-//! The CMake project of the open folder: what it builds, read again whenever its files
-//! change. Building it is in `workbench/cmake.rs`.
+//! The project of the open folder that CMake or Make builds: what it is made of, read
+//! again whenever its files change. Building it is in `workbench/builder.rs`.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use clover_cmake::model::{Configuration, Model};
 use clover_cmake::own::{self, Package};
 use clover_cmake::presets::{self, Preset};
-use clover_cmake::project::{Choice, Outcome, Setup};
+use clover_cmake::project::{self, Choice, Outcome};
 use clover_cmake::tools::{self, Tools};
 use clover_toolchain::build::Turns;
 use clover_toolchain::compiler::{Compiler, Family};
@@ -34,6 +34,135 @@ pub const KINDS: [(&str, &str); 4] = [
     ("RelWithDebInfo", "Release that can be debugged"),
     ("MinSizeRel", "Smallest files"),
 ];
+
+/// The name for everything that a project builds.
+pub const ALL: &str = "all";
+
+/// Looking through `PATH` each time would be a waste.
+static MAKE: LazyLock<Option<PathBuf>> = LazyLock::new(clover_make::find_make);
+
+/// What builds a project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum System {
+    CMake,
+    Make,
+}
+
+impl System {
+    /// Without Make on the computer, the app builds such a project by itself as well as
+    /// it can. CMake can be had with a button.
+    pub fn of(folder: &Path) -> Option<Self> {
+        if clover_cmake::is_project(folder) {
+            return Some(Self::CMake);
+        }
+        (clover_make::is_project(folder) && MAKE.is_some()).then_some(Self::Make)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::CMake => "CMake",
+            Self::Make => "Make",
+        }
+    }
+
+    fn is_part(self, file: &Path) -> bool {
+        match self {
+            Self::CMake => clover_cmake::is_part(file),
+            Self::Make => clover_make::is_part(file),
+        }
+    }
+}
+
+/// How a project is built.
+#[derive(Clone)]
+pub enum Setup {
+    CMake(project::Setup),
+    Make(clover_make::Setup),
+}
+
+/// What a build brings back, besides what it said.
+pub struct Made {
+    pub outcome: Outcome<()>,
+    pub model: Option<Model>,
+}
+
+impl Setup {
+    /// Where it writes. Two at the same time would disturb each other.
+    pub fn place(&self) -> &Path {
+        match self {
+            Self::CMake(setup) => &setup.place,
+            Self::Make(setup) => &setup.folder,
+        }
+    }
+
+    pub fn compiler(&self) -> &Compiler {
+        match self {
+            Self::CMake(setup) => &setup.compiler,
+            Self::Make(setup) => &setup.compiler,
+        }
+    }
+
+    fn read(&self, stop: &AtomicBool) -> io::Result<Outcome<Model>> {
+        match self {
+            Self::CMake(setup) => setup.read(stop),
+            Self::Make(setup) => setup.read(stop),
+        }
+    }
+
+    /// Builds one program or library, or `ALL`. Call it away from the window.
+    pub fn build(
+        &self,
+        name: &str,
+        stop: &AtomicBool,
+        on_percent: impl FnMut(u8),
+    ) -> io::Result<Made> {
+        let mut said = Vec::new();
+        let is_read = match self {
+            Self::CMake(setup) => setup.is_read(),
+            Self::Make(_) => false,
+        };
+        let mut model = None;
+        if !is_read {
+            let outcome = match self.read(stop)? {
+                Outcome::Done { result, warnings } => {
+                    (model, said) = (Some(result), warnings);
+                    None
+                }
+                Outcome::Failed { problems, details } => {
+                    Some(Outcome::Failed { problems, details })
+                }
+                Outcome::Stopped => Some(Outcome::Stopped),
+            };
+            if let Some(outcome) = outcome {
+                return Ok(Made { outcome, model });
+            }
+        }
+        let mut outcome = match self {
+            Self::CMake(setup) => {
+                let before = match model.take() {
+                    Some(model) => model,
+                    None => setup.model()?,
+                };
+                let kind = before.configuration(kind_of(&setup.choice));
+                let kind = kind.map(|it| it.name.clone()).unwrap_or_default();
+                let target = Some(name).filter(|name| *name != ALL);
+                let outcome = setup.build(&kind, target, stop, on_percent)?;
+                // A build can make CMake read the project again.
+                model = Some(setup.model().unwrap_or(before));
+                outcome
+            }
+            Self::Make(setup) => {
+                let known = model.as_ref().and_then(|it| it.configurations.first());
+                let target = known.and_then(|known| known.target(name));
+                setup.build(target.map_or("", |target| &target.goal), stop)?
+            }
+        };
+        if let Outcome::Done { warnings, .. } = &mut outcome {
+            warnings.splice(0..0, said);
+        }
+        Ok(Made { outcome, model })
+    }
+}
 
 /// What someone chose for a project. The session keeps it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,7 +191,7 @@ impl Chosen {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
-    /// The folder is no CMake project, or none is open.
+    /// Nothing but the app builds this folder, or none is open.
     None,
     /// Reading a project runs its code, so someone has to trust it first.
     Untrusted,
@@ -76,17 +205,18 @@ pub enum State {
 /// Everything that needs another reading when it changes.
 #[derive(Clone, PartialEq)]
 pub struct Wanted {
+    pub system: System,
     pub folder: PathBuf,
     pub compiler: Compiler,
     pub choice: Choice,
 }
 
-pub enum CMakeEvent {
+pub enum BuilderEvent {
     /// The project was read, or couldn't be.
     Read,
 }
 
-pub struct CMake {
+pub struct Builder {
     pub state: State,
     wanted: Option<Wanted>,
     tools: Option<Tools>,
@@ -100,7 +230,7 @@ pub struct CMake {
     reading: Option<Task<()>>,
 }
 
-impl EventEmitter<CMakeEvent> for CMake {}
+impl EventEmitter<BuilderEvent> for Builder {}
 
 struct Answer {
     tools: Option<Tools>,
@@ -108,7 +238,7 @@ struct Answer {
     outcome: Option<Outcome<Model>>,
 }
 
-impl CMake {
+impl Builder {
     pub fn new() -> Self {
         Self {
             state: State::None,
@@ -160,7 +290,7 @@ impl CMake {
         let known = self.model.as_ref().map(|model| &model.files);
         let is_part = |path: &PathBuf| {
             path.starts_with(&wanted.folder)
-                && (clover_cmake::is_part(path) || known.is_some_and(|files| files.contains(path)))
+                && (wanted.system.is_part(path) || known.is_some_and(|files| files.contains(path)))
         };
         if paths.iter().any(is_part) {
             self.stop();
@@ -199,7 +329,7 @@ impl CMake {
                 {
                     this.tools = Some(tools);
                     this.model = Some(Rc::new(model));
-                    cx.emit(CMakeEvent::Read);
+                    cx.emit(BuilderEvent::Read);
                     cx.notify();
                 }
             });
@@ -237,12 +367,13 @@ impl CMake {
                 };
             }
             Err(error) => {
-                let words = format!("CMake can't read the project: {error}");
+                let system = self.wanted.as_ref().map_or(System::CMake, |it| it.system);
+                let words = format!("{} can't read the project: {error}", system.name());
                 self.problems = vec![Diagnostic::about_program(words)];
                 self.state = State::Failed;
             }
         }
-        cx.emit(CMakeEvent::Read);
+        cx.emit(BuilderEvent::Read);
         cx.notify();
     }
 
@@ -250,11 +381,16 @@ impl CMake {
     pub fn use_model(&mut self, model: Model, cx: &mut Context<Self>) {
         if self.model.as_deref() != Some(&model) {
             self.model = Some(Rc::new(model));
-            cx.emit(CMakeEvent::Read);
+            cx.emit(BuilderEvent::Read);
         }
         self.state = State::Ready;
         self.forget_problems();
         cx.notify();
+    }
+
+    /// What builds the project, once someone trusts it.
+    pub fn system(&self) -> Option<System> {
+        Some(self.wanted.as_ref()?.system)
     }
 
     pub fn model(&self) -> Option<&Rc<Model>> {
@@ -282,7 +418,13 @@ impl CMake {
                 *kind = "Debug".to_owned();
             }
         }
-        Some(setup(&wanted, self.tools.clone()?, has_checks))
+        match wanted.system {
+            System::CMake => {
+                let setup = setup(&wanted, self.tools.clone()?, has_checks);
+                Some(Setup::CMake(setup))
+            }
+            System::Make => make_setup(&wanted).map(Setup::Make),
+        }
     }
 }
 
@@ -294,7 +436,15 @@ pub fn kind_of(choice: &Choice) -> &str {
     }
 }
 
-fn setup(wanted: &Wanted, tools: Tools, has_checks: bool) -> Setup {
+fn make_setup(wanted: &Wanted) -> Option<clover_make::Setup> {
+    Some(clover_make::Setup {
+        make: MAKE.clone()?,
+        folder: wanted.folder.clone(),
+        compiler: wanted.compiler.clone(),
+    })
+}
+
+fn setup(wanted: &Wanted, tools: Tools, has_checks: bool) -> project::Setup {
     let compiler = &wanted.compiler;
     let (mut compile_flags, mut link_flags) = (Vec::new(), Vec::new());
     if has_checks {
@@ -309,7 +459,7 @@ fn setup(wanted: &Wanted, tools: Tools, has_checks: bool) -> Setup {
     (&compiler.c, &compiler.version, &tools.cmake, &tools.version).hash(&mut hasher);
     // Short, because Windows has trouble with long paths and CMake makes them longer.
     let name = format!("cmake-{:016x}", hasher.finish());
-    Setup {
+    project::Setup {
         tools,
         source: wanted.folder.clone(),
         place: places::cache().join("build").join(name),
@@ -337,12 +487,22 @@ fn is_enough(tools: &Tools) -> bool {
 /// What the project built when it was read the last time, maybe days ago. With it,
 /// everything works while CMake looks for changes.
 fn known(wanted: &Wanted) -> Option<(Tools, Model)> {
+    if wanted.system != System::CMake {
+        return None;
+    }
     let tools = find_tools().filter(is_enough)?;
     let model = setup(wanted, tools.clone(), false).model().ok()?;
     Some((tools, model))
 }
 
 fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answer> {
+    if let Some(setup) = make_setup(wanted).filter(|_| wanted.system == System::Make) {
+        return Ok(Answer {
+            tools: None,
+            presets: Vec::new(),
+            outcome: Some(turns.take(&setup.folder, || setup.read(stop))?),
+        });
+    }
     let mut answer = Answer {
         tools: find_tools(),
         presets: Vec::new(),
@@ -371,11 +531,6 @@ fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answer> 
 fn first_line(words: &str) -> String {
     let line = words.lines().next().unwrap_or_default();
     line.trim_start_matches("CMake Error: ").to_owned()
-}
-
-/// Whether CMake builds this folder.
-pub fn is_project(folder: &Path) -> bool {
-    clover_cmake::is_project(folder)
 }
 
 #[cfg(test)]

@@ -210,7 +210,8 @@ impl Setup {
     }
 }
 
-fn failed<T>(mut problems: Vec<Diagnostic>, finished: Finished) -> Outcome<T> {
+/// The answer for a build that ended badly. It always has a reason.
+pub fn failed<T>(mut problems: Vec<Diagnostic>, finished: Finished) -> Outcome<T> {
     let has_error = problems
         .iter()
         .any(|problem| problem.severity == Severity::Error);

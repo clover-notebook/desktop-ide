@@ -23,7 +23,8 @@ pub fn command(program: &std::path::Path) -> Command {
         command.creation_flags(NO_WINDOW);
     }
     // Messages are read by us, so they have to be in English.
-    command.env("LC_ALL", "C.UTF-8");
+    // `LANGUAGE` would win over the other one.
+    command.env("LC_ALL", "C.UTF-8").env("LANGUAGE", "en");
     command
 }
 

@@ -191,7 +191,7 @@ impl Written {
             slashes(self.input),
             slashes(self.folder),
         );
-        // CMake knows by itself what its programs are made of.
+        // The project knows by itself what its programs are made of.
         let is_ours = old.target.is_empty();
         if is_ours && (main.is_empty() || !inside(folder, &main).is_file()) {
             return Err("Say which file has main, from the folder of the project.".into());
@@ -252,12 +252,12 @@ impl Render for Form {
                     .child(field("Name", "", &self.name))
                     .map(|row| match self.program.target.as_str() {
                         "" => row.child(field("File with main", "", &self.main)),
-                        // Only CMake decides what it is made of.
+                        // Only the project decides what it is made of.
                         target => row.child(
                             column()
                                 .flex_1()
                                 .gap(u(5.))
-                                .child(text("Built by CMake as", 13., look.fg))
+                                .child(text("Built by the project as", 13., look.fg))
                                 .child(text(target.to_owned(), 13., look.muted).py(u(7.))),
                         ),
                     }),

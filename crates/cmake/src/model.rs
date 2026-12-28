@@ -49,6 +49,10 @@ pub struct Target {
     pub sources: Vec<PathBuf>,
     /// It belongs to the project, not to something that CMake downloaded for it.
     pub is_own: bool,
+    /// What the build tool has to be asked for. Nothing if it only builds everything.
+    pub goal: String,
+    /// Options for the linker, as far as the build tool tells them.
+    pub links: Vec<String>,
 }
 
 impl Configuration {
@@ -298,6 +302,8 @@ impl FoundTarget {
                 .map(|file| joined(source, &file.path))
                 .collect(),
             is_own: from.starts_with(source) && !from.starts_with(place),
+            goal: self.name.clone(),
+            links: Vec::new(),
             name: self.name,
         }
     }

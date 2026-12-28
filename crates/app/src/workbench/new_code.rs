@@ -166,8 +166,8 @@ impl Workbench {
         }
         tell(format!("{words} CMake builds it into {name}."), window, cx);
         // CMake only looks for new files in a folder when it reads the project.
-        self.cmake.update(cx, |cmake, cx| {
-            cmake.changed(std::slice::from_ref(&target.file), cx)
+        self.builder.update(cx, |builder, cx| {
+            builder.changed(std::slice::from_ref(&target.file), cx)
         });
     }
 }

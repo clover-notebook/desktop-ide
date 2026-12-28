@@ -29,7 +29,7 @@ fn help() -> Arc<Help> {
     if let Some(help) = &*known {
         return help.clone();
     }
-    match crate::cmake::find_tools() {
+    match crate::builder::find_tools() {
         Some(tools) => known.insert(Arc::new(Help::read(&tools))).clone(),
         None => Arc::default(),
     }

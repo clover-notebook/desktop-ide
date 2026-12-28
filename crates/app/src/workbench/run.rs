@@ -67,17 +67,17 @@ pub struct Target {
     pub main: PathBuf,
     /// Several programs can start in the same file, with other arguments.
     pub program: Option<String>,
-    /// What CMake calls it, if CMake builds it.
-    pub cmake: Option<String>,
+    /// The name that CMake or Make has for it, if one of them builds it.
+    pub built_as: Option<String>,
 }
 
 impl Target {
     /// It has no file of its own, so the one that describes it stands for it.
-    pub fn of_cmake(folder: &Path, name: &str) -> Self {
+    pub fn of_tool(folder: &Path, name: &str) -> Self {
         Self {
             main: folder.join(clover_cmake::FILE_NAME),
             program: None,
-            cmake: Some(name.to_owned()),
+            built_as: Some(name.to_owned()),
         }
     }
 }
@@ -87,7 +87,7 @@ impl From<PathBuf> for Target {
         Self {
             main,
             program: None,
-            cmake: None,
+            built_as: None,
         }
     }
 }
@@ -110,7 +110,7 @@ pub struct Runner {
     /// What to do once Apple's compiler is installed.
     waiting_for_apple: Option<(Target, Goal)>,
     /// What to do once CMake has read the project.
-    pub(super) waiting_for_cmake: Option<(Target, Goal)>,
+    pub(super) waiting_for_tool: Option<(Target, Goal)>,
 }
 
 impl Runner {
@@ -414,9 +414,9 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.build_with_cmake(&target, goal, window, cx) {
+        let Some(target) = self.build_with_tool(&target, goal, window, cx) else {
             return;
-        }
+        };
         let compiler = if goal == Goal::RunBoxed {
             self.safe_box()
         } else {
@@ -437,6 +437,7 @@ impl Workbench {
             Err(problem) => return failed(problem, window, cx),
         };
         let mut options = project.options(&plan.folder, &settings(cx).build.options);
+        self.add_known_options(&plan.target.main, &mut options, cx);
         options.checks |= goal == Goal::RunChecked;
         options.debugged = goal == Goal::Debug;
         for (name, value) in options.environment(&compiler) {
@@ -466,8 +467,8 @@ impl Workbench {
             }
         };
         let work = cx.background_executor().spawn(async move {
-            options.ready = match libraries.await {
-                Ok(ready) => ready,
+            match libraries.await {
+                Ok(ready) => options.ready.splice(0..0, ready),
                 Err(outcome) => return Ok(outcome),
             };
             // New files belong to nothing else. Other files outside the open
@@ -562,7 +563,8 @@ impl Workbench {
             Ok(Outcome::Failed { problems, .. }) => {
                 self.show_panel(Panel::Problems, cx);
                 // A project of CMake gets its libraries through CMake.
-                if plan.target.cmake.is_none() && !self.misses_cmake(&plan.target, goal, window, cx)
+                if plan.target.built_as.is_none()
+                    && !self.misses_tool(&plan.target, goal, window, cx)
                 {
                     self.offer_library(&problems, plan.target, goal, window, cx);
                 }
@@ -782,7 +784,7 @@ impl Workbench {
         };
         let mut answers = vec![Answer::close("Close").main()];
         // CMake can't build for the box.
-        let can_help = error.blocked.is_some() && !is_boxed && target.cmake.is_none();
+        let can_help = error.blocked.is_some() && !is_boxed && target.built_as.is_none();
         if can_help && self.safe_box().is_some() {
             detail.push_str(SAFE_BOX);
             let this = cx.entity();
@@ -901,7 +903,7 @@ impl Workbench {
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
         self.runner.stop();
-        self.runner.waiting_for_cmake = None;
+        self.runner.waiting_for_tool = None;
         if let Some(notebook) = self.running_notebook(cx) {
             notebook.update(cx, |notebook, _| notebook.stop());
         }

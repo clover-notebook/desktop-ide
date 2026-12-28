@@ -1324,6 +1324,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-make"
+version = "0.1.0"
+dependencies = [
+ "clover-cmake",
+ "clover-toolchain",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "clover-markdown"
 version = "0.1.0"
 dependencies = [
@@ -1350,6 +1360,7 @@ dependencies = [
  "clover-github",
  "clover-language",
  "clover-libraries",
+ "clover-make",
  "clover-markdown",
  "clover-page",
  "clover-project",

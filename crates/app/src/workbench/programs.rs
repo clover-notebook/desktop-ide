@@ -50,7 +50,7 @@ impl Workbench {
         if !program.target.is_empty() {
             return Ok(Some(Target {
                 program: Some(name),
-                ..Target::of_cmake(&folder, &program.target)
+                ..Target::of_tool(&folder, &program.target)
             }));
         }
         let main = inside(&folder, &program.main);
@@ -63,7 +63,7 @@ impl Workbench {
         Ok(Some(Target {
             main,
             program: Some(name),
-            cmake: None,
+            built_as: None,
         }))
     }
 
@@ -85,13 +85,13 @@ impl Workbench {
         let folder = self.folder.clone()?;
         let look = look(cx).clone();
         let chosen = self.chosen_name().cloned();
-        let target = self.chosen_target().and_then(|target| target.cmake);
+        let target = self.chosen_target().and_then(|target| target.built_as);
         let is_file = chosen.is_none() && target.is_none();
         let words = target.or(chosen.clone()).or_else(|| {
             let open = self.open_program(cx)?;
             let main = &open.main;
             // CMake knows the file by another name, which is what will run.
-            if let Some(name) = open.cmake.clone().or_else(|| self.target_of(main, cx)) {
+            if let Some(name) = open.built_as.clone().or_else(|| self.target_of(main, cx)) {
                 return Some(name);
             }
             Some(main.file_name()?.to_string_lossy().into_owned())
@@ -130,7 +130,7 @@ impl Workbench {
                         .on_click(choose(Some(program.name))),
                 );
             }
-            menu = this.read(cx).cmake_menu(menu, &project, &this, cx);
+            menu = this.read(cx).builder_menu(menu, &project, &this, cx);
             let this = this.clone();
             menu.separator()
                 .item(
@@ -159,7 +159,7 @@ impl Workbench {
                 Some(Target {
                     main,
                     program: Some(name),
-                    cmake: None,
+                    built_as: None,
                 })
             }
         };
@@ -178,12 +178,12 @@ impl Workbench {
             Ok(project) => project,
             Err(problem) => return failed(problem, window, cx),
         };
-        let is_chosen = target.cmake.is_some();
-        let by_cmake = match (&target.cmake, &target.program) {
+        let is_chosen = target.built_as.is_some();
+        let by_tool = match (&target.built_as, &target.program) {
             (None, None) => self.target_of(&target.main, cx),
             (name, _) => name.clone(),
         };
-        let known = match (&target.program, &by_cmake) {
+        let known = match (&target.program, &by_tool) {
             (Some(name), _) => project.program(name),
             (None, Some(name)) => {
                 let mut all = project.programs.iter().flatten();
@@ -195,7 +195,7 @@ impl Workbench {
             let before = Some(program.name.clone());
             return self.open_form(&folder, before, program, false, window, cx);
         }
-        let program = match by_cmake {
+        let program = match by_tool {
             Some(name) => {
                 let main = self.main_of(&name, cx);
                 let main = main.and_then(|main| within(&folder, &main));

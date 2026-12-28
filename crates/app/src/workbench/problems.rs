@@ -12,7 +12,7 @@ impl Workbench {
         let look = look(cx).clone();
         let problems = self.problems(cx);
         let details = match self.runner.details.is_empty() {
-            true => self.cmake.read(cx).details.clone(),
+            true => self.builder.read(cx).details.clone(),
             false => self.runner.details.clone(),
         };
         if problems.is_empty() && details.is_empty() {
