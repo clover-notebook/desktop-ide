@@ -7,9 +7,11 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::sync::atomic::AtomicBool;
-use std::time::Instant;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use clover_libraries::recipe::{Recipe, all};
 use clover_libraries::{Problem, Shelf, Watch};
@@ -17,6 +19,10 @@ use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::headers;
 use clover_toolchain::options::Options;
+use clover_toolchain::process;
+
+/// No example needs longer, also on a slow computer.
+const PATIENCE: Duration = Duration::from_secs(180);
 
 fn folder(name: &str) -> PathBuf {
     std::env::var_os(name)
@@ -24,8 +30,28 @@ fn folder(name: &str) -> PathBuf {
         .unwrap_or_default()
 }
 
+/// Does a part of the work, says how long it took and stops it when it hangs.
+fn step<T>(name: &str, work: impl FnOnce(&AtomicBool) -> T) -> T {
+    let start = Instant::now();
+    let stop = Arc::new(AtomicBool::new(false));
+    let (done, waiting) = mpsc::channel::<()>();
+    let stopping = stop.clone();
+    thread::spawn(move || {
+        if waiting.recv_timeout(PATIENCE) == Err(mpsc::RecvTimeoutError::Timeout) {
+            stopping.store(true, Ordering::Relaxed);
+        }
+    });
+    let result = work(&stop);
+    drop(done);
+    println!("   {name}: {:.1} s", start.elapsed().as_secs_f32());
+    result
+}
+
 fn attempt(recipe: &Recipe, compiler: &Compiler, shelf: &Shelf) -> Result<(), String> {
-    let ready = match shelf.prepare(&[&recipe.id], compiler, &Watch::default()) {
+    let prepared = step("library", |_| {
+        shelf.prepare(&[&recipe.id], compiler, &Watch::default())
+    });
+    let ready = match prepared {
         Err(Problem::Boxed) if compiler.boxed => return Ok(()),
         result => result.map_err(|problem| problem.to_string())?,
     };
@@ -42,14 +68,16 @@ fn attempt(recipe: &Recipe, compiler: &Compiler, shelf: &Shelf) -> Result<(), St
         ready,
         ..Options::default()
     };
-    let outcome = build(&Request {
-        compiler,
-        options: &options,
-        main: &main,
-        files: std::slice::from_ref(&main),
-        folder: place.path(),
-        output: &place.path().join("built"),
-        stop: &AtomicBool::new(false),
+    let outcome = step("example", |stop| {
+        build(&Request {
+            compiler,
+            options: &options,
+            main: &main,
+            files: std::slice::from_ref(&main),
+            folder: place.path(),
+            output: &place.path().join("built"),
+            stop,
+        })
     });
     let program = match outcome {
         Ok(Outcome::Built {
@@ -65,23 +93,22 @@ fn attempt(recipe: &Recipe, compiler: &Compiler, shelf: &Shelf) -> Result<(), St
     path.extend(std::env::split_paths(
         &std::env::var_os("PATH").unwrap_or_default(),
     ));
-    let mut command = Command::new(start);
-    command.args(arguments).env(
-        "PATH",
-        std::env::join_paths(path).map_err(|error| error.to_string())?,
-    );
-    let answer = command
-        .current_dir(place.path())
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| error.to_string())?;
-    let text = String::from_utf8_lossy(&answer.stdout).into_owned();
-    println!("{text}");
-    if answer.status.success() && !text.is_empty() {
+    let mut command = process::command(&start);
+    let path = std::env::join_paths(path).map_err(|error| error.to_string())?;
+    command.args(arguments).env("PATH", path);
+    command.current_dir(place.path());
+    let answer = step("run", |stop| process::run(command, stop));
+    let Some(answer) = answer.map_err(|error| error.to_string())? else {
+        return Err("the program doesn't end".into());
+    };
+    println!("{}", answer.output);
+    if answer.status.success() && !answer.output.is_empty() {
         Ok(())
     } else {
-        let errors = String::from_utf8_lossy(&answer.stderr);
-        Err(format!("{}: {text}{errors}", answer.status))
+        Err(format!(
+            "{}: {}{}",
+            answer.status, answer.output, answer.errors
+        ))
     }
 }
 
