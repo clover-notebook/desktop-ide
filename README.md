@@ -2,7 +2,7 @@
 
 A free, open source IDE for C and C++, made in Rust for Windows, macOS and Linux. The compiler, the debugger, notebooks and libraries come with it.
 
-**Version 0.1 is being built and there is nothing to install yet.** The app already opens, edits, builds and runs C and C++ programs and notebooks. Until it is ready, use Clover Notebook in the browser: [ide.clover-notebook.net](https://ide.clover-notebook.net).
+**The first preview is version 0.1.** Its installers are on the page of the [releases](https://github.com/clover-notebook/desktop-ide/releases). As long as that page is empty, 0.1 is still being tested. Clover Notebook also runs in the browser: [ide.clover-notebook.net](https://ide.clover-notebook.net).
 
 ![The app with a C++ project, its files, and the program running in the terminal below](docs/pictures/app-dark.webp)
 
