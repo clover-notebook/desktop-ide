@@ -94,10 +94,27 @@ function Try-App([string]$Program, [string]$Name, [switch]$IsNew) {
 }
 Try-App $program '1' -IsNew
 
+# The way a browser opens a link to code. The app asks where the code should be.
+Start-Process 'clover-notebook://open#name=clicked.c&code=aW50IG1haW4odm9pZCkgeyByZXR1cm4gMDsgfQo'
+$running = { Get-Process clover-notebook -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 }
+Assert (Wait-Until $running 60) 'a link opens the window'
+Start-Sleep 5
+Picture '1-link'
+$app = & $running | Select-Object -First 1
+$keys = New-Object -ComObject WScript.Shell
+[void]$keys.AppActivate($app.Id)
+$keys.SendKeys('{ENTER}')
+Assert (Wait-Until { Test-Path "$HOME\Clover Notebook\clicked\clicked.c" } 20) 'the code of a link is there'
+Start-Sleep 2
+Picture '1-link-opened'
+[void]$app.CloseMainWindow()
+Assert ($app.WaitForExit(20000)) 'the app closes again'
+
 $uninstall = Start-Process "$folder\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait
 Assert ($uninstall.ExitCode -eq 0) 'the uninstaller ends well'
 # It removes itself a moment after it ended.
 Assert (Wait-Until { -not (Test-Path $folder) } 20) 'nothing is left of the app'
+Assert (-not (Test-Path 'HKCU:\Software\Classes\clover-notebook')) 'links no longer lead to it'
 Assert (Test-Path "$env:APPDATA\Clover Notebook") 'the settings of the person stay'
 Assert (Test-Path "$project\main.cpp") 'the project stays'
 

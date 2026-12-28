@@ -34,7 +34,7 @@ case $package in
     remove() { apt-get remove -y -qq clover-notebook > /dev/null; }
     ;;
   *)
-    apt-get install -y -qq xz-utils g++ libfontconfig1 libxkbcommon-x11-0 libasound2 mesa-vulkan-drivers > "$pictures/install.log"
+    apt-get install -y -qq xz-utils desktop-file-utils g++ libfontconfig1 libxkbcommon-x11-0 libasound2 mesa-vulkan-drivers > "$pictures/install.log"
     unpacked=$(mktemp -d)
     tar -xf "$package" -C "$unpacked"
     "$unpacked"/*/install.sh
@@ -48,7 +48,7 @@ ok "the program is there" test -x "$program"
 ok "the licenses are there" test -f "$installed/licenses.html"
 ok "every library is found" sh -c "! ldd '$installed/clover-notebook' | grep 'not found'"
 
-apt-get install -y -qq xvfb xdotool imagemagick desktop-file-utils > /dev/null
+apt-get install -y -qq xvfb xdotool imagemagick desktop-file-utils libglib2.0-bin > /dev/null
 ok "the menu entry is right" desktop-file-validate "$entry"
 
 # A project with C++ and C, in a folder with a space and an accent.
@@ -85,6 +85,21 @@ ok "the app is still open" kill -0 "$app"
 xdotool mousemove 800 300 click 1 key ctrl+q
 closed() { ! kill -0 "$app" 2> /dev/null; }
 ok "the app closes" wait_until 20 closed
+
+# The way a browser opens a link to code. The app asks where the code should be.
+gio open 'clover-notebook://open#name=clicked.c&code=aW50IG1haW4odm9pZCkgeyByZXR1cm4gMDsgfQo'
+ok "a link opens the window" wait_until 60 window
+sleep 5
+picture 4-link
+# Without a desktop, nothing gives the keys to the new window.
+xdotool search --onlyvisible --name "Clover Notebook" windowfocus
+sleep 1
+xdotool key Return
+clicked="$HOME/Clover Notebook/clicked/clicked.c"
+ok "the code of a link is there" wait_until 20 test -f "$clicked"
+sleep 2
+picture 5-link-opened
+pkill -x clover-notebook
 
 remove
 ok "nothing is left of the app" absent "$installed"

@@ -59,6 +59,17 @@ ok "the app is still open" running
 press 'keystroke "q" using command down'
 ok "the app closes" wait_until 20 closed
 
+# The way a browser opens a link to code. The app asks where the code should be.
+open 'clover-notebook://open#name=clicked.c&code=aW50IG1haW4odm9pZCkgeyByZXR1cm4gMDsgfQo'
+ok "a link starts the app" wait_until 30 running
+sleep 10
+picture 4-link
+press 'key code 36' # Enter
+ok "the code of a link is there" wait_until 20 test -f "$HOME/Clover Notebook/clicked/clicked.c"
+picture 5-link-opened
+press 'keystroke "q" using command down'
+ok "the app closes again" wait_until 20 closed
+
 rm -rf "$app"
 ok "the settings of the person stay" test -d "$HOME/Library/Application Support/Clover Notebook"
 ok "the project stays" test -f "$project/main.cpp"

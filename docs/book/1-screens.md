@@ -245,6 +245,7 @@ A task is a command that belongs to a project, written as in a terminal. **Build
 
 - **Links of Clover Notebook** are the same as in the web version: a repository on GitHub with its branch and file, or one file whose code is in the link.
 - **Addresses of GitHub** work too: a repository, a branch, a file with its line, a pull request or an issue. A repository that you have already isn't downloaded again.
+- **Links that start the app** have `clover-notebook://open` in front of the `#` instead of the address of the web version. A browser asks first, and then gives them to the app.
 - Code from a link always gets a folder of its own, and nothing runs until you trust it.
 
 **Copy a link to this file** is in the File menu and in the menus of a tab and of a file. When the file is on GitHub, the link leads there. Otherwise its code goes into the link, as long as it is short enough, and a message says so. **Git > Copy the address of these lines on GitHub** is for discussions: it always shows the lines as they are now.

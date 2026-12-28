@@ -67,6 +67,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clover_cells::file::is_notebook;
+use clover_github::links::is_for_app;
 use clover_settings::commands::Command;
 use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
@@ -1096,8 +1097,12 @@ pub fn open_when_asked(
         .spawn(cx, async move |cx| {
             while let Ok(urls) = asked.recv().await {
                 let _ = workbench.update_in(cx, |this, window, cx| {
-                    for path in urls.iter().filter_map(|url| path_of(url)) {
-                        this.open_path(&path, window, cx);
+                    for url in &urls {
+                        if is_for_app(url) {
+                            this.open_link_from_outside(url, window, cx);
+                        } else if let Some(path) = path_of(url) {
+                            this.open_path(&path, window, cx);
+                        }
                     }
                 });
             }
@@ -1107,7 +1112,9 @@ pub fn open_when_asked(
 
 /// The path in an address such as `file:///Users/ada/my%20list.c`.
 fn path_of(url: &str) -> Option<PathBuf> {
-    url::Url::parse(url).ok()?.to_file_path().ok()
+    let url = url::Url::parse(url).ok()?;
+    // `C:/list.c` looks like an address too.
+    (url.scheme() == "file").then(|| url.to_file_path().ok())?
 }
 
 /// The words of a button for a command that depends on the state.

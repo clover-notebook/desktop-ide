@@ -27,6 +27,20 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
+	<!-- Links that start with clover-notebook: open the app. Browsers ask before. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>net.clover-notebook.desktop.link</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>clover-notebook</string>
+			</array>
+		</dict>
+	</array>
 	<!-- Offered under "Open With". The app that opens these files today stays. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>

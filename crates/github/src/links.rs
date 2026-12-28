@@ -4,6 +4,8 @@
 //! - `#repo=owner/name&branch=main&file=src/main.c`, a repository on GitHub
 //! - `#name=plot.c&code=<UTF-8 as base64url>`, one file
 //!
+//! With `clover-notebook://open` before the "#", a browser gives them to this app.
+//!
 //! Addresses of GitHub are understood too. Anyone can write a link, so it can't say
 //! anything about whether its code is safe.
 
@@ -20,6 +22,8 @@ use crate::topics::{Id, Kind, repository_of};
 
 const SITE: &str = "https://github.com";
 const WEB_IDE: &str = "https://ide.clover-notebook.net/";
+/// The installers tell the system that the app opens addresses that start with it.
+const APP: &str = "clover-notebook:";
 /// Chats and mail programs cut longer ones.
 const LONGEST: usize = 8000;
 
@@ -101,6 +105,13 @@ impl Place {
             line,
         }
     }
+}
+
+/// Whether the system gave the app this address because it is one of its own. Systems
+/// may write it in capitals.
+pub fn is_for_app(words: &str) -> bool {
+    let start = words.get(..APP.len());
+    start.is_some_and(|start| start.eq_ignore_ascii_case(APP))
 }
 
 pub fn read(words: &str) -> Result<Link, Problem> {
@@ -304,6 +315,8 @@ mod tests {
             "https://github.com/ada/engine/releases",
             "https://ide.clover-notebook.net/#repo=ada/engine",
             "http://localhost:5173/?lang=fr#repo=ada%2Fengine",
+            "clover-notebook://open#repo=ada/engine",
+            "clover-notebook://open/#repo=ada/engine",
         ] {
             assert_eq!(place(words, &["main"]), (None, None, None), "{words}");
         }
@@ -350,6 +363,15 @@ mod tests {
     }
 
     #[test]
+    fn knows_addresses_of_the_app() {
+        assert!(is_for_app("clover-notebook://open#repo=ada/engine"));
+        assert!(is_for_app("CLOVER-NOTEBOOK://OPEN/"));
+        for words in ["", "clover", "clover-notebook", "/a/clover-notebook:", "é:"] {
+            assert!(!is_for_app(words), "{words}");
+        }
+    }
+
+    #[test]
     fn refuses_what_is_no_link() {
         for words in [
             "",
@@ -358,6 +380,7 @@ mod tests {
             "https://github.com.evil.net/ada/engine",
             "https://github.com/ada",
             "file:///etc/passwd",
+            "clover-notebook://open",
         ] {
             assert_eq!(read(words), Err(Problem::Unknown), "{words}");
         }

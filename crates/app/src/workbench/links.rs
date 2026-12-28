@@ -87,6 +87,20 @@ impl Workbench {
         );
     }
 
+    /// Opens a link that someone clicked in a browser. Without anything to open, it
+    /// only brings the app to the front.
+    pub(super) fn open_link_from_outside(
+        &mut self,
+        link: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.activate_window();
+        if link.contains('#') {
+            self.open_link(link, window, cx);
+        }
+    }
+
     fn open_link(&mut self, words: &str, window: &mut Window, cx: &mut Context<Self>) {
         match links::read(words) {
             Ok(Link::Repository { name, place }) => {
