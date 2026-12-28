@@ -154,6 +154,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(CallHierarchy),
                 Some(TypeHierarchy),
                 Some(TypeLayout),
+                Some(ExplainMacro),
                 Some(CodeMap),
                 Some(Blocks),
                 Some(IncludeHierarchy),
@@ -733,6 +734,7 @@ impl Workbench {
             Command::TypeHierarchy => self.show_types(window, cx),
             Command::CodeMap => self.show_code_map(window, cx),
             Command::Blocks => self.show_blocks(window, cx),
+            Command::ExplainMacro => self.explain_macro(window, cx),
             Command::TypeLayout => self.show_layout(window, cx),
             Command::IncludeHierarchy => self.show_includes(window, cx),
             Command::ShowParameters => {

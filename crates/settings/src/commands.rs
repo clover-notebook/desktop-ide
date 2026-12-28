@@ -155,6 +155,7 @@ commands! {
     CodeMap "go.map" Go "Code map" ["", "", ""];
     Blocks "go.blocks" Go "Code as blocks" ["", "", ""];
     TypeLayout "go.layout" Go "Type layout" ["", "", ""];
+    ExplainMacro "go.macro" Go "What a macro becomes" ["", "", ""];
     IncludeHierarchy "go.includes" Go "Include hierarchy" ["", "", ""];
     SwitchHeader "go.header" Go "Switch between source and header" ["f4", "alt-o", "f10"];
     Back "go.back" Go "Back" ["alt-left", "alt-left", "mod-alt-left"];

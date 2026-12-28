@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use tasks::Task;
 
-mod arguments;
+pub mod arguments;
 pub mod builds;
 pub mod includes;
 pub mod tasks;

@@ -7,6 +7,7 @@ pub mod compiler;
 pub mod diagnostics;
 pub mod headers;
 pub mod language;
+pub mod macros;
 mod objects;
 pub mod options;
 mod outline;

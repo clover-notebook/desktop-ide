@@ -5,6 +5,7 @@ pub mod build_files;
 mod cells;
 pub mod hierarchy;
 pub mod layout;
+mod macros;
 pub mod moving;
 pub mod signature;
 mod survey;

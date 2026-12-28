@@ -146,7 +146,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | To do panel: comments with TODO, FIXME and BUG                             | W C   | done  |
 | Code map: a drawing of what calls and uses what, for files, notebooks and projects | W C   | done  |
 | Visual editor: C and C++ as blocks, which change the text at once           | W C   | done  |
-| Result of macros and `constexpr`, step by step                             | C     |       |
+| Result of macros and `constexpr`, step by step                             | C     | done  |
 
 ## 0.7 Every file and every language
 

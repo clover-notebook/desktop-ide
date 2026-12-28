@@ -49,6 +49,7 @@ mod libraries;
 mod library_page;
 mod line_authors;
 mod look;
+mod macro_form;
 mod markdown;
 mod markdown_page;
 mod merge_page;

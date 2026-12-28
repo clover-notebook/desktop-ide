@@ -171,6 +171,16 @@ The map never guesses. Where several functions have a name and the text doesn't 
 
 ![Fields of a structure with empty bytes between them](../pictures/type-layout.webp)
 
+## What a macro becomes
+
+**What a macro becomes** in the Go menu shows how the compiler reads the macros at the cursor, or in the code that you selected. Each line replaces one more macro and marks what is new. The definition that it used stands above.
+
+- If the code is a constant, its value is below, also in hexadecimal. This works without macros too, for `sizeof` and for `constexpr` functions.
+- It takes the definitions that count at this line, with the options of the project, and also works in notebooks.
+- **Put it in the code** writes the result in the place of the macro, and Undo brings the macro back.
+
+![A macro with two others inside, replaced one after the other](../pictures/macro-steps.webp)
+
 ## Snippets
 
 Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Insert a snippet**. **Edit > Surround with** puts an `if`, a loop or another piece around the lines that you chose.
