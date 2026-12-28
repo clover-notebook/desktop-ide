@@ -131,6 +131,7 @@ impl Workbench {
         self.folder = Some(path.to_owned());
         (self.files, self.files_read) = (Arc::default(), 0);
         self.forget_answers(cx);
+        self.deeper = Default::default();
         self.show_bookmarks_of_folder(cx);
         self.read_snippets(cx);
         self.set_up_code(cx);
@@ -157,6 +158,7 @@ impl Workbench {
         (self.watch, self.watching) = (None, None);
         (self.files, self.files_read) = (Arc::default(), 0);
         self.forget_answers(cx);
+        self.deeper = Default::default();
         self.read_snippets(cx);
         self.show_bookmarks_of_folder(cx);
         self.set_up_code(cx);
@@ -493,6 +495,7 @@ impl Workbench {
             DocumentEvent::Saved => {
                 let path = document.read(cx).path.clone();
                 self.code.update(cx, |code, cx| code.saved(&path, cx));
+                self.look_deeper_again(&path, window, cx);
                 self.builder.update(cx, |builder, cx| {
                     builder.changed(std::slice::from_ref(&path), cx)
                 });
@@ -834,6 +837,7 @@ impl Workbench {
             .update(cx, |covered, cx| covered.renamed(from, to, cx));
         self.measured
             .update(cx, |measured, cx| measured.renamed(from, to, cx));
+        self.deeper.renamed(from, to);
         let stores = cx.global::<Stores>().clone();
         for document in self.documents() {
             document.update(cx, |document, cx| {
@@ -861,6 +865,7 @@ impl Workbench {
             .update(cx, |debugger, cx| debugger.deleted(path, cx));
         self.bookmarks
             .update(cx, |bookmarks, cx| bookmarks.deleted(path, cx));
+        self.deeper.deleted(path);
         self.list_files(cx);
     }
 

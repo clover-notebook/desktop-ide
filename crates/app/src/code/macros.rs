@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use clover_toolchain::compiler::Compiler;
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::macros::{Answer, Question, explain, flags_of};
 use gpui_kit::*;
@@ -62,14 +63,7 @@ impl Code {
         };
         selected.start = selected.start.checked_add_signed(moved)?;
         selected.end = selected.end.checked_add_signed(moved)?;
-        let folder = setup.folder.clone().unwrap_or_else(places::home);
-        let known = known_flags(setup, path, language);
-        let (flags, folder) = known.unwrap_or_else(|| {
-            (
-                setup.options.compile_flags(&setup.compiler, language),
-                folder,
-            )
-        });
+        let (flags, folder) = flags_for(setup, &setup.compiler, path, language);
         let question = Question {
             compiler: setup.compiler.clone(),
             language,
@@ -82,6 +76,19 @@ impl Code {
         };
         Some((question, moved))
     }
+}
+
+/// The options of a file and the folder where the compiler starts.
+pub(super) fn flags_for(
+    setup: &Setup,
+    compiler: &Compiler,
+    path: &Path,
+    language: Language,
+) -> (Vec<String>, PathBuf) {
+    known_flags(setup, path, language).unwrap_or_else(|| {
+        let folder = setup.folder.clone().unwrap_or_else(places::home);
+        (setup.options.compile_flags(compiler, language), folder)
+    })
 }
 
 /// How the build tool of the project compiles this file. Nothing compiles a header by

@@ -183,6 +183,7 @@ commands! {
     BuildAll "build.all" Build "Build the whole project" ["", "", ""];
     ReadCMake "build.cmake" Build "Read the project again" ["", "", ""];
     CheckProject "build.check-project" Build "Check the whole project" ["", "", ""];
+    LookDeeper "build.look-deeper" Build "Look for deeper mistakes" ["", "", ""];
     NewTest "tests.new" Build "New test…" ["", "", ""];
     RunTests "tests.run-all" Build "Run all tests" ["", "", ""];
     RunTestsCovered "tests.run-covered" Build "Run all tests with coverage" ["", "", ""];

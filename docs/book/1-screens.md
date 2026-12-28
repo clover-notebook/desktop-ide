@@ -316,6 +316,16 @@ Only few rules are on at the start. **Project settings** has more by topic: mist
 
 ![Advice and its corrections](../pictures/advice.webp)
 
+### Deeper mistakes
+
+Some mistakes only happen on one way through a program: memory that is used after it was freed, but only without an argument, or a file that stays open after an error. **Build > Look for deeper mistakes** has the compiler follow every way through each source file, without running anything. It takes seconds for each file, so it only starts when you ask, and you can work meanwhile.
+
+Each mistake comes with the steps that lead to it, in their order. A click on a step goes to its line. The mistakes stay at their code while you edit. Once a file with such a mistake is saved, it is looked at again, so a repaired one goes away by itself. A comment with `NOLINT` on the line accepts one that you know better.
+
+![The steps that lead to memory being used after it was freed](../pictures/deeper-mistakes.webp)
+
+Clang does this for C and C++, GCC only for C and from version 13 on. When the chosen compiler can't, another one on the computer takes its place. Notebooks aren't looked through yet.
+
 ## Libraries
 
 Tick the libraries that you want and install them together. They are downloaded and built once, and then every program on your computer can use them: it only has to include the header, in every project and without one. The **+** on a card notes a library in the project, so that others get it too, and writes the include. When a program includes one that is missing, Run offers to get it.

@@ -18,6 +18,7 @@ mod compare;
 mod conflicts;
 mod coverage;
 mod debug;
+mod deeper;
 mod drawing;
 pub(crate) mod export;
 mod files;
@@ -243,6 +244,7 @@ pub struct Workbench {
     outlined: outline::Outlined,
     todo_panel: Entity<TodoPanel>,
     todos: todos::Todos,
+    deeper: deeper::Deeper,
     mapped: code_map::Mapped,
     shown_as_blocks: Option<blocks::Shown>,
     history: Entity<HistoryPanel>,
@@ -471,6 +473,7 @@ impl Workbench {
             outline,
             todo_panel,
             todos: Default::default(),
+            deeper: Default::default(),
             mapped: Default::default(),
             shown_as_blocks: None,
             hierarchy,

@@ -892,6 +892,11 @@ impl Document {
     }
 
     /// Marks what the compiler said in the code.
+    /// The text on the disk, as far as this window knows.
+    pub fn saved(&self) -> &Rope {
+        &self.saved
+    }
+
     pub fn set_problems(&mut self, problems: Vec<Diagnostic>, cx: &mut Context<Self>) {
         if self.problems.is_empty() && problems.is_empty() {
             return;

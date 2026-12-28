@@ -153,6 +153,11 @@ impl Workbench {
                 all.push(problem.clone());
             }
         }
+        for problem in self.deeper.problems() {
+            if !all.contains(problem) {
+                all.push(problem.clone());
+            }
+        }
         all.sort_by(|a, b| {
             let key = |problem: &Problem| (problem.line > 0, problem.severity);
             let place = |problem: &Problem| (problem.line, problem.column);
@@ -865,6 +870,9 @@ impl Workbench {
 
     /// What the status bar says about clangd, if there is something to say.
     pub(super) fn code_status(&self, cx: &App) -> Option<String> {
+        if let Some(words) = self.deeper.status() {
+            return Some(words);
+        }
         let code = self.code.read(cx);
         if let Some(survey) = code.survey() {
             return Some(format!("Checking {} of {}", survey.done, survey.total));
@@ -878,6 +886,9 @@ impl Workbench {
     }
 
     pub(super) fn explain_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.deeper.status().is_some() {
+            return self.explain_deeper(window, cx);
+        }
         if self.code.read(cx).survey().is_some() {
             let stop = cx.weak_entity();
             let stop = Answer::new("Stop the check", move |window, cx| {

@@ -1625,6 +1625,7 @@ dependencies = [
  "encoding_rs",
  "object 0.39.1",
  "serde",
+ "serde_json",
  "tempfile",
  "wasmparser",
  "windows-registry 0.101.0",

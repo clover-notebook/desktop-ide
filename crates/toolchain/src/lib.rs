@@ -2,6 +2,7 @@
 //! from the source files it needs and reading what the compiler says.
 
 pub mod advice;
+pub mod analysis;
 pub mod build;
 pub mod compiler;
 pub mod diagnostics;
