@@ -144,6 +144,10 @@ commands! {
 
     GitPanel "git.panel" Git "Changes" ["mod-shift-g", "ctrl-shift-g", "alt-0"];
     GitHubPanel "github.panel" Git "GitHub" ["", "", ""];
+    PullRequests "github.pulls" Git "Pull requests" ["", "", ""];
+    Issues "github.issues" Git "Issues" ["", "", ""];
+    NewPullRequest "github.new-pull" Git "New pull request…" ["", "", ""];
+    NewIssue "github.new-issue" Git "New issue…" ["", "", ""];
     Publish "github.publish" Git "Put this project on GitHub…" ["", "", ""];
     Commit "git.commit" Git "Commit" ["", "", "mod-k"];
     CommitAndPush "git.commit-and-push" Git "Commit and push" ["", "", "mod-alt-k"];

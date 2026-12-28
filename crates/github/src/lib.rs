@@ -4,4 +4,5 @@
 pub mod keeper;
 pub mod repositories;
 pub mod sign_in;
+pub mod topics;
 pub mod web;

@@ -25,10 +25,10 @@ pictures! {
 pictures! {
     icon "icons":
     "app-window" "archive" "archive-restore" "arrow-down" "arrow-down-to-dot" "arrow-left" "arrow-right" "arrow-up" "arrow-up-from-dot" "book-open" "boxes" "brain" "bug" "chart-line" "check" "chevron-down" "chevron-right" "chevron-up" "chevrons-down-up"
-    "circle-check" "circle-x" "clock" "cloud-download" "cloud-upload" "columns-2" "command" "copy" "database" "dot" "download" "ellipsis" "file" "file-braces"
-    "file-cog" "file-plus-corner" "file-text" "files" "flask-conical" "folder" "folder-git-2" "folder-open" "folder-plus" "gamepad-2" "gauge" "git-branch" "git-branch-plus" "git-commit-horizontal" "git-graph" "git-merge" "globe"
-    "graduation-cap" "hammer" "image" "info" "keyboard" "list-checks" "lock" "log-out" "maximize-2" "minus" "music" "notebook-text" "package" "palette" "panel-bottom"
-    "pause" "pencil" "picture-in-picture-2" "play" "plus" "redo-dot" "refresh-cw" "rotate-ccw" "rows-2" "save" "save-all" "scroll-text" "search" "settings"
+    "circle-check" "circle-dot" "circle-slash" "circle-x" "clock" "cloud-download" "cloud-upload" "columns-2" "command" "copy" "database" "dot" "download" "ellipsis" "external-link" "eye" "file" "file-braces"
+    "file-cog" "file-plus-corner" "file-text" "files" "flask-conical" "folder" "folder-git-2" "folder-open" "folder-plus" "gamepad-2" "gauge" "git-branch" "git-branch-plus" "git-commit-horizontal" "git-graph" "git-merge" "git-pull-request" "git-pull-request-closed" "git-pull-request-draft" "globe"
+    "graduation-cap" "hammer" "image" "info" "keyboard" "list-checks" "lock" "log-out" "maximize-2" "message-square" "minus" "music" "notebook-text" "package" "palette" "panel-bottom"
+    "pause" "pencil" "picture-in-picture-2" "play" "plus" "redo-dot" "refresh-cw" "reply" "rotate-ccw" "rows-2" "save" "save-all" "scroll-text" "search" "settings"
     "shield-alert" "shield-check" "sigma" "sparkles" "square" "square-terminal" "step-forward" "sun-moon" "tag" "trash" "triangle-alert"
     "type" "undo-2" "x" "zoom-in"
 }

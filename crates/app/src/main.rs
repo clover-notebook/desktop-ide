@@ -51,6 +51,7 @@ mod setup;
 mod sound;
 mod start_page;
 mod terminal_view;
+mod topics;
 mod updates;
 mod vim;
 mod widgets;

@@ -16,6 +16,7 @@ use crate::line_authors;
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
+use crate::topics;
 use crate::vim;
 use crate::widgets::{carried, column, command_button, file_icon, icon, icon_button, row, text};
 
@@ -55,6 +56,8 @@ impl Workbench {
             Some(Tab::Settings(view)) => view.clone().into_any_element(),
             Some(Tab::Libraries(view)) => view.clone().into_any_element(),
             Some(Tab::Comparison(view)) => view.clone().into_any_element(),
+            Some(Tab::Topics(view)) => view.clone().into_any_element(),
+            Some(Tab::Topic(view)) => view.clone().into_any_element(),
             Some(Tab::Commits(view)) => view.clone().into_any_element(),
             Some(Tab::Document(document)) => self.render_document(pane, document, cx),
         };
@@ -84,6 +87,8 @@ impl Workbench {
                 }
                 Tab::Comparison(comparison) => (comparison.read(cx).name(), false),
                 Tab::Commits(commits) => (commits.read(cx).name(), false),
+                Tab::Topics(topics) => (topics.read(cx).name().to_owned(), false),
+                Tab::Topic(page) => (page.read(cx).name(), page.read(cx).has_words(cx)),
                 Tab::Libraries(_) => ("Libraries".to_owned(), false),
                 Tab::Settings(_) => ("Settings".to_owned(), false),
             };
@@ -151,6 +156,11 @@ impl Workbench {
                 icon(sign, 14., look.muted).into_any_element()
             }
             Tab::Commits(_) => icon("git-graph", 14., look.muted).into_any_element(),
+            Tab::Topics(topics) => icon(topics.read(cx).icon(), 14., look.muted).into_any_element(),
+            Tab::Topic(page) => {
+                let page = page.read(cx);
+                topics::sign(page.kind, page.state(), 14., &look).into_any_element()
+            }
             Tab::Libraries(_) => icon("boxes", 14., look.muted).into_any_element(),
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
             _ => file_icon(&name, 15., cx),

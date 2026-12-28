@@ -97,6 +97,14 @@ Sign in once, pick a repository from a list, never handle an address. Changes, c
 
 Signing in happens on GitHub's page: the app shows a short code to type there. Those who can't do that use a key. A click downloads a repository and opens it. For someone else's, type its full name, such as `raysan5/raylib`. The first push of a project without a server makes a repository for it, private unless you say otherwise.
 
+Pull requests and issues of the open project have a tab each. Everybody can read the public ones. After signing in, people answer, review, merge and open new ones there.
+
+![A pull request with its conversation](../pictures/pull-request.webp)
+
+A click beside a changed line writes a remark. All remarks are sent together at the end of the review. The branch of a pull request opens with one button, to try it before it is merged.
+
+![Remarks between the changed lines](../pictures/pull-request-files.webp)
+
 ![Git panel with changes and history](../pictures/git.webp)
 
 The app already has this much of it: the branch, the changes, what is new in a file, and the commit.

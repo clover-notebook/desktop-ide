@@ -720,7 +720,8 @@ impl Workbench {
 
     fn remove_tab(&mut self, pane: usize, tab: usize, window: &mut Window, cx: &mut Context<Self>) {
         let tabs = &mut self.panes[pane];
-        if let Tab::Document(document) = tabs.tabs.remove(tab) {
+        let removed = tabs.tabs.remove(tab);
+        if let Tab::Document(document) = &removed {
             let document = document.read(cx);
             if !document.untitled {
                 self.closed.push(document.path.clone());
@@ -732,6 +733,9 @@ impl Workbench {
         if tabs.tabs.is_empty() && self.panes.len() > 1 {
             self.panes.remove(pane);
             self.pane = 0;
+        }
+        if let Tab::Topic(page) = &removed {
+            self.topic_closed(page, cx);
         }
         self.focus_editor(window, cx);
         self.save_session(cx);

@@ -5,9 +5,10 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
-use ureq::Body;
+use serde_json::{Value, json};
 use ureq::http::Response;
+use ureq::typestate::WithBody;
+use ureq::{Body, RequestBuilder};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
@@ -99,7 +100,7 @@ impl Server {
     pub fn get<T: DeserializeOwned>(&self, path: &str, key: Option<&Key>) -> Result<T, Problem> {
         let mut request = self
             .agent
-            .get(format!("{}{path}", self.api))
+            .get(self.at(path))
             .header("Accept", "application/vnd.github+json");
         if let Some(key) = key {
             request = request.header("Authorization", format!("Bearer {}", key.reveal()));
@@ -113,12 +114,76 @@ impl Server {
         key: &Key,
         body: &Value,
     ) -> Result<T, Problem> {
+        self.send(self.agent.post(self.at(path)), key, body)
+    }
+
+    pub(crate) fn put<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        key: &Key,
+        body: &Value,
+    ) -> Result<T, Problem> {
+        self.send(self.agent.put(self.at(path)), key, body)
+    }
+
+    pub(crate) fn patch<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        key: &Key,
+        body: &Value,
+    ) -> Result<T, Problem> {
+        self.send(self.agent.patch(self.at(path)), key, body)
+    }
+
+    pub(crate) fn delete(&self, path: &str, key: &Key) -> Result<(), Problem> {
         let request = self
             .agent
-            .post(format!("{}{path}", self.api))
+            .delete(self.at(path))
+            .header("Accept", "application/vnd.github+json")
+            .header("Authorization", format!("Bearer {}", key.reveal()));
+        read(request.call())
+    }
+
+    fn at(&self, path: &str) -> String {
+        format!("{}{path}", self.api)
+    }
+
+    fn send<T: DeserializeOwned>(
+        &self,
+        request: RequestBuilder<WithBody>,
+        key: &Key,
+        body: &Value,
+    ) -> Result<T, Problem> {
+        let request = request
             .header("Accept", "application/vnd.github+json")
             .header("Authorization", format!("Bearer {}", key.reveal()));
         read(request.send(body.to_string()))
+    }
+
+    /// The other way to ask GitHub, for the few things that only it can do.
+    pub(crate) fn graph<T: DeserializeOwned>(
+        &self,
+        key: &Key,
+        question: &str,
+        values: &Value,
+    ) -> Result<T, Problem> {
+        #[derive(Deserialize)]
+        struct Answer<T> {
+            data: Option<T>,
+            #[serde(default)]
+            errors: Vec<Refusal>,
+        }
+        #[derive(Deserialize)]
+        struct Refusal {
+            message: String,
+        }
+        let body = json!({ "query": question, "variables": values });
+        let answer: Answer<T> = self.post("/graphql", key, &body)?;
+        // It says that everything went well also when it didn't.
+        if let Some(refusal) = answer.errors.into_iter().next() {
+            return Err(Problem::Refused(refusal.message));
+        }
+        answer.data.ok_or(Problem::Missing)
     }
 
     /// Sends a form to the site itself, as signing in needs it.
@@ -157,7 +222,9 @@ fn read<T: DeserializeOwned>(answer: Result<Response<Body>, ureq::Error>) -> Res
         .is_some_and(|left| left == "0");
     let text = answer.body_mut().read_to_string().map_err(offline)?;
     if (200..300).contains(&status) {
-        return serde_json::from_str(&text)
+        // After a deletion there is nothing to say.
+        let text = if text.is_empty() { "null" } else { &text };
+        return serde_json::from_str(text)
             .map_err(|error| Problem::Refused(format!("something unexpected ({error})")));
     }
     Err(explain(status, is_used_up, &text))

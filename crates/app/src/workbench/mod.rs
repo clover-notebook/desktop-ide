@@ -18,6 +18,7 @@ mod problems;
 mod programs;
 mod run;
 mod tabs;
+mod topics;
 mod updates;
 mod vim;
 
@@ -60,6 +61,8 @@ use crate::session::Session;
 use crate::settings_view::SettingsView;
 use crate::start_page::{StartEvent, StartPage};
 use crate::terminal_view::TerminalView;
+use crate::topics::Topics;
+use crate::topics::page::TopicPage;
 use crate::vim::VimKeys;
 use crate::widgets::{column, row};
 use clover_cells::plan::Which;
@@ -84,13 +87,20 @@ pub enum Tab {
     Commits(Entity<Commits>),
     Settings(Entity<SettingsView>),
     Libraries(Entity<LibraryPage>),
+    Topics(Entity<Topics>),
+    Topic(Entity<TopicPage>),
 }
 
 impl Tab {
     fn document(&self) -> Option<&Entity<Document>> {
         match self {
             Self::Document(document) => Some(document),
-            Self::Comparison(_) | Self::Commits(_) | Self::Settings(_) | Self::Libraries(_) => None,
+            Self::Comparison(_)
+            | Self::Commits(_)
+            | Self::Settings(_)
+            | Self::Libraries(_)
+            | Self::Topics(_)
+            | Self::Topic(_) => None,
         }
     }
 }
@@ -173,6 +183,8 @@ pub struct Workbench {
     git_panel: Entity<GitPanel>,
     github: Entity<GitHub>,
     github_panel: Entity<GitHubPanel>,
+    /// Pages of pull requests and issues that are open or have words nobody sent.
+    topic_pages: Vec<Entity<TopicPage>>,
     /// Editors that show breakpoints.
     marked: HashSet<EntityId>,
     /// What changed since the last commit, for each open document.
@@ -201,7 +213,7 @@ impl Workbench {
         let session = Session::load(&Self::session_path());
         let (account, copies) = (session.github.clone(), session.copies.clone());
         let github = cx.new(|cx| GitHub::new(git.clone(), account, copies, cx));
-        let github_panel = cx.new(|cx| GitHubPanel::new(github.clone(), window, cx));
+        let github_panel = cx.new(|cx| GitHubPanel::new(github.clone(), git.clone(), window, cx));
         let debugger = cx.new(|_| {
             Debugger::new(
                 session.breakpoints.clone(),
@@ -319,6 +331,7 @@ impl Workbench {
             git_panel,
             github,
             github_panel,
+            topic_pages: Vec::new(),
             marked: HashSet::new(),
             changes: HashMap::new(),
             authors: HashMap::new(),
@@ -404,6 +417,9 @@ impl Workbench {
         let editor = document.and_then(|document| document.read(cx).editor().cloned());
         if let Some(Tab::Commits(commits)) = self.active_tab() {
             return window.focus(&commits.focus_handle(cx), cx);
+        }
+        if let Some(Tab::Topics(topics)) = self.active_tab() {
+            return window.focus(&topics.focus_handle(cx), cx);
         }
         match editor {
             Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
