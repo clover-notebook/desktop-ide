@@ -18,6 +18,7 @@ mod code_form;
 mod color_settings;
 mod commits;
 mod comparison;
+mod compiler_settings;
 mod debug_console;
 mod debug_marks;
 mod debug_panel;

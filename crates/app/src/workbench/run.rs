@@ -97,6 +97,8 @@ impl From<PathBuf> for Target {
 pub struct Runner {
     /// `None` while they are looked for.
     pub compilers: Option<Vec<Compiler>>,
+    /// The places from the settings that were looked at last.
+    own_compilers: Vec<String>,
     pub state: State,
     /// How far a build is, if anyone knows.
     pub progress: Option<String>,
@@ -218,8 +220,17 @@ pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> Path
 
 impl Workbench {
     pub(super) fn find_compilers(&mut self, cx: &mut Context<Self>) {
-        let work = cx.background_executor().spawn(async {
+        let own = settings(cx).build.own_compilers.clone();
+        self.runner.own_compilers.clone_from(&own);
+        let places_of_own = own.clone();
+        let work = cx.background_executor().spawn(async move {
             let mut found = compiler::find_all(&places::toolchain(), &places::safe_box());
+            let own: Vec<_> = places_of_own.into_iter().map(PathBuf::from).collect();
+            // The safe box stays the last.
+            let place = found.iter().position(|compiler| compiler.boxed);
+            let others = compiler::find_others(&found, &own);
+            let place = place.unwrap_or(found.len());
+            found.splice(place..place, others);
             // Without them, only programs that include one don't build.
             let headers = headers::unpack(&places::cache()).ok();
             for compiler in &mut found {
@@ -229,19 +240,30 @@ impl Workbench {
         });
         cx.spawn(async move |this, cx| {
             let found = work.await;
-            let _ = this.update(cx, |this, cx| this.use_compilers(found, cx));
+            let _ = this.update(cx, |this, cx| {
+                // Another search already started.
+                if this.runner.own_compilers == own {
+                    this.use_compilers(found, cx);
+                }
+            });
         })
         .detach();
     }
 
     fn use_compilers(&mut self, found: Vec<Compiler>, cx: &mut Context<Self>) {
         self.settings_view.update(cx, |view, cx| {
-            view.compilers = found.clone();
-            cx.notify();
+            view.set_compilers(found.clone(), cx);
         });
         self.runner.compilers = Some(found);
         self.set_up_code(cx);
         cx.notify();
+    }
+
+    /// Looks again after someone added or removed a place.
+    pub(super) fn follow_own_compilers(&mut self, cx: &mut Context<Self>) {
+        if self.runner.own_compilers != settings(cx).build.own_compilers {
+            self.find_compilers(cx);
+        }
     }
 
     pub(super) fn compiler(&self, cx: &App) -> Option<&Compiler> {

@@ -278,6 +278,7 @@ impl Workbench {
                     let path = document.read(cx).path.clone();
                     this.mark_problems(&path, cx);
                 }
+                this.follow_own_compilers(cx);
                 this.set_up_code(cx);
                 this.follow_all_changes(window, cx);
                 if cx.global::<Preferences>().unsaved.is_some() {

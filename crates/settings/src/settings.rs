@@ -109,6 +109,8 @@ pub struct Files {
 pub struct Build {
     /// The path of a compiler, or nothing for the best one found.
     pub compiler: String,
+    /// The places of compilers that the app doesn't find by itself.
+    pub own_compilers: Vec<String>,
     /// The setup window was shown, so it doesn't open by itself again.
     pub setup_done: bool,
     #[serde(flatten)]

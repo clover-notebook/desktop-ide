@@ -15,6 +15,7 @@ use gpui_kit::component::setting::{
 use gpui_kit::{prelude::*, *};
 
 use crate::color_settings::ColorSettings;
+use crate::compiler_settings::CompilerSettings;
 use crate::fonts::{self, CODE_FONTS};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{self, change, settings};
@@ -24,13 +25,14 @@ use crate::widgets::{column, heading, quiet_button, row, text};
 #[derive(Clone, Copy)]
 pub enum Page {
     Appearance,
+    Building = 3,
     Shortcuts = 5,
 }
 
 pub struct SettingsView {
     state: Entity<SettingsState>,
     colors: Entity<ColorSettings>,
-    pub compilers: Vec<Compiler>,
+    compilers: Entity<CompilerSettings>,
 }
 
 fn switch(
@@ -486,26 +488,13 @@ fn files() -> SettingPage {
     SettingPage::new("Files").groups([saving, start])
 }
 
-fn build(compilers: &[Compiler]) -> SettingPage {
-    let mut options: Vec<(SharedString, SharedString)> = vec![(
-        "".into(),
-        match compilers.first() {
-            Some(best) => format!("The best one: {}", best.name()).into(),
-            None => "The best one".into(),
-        },
-    )];
-    options.extend(compilers.iter().map(|compiler| {
-        let path = compiler.c.to_string_lossy().into_owned();
-        (path.into(), compiler.name().into())
-    }));
-    let compiler = SettingField::scrollable_dropdown(
-        options,
-        |cx| settings(cx).build.compiler.clone().into(),
-        |path: SharedString, cx| change(cx, |values| values.build.compiler = path.to_string()),
+fn build(compilers: Entity<CompilerSettings>) -> SettingPage {
+    let compiler = SettingGroup::new().title("Compiler").item(
+        SettingItem::render(move |_, _, _| compilers.clone())
+            .keywords(["compiler", "gcc", "clang"]),
     );
     let language = SettingGroup::new()
         .title("Language")
-        .item(item("Compiler", "", compiler.default_value("")))
         .item(choice(
             "Standard of C",
             "",
@@ -561,7 +550,7 @@ fn build(compilers: &[Compiler]) -> SettingPage {
         .item(list("Other compiler options", "", |values| {
             &mut values.build.options.extra
         }));
-    SettingPage::new("Building").groups([language, programs, more])
+    SettingPage::new("Building").groups([compiler, language, programs, more])
 }
 
 fn terminal() -> SettingPage {
@@ -652,8 +641,15 @@ impl SettingsView {
         Self {
             state: cx.new(|cx| SettingsState::new(window, cx)),
             colors: cx.new(|cx| ColorSettings::new(window, cx)),
-            compilers: Vec::new(),
+            compilers: cx.new(|cx| CompilerSettings::new(window, cx)),
         }
+    }
+
+    pub fn set_compilers(&mut self, found: Vec<Compiler>, cx: &mut Context<Self>) {
+        self.compilers.update(cx, |list, cx| {
+            list.found = found;
+            cx.notify();
+        });
     }
 
     pub fn show(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -691,7 +687,7 @@ impl Render for SettingsView {
                         appearance(self.colors.clone()),
                         editor(),
                         files(),
-                        build(&self.compilers),
+                        build(self.compilers.clone()),
                         terminal(),
                         shortcuts(),
                     ]),

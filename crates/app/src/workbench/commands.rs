@@ -608,7 +608,12 @@ impl Workbench {
         Some(text).filter(|text| !text.is_empty() && !text.contains('\n'))
     }
 
-    fn open_settings(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_settings(
+        &mut self,
+        page: Page,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.settings_view
             .update(cx, |view, cx| view.show(page, cx));
         for (pane, tabs) in self.panes.iter().enumerate() {

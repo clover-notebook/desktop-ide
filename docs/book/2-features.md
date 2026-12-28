@@ -22,6 +22,7 @@ The base has to be excellent, because everything stands on it.
 | Files panel: folders, drag and drop, changes made outside the app                                                           | W V   | done    |
 | Moving or renaming a file also changes the `#include` lines, the project file, CMake files and Makefiles that name it       | W C   | done    |
 | The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                                | W C N | in part |
+| Any other Clang or GCC of the computer, also several versions side by side                                                  | V C   | done    |
 | Run, stop, build, arguments, working folder, environment variables. It finds the source files a program needs               | W C   | done    |
 | **Run with checks**: stops at a mistake with memory or arithmetic and names the line                                        | W C   | done    |
 | Several programs in one project, each with its arguments, from the same `clover-project.json` as on the web                 | W C   | done    |
@@ -60,7 +61,7 @@ The base has to be excellent, because everything stands on it.
 | New test                                                                                 | C    |
 | Thousands more through vcpkg, from the same search                                       | V N  |
 | Open work from the web IDE                                                               | N    |
-| Use another compiler: Visual Studio, GCC, Apple's Clang, WSL                             | V C  |
+| The compiler of Visual Studio, and the one in WSL                                        | V C  |
 
 ## 0.3 Debugger
 

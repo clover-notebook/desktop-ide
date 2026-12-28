@@ -24,7 +24,7 @@ We leave out the programs of llvm-mingw under the GPL, such as BusyBox and Make,
 
 The installer is for one user and needs no administrator. An update replaces the app and its compiler, and removing it leaves your projects and settings.
 
-Its limit: ready-made C++ libraries that were built with Visual Studio don't fit it. Someone who needs those can pick Visual Studio's compiler in the settings, if it is installed.
+Its limit: ready-made C++ libraries that were built with Visual Studio don't fit it. Someone who needs those will be able to pick Visual Studio's compiler in a later version.
 
 ### macOS
 
@@ -42,6 +42,12 @@ The app is one file to drag into Applications, for Apple and Intel processors, f
 Both need a system from 2022 or newer with a 64-bit Intel or AMD processor.
 
 We planned to include our own compiler here too, and chose the one of the system for now. The headers that programs on Linux need are under the LGPL and the GPL, the second with an exception for programs that use them. None of that would touch what people build, but it isn't what "never GPL" promises. clangd, which completes and renames, is a package of its own: the `.deb` brings it, and without it the app says how to install it. The system's own compiler also gets its security updates and finds every library that is installed with the package manager.
+
+### Another compiler
+
+**Settings, Building** lists every Clang and GCC that the app finds, also older ones such as `gcc-12` beside the usual one. One that is somewhere else is added by the place of its program. The app asks it what it is and says why when it can't be used, for example because it makes programs for another processor. A click on the compiler in the status bar opens the list.
+
+![The compilers in the settings](../pictures/compilers.webp)
 
 ### Known traps, handled from the start
 

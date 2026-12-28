@@ -12,6 +12,7 @@ use super::run::State;
 use super::{Panel, Side, Workbench, is_on};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{Do, settings, shortcut};
+use crate::settings_view::Page;
 use crate::tour::{Spot, mark};
 use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
 
@@ -369,16 +370,16 @@ impl Workbench {
                 let is_ours =
                     by_tool.is_none() && matches!(document.language, "c" | "cpp" | "notebook");
                 let language = word(by_tool.unwrap_or(language).to_owned());
-                let language = match (is_ours, &self.folder) {
-                    (false, _) => language.into_any_element(),
-                    (true, folder) => row()
+                let language = match is_ours {
+                    false => language.into_any_element(),
+                    true => row()
                         .id("standard")
                         .role(Role::Button)
                         .aria_label("Standard of the language")
                         .child(language)
-                        .on_click(send(match folder {
-                            Some(_) => Command::ProjectSettings,
-                            None => Command::Settings,
+                        .on_click(cx.listener(|this, _, window, cx| match this.folder {
+                            Some(_) => this.project_settings(window, cx),
+                            None => this.open_settings(Page::Building, window, cx),
                         }))
                         .into_any_element(),
                 };
@@ -427,7 +428,9 @@ impl Workbench {
                     .gap(u(6.))
                     .child(icon("hammer", 12., look.muted))
                     .child(word(compiler))
-                    .on_click(send(Command::Settings)),
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_settings(Page::Building, window, cx);
+                    })),
             )
             .children(state.map(|words| text(words, 12., color)))
             .children(reading)

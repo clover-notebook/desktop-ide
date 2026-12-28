@@ -1,9 +1,11 @@
 //! Finds the compiler: the one that comes with the app first, then the ones
 //! installed on the computer.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
@@ -122,15 +124,8 @@ impl Compiler {
 pub fn find_all(included: &Path, safe_box: &Path) -> Vec<Compiler> {
     let mut found: Vec<Compiler> = Vec::new();
     let own = included.join("bin");
-    let folders = env::var_os("PATH")
-        .map(|path| env::split_paths(&path).collect::<Vec<_>>())
-        .unwrap_or_default();
-    let places = std::iter::once((own, true)).chain(
-        folders
-            .into_iter()
-            .chain(usual_folders())
-            .map(|folder| (folder, false)),
-    );
+    let others = folders().into_iter().map(|folder| (folder, false));
+    let places = std::iter::once((own, true)).chain(others);
     for (folder, included) in places {
         for (c, cpp) in [("clang", "clang++"), ("gcc", "g++")] {
             let (c, cpp) = (folder.join(file(c)), folder.join(file(cpp)));
@@ -153,6 +148,122 @@ pub fn find_all(included: &Path, safe_box: &Path) -> Vec<Compiler> {
     found
 }
 
+/// The compilers whose names have a version, such as `gcc-12`, and those whose places
+/// someone gave. `known` are the ones that `find_all` found.
+pub fn find_others(known: &[Compiler], own: &[PathBuf]) -> Vec<Compiler> {
+    let mut found: Vec<Compiler> = Vec::new();
+    let is_new = |found: &[Compiler], c: &Path| {
+        let mut all = known.iter().chain(found);
+        !all.any(|compiler| same_file(&compiler.c, c))
+    };
+    for (c, cpp) in folders().iter().flat_map(|folder| versioned(folder)) {
+        if is_new(&found, &c)
+            && let Some(compiler) = ask(c, cpp, false)
+        {
+            found.push(compiler);
+        }
+    }
+    found.sort_by_key(|compiler| (compiler.family == Family::Gcc, Reverse(compiler.major)));
+    for path in own {
+        if let Ok(compiler) = at(path)
+            && is_new(&found, &compiler.c)
+        {
+            found.push(compiler);
+        }
+    }
+    found
+}
+
+/// The compilers in a folder that are called like `clang-17` or `gcc-12`.
+fn versioned(folder: &Path) -> Vec<(PathBuf, PathBuf)> {
+    let names = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut names: Vec<_> = names
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| {
+            let name = name.strip_suffix(env::consts::EXE_SUFFIX).unwrap_or(name);
+            let version = name
+                .strip_prefix("clang-")
+                .or_else(|| name.strip_prefix("gcc-"));
+            version.is_some_and(|version| {
+                version.starts_with(|first: char| first.is_ascii_digit())
+                    && version.chars().all(|it| it.is_ascii_digit() || it == '.')
+            })
+        })
+        .collect();
+    names.sort();
+    let pairs = names.iter().filter_map(|name| pair(&folder.join(name)));
+    pairs.collect()
+}
+
+/// The compilers of C and C++ that belong together, by the place of one of them.
+fn pair(path: &Path) -> Option<(PathBuf, PathBuf)> {
+    let name = path.file_name()?.to_str()?;
+    let end = env::consts::EXE_SUFFIX;
+    let name = name.strip_suffix(end).unwrap_or(name);
+    let (c, cpp) = [("clang", "clang++"), ("gcc", "g++"), ("cc", "c++")]
+        .into_iter()
+        .find_map(|(c, cpp)| {
+            // The longer name first, because it can contain the other.
+            if name.contains(cpp) {
+                Some((name.replacen(cpp, c, 1), name.to_owned()))
+            } else if name.contains(c) {
+                Some((name.to_owned(), name.replacen(c, cpp, 1)))
+            } else {
+                None
+            }
+        })?;
+    let place = |name: String| path.with_file_name(format!("{name}{end}"));
+    let (c, cpp) = (place(c), place(cpp));
+    (c.is_file() && cpp.is_file()).then_some((c, cpp))
+}
+
+/// The compiler at a place that someone gave, or why it can't be used.
+pub fn at(path: &Path) -> Result<Compiler, String> {
+    let shown = path.display();
+    if !path.is_absolute() {
+        return Err("Write the whole path of the compiler.".to_owned());
+    }
+    // Windows shows names without their ending.
+    let path = match path.is_file() {
+        true => path.to_owned(),
+        false => path.with_file_name(file(
+            &path.file_name().unwrap_or_default().to_string_lossy(),
+        )),
+    };
+    if !path.is_file() {
+        return Err(format!("There is no program {shown}."));
+    }
+    let (c, cpp) = pair(&path).ok_or_else(|| {
+        format!("{shown} is not a compiler that Clover Notebook knows. It needs Clang or GCC, with the ones for C and C++ side by side, such as gcc and g++.")
+    })?;
+    let compiler = ask(c, cpp, false).ok_or_else(|| {
+        format!("{shown} doesn't answer like Clang or GCC. The compiler of Visual Studio can't be used yet.")
+    })?;
+    if !makes_programs_for_here(&compiler) {
+        return Err(format!(
+            "{shown} makes programs for {}, which can't run on this computer.",
+            compiler.target
+        ));
+    }
+    Ok(compiler)
+}
+
+fn makes_programs_for_here(compiler: &Compiler) -> bool {
+    let mut parts = compiler.target.split('-');
+    let processor = parts.next().unwrap_or_default();
+    let fits = match env::consts::ARCH {
+        "x86_64" => matches!(
+            processor,
+            "x86_64" | "amd64" | "i386" | "i486" | "i586" | "i686"
+        ),
+        // Windows and macOS there also run programs for the others.
+        "aarch64" if cfg!(target_os = "linux") => matches!(processor, "aarch64" | "arm64"),
+        _ => true,
+    };
+    let has_system = !parts.any(|part| matches!(part, "none" | "elf" | "eabi"));
+    fits && has_system && compiler.for_windows == cfg!(windows)
+}
+
 fn find_box(folder: &Path) -> Option<Compiler> {
     let program = folder.join(file("clover-box"));
     if !program.is_file() {
@@ -170,6 +281,11 @@ fn find_box(folder: &Path) -> Option<Compiler> {
 
 fn file(name: &str) -> String {
     format!("{name}{}", env::consts::EXE_SUFFIX)
+}
+
+fn folders() -> Vec<PathBuf> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    env::split_paths(&path).chain(usual_folders()).collect()
 }
 
 /// Programs opened from the desktop often get a shorter `PATH` than a terminal.
@@ -296,6 +412,47 @@ mod tests {
         );
         assert!(read("clang version 19.1.0\nTarget: x86_64-pc-windows-msvc").is_none());
         assert!(read("something else").is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn finds_compilers_with_a_version_and_those_that_someone_chose() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let place = |name: &str| folder.path().join(name);
+        let make = |name: &str, says: &str| {
+            fs::write(place(name), format!("#!/bin/sh\necho '{says}'\n")).unwrap();
+            fs::set_permissions(place(name), fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let here = format!("gcc version 12.2.0\nTarget: {}-any-os", env::consts::ARCH);
+        for name in ["gcc-12", "g++-12", "gcc-ar-12", "clang-17", "clang-tidy-17"] {
+            make(name, &here);
+        }
+        // Without its C++ half, clang-17 is of no use.
+        let pairs = versioned(folder.path());
+        assert_eq!(pairs, [(place("gcc-12"), place("g++-12"))]);
+
+        let chosen = at(&place("g++-12")).unwrap();
+        assert_eq!((chosen.c.clone(), chosen.major), (place("gcc-12"), 12));
+        let found = find_others(&[], &[place("gcc-12"), place("missing")]);
+        assert!(found.iter().any(|compiler| compiler.c == place("gcc-12")));
+        assert!(!find_others(std::slice::from_ref(&chosen), &[place("gcc-12")]).contains(&chosen));
+
+        for name in ["arm-none-eabi-gcc", "arm-none-eabi-g++"] {
+            make(name, "gcc version 13.2.1\nTarget: arm-none-eabi");
+        }
+        make("x86-gcc", "hello");
+        make("x86-g++", "hello");
+        for (name, reason) in [
+            ("arm-none-eabi-gcc", "can't run on this computer"),
+            ("x86-gcc", "doesn't answer"),
+            ("clang-tidy-17", "is not a compiler"),
+            ("tcc-1", "no program"),
+        ] {
+            let said = at(&place(name)).unwrap_err();
+            assert!(said.contains(reason), "{name}: {said}");
+        }
+        assert!(at(Path::new("gcc")).is_err());
     }
 
     #[test]
