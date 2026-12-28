@@ -76,7 +76,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.name }}
-      - run: sudo apt-get update && sudo apt-get install -y $FOR_THE_WINDOW mesa-vulkan-drivers clangd lldb
+      # The font is for Japanese letters in a printed file.
+      - run: sudo apt-get update && sudo apt-get install -y $FOR_THE_WINDOW mesa-vulkan-drivers clangd lldb fonts-wqy-zenhei
       - name: Make the safe box
         if: matrix.name == 'parts'
         run: |
