@@ -1283,6 +1283,22 @@ impl CompletionProvider for Helper {
     }
 }
 
+/// Someone asks with the keyboard. This counts whatever the mouse may show.
+struct IsAsked;
+
+impl Global for IsAsked {}
+
+/// Shows beside the cursor what the mouse would show there.
+pub fn explain_at_cursor(editor: &Entity<EditorState>, window: &mut Window, cx: &mut App) {
+    cx.set_global(IsAsked);
+    editor.update(cx, |editor, cx| editor.show_hover(window, cx));
+    cx.remove_global::<IsAsked>();
+}
+
+fn may_explain(cx: &App) -> bool {
+    cx.has_global::<IsAsked>() || settings(cx).editor.hover_info
+}
+
 impl HoverProvider for Helper {
     fn hover(
         &self,
@@ -1291,12 +1307,10 @@ impl HoverProvider for Helper {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<anyhow::Result<Option<Hover>>> {
-        if debug_marks::is_beside_code(cx) {
+        if debug_marks::is_beside_code(cx) && !cx.has_global::<IsAsked>() {
             return Task::ready(Ok(None));
         }
-        if let Some(comment) =
-            comments::shown(text, offset).filter(|_| settings(cx).editor.hover_info)
-        {
+        if let Some(comment) = comments::shown(text, offset).filter(|_| may_explain(cx)) {
             return Task::ready(Ok(Some(comment)));
         }
         let value = self.value_at(text, offset, cx);
@@ -1344,7 +1358,7 @@ impl Helper {
         offset: usize,
         cx: &mut App,
     ) -> Task<anyhow::Result<Option<Hover>>> {
-        if !settings(cx).editor.hover_info {
+        if !may_explain(cx) {
             return Task::ready(Ok(None));
         }
         let Some(asked) = self.at(text, offset, cx) else {

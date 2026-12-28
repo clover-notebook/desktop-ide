@@ -191,7 +191,7 @@ impl HoverProvider for BuildHelper {
         cx: &mut App,
     ) -> Task<anyhow::Result<Option<Hover>>> {
         let question = self.question(text, offset, cx);
-        let Some(question) = question.filter(|_| settings(cx).editor.hover_info) else {
+        let Some(question) = question.filter(|_| super::may_explain(cx)) else {
             return Task::ready(Ok(None));
         };
         cx.background_executor().spawn(async move {

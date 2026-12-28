@@ -12,6 +12,7 @@ use super::refactoring::Change;
 use super::run::Goal;
 use super::{Panel, Side, Tab, Workbench};
 use crate::ask::{self, tell};
+use crate::code::explain_at_cursor;
 use crate::edits;
 use crate::look::{look, u, zoom};
 use crate::pages::Shown;
@@ -77,6 +78,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(Complete),
                 Some(ShowParameters),
+                Some(Explain),
                 Some(Rename),
                 Some(ShowFixes),
                 Some(Format),
@@ -750,6 +752,15 @@ impl Workbench {
                 if let Some(document) = self.active_document() {
                     let document = document.downgrade();
                     self.hints.update(cx, |hints, cx| hints.ask(&document, cx));
+                }
+            }
+            Command::Explain => {
+                self.focus_editor(window, cx);
+                let editor = self
+                    .active_document()
+                    .and_then(|document| document.read(cx).editor_in_use(cx));
+                if let Some(editor) = editor {
+                    explain_at_cursor(&editor, window, cx);
                 }
             }
             Command::Format => self.format_code(window, cx),

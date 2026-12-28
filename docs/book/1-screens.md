@@ -198,7 +198,7 @@ The map never guesses. Where several functions have a name and the text doesn't 
 
 - The comment gets the form of the others in the file, such as `///` or `\param`.
 - After `@` or `\`, the commands of Doxygen are offered.
-- With the mouse over a comment or a name, you see it as a formatted text.
+- With the mouse over a comment or a name, you see it as a formatted text. **Edit > Explain the name at the cursor** (F1) shows it without the mouse.
 
 ## Snippets
 
