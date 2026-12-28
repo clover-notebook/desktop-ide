@@ -185,6 +185,8 @@ fn a_program_can_ask_and_wait() {
     running.wait_for("twice 42");
     assert!(running.ending().is_success());
     assert!(!running.terminal.is_running());
+    // Nobody reads it anymore, so it can be a shortcut of the window.
+    assert!(!running.terminal.press("enter", None, Modifiers::default()));
 }
 
 #[test]

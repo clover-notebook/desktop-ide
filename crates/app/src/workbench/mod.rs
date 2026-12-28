@@ -806,6 +806,13 @@ impl Render for Workbench {
         let zoom = zoom(cx);
         let side = self.side.filter(|_| !self.focus_mode);
         let panel = self.panel.filter(|_| !self.focus_mode);
+        // A hidden terminal gets no keys, and then no shortcut works.
+        let is_hidden = panel != Some(Panel::Terminal);
+        let has_focus =
+            |terminal: &Entity<TerminalView>| terminal.focus_handle(cx).is_focused(window);
+        if is_hidden && self.terminals.iter().any(has_focus) {
+            cx.defer_in(window, |this, window, cx| this.focus_editor(window, cx));
+        }
         let side_width = self.session.sidebar_width.unwrap_or(248.) * zoom;
         let panel_height = self.session.panel_height.unwrap_or(240.) * zoom;
 

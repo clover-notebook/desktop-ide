@@ -321,6 +321,10 @@ impl Terminal {
 
     /// Returns whether the key meant something.
     pub fn press(&self, key: &str, typed: Option<&str>, modifiers: Modifiers) -> bool {
+        // The keys go to the window again once nobody reads them here.
+        if !self.is_running() {
+            return false;
+        }
         let application_cursor = lock(&self.term).mode().contains(TermMode::APP_CURSOR);
         let Some(bytes) = keys::encode(key, typed, modifiers, application_cursor) else {
             return false;

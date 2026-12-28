@@ -637,7 +637,13 @@ impl Render for TerminalView {
         );
         column()
             .id("terminal")
-            .key_context("Terminal")
+            // Nothing reads the keys anymore once the program has ended, so all shortcuts
+            // belong to the window again.
+            .key_context(if self.is_running() {
+                "Terminal"
+            } else {
+                "Ended"
+            })
             .role(Role::Terminal)
             .aria_label(self.title.clone())
             .track_focus(&self.focus)
