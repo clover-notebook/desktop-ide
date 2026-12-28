@@ -23,6 +23,7 @@ use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
+use super::libraries::{headers_of_project, libraries_of};
 use super::run::{Goal, NOT_BOXED, Plan, State, output_folder, profiler_for};
 use crate::ask::{failed, tell};
 use crate::document::Document;
@@ -257,7 +258,7 @@ impl Workbench {
                 .entry(name.to_owned())
                 .or_insert(value.to_owned());
         }
-        let library_ids = self.libraries_of(&project, &plan.folder, &cells.source, cx)?;
+        let library_ids = libraries_of(&project)?;
         let is_known = self.folder.as_ref() == Some(&plan.folder);
         let work = Work {
             source: cells.source.clone(),
@@ -275,6 +276,7 @@ impl Workbench {
         let folder = plan.folder.clone();
         let program = Including {
             main: work.source.clone(),
+            folders: headers_of_project(&options, &plan.folder),
             others: match &work.listed {
                 Some(files) => Others::Known(files.clone()),
                 None if work.is_untitled => Others::Nothing,

@@ -28,6 +28,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::checks::Checking;
 use super::coverage::Recording;
+use super::libraries::{headers_of_project, libraries_of};
 use super::profiler::Measuring;
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
@@ -620,10 +621,11 @@ impl Workbench {
             (_, true) => Others::Known(self.files.clone()),
             _ => Others::In(folder.clone()),
         };
-        let libraries = match self.libraries_of(&project, &plan.folder, &source, cx) {
+        let libraries = match libraries_of(&project) {
             Ok(ids) => self.libraries.update(cx, |libraries, cx| {
                 let program = Including {
                     main: source,
+                    folders: headers_of_project(&options, &plan.folder),
                     others,
                 };
                 libraries.prepare(ids, Some(program), &compiler, stop.clone(), cx)

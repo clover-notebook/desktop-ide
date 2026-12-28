@@ -53,6 +53,8 @@ The base has to be excellent, because everything stands on it.
 | Projects of other build tools, through their list of commands (`compile_commands.json`)                                     | V C   | done    |
 | **Popular libraries with one button**, with an example and documentation for each                                           | N     | done    |
 | Your own libraries, from a folder, a ZIP file or GitHub                                                                     | W     | done    |
+| Several libraries at once, ready for every project                                                                          | N     | done    |
+| Libraries and downloaded tools in a folder of your choice, on any disk                                                      | N     | done    |
 
 ## 0.2 Projects and libraries
 

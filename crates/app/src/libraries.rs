@@ -2,22 +2,24 @@
 //! are being downloaded or built now.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
-use clover_libraries::own::{From, Own, OwnShelf};
+use clover_cmake::own as tools;
+use clover_libraries::own::{From, Own, OwnShelf, Program};
 use clover_libraries::recipe::{self, Recipe};
 use clover_libraries::{Named, Problem, Shelf, Watch};
 use clover_toolchain::build::Outcome;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::options::Ready;
-use clover_workspace::files;
+use clover_workspace::{files, relocate};
 use gpui_kit::{prelude::*, *};
 
-use crate::places;
+use crate::preferences::{Preferences, change, settings};
+use crate::{builder, places};
 
 /// How often the window shows how far it is.
 const TICK: Duration = Duration::from_millis(100);
@@ -27,9 +29,11 @@ struct Job {
     watch: Arc<Watch>,
 }
 
-/// Its code says which libraries of the person it needs.
+/// Its code says which libraries it needs.
 pub struct Including {
     pub main: String,
+    /// Where the project looks for headers itself.
+    pub folders: Vec<PathBuf>,
     pub others: Others,
 }
 
@@ -60,6 +64,11 @@ pub struct OwnChanged;
 
 impl EventEmitter<OwnChanged> for Libraries {}
 
+/// All downloads are in another folder now.
+pub struct Moved;
+
+impl EventEmitter<Moved> for Libraries {}
+
 pub struct Libraries {
     shelf: Shelf,
     own_shelf: OwnShelf,
@@ -68,6 +77,8 @@ pub struct Libraries {
     own: Vec<Own>,
     /// Those that didn't compile when someone needed them, by their names.
     broken: HashMap<String, Vec<Diagnostic>>,
+    /// How far the downloads are on their way to another folder, in percent.
+    moving: Option<Arc<AtomicU8>>,
 }
 
 impl Job {
@@ -100,12 +111,13 @@ pub struct Progress {
 impl Libraries {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let mut libraries = Self {
-            shelf: Shelf::new(places::cache().join("libraries")),
+            shelf: Shelf::new(places::downloads().join(places::LIBRARIES)),
             own_shelf: OwnShelf::new(&places::data(), &places::cache()),
             jobs: Vec::new(),
             here: HashSet::new(),
             own: Vec::new(),
             broken: HashMap::new(),
+            moving: None,
         };
         libraries.look();
         libraries.look_at_own(cx);
@@ -225,7 +237,7 @@ impl Libraries {
     fn start(&mut self, ids: Vec<String>, watch: &Arc<Watch>, cx: &mut Context<Self>) {
         let watch = watch.clone();
         self.jobs.push(Job { ids, watch });
-        if self.jobs.len() == 1 {
+        if self.jobs.len() == 1 && self.moving.is_none() {
             Self::tick(cx);
         }
         cx.notify();
@@ -256,8 +268,8 @@ impl Libraries {
         own.chain(others).collect()
     }
 
-    /// Downloads and builds what is missing of these libraries, and of those of the person
-    /// that a program includes. If it doesn't work, the answer is what to say instead of a
+    /// Downloads and builds what is missing of these libraries, and builds the others on
+    /// this computer that a program includes. If it doesn't work, the answer is what to say instead of a
     /// build.
     pub fn prepare(
         &mut self,
@@ -269,7 +281,7 @@ impl Libraries {
     ) -> Task<Result<Vec<Ready>, Outcome>> {
         let known: Vec<&str> = ids.iter().map(String::as_str).collect();
         let ready = self.shelf.ready(&known, compiler);
-        let program = program.filter(|_| !self.own.is_empty());
+        let program = program.filter(|_| !self.own.is_empty() || !self.here.is_empty());
         if let (Some(ready), None) = (&ready, &program) {
             return Task::ready(Ok(ready.clone()));
         }
@@ -285,11 +297,21 @@ impl Libraries {
         let (compiler, watched) = (compiler.clone(), watch.clone());
         let work = cx.background_executor().spawn(async move {
             let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-            let Some(Including { main, others }) = program else {
+            let Some(Including {
+                main,
+                folders,
+                others,
+            }) = program
+            else {
                 return Ok((shelf.prepare(&ids, &compiler, &watched)?, None));
             };
             let files = others.list()?;
-            let made = own_shelf.prepare(&main, &files, &ids, &shelf, &compiler, &watched)?;
+            let program = Program {
+                main: &main,
+                files: &files,
+                folders: &folders,
+            };
+            let made = own_shelf.prepare(&program, &ids, &shelf, &compiler, &watched)?;
             Ok((made.ready, Some((made.failures, own_shelf.all()?))))
         });
         cx.spawn(async move |this, cx| {
@@ -310,13 +332,50 @@ impl Libraries {
         })
     }
 
+    /// Downloads and builds several, one after the other, so that every program can use
+    /// them. One that doesn't work says why and leaves the others alone.
+    pub fn install(
+        &mut self,
+        recipes: Vec<&'static Recipe>,
+        compiler: &Compiler,
+        cx: &mut Context<Self>,
+    ) -> Task<Vec<(&'static Recipe, Result<(), Problem>)>> {
+        let mut jobs = Vec::new();
+        for recipe in recipes {
+            if self.progress(&recipe.id).is_none() {
+                let watch = Arc::new(Watch::default());
+                self.start(vec![recipe.id.clone()], &watch, cx);
+                jobs.push((recipe, watch));
+            }
+        }
+        let (shelf, compiler) = (self.shelf.clone(), compiler.clone());
+        cx.spawn(async move |this, cx| {
+            let mut results = Vec::new();
+            for (recipe, watch) in jobs {
+                let (shelf, compiler) = (shelf.clone(), compiler.clone());
+                let watched = watch.clone();
+                let work = cx.background_executor().spawn(async move {
+                    if watched.is_stopped() {
+                        return Err(Problem::Stopped);
+                    }
+                    let made = shelf.prepare(&[&recipe.id], &compiler, &watched);
+                    made.map(drop)
+                });
+                let result = work.await;
+                let _ = this.update(cx, |this, cx| this.end(&watch, cx));
+                results.push((recipe, result));
+            }
+            results
+        })
+    }
+
     fn tick(cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(TICK).await;
                 let goes_on = this.update(cx, |this, cx| {
                     cx.notify();
-                    !this.jobs.is_empty()
+                    !this.jobs.is_empty() || this.moving.is_some()
                 });
                 if !goes_on.unwrap_or(false) {
                     break;
@@ -324,6 +383,96 @@ impl Libraries {
             }
         })
         .detach();
+    }
+
+    /// How far the downloads are on their way, in percent.
+    pub fn moving(&self) -> Option<u8> {
+        let percent = self.moving.as_ref()?;
+        Some(percent.load(Ordering::Relaxed))
+    }
+
+    /// Keeps all downloads in another folder, or in the usual one, and takes along what
+    /// is there. The old files go away only once everything works without them.
+    pub fn move_downloads(
+        &mut self,
+        chosen: Option<&Path>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), String>> {
+        let old = places::downloads();
+        let new = chosen.map_or_else(places::cache, places::downloads_in);
+        // The usual folder has no name in the settings, so that it can differ elsewhere.
+        let setting = if new == places::cache() {
+            Some(String::new())
+        } else {
+            new.to_str().map(str::to_owned)
+        };
+        let Some(setting) = setting else {
+            return Task::ready(Err("The name of this folder has letters that can't be saved in the settings. Choose another one.".to_owned()));
+        };
+        if self.moving.is_some() || new == old {
+            return Task::ready(Ok(()));
+        }
+        if places::is_ours(&new) && new != places::cache() {
+            return Task::ready(Err(
+                "This folder belongs to the downloads themselves. Choose one outside of it."
+                    .to_owned(),
+            ));
+        }
+        let percent = Arc::new(AtomicU8::new(0));
+        self.moving = Some(percent.clone());
+        if self.jobs.is_empty() {
+            Self::tick(cx);
+        }
+        cx.notify();
+        let shelf = self.shelf.clone();
+        let (from, to) = (old.clone(), new.clone());
+        let work = cx.background_executor().spawn(async move {
+            let mut folders = Vec::new();
+            shelf.move_to(to.join(places::LIBRARIES), || {
+                let versions = shelf.versions().into_iter();
+                folders.extend(versions.map(|it| Path::new(places::LIBRARIES).join(it)));
+                let tools = tools::kept(&from.join(places::TOOLS)).into_iter();
+                folders.extend(tools.map(|it| Path::new(places::TOOLS).join(it)));
+                relocate::copy_folders(&from, &to, &folders, |now| {
+                    percent.store(now, Ordering::Relaxed);
+                })
+            })?;
+            Ok::<_, std::io::Error>(folders)
+        });
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
+            let is_saved = cx.update(|cx| {
+                if result.is_ok() {
+                    places::set_downloads(&setting);
+                    builder::forget_tools();
+                    change(cx, |values| values.build.downloads.clone_from(&setting));
+                }
+                let _ = this.update(cx, |this, cx| {
+                    this.moving = None;
+                    this.look();
+                    if result.is_ok() {
+                        cx.emit(Moved);
+                    }
+                    cx.notify();
+                });
+                settings(cx).build.downloads == setting
+                    && cx.global::<Preferences>().unsaved.is_none()
+            });
+            let folders = result.map_err(|error| {
+                format!("The downloads stay where they are, because {} can't take them: {error}", new.display())
+            })?;
+            if !is_saved {
+                // After a restart, the app would look for them in the old folder.
+                return Ok(());
+            }
+            let folder = old.clone();
+            let work = cx
+                .background_executor()
+                .spawn(async move { relocate::remove_folders(&folder, &folders) });
+            work.await.map_err(|error| {
+                format!("Everything is in the new folder now, but some old files in {} are still there: {error}", old.display())
+            })
+        })
     }
 
     pub fn progress(&self, id: &str) -> Option<Progress> {
@@ -353,7 +502,8 @@ impl Libraries {
 
     /// For the status bar, such as "Building raylib, 40 %".
     pub fn status(&self) -> Option<String> {
-        let job = self.jobs.first()?;
+        let is_going_on = |job: &&Job| job.watch.library().is_some();
+        let job = self.jobs.iter().find(is_going_on)?;
         let name = job.watch.library()?.name;
         let act = match job.watch.is_building() {
             true => "Building",

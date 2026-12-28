@@ -60,15 +60,17 @@ We planned to include our own compiler here too, and chose the one of the system
 
 Today even CLion asks you to [set up vcpkg and edit the CMake file yourself](https://www.jetbrains.com/help/clion/package-management.html). Ours works like this:
 
-1. You press **Add to project**.
+1. You press **Install**, or tick several and install them together.
 2. The app downloads the library from its official place, always in the same version, and checks its fingerprint.
 3. It builds it with your compiler. This happens once and takes from a second to a minute.
-4. It notes the library in `clover-project.json`, adds the include and offers an example.
+4. Every program on the computer can use it now, as soon as it includes its header. **+** notes it in `clover-project.json` too and adds the include.
 5. **Remove from the project** takes it out again, and the bin deletes it from the computer.
 
-If a program includes a library that isn't there yet, **Run** says so and offers the same button. A file outside of a project can use every library that is on the computer.
+If a program includes a library that isn't there yet, **Run** says so and offers to get it and to note it in the project. A header of the project with the same name always wins.
 
-The project notes the version, so it builds the same on another computer. A library is downloaded once, then works offline.
+A noted library has its version beside it, so the project builds the same on another computer. A library is downloaded once, then works offline.
+
+Libraries can take a lot of space, so they and the downloaded tools can be in any folder on any disk. When someone chooses another one, the app copies everything there first, switches, and only then deletes the old files. If the disk is full, all stays as it was.
 
 We planned to build them on our own servers and send them ready-made. Building them on your computer turned out better: each fits exactly your compiler, nobody has to trust files of ours, and nothing stops working if we do.
 

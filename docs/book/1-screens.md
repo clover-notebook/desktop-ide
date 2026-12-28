@@ -242,15 +242,19 @@ Only few rules are on at the start. **Project settings** has more by topic: mist
 
 ## Libraries
 
-One button per library. It downloads and builds it, notes it in the project and adds the include. When a program includes one that is missing, Run offers the same button.
+Tick the libraries that you want and install them together. They are downloaded and built once, and then every program on your computer can use them: it only has to include the header, in every project and without one. The **+** on a card notes a library in the project, so that others get it too, and writes the include. When a program includes one that is missing, Run offers to get it.
 
-![Libraries](../pictures/libraries.webp)
+![Two libraries are chosen, and three are ready to use](../pictures/libraries.webp)
 
 Under **Your libraries** are those that you add yourself: a folder with your own code, a ZIP file, or a repository of GitHub by its name. There is nothing to set up. A program uses one as soon as it includes its header, and the card says what is wrong when one can't be built.
 
 ![Your own libraries, one with a mistake](../pictures/own-libraries.webp)
 
 ![A game made with raylib, running beside its code](../pictures/raylib.webp)
+
+**Settings > Building > Downloads** says where libraries, CMake and Ninja are kept. Choose a folder on any disk, and what is there already moves along. The app makes a folder of its own in it, so nothing of yours gets mixed in.
+
+![Downloads on another disk](../pictures/downloads.webp)
 
 ## Notebook in a project
 

@@ -79,7 +79,7 @@ use crate::github_panel::GitHubPanel;
 use crate::hierarchy::Hierarchy;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
-use crate::libraries::{Libraries, OwnChanged};
+use crate::libraries::{Libraries, Moved, OwnChanged};
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
 use crate::look::{c, look, zoom};
@@ -289,8 +289,8 @@ impl Workbench {
         let history = cx.new(|_| HistoryPanel::default());
         let tests = cx.new(|_| TestsPanel::default());
         let start_page = cx.new(StartPage::new);
-        let settings_view = cx.new(|cx| SettingsView::new(window, cx));
         let libraries = cx.new(Libraries::new);
+        let settings_view = cx.new(|cx| SettingsView::new(libraries.clone(), window, cx));
         let library_page = cx.new(|cx| LibraryPage::new(libraries.clone(), window, cx));
         let session = Session::load(&Self::session_path());
         let (account, copies) = (session.github.clone(), session.copies.clone());
@@ -363,6 +363,11 @@ impl Workbench {
             cx.observe(&libraries, |_, _, cx| cx.notify()),
             cx.subscribe(&libraries, |this, _, _: &OwnChanged, cx| {
                 this.set_up_code(cx)
+            }),
+            cx.subscribe(&libraries, |this, _, _: &Moved, cx| {
+                this.set_up_code(cx);
+                this.builder
+                    .update(cx, |builder, cx| builder.read_again(cx));
             }),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {

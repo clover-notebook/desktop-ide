@@ -74,9 +74,8 @@ impl Measuring {
             Some(self.root.join(inside.ok()?))
         };
         let is_own = |path: &Path| {
-            let is_ours = |path: PathBuf| {
-                !is_of_others(&path, &self.root) && !path.starts_with(places::cache())
-            };
+            let is_ours =
+                |path: PathBuf| !is_of_others(&path, &self.root) && !places::is_ours(&path);
             self.step_named(path).is_some() || place(path).is_some_and(is_ours)
         };
         let Some(mut profile) = self.profiler.read(&is_own)? else {

@@ -1,6 +1,7 @@
 //! Where the app keeps its own files. None of them is in the user's projects.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
 /// Settings, sessions, history and recovery.
 pub fn data() -> PathBuf {
@@ -28,6 +29,44 @@ pub fn cache() -> PathBuf {
     } else {
         folder("XDG_CACHE_HOME", ".cache").join("clover-notebook")
     }
+}
+
+/// The folder that the person chose for downloads.
+static CHOSEN: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+pub const LIBRARIES: &str = "libraries";
+pub const TOOLS: &str = "tools";
+/// The folders in the one for downloads.
+const SHELVES: [&str; 2] = [LIBRARIES, TOOLS];
+
+/// The folder of the app in one that the person chose, so that ours and theirs never mix.
+pub fn downloads_in(chosen: &Path) -> PathBuf {
+    let name = "Clover Notebook";
+    if chosen.file_name().is_some_and(|last| last == name) {
+        chosen.to_owned()
+    } else {
+        chosen.join(name)
+    }
+}
+
+/// Libraries and tools that all projects share. They can be large, so people can keep
+/// them on another disk.
+pub fn downloads() -> PathBuf {
+    let chosen = CHOSEN.read().expect("no thread fails").clone();
+    chosen.unwrap_or_else(cache)
+}
+
+/// Uses another folder from now on, or the usual one. It moves nothing.
+pub fn set_downloads(folder: &str) {
+    // Another path would mean something else in each folder that the app starts in.
+    let folder = Some(PathBuf::from(folder)).filter(|folder| folder.is_absolute());
+    *CHOSEN.write().expect("no thread fails") = folder;
+}
+
+/// Whether a file belongs to the app or to a library, and not to a project.
+pub fn is_ours(path: &Path) -> bool {
+    let ours = SHELVES.map(|name| downloads().join(name));
+    path.starts_with(cache()) || ours.iter().any(|folder| path.starts_with(folder))
 }
 
 pub fn home() -> PathBuf {

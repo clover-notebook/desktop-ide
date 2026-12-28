@@ -12,7 +12,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock, TryLockError};
 use std::time::Duration;
 
 use clover_toolchain::compiler::Compiler;
@@ -175,7 +175,8 @@ impl Watch {
 /// Where the app keeps libraries, for all projects.
 #[derive(Clone, Debug)]
 pub struct Shelf {
-    folder: PathBuf,
+    /// It can move to another disk while the app runs.
+    folder: Arc<RwLock<PathBuf>>,
     /// Only one library is made at a time. Someone may ask for the same twice.
     turn: Arc<Mutex<()>>,
 }
@@ -183,15 +184,50 @@ pub struct Shelf {
 impl Shelf {
     pub fn new(folder: impl Into<PathBuf>) -> Self {
         Self {
-            folder: folder.into(),
+            folder: Arc::new(RwLock::new(folder.into())),
             turn: Arc::default(),
         }
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.folder.read().expect("no thread fails").clone()
+    }
+
+    /// Every version of every library that is there, by the path in the folder. Nothing
+    /// else in this folder is ours.
+    pub fn versions(&self) -> Vec<PathBuf> {
+        let folder = self.folder();
+        let mut all = Vec::new();
+        for recipe in recipe::all() {
+            let Ok(versions) = std::fs::read_dir(folder.join(&recipe.id)) else {
+                continue;
+            };
+            let folders = versions.flatten().filter(|entry| entry.path().is_dir());
+            all.extend(folders.map(|entry| Path::new(&recipe.id).join(entry.file_name())));
+        }
+        all
+    }
+
+    /// Goes on in another folder once `bring` has put everything there. No library is
+    /// made meanwhile.
+    pub fn move_to<E>(
+        &self,
+        folder: PathBuf,
+        bring: impl FnOnce() -> Result<(), E>,
+    ) -> Result<(), E> {
+        let turn = self.turn(&Watch::default());
+        let result = bring();
+        if result.is_ok() {
+            *self.folder.write().expect("no thread fails") = folder;
+        }
+        drop(turn);
+        result
     }
 
     /// A new fingerprint gets a new folder, so that nothing old is mixed in.
     fn place(&self, recipe: &Recipe) -> PathBuf {
         let mark = recipe.source.fingerprint.get(..12).unwrap_or_default();
-        self.folder
+        self.folder()
             .join(&recipe.id)
             .join(format!("{}-{mark}", recipe.version))
     }
@@ -260,7 +296,7 @@ impl Shelf {
     /// Frees the space of a library. Projects that use it get it again when they
     /// are built.
     pub fn remove(&self, recipe: &Recipe) -> io::Result<()> {
-        let folder = self.folder.join(&recipe.id);
+        let folder = self.folder().join(&recipe.id);
         if folder.is_dir() {
             std::fs::remove_dir_all(folder)?;
         }
@@ -281,4 +317,32 @@ fn job<'a>(recipe: &'a Recipe, files: &'a Path, place: &'a Path) -> Job<'a> {
 /// One path in the system's own way of writing.
 fn joined(folder: &Path, inner: &str) -> PathBuf {
     folder.join(inner).components().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn goes_on_in_another_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let (old, new) = (root.path().join("old"), root.path().join("new"));
+        let recipe = &recipe::all()[0];
+        let shelf = Shelf::new(&old);
+        std::fs::create_dir_all(shelf.files(recipe)).unwrap();
+        std::fs::create_dir_all(old.join("photos/2027")).unwrap();
+        let versions = shelf.versions();
+        assert_eq!(versions.len(), 1, "photos aren't a library: {versions:?}");
+        let place = new.join(&versions[0]).join("files");
+
+        // The jobs that go on in the background have a copy of it.
+        let copy = shelf.clone();
+        shelf.move_to(new.clone(), || Err("disk full")).unwrap_err();
+        assert!(copy.has(recipe) && copy.files(recipe).starts_with(&old));
+        shelf
+            .move_to(new, || std::fs::create_dir_all(&place))
+            .unwrap();
+        assert_eq!(copy.files(recipe), place);
+        assert!(copy.has(recipe));
+    }
 }

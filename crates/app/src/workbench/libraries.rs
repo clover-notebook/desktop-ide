@@ -1,15 +1,17 @@
 //! Adding libraries to the project, and which of them a program uses.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use clover_libraries::Problem;
 use clover_libraries::recipe::{self, Recipe};
 use clover_project::Project;
-use clover_project::includes::{included, insertion};
+use clover_project::includes::insertion;
 use clover_toolchain::build::Outcome;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
+use clover_toolchain::options::Options;
 use gpui_kit::{prelude::*, *};
 
 use super::run::{Goal, Target};
@@ -17,6 +19,8 @@ use super::{Tab, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::edits::Edit;
 use crate::library_page::{LibraryEvent, LibraryPage};
+
+const NO_COMPILER: &str = "Libraries are built for a compiler, and there is none on this computer yet. Run a program first: Clover Notebook then says how to get one.";
 
 impl Workbench {
     /// Brings the page to the front, with only the libraries that fit some words.
@@ -75,6 +79,9 @@ impl Workbench {
     ) {
         match event {
             LibraryEvent::Add(library) => self.add_library(library, None, window, cx),
+            LibraryEvent::Install(libraries) => {
+                self.install_libraries(libraries.clone(), window, cx);
+            }
             LibraryEvent::Remove(library) => {
                 if self.change_libraries(library, false, window, cx) {
                     self.set_up_code(cx);
@@ -98,6 +105,36 @@ impl Workbench {
         }
     }
 
+    /// Gets libraries for every project of this computer.
+    fn install_libraries(
+        &mut self,
+        chosen: Vec<&'static Recipe>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(compiler) = self.compiler(cx).cloned() else {
+            return failed(NO_COMPILER, window, cx);
+        };
+        let work = self
+            .libraries
+            .update(cx, |libraries, cx| libraries.install(chosen, &compiler, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            let results = work.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.set_up_code(cx);
+                let (words, problems) = tell_results(&results);
+                if let Some(words) = words {
+                    tell(words, window, cx);
+                }
+                for problem in problems {
+                    failed(problem, window, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// Gets a library and notes it in the open project, if there is one. Then it runs
     /// the program that lacked it.
     fn add_library(
@@ -108,8 +145,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(compiler) = self.compiler(cx).cloned() else {
-            let words = "Libraries are built for a compiler, and there is none on this computer yet. Run a program first: Clover Notebook then says how to get one.";
-            return failed(words, window, cx);
+            return failed(NO_COMPILER, window, cx);
         };
         let folder = self.folder.clone().filter(|folder| {
             // A program from elsewhere has nothing to do with the project.
@@ -237,33 +273,6 @@ impl Workbench {
         tell(words, window, cx);
     }
 
-    /// The libraries of a program. A file outside of the open folder can use every one
-    /// that is on this computer, if it includes it.
-    pub(super) fn libraries_of(
-        &self,
-        project: &Project,
-        folder: &Path,
-        source: &str,
-        cx: &App,
-    ) -> Result<Vec<String>, String> {
-        let mut ids: Vec<String> = project.libraries.keys().cloned().collect();
-        if let Some(unknown) = ids.iter().find(|id| recipe::find(id).is_none()) {
-            return Err(format!(
-                "The project uses the library “{unknown}”, which this version of Clover Notebook doesn't know. A newer one may."
-            ));
-        }
-        if self.folder.as_deref() != Some(folder) {
-            let libraries = self.libraries.read(cx);
-            let used = included(source).filter_map(recipe::with_header);
-            for library in used.filter(|library| libraries.has(&library.id)) {
-                if !ids.contains(&library.id) {
-                    ids.push(library.id.clone());
-                }
-            }
-        }
-        Ok(ids)
-    }
-
     /// A build failed because a header is missing. If it is one of a library that we
     /// have, one button gets it.
     pub(super) fn offer_library(
@@ -332,6 +341,50 @@ impl Workbench {
     }
 }
 
+/// What to say after some were installed, and about those that didn't work.
+fn tell_results(
+    results: &[(&'static Recipe, Result<(), Problem>)],
+) -> (Option<String>, Vec<String>) {
+    let good = results.iter().filter(|(_, result)| result.is_ok());
+    let good: Vec<_> = good.map(|(recipe, _)| *recipe).collect();
+    let words = match good.as_slice() {
+        [] => None,
+        [one] => Some(format!(
+            "Every program can use {} now. Write {} to use it.",
+            one.name,
+            one.include_line()
+        )),
+        several => Some(format!(
+            "Every program can use these {} libraries now, as soon as it includes them.",
+            several.len()
+        )),
+    };
+    let problems = results.iter().filter_map(|(recipe, result)| match result {
+        Ok(()) | Err(Problem::Stopped) => None,
+        // It says the name itself.
+        Err(problem @ Problem::System(_)) => Some(problem.to_string()),
+        Err(problem) => Some(format!("{} can't be used yet. {problem}", recipe.name)),
+    });
+    (words, problems.collect())
+}
+
+/// The libraries that a project names. The code says which others it needs.
+pub(super) fn libraries_of(project: &Project) -> Result<Vec<String>, String> {
+    let ids: Vec<String> = project.libraries.keys().cloned().collect();
+    match ids.iter().find(|id| recipe::find(id).is_none()) {
+        Some(unknown) => Err(format!(
+            "The project uses the library “{unknown}”, which this version of Clover Notebook doesn't know. A newer one may."
+        )),
+        None => Ok(ids),
+    }
+}
+
+/// Where a project looks for headers itself.
+pub(super) fn headers_of_project(options: &Options, folder: &Path) -> Vec<PathBuf> {
+    let folders = options.include_folders.iter();
+    folders.map(|inner| folder.join(inner)).collect()
+}
+
 /// The header that a compiler didn't find, from its message.
 fn missing_header(message: &str) -> Option<&str> {
     // GCC, then Clang
@@ -346,6 +399,17 @@ mod tests {
     use core::prelude::v1::test;
 
     use super::*;
+
+    #[test]
+    fn tells_what_was_installed() {
+        let (one, other) = (&recipe::all()[0], &recipe::all()[1]);
+        let results = [(one, Ok(())), (other, Err(Problem::Gone))];
+        let (words, problems) = tell_results(&results);
+        assert!(words.unwrap().contains(one.include_line()));
+        assert!(problems[0].starts_with(&other.name), "{problems:?}");
+        let (words, problems) = tell_results(&[(one, Err(Problem::Stopped))]);
+        assert_eq!((words, problems), (None, Vec::new()));
+    }
 
     #[test]
     fn finds_the_missing_header() {

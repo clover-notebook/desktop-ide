@@ -27,6 +27,7 @@ mod debug_marks;
 mod debug_panel;
 mod debugger;
 mod document;
+mod download_settings;
 mod edits;
 mod explorer;
 mod fonts;

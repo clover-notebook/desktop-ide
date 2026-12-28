@@ -94,9 +94,8 @@ impl Recording {
         };
         let is_cell = |path: &Path| self.cells.as_ref().is_some_and(|cells| cells.owns(path));
         let is_wanted = |path: &Path| {
-            let is_own = |path: PathBuf| {
-                !is_of_others(&path, &self.root) && !path.starts_with(places::cache())
-            };
+            let is_own =
+                |path: PathBuf| !is_of_others(&path, &self.root) && !places::is_ours(&path);
             // GCC also names texts that we put around the cells, which are no files.
             is_cell(path) || (path.is_file() && place(path).is_some_and(is_own))
         };
