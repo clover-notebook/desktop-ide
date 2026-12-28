@@ -255,6 +255,35 @@ mod tests {
 
     use super::{glass, highlight};
 
+    /// While a dialog opens over an element, the mouse leaves it in the middle of a
+    /// picture. If that decides whether the element has a place, GPUI ends the app.
+    #[test]
+    fn the_mouse_only_decides_what_can_be_seen() {
+        let mut folders = vec![std::path::PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src"
+        ))];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                for (place, _) in text.match_indices("hover(") {
+                    let rest = &text[place..];
+                    let style = &rest[..rest.find('\n').unwrap_or(rest.len())];
+                    let moves = ["hidden", "flex", "block", "grid"]
+                        .map(|name| [format!(".{name}()"), format!("::{name})")])
+                        .concat();
+                    let is_fine = !moves.iter().any(|name| style.contains(name));
+                    assert!(is_fine, "{}: {style}", path.display());
+                }
+            }
+        }
+    }
+
     #[test]
     fn glass_keeps_its_color_and_the_amount_of_it() {
         for (hue, tint) in [(0., 0), (0.42, 65), (1., 100)] {

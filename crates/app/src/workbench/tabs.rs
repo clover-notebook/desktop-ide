@@ -209,19 +209,27 @@ impl Workbench {
             .hover(move |style| style.bg(hover))
             .map(|button| {
                 if dirty {
-                    // A dot for unsaved text, which turns into the cross.
+                    // A dot for unsaved text, which turns into the cross. Both keep
+                    // their place: the window toolkit ends the app when the mouse
+                    // decides whether something has one.
                     button
+                        .relative()
                         .child(
                             div()
                                 .size(u(8.))
                                 .rounded_full()
                                 .bg(c(look.soft))
-                                .group_hover("close", |style| style.hidden()),
+                                .group_hover("close", |style| style.invisible()),
                         )
                         .child(
                             div()
-                                .hidden()
-                                .group_hover("close", |style| style.flex())
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .invisible()
+                                .group_hover("close", |style| style.visible())
                                 .child(icon("x", 13., look.fg)),
                         )
                 } else {
