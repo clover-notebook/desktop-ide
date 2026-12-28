@@ -137,6 +137,8 @@ pub struct Ready {
     pub links: Vec<String>,
     /// It brings a `main` for programs without one, such as tests.
     pub has_main: bool,
+    /// Another one means that its files changed, so programs with it are compiled again.
+    pub version: String,
 }
 
 impl Options {

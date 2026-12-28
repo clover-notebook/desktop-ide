@@ -166,6 +166,11 @@ pub struct Build {
     /// GNU C++17.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub flags: Vec<String>,
+    /// For the files in C and for those in C++, if they aren't the usual ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub c_standard: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpp_standard: Option<String>,
     /// Headers in C that don't say so, which programs in C++ have to know.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub c_linkage: Vec<String>,

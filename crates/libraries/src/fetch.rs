@@ -74,14 +74,20 @@ fn archive(agent: &Agent, source: &Source, watch: &Watch) -> Result<Files, Probl
         }
     };
     let on_bytes = |read| watch.downloaded(read, source.size);
-    let take = |body: &mut dyn Read| unpack(body, source);
+    let is_wanted = |name: &str| any_fits(&source.keep, name) && !any_fits(&source.leave_out, name);
+    let take = |body: &mut dyn Read| unpack(body, MOST_BYTES, is_wanted);
     let stop = watch.stopping();
     Ok(clover_web::download(agent, &address, stop, on_bytes, take)?)
 }
 
-fn unpack(reader: impl Read, source: &Source) -> io::Result<Files> {
+/// The wanted files of an archive, without the folder around everything.
+pub fn unpack(
+    reader: impl Read,
+    most_bytes: u64,
+    is_wanted: impl Fn(&str) -> bool,
+) -> io::Result<Files> {
     let mut files = Files::new();
-    let mut left = MOST_BYTES;
+    let mut left = most_bytes;
     for entry in tar::Archive::new(GzDecoder::new(reader)).entries()? {
         let mut entry = entry?;
         // Links could lead out of the folder, and no library here needs one.
@@ -91,7 +97,7 @@ fn unpack(reader: impl Read, source: &Source) -> io::Result<Files> {
         let Some(name) = inner_name(&entry.path()?) else {
             continue;
         };
-        if !any_fits(&source.keep, &name) || any_fits(&source.leave_out, &name) {
+        if !is_wanted(&name) {
             continue;
         }
         left = left

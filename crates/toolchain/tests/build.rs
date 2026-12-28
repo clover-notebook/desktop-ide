@@ -309,6 +309,7 @@ fn uses_libraries_and_the_main_of_one() {
                 archive: Some(object),
                 links: Vec::new(),
                 has_main: true,
+                version: String::new(),
             }],
             ..Options::default()
         };

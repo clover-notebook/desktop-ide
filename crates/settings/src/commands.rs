@@ -99,6 +99,7 @@ commands! {
     ToggleTerminal "view.terminal" View "Terminal panel" ["ctrl-`", "ctrl-`", "alt-f12"];
     History "view.history" View "History of the file" ["", "", ""];
     Libraries "view.libraries" View "Libraries" ["", "", ""];
+    AddLibrary "libraries.add-own" View "Add your own library…" ["", "", ""];
     NewTerminal "view.new-terminal" View "New terminal" ["ctrl-shift-`", "ctrl-shift-`", ""];
     TerminalWindow "view.terminal-window" View "Terminal in its own window" ["", "", ""];
     Problems "view.problems" View "Problems" ["mod-shift-m", "mod-shift-m", "alt-6"];

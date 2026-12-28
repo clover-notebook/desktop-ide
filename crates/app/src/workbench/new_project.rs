@@ -106,7 +106,7 @@ impl Workbench {
         let first = recipe::find(ids.first()?)?;
         let stop = Arc::new(AtomicBool::new(false));
         let work = self.libraries.update(cx, |libraries, cx| {
-            libraries.prepare(ids, &compiler, stop, cx)
+            libraries.prepare(ids, None, &compiler, stop, cx)
         });
         cx.spawn(async move |this, cx| {
             if work.await.is_ok() {

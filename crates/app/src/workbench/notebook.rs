@@ -23,6 +23,7 @@ use super::Workbench;
 use super::run::{Goal, NOT_BOXED, Plan, State, output_folder};
 use crate::ask::{failed, tell};
 use crate::document::Document;
+use crate::libraries::{Including, Others};
 use crate::notebook::{NotebookView, messages, set_options};
 use crate::preferences::settings;
 use crate::terminal_view::took;
@@ -249,8 +250,16 @@ impl Workbench {
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, turns) = (stop.clone(), self.runner.turns.clone());
         let folder = plan.folder.clone();
+        let program = Including {
+            main: work.source.clone(),
+            others: match &work.listed {
+                Some(files) => Others::Known(files.clone()),
+                None if work.is_untitled => Others::Nothing,
+                None => Others::In(folder.clone()),
+            },
+        };
         let libraries = self.libraries.update(cx, |libraries, cx| {
-            libraries.prepare(library_ids, &compiler, stop.clone(), cx)
+            libraries.prepare(library_ids, Some(program), &compiler, stop.clone(), cx)
         });
         let started = Instant::now();
         let work = cx.background_executor().spawn(async move {

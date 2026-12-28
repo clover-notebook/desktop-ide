@@ -1,9 +1,11 @@
-//! Reads the few archives that `own.rs` downloads. They were compared with a fingerprint
-//! before, so this only has to know the usual form and says no to everything else.
+//! Reads ZIP archives of the usual form, without passwords and up to 4 GB, and says no to
+//! everything else.
 
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 
+use flate2::Compression;
 use flate2::read::DeflateDecoder;
+use flate2::write::DeflateEncoder;
 
 const END: &[u8] = b"PK\x05\x06";
 const ENTRY: &[u8] = b"PK\x01\x02";
@@ -14,12 +16,15 @@ const DEFLATED: usize = 8;
 /// The files for which `wanted` has an answer, with this answer.
 pub fn unzip<T>(
     archive: &[u8],
-    wanted: impl Fn(&str) -> Option<T>,
+    wanted: impl FnMut(&str) -> Option<T>,
 ) -> io::Result<Vec<(T, Vec<u8>)>> {
     unpack(archive, wanted).ok_or_else(|| io::Error::other("the archive is damaged"))
 }
 
-fn unpack<T>(archive: &[u8], wanted: impl Fn(&str) -> Option<T>) -> Option<Vec<(T, Vec<u8>)>> {
+fn unpack<T>(
+    archive: &[u8],
+    mut wanted: impl FnMut(&str) -> Option<T>,
+) -> Option<Vec<(T, Vec<u8>)>> {
     // The list of all files is at the end, and says where each of them starts.
     let end = archive.windows(4).rposition(|bytes| bytes == END)?;
     let end = &archive[end..];
@@ -29,8 +34,9 @@ fn unpack<T>(archive: &[u8], wanted: impl Fn(&str) -> Option<T>) -> Option<Vec<(
     for _ in 0..count {
         let entry = list.strip_prefix(ENTRY).map(|_| list)?;
         let name_end = 46 + number(entry, 28, 2)?;
-        let name = std::str::from_utf8(entry.get(46..name_end)?).ok()?;
-        if let Some(answer) = wanted(name).filter(|_| !name.ends_with('/')) {
+        // Old programs write other letters in an alphabet that nobody notes down.
+        let name = String::from_utf8_lossy(entry.get(46..name_end)?);
+        if let Some(answer) = wanted(&name).filter(|_| !name.ends_with('/')) {
             found.push((answer, contents(archive, entry)?));
         }
         list = entry.get(name_end + number(entry, 30, 2)? + number(entry, 32, 2)?..)?;
@@ -62,33 +68,31 @@ fn number(bytes: &[u8], at: usize, length: usize) -> Option<usize> {
     Some(bytes.fold(0, |all, byte| all << 8 | usize::from(*byte)))
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-    use flate2::{Compression, write::DeflateEncoder};
-    use std::io::Write;
-
-    /// An archive of these files, packed as Python does it.
-    pub fn zip(files: &[(&str, &str)]) -> Vec<u8> {
-        let (mut all, mut list) = (Vec::new(), Vec::new());
-        for (name, text) in files {
-            let mut packer = DeflateEncoder::new(Vec::new(), Compression::default());
-            packer.write_all(text.as_bytes()).unwrap();
-            let packed = packer.finish().unwrap();
-            let start = (all.len() as u32).to_le_bytes();
-            let mut middle = vec![20, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-            middle.extend((packed.len() as u32).to_le_bytes());
-            middle.extend((text.len() as u32).to_le_bytes());
-            middle.extend((name.len() as u16).to_le_bytes());
-            middle.extend([0, 0]);
-            all.extend([FILE, &middle, name.as_bytes(), &packed].concat());
-            list.extend([ENTRY, &[20, 3], &middle, &[0; 10], &start, name.as_bytes()].concat());
-        }
-        let count = (files.len() as u16).to_le_bytes();
-        let (size, start) = (list.len() as u32, all.len() as u32);
-        let places = [size.to_le_bytes(), start.to_le_bytes()].concat();
-        [&all, &list, END, &[0; 4], &count, &count, &places, &[0; 2]].concat()
+/// An archive of these files, for tests.
+pub fn zip(files: &[(&str, &str)]) -> Vec<u8> {
+    let (mut all, mut list) = (Vec::new(), Vec::new());
+    for (name, text) in files {
+        let mut packer = DeflateEncoder::new(Vec::new(), Compression::default());
+        packer.write_all(text.as_bytes()).expect("memory takes all");
+        let packed = packer.finish().expect("memory takes all");
+        let start = (all.len() as u32).to_le_bytes();
+        let mut middle = vec![20, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        middle.extend((packed.len() as u32).to_le_bytes());
+        middle.extend((text.len() as u32).to_le_bytes());
+        middle.extend((name.len() as u16).to_le_bytes());
+        middle.extend([0, 0]);
+        all.extend([FILE, &middle, name.as_bytes(), &packed].concat());
+        list.extend([ENTRY, &[20, 3], &middle, &[0; 10], &start, name.as_bytes()].concat());
     }
+    let count = (files.len() as u16).to_le_bytes();
+    let (size, start) = (list.len() as u32, all.len() as u32);
+    let places = [size.to_le_bytes(), start.to_le_bytes()].concat();
+    [&all, &list, END, &[0; 4], &count, &count, &places, &[0; 2]].concat()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
     #[test]
     fn unpacks_only_what_is_wanted() {

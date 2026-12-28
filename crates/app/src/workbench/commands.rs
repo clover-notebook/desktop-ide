@@ -85,6 +85,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(ToggleSidebar),
                 Some(History),
                 Some(Libraries),
+                Some(AddLibrary),
                 Some(ToggleTerminal),
                 Some(Problems),
                 Some(NewTerminal),
@@ -415,6 +416,7 @@ impl Workbench {
             }
             Command::History => self.show_side(Side::History, cx),
             Command::Libraries => self.open_libraries(None, window, cx),
+            Command::AddLibrary => self.ask_for_own_library(window, cx),
             Command::NewTerminal => self.new_terminal(window, cx),
             Command::TerminalWindow => self.move_terminals(window, cx),
             Command::ShowPage => self.toggle_page(Shown::Page, window, cx),

@@ -27,6 +27,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let page = self.library_page.clone();
+        self.libraries.update(cx, |it, cx| it.look_at_own(cx));
         if let Some(words) = words {
             page.update(cx, |page, cx| page.find(words, window, cx));
         }
@@ -93,6 +94,7 @@ impl Workbench {
                 let extension = if *is_cpp { "cpp" } else { "c" };
                 self.new_untitled(extension, source, window, cx);
             }
+            LibraryEvent::Own(act) => self.on_own_library(act, window, cx),
         }
     }
 
@@ -116,7 +118,7 @@ impl Workbench {
         });
         let work = self.libraries.update(cx, |libraries, cx| {
             let stop = Arc::new(AtomicBool::new(false));
-            libraries.prepare(vec![library.id.clone()], &compiler, stop, cx)
+            libraries.prepare(vec![library.id.clone()], None, &compiler, stop, cx)
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
@@ -137,7 +139,11 @@ impl Workbench {
                 this.set_up_code(cx);
                 match then {
                     Some((target, goal)) => this.run_target(target, goal, window, cx),
-                    None if is_same => this.include_library(library, window, cx),
+                    None if is_same => {
+                        let name = &library.name;
+                        let line = library.include_line();
+                        this.include_library(name, line, library.is_cpp(), window, cx);
+                    }
                     None => {}
                 }
                 cx.notify();
@@ -178,25 +184,28 @@ impl Workbench {
     }
 
     /// Writes the `#include` line into the file that someone worked in last.
-    fn include_library(&mut self, library: &Recipe, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn include_library(
+        &mut self,
+        library: &str,
+        line: &str,
+        is_cpp: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let document = self.last_document.as_ref().and_then(WeakEntity::upgrade);
         let fits = |document: &Entity<crate::document::Document>| {
             let document = document.read(cx);
             let language = language::of_source(&document.path);
             document.editor().is_some()
-                && match library.is_cpp() {
+                && match is_cpp {
                     true => language == Some(Language::Cpp),
                     false => language.is_some(),
                 }
         };
         let is_open = |document: &Entity<_>| self.documents().contains(document);
         let document = document.filter(|document| is_open(document) && fits(document));
-        let line = library.include_line();
         let Some(document) = document else {
-            let words = format!(
-                "{} is in this project now. Write {line} to use it.",
-                library.name
-            );
+            let words = format!("{library} can be used now. Write {line} to use it.");
             return tell(words, window, cx);
         };
         let mut is_new = false;
@@ -220,11 +229,8 @@ impl Workbench {
         });
         let name = document.read(cx).name();
         let words = match is_new {
-            true => format!(
-                "{} is in this project now, and {name} includes it.",
-                library.name
-            ),
-            false => format!("{} is in this project now.", library.name),
+            true => format!("{library} can be used now, and {name} includes it."),
+            false => format!("{library} can be used now. {name} includes it already."),
         };
         tell(words, window, cx);
     }
@@ -268,7 +274,12 @@ impl Workbench {
     ) {
         let errors = problems.iter().filter(|it| it.severity == Severity::Error);
         let missing = errors.filter_map(|problem| missing_header(&problem.message));
-        let Some(library) = missing.filter_map(recipe::with_header).next() else {
+        let missing: Vec<&str> = missing.collect();
+        if self.explain_own_library(&missing, window, cx) {
+            return;
+        }
+        let known = missing.into_iter().filter_map(recipe::with_header);
+        let Some(library) = known.into_iter().next() else {
             return;
         };
         let is_in_project = self

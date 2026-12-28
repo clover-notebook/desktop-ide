@@ -101,6 +101,12 @@ To add one, write its folder, let `cargo run -p clover-libraries --example note 
 CLOVER_LIBRARIES=name cargo test -p clover-libraries --test every_library -- --ignored --nocapture
 ```
 
+**How the libraries of the person work:** `own/read.rs` in `crates/libraries` works out from the files what a library is, by the rules of `src/userLibraries/read.ts` in the web IDE. Change both together. `own/mod.rs` keeps the list in the data folder and finds the libraries whose headers a project includes. One that can't be built doesn't stop a program unless its header is missing, and then `workbench/own_libraries.rs` shows the mistakes of the library. `Ready::version` makes programs compile again when a header of a library changed, because compilers don't name such headers. This tries real ones from GitHub:
+
+```sh
+cargo test -p clover-libraries --test own -- --ignored --nocapture
+```
+
 **How the safe box works:** `clover-box` takes the options of Clang and gives them to Clang and LLD, which are WebAssembly too and run in Wasmtime. So for `crates/toolchain` it is one more `Compiler`, with `boxed` set, and every test of real builds also runs in it. `scripts/safe-box.sh` fills its folder, from fixed versions, and `support/` has what is linked into each program. The web IDE has the same compiler and libraries: update both together. Set `CLOVER_SAFE_BOX` to the folder to try or test it.
 
 ```sh

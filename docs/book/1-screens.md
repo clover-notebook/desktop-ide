@@ -71,6 +71,10 @@ One button per library. It downloads and builds it, notes it in the project and 
 
 ![Libraries](../pictures/libraries.webp)
 
+Under **Your libraries** are those that you add yourself: a folder with your own code, a ZIP file, or a repository of GitHub by its name. There is nothing to set up. A program uses one as soon as it includes its header, and the card says what is wrong when one can't be built.
+
+![Your own libraries, one with a mistake](../pictures/own-libraries.webp)
+
 ![A game made with raylib, running beside its code](../pictures/raylib.webp)
 
 ## Notebook in a project

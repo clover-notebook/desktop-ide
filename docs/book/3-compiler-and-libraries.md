@@ -68,6 +68,17 @@ We planned to build them on our own servers and send them ready-made. Building t
 
 On Linux, the ones that open a window need a few packages of the system. The app names the command that installs them.
 
+### Your own libraries
+
+Libraries that you wrote, and small and medium ones from GitHub, work without a description. The app reads the files and finds out which headers programs include, what has to be compiled and in which version of C or C++. Tests, examples and tools beside the code are left out. When it guesses wrong, a file `clover-library.json` in the folder says it better. It is [the same one as in the web IDE](https://github.com/clover-notebook/website-ide/blob/main/docs/libraries.md).
+
+- **A folder stays where it is.** When you change something there, the next run builds the library again. You can work on a library and on a program that uses it at the same time.
+- **A ZIP file or a repository is copied.** One button gets the newest version from GitHub.
+- **They can need others**, yours or ours. Ours are downloaded by themselves.
+- **They aren't noted in the project**, because they are only on your computer. Someone who gets your project adds them too.
+
+Build steps such as `./configure` never run. Libraries that need one often work with a few names under `defines`.
+
 ### Two sources, one search
 
 **The popular ones, chosen and tried by us.** A test builds each on the three systems and runs its example:

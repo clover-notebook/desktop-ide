@@ -12,7 +12,6 @@ pub mod run;
 pub mod script;
 pub mod sources;
 pub mod tools;
-mod unzip;
 
 use std::path::Path;
 

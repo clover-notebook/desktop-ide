@@ -50,6 +50,7 @@ The base has to be excellent, because everything stands on it.
 | Meson projects: their programs, Debug and Release, builds and mistakes. Needs Meson and Ninja                               | C     | done    |
 | Projects of other build tools, through their list of commands (`compile_commands.json`)                                     | V C   | done    |
 | **Popular libraries with one button**, with an example and documentation for each                                           | N     | done    |
+| Your own libraries, from a folder, a ZIP file or GitHub                                                                     | W     | done    |
 
 ## 0.2 Projects and libraries
 
@@ -57,7 +58,6 @@ The base has to be excellent, because everything stands on it.
 | ---------------------------------------------------------------------------------------- | ---- |
 | New test                                                                                 | C    |
 | Thousands more through vcpkg, from the same search                                       | V N  |
-| Your own libraries, and the ones made for Clover Notebook                                | W    |
 | Open work from the web IDE                                                               | N    |
 | Project settings: programs, options, folders and libraries, without editing a file       | W C  |
 | Use another compiler: Visual Studio, GCC, Apple's Clang, WSL                             | V C  |

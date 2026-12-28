@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use clover_web::Failure;
+use clover_web::unzip::unzip;
 use sha2::{Digest, Sha256};
 
 use crate::tools::Tools;
-use crate::unzip::unzip;
 
 const SITE: &str = "https://files.pythonhosted.org/packages";
 
@@ -305,7 +305,7 @@ mod tests {
     use super::*;
     use crate::help::{Help, Kind};
     use crate::tools;
-    use crate::unzip::tests::zip;
+    use clover_web::unzip::zip;
 
     #[test]
     fn takes_only_what_builds_need() {

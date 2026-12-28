@@ -43,6 +43,7 @@ mod markdown;
 mod markdown_page;
 mod minimap;
 mod notebook;
+mod own_library_form;
 mod pages;
 mod palette;
 mod places;

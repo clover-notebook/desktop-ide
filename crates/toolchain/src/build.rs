@@ -310,8 +310,11 @@ fn compile(request: &Request, source: &Path) -> io::Result<Option<Compiled>> {
     let path = place.with_added_extension("o");
     let record = place.with_added_extension("made");
 
+    // The headers of libraries aren't among the inputs.
+    let libraries = request.options.ready.iter();
+    let libraries: String = libraries.map(|it| it.version.as_str()).collect();
     let identity = format!(
-        "{} {} {arguments:?}",
+        "{} {} {libraries}{arguments:?}",
         compiler.display(),
         request.compiler.version
     );

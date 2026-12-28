@@ -25,6 +25,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
+use crate::libraries::{Including, Others};
 use crate::places;
 use crate::preferences::settings;
 use crate::terminal_view::{TerminalEvent, TerminalView, took};
@@ -457,9 +458,18 @@ impl Workbench {
         let started = std::time::Instant::now();
         let (built_main, folder) = (plan.target.main.clone(), plan.folder.clone());
         let source = fs::read_to_string(&plan.target.main).unwrap_or_default();
+        let others = match (is_untitled, known) {
+            (true, _) => Others::Nothing,
+            (_, true) => Others::Known(self.files.clone()),
+            _ => Others::In(folder.clone()),
+        };
         let libraries = match self.libraries_of(&project, &plan.folder, &source, cx) {
             Ok(ids) => self.libraries.update(cx, |libraries, cx| {
-                libraries.prepare(ids, &compiler, stop.clone(), cx)
+                let program = Including {
+                    main: source,
+                    others,
+                };
+                libraries.prepare(ids, Some(program), &compiler, stop.clone(), cx)
             }),
             Err(problem) => {
                 self.runner.state = State::Idle;
