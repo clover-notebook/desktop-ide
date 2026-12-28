@@ -1,5 +1,6 @@
 name: Checks
 
+# Quick, for every pull request. "Every system" has the slow ones.
 on:
   pull_request:
   push:
@@ -14,7 +15,11 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # Enough to name the line of a failure, and much quicker to link.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
   RUSTFLAGS: -D warnings
+  FOR_THE_WINDOW: libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev
 
 jobs:
   style:
@@ -32,42 +37,55 @@ jobs:
         with:
           command: check licenses bans sources
 
+  # Clippy also reads the code for the other systems, which finds most mistakes there.
+  read:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            command: clippy
+          - target: x86_64-pc-windows-gnu
+            command: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: sudo apt-get update && sudo apt-get install -y $FOR_THE_WINDOW ${{ matrix.command == 'check' && 'gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64' || '' }}
+      - run: cargo ${{ matrix.command }} --workspace --all-targets --locked --target ${{ matrix.target }}
+
+  # The window takes the longest to build, so its tests are apart from the others.
   test:
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.system }}
-    timeout-minutes: 60
+        include:
+          - name: window
+            packages: -p clover-notebook
+          - name: parts
+            packages: --workspace --exclude clover-notebook
+    name: test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
-      - name: Get what the window needs
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev mesa-vulkan-drivers clangd lldb
-      - name: Get the compiler that the app includes
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          ./scripts/toolchain.sh toolchain
-          echo "CLOVER_TOOLCHAIN=$(cygpath -w "$PWD/toolchain")" >> "$GITHUB_ENV"
+        with:
+          key: ${{ matrix.name }}
+      - run: sudo apt-get update && sudo apt-get install -y $FOR_THE_WINDOW mesa-vulkan-drivers clangd lldb
       - name: Make the safe box
-        shell: bash
+        if: matrix.name == 'parts'
         run: |
           cargo build --locked -p clover-box
-          folder=$PWD/safe-box
-          if [ "$RUNNER_OS" = Windows ]; then
-            ./scripts/safe-box.sh target/debug/clover-box.exe safe-box
-            folder=$(cygpath -w "$folder")
-          else
-            ./scripts/safe-box.sh target/debug/clover-box safe-box
-          fi
-          echo "CLOVER_SAFE_BOX=$folder" >> "$GITHUB_ENV"
+          ./scripts/safe-box.sh target/debug/clover-box safe-box
+          echo "CLOVER_SAFE_BOX=$PWD/safe-box" >> "$GITHUB_ENV"
       - name: Get Meson, for the tests of its projects
+        if: matrix.name == 'parts'
         run: |
           pipx install meson==1.13.1
           pipx install ninja==1.13.2
-      - run: cargo clippy --workspace --all-targets --locked
-      - run: cargo test --workspace --locked --no-fail-fast
-      # CMake and Ninja from the internet, which the app offers to download.
-      - run: cargo test --locked -p clover-cmake --lib -- --ignored
+      - run: cargo test ${{ matrix.packages }} --locked --no-fail-fast

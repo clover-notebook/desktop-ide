@@ -1,0 +1,43 @@
+name: Mac
+
+# GitHub often has no free Mac, so nothing waits for this: a pull request can be merged
+# before it ends, and then it goes on. A failure gets a fix of its own. Every pull request
+# has the tests, and those with the label "every system" have everything. So has a start
+# by hand, which a release needs.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+
+# One that already runs goes on. Of those that wait, only the newest is kept.
+concurrency:
+  group: mac-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    if: github.event.action != 'labeled'
+    uses: ./.github/workflows/tests.yml
+    with:
+      system: macos-latest
+
+  installers:
+    if: github.event_name != 'pull_request' || (github.event.action == 'labeled' && github.event.label.name == 'every system') || (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'every system'))
+    uses: ./.github/workflows/installers.yml
+    with:
+      mac: true
+
+  libraries:
+    if: github.event_name != 'pull_request' || (github.event.action == 'labeled' && github.event.label.name == 'every system') || (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'every system'))
+    uses: ./.github/workflows/libraries.yml
+    with:
+      mac: true
+
+  frameworks:
+    if: github.event_name != 'pull_request' || (github.event.action == 'labeled' && github.event.label.name == 'every system') || (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'every system'))
+    uses: ./.github/workflows/frameworks.yml
+    with:
+      mac: true

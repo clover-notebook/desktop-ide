@@ -1,21 +1,24 @@
 name: Libraries
 
 # Builds every library that people can add with one button, from its official files,
-# and runs its example. It downloads a lot, so it only runs when this part changes.
+# and runs its example. It downloads a lot, so it runs with the slow checks.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - crates/libraries/**
-      - crates/toolchain/src/options.rs
-      - .github/workflows/libraries.yml
+    inputs: &inputs
+      mac:
+        description: On a Mac instead of the other systems
+        type: boolean
+        default: false
+  # By every-system.yml and mac.yml.
+  workflow_call:
+    inputs: *inputs
 
 permissions:
   contents: read
 
 concurrency:
-  group: libraries-${{ github.ref }}
-  cancel-in-progress: true
+  group: libraries-${{ github.ref }}-${{ inputs.mac && 'mac' || 'others' }}
+  cancel-in-progress: ${{ !inputs.mac }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -25,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-latest, windows-latest, macos-latest]
+        system: ${{ fromJSON(inputs.mac && '["macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.system }}
     timeout-minutes: 90
     steps:

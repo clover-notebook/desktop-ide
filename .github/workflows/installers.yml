@@ -4,28 +4,28 @@ name: Installers
 # the end of the run's page. Nothing is published.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - packaging/**
-      - scripts/toolchain.sh
-      - scripts/safe-box.sh
-      - crates/safe-box/**
-      - .cargo/**
-      - .github/workflows/installers.yml
-      - Cargo.lock
+    inputs: &inputs
+      mac:
+        description: On a Mac instead of the other systems
+        type: boolean
+        default: false
+  # By every-system.yml and mac.yml.
+  workflow_call:
+    inputs: *inputs
 
 permissions:
   contents: read
 
 concurrency:
-  group: installers-${{ github.ref }}
-  cancel-in-progress: true
+  group: installers-${{ github.ref }}-${{ inputs.mac && 'mac' || 'others' }}
+  cancel-in-progress: ${{ !inputs.mac }}
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   windows:
+    if: ${{ !inputs.mac }}
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
@@ -67,6 +67,7 @@ jobs:
           compression-level: 0
 
   linux:
+    if: ${{ !inputs.mac }}
     # The oldest one that GitHub has, because programs built on it run on every newer
     # system, but not the other way around.
     runs-on: ubuntu-22.04
@@ -112,6 +113,7 @@ jobs:
           compression-level: 0
 
   macos:
+    if: inputs.mac
     runs-on: macos-latest
     timeout-minutes: 90
     env:
