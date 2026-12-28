@@ -1,7 +1,7 @@
 /* Part of every program that is made of a notebook. The app writes above how many
  * cells ran before, and what the clocks said then. */
 #define _GNU_SOURCE
-#if defined(_WIN32) || defined(__wasi__)
+#if defined(__wasi__)
 #define TAKEN(name) clover_taken_##name
 /* The names are other ones only in the code of the user. */
 #undef time
@@ -9,7 +9,6 @@
 #undef clock_gettime
 #undef gettimeofday
 #undef timespec_get
-#undef _time64
 #else
 #define TAKEN(name) name
 #endif
@@ -111,11 +110,19 @@ static long long real_time(int clock_id) {
 #if defined(_WIN32)
 #define REAL_TIME 0
 #define PROGRAM_TIME 2
-__time64_t TAKEN(_time64)(__time64_t *result) {
+/* There, time() is only another way to write _time64(). Both functions come from a
+ * DLL, and programs reach them by their name or through a pointer, `__imp_` and the
+ * name. The linker takes these instead of the DLL. */
+__time64_t clover_time64(__time64_t *result) __asm__("_time64");
+__time64_t clover_time64(__time64_t *result) {
     __time64_t now = (__time64_t)(at(real_time(REAL_TIME)) / 1000000000LL);
     if (result) *result = now;
     return now;
 }
+__time64_t (*clover_to_time64)(__time64_t *) __asm__("__imp__time64") = clover_time64;
+
+clock_t clover_clock(void) __asm__("clock");
+clock_t (*clover_to_clock)(void) __asm__("__imp_clock") = clover_clock;
 #else
 #if defined(__wasi__)
 #define REAL_TIME 0
@@ -157,7 +164,11 @@ int TAKEN(timespec_get)(struct timespec *result, int base) {
 }
 #endif
 
+#if defined(_WIN32)
+clock_t clover_clock(void) {
+#else
 clock_t TAKEN(clock)(void) {
+#endif
     long long now = at(real_time(PROGRAM_TIME));
     return (clock_t)(now / (1000000000LL / CLOCKS_PER_SEC));
 }

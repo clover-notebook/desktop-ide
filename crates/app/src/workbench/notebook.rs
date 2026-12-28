@@ -187,9 +187,7 @@ impl Workbench {
         let mut options = project.options(&plan.folder, &settings(cx).build.options);
         options.checks |= goal == Goal::RunChecked;
         let output = output_folder(&path, &options, compiler.boxed);
-        options
-            .defines
-            .extend(session::definitions(compiler.for_windows, compiler.boxed));
+        options.defines.extend(session::definitions(compiler.boxed));
         // Its program is written elsewhere, but looks for headers from here.
         let beside = path.parent().unwrap_or(Path::new(""));
         for folder in [beside, &plan.folder] {

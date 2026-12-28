@@ -75,7 +75,7 @@ impl Place {
             files.push(entry.unwrap().path());
         }
         let options = Options {
-            defines: session::definitions(self.compiler.for_windows, self.compiler.boxed),
+            defines: session::definitions(self.compiler.boxed),
             extra: vec![format!("-iquote{}", self.folder.display())],
             ..Options::default()
         };
