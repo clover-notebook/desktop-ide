@@ -1,0 +1,29 @@
+# Only for a while: the tests that failed on Windows, without waiting for all others.
+name: Windows try
+on:
+  push:
+    branches: [claude/project-thread-4xog78]
+permissions:
+  contents: read
+concurrency:
+  group: windows-try
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - shell: bash
+        run: |
+          ./scripts/toolchain.sh toolchain
+          echo "CLOVER_TOOLCHAIN=$(cygpath -w "$PWD/toolchain")" >> "$GITHUB_ENV"
+          which -a make gmake mingw32-make gcc meson || true
+          make --version || true
+      - run: |
+          pipx install meson==1.13.1
+          pipx install ninja==1.13.2
+      - run: cargo test --locked --no-fail-fast -p clover-make -p clover-meson -p clover-coverage -p clover-cmake -p clover-language -p clover-profile -p clover-pdf
+      - if: always()
+        run: cargo test --locked -p clover-cells --test debug -- --nocapture --test-threads 1
