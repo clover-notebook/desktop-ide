@@ -699,7 +699,7 @@ impl Render for Workbench {
             .size_full()
             .bg(c(look.bg))
             .text_color(c(look.fg))
-            .child(self.render_title_bar(cx))
+            .child(self.render_title_bar(window, cx))
             .child(
                 row()
                     .items_stretch()
