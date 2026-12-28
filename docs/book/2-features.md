@@ -79,7 +79,7 @@ The base has to be excellent, because everything stands on it.
 | A console for questions and commands to LLDB                                       | V C   | done  |
 | Registers                                                                          | V C   | done  |
 | Memory and disassembly                                                             | V C   | done  |
-| The visualizer of the web IDE: pointers and structures as a drawing, for debugging | W     | open  |
+| The memory as a drawing, with every step of a run and a timeline to go back and forth | W     | done  |
 | Class layout: size, gaps and offsets, and an order that needs less                 | C     | done  |
 
 ## 0.4 Git and GitHub

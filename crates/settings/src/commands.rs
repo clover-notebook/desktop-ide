@@ -191,6 +191,7 @@ commands! {
 
     Debug "debug.start" Debug "Debug" ["f5", "f5", "shift-f9"];
     Continue "debug.continue" Debug "Continue" ["", "", "f9"];
+    Record "debug.record" Debug "Record a run step by step" ["", "", ""];
     JoinProgram "debug.join" Debug "Debug a running program…" ["", "", ""];
     PauseProgram "debug.pause" Debug "Pause" ["f6", "f6", ""];
     RestartDebug "debug.restart" Debug "Start again" ["", "ctrl-shift-f5", ""];
@@ -209,6 +210,7 @@ commands! {
     DebugPanel "debug.panel" Debug "Values and breakpoints" ["mod-shift-d", "mod-shift-d", "alt-5"];
     DebugConsole "debug.console" Debug "Debug console" ["mod-shift-y", "mod-shift-y", ""];
     Memory "debug.memory" Debug "Memory" ["", "", ""];
+    Drawing "debug.drawing" Debug "Memory as a drawing" ["", "", ""];
     MachineCode "debug.machine-code" Debug "Machine code" ["", "", ""];
 
     GitPanel "git.panel" Git "Changes" ["mod-shift-g", "ctrl-shift-g", "alt-0"];

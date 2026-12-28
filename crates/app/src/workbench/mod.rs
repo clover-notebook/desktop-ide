@@ -16,6 +16,7 @@ mod commits;
 mod compare;
 mod coverage;
 mod debug;
+mod drawing;
 mod export;
 mod files;
 pub mod finding;
@@ -77,6 +78,7 @@ use crate::debugger::Debugger;
 use crate::debugger::machine_view::MachineView;
 use crate::debugger::memory_view::MemoryView;
 use crate::document::Document;
+use crate::drawing_page::DrawingPage;
 use crate::explorer::{Explorer, ExplorerEvent};
 use crate::git::Git;
 use crate::git_panel::GitPanel;
@@ -136,6 +138,7 @@ pub enum Tab {
     Topic(Entity<TopicPage>),
     CodeMap(Entity<CodeMap>),
     Blocks(Entity<BlocksPage>),
+    Drawing(Entity<DrawingPage>),
 }
 
 impl Tab {
@@ -149,6 +152,7 @@ impl Tab {
             | Self::Topics(_)
             | Self::CodeMap(_)
             | Self::Blocks(_)
+            | Self::Drawing(_)
             | Self::Topic(_) => None,
         }
     }
@@ -375,6 +379,7 @@ impl Workbench {
                 this.follow_outline(cx);
                 this.follow_todos(cx);
                 this.follow_code_map(cx);
+                this.follow_drawing(cx);
                 this.mark_blocks(cx);
                 this.follow_libraries(cx);
                 if let Some(document) = this.active_document() {
@@ -595,6 +600,9 @@ impl Workbench {
         }
         if let Some(Tab::CodeMap(map)) = self.active_tab() {
             return window.focus(&map.focus_handle(cx), cx);
+        }
+        if let Some(Tab::Drawing(page)) = self.active_tab() {
+            return window.focus(&page.focus_handle(cx), cx);
         }
         if let Some(Tab::Blocks(page)) = self.active_tab() {
             return window.focus(&page.focus_handle(cx), cx);

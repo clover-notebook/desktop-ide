@@ -66,6 +66,7 @@ impl Workbench {
             Some(Tab::Comparison(view)) => view.clone().into_any_element(),
             Some(Tab::CodeMap(view)) => view.clone().into_any_element(),
             Some(Tab::Blocks(view)) => view.clone().into_any_element(),
+            Some(Tab::Drawing(view)) => view.clone().into_any_element(),
             Some(Tab::Topics(view)) => view.clone().into_any_element(),
             Some(Tab::Topic(view)) => view.clone().into_any_element(),
             Some(Tab::Commits(view)) => view.clone().into_any_element(),
@@ -100,6 +101,7 @@ impl Workbench {
                 Tab::Topics(topics) => (topics.read(cx).name().to_owned(), false),
                 Tab::Topic(page) => (page.read(cx).name(), page.read(cx).has_words(cx)),
                 Tab::CodeMap(_) => ("Code map".to_owned(), false),
+                Tab::Drawing(_) => ("Memory".to_owned(), false),
                 Tab::Blocks(page) => (page.read(cx).title(), false),
                 Tab::Libraries(_) => ("Libraries".to_owned(), false),
                 Tab::Settings(_) => ("Settings".to_owned(), false),
@@ -177,6 +179,7 @@ impl Workbench {
                 topics::sign(page.kind, page.state(), 14., &look).into_any_element()
             }
             Tab::CodeMap(_) => icon("workflow", 14., look.muted).into_any_element(),
+            Tab::Drawing(_) => icon("waypoints", 14., look.muted).into_any_element(),
             Tab::Blocks(_) => icon("blocks", 14., look.muted).into_any_element(),
             Tab::Libraries(_) => icon("boxes", 14., look.muted).into_any_element(),
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),

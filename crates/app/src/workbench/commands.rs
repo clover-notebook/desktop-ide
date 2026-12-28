@@ -207,6 +207,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             Group::Debug,
             &[
                 Some(Debug),
+                Some(Record),
                 Some(JoinProgram),
                 Some(Continue),
                 Some(PauseProgram),
@@ -229,6 +230,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(DebugPanel),
                 Some(DebugConsole),
                 Some(Memory),
+                Some(Drawing),
                 Some(MachineCode),
             ],
         ),
@@ -633,6 +635,8 @@ impl Workbench {
             | Command::RunToCursor
             | Command::ToggleBreakpoint
             | Command::BreakpointOptions
+            | Command::Record
+            | Command::Drawing
             | Command::JoinProgram
             | Command::StopInFunction
             | Command::StopAtChange

@@ -10,41 +10,12 @@ use gpui_kit::*;
 
 use super::CodeMap;
 use crate::look::{Look, c, look};
+use crate::sheet::{View, Words, write};
 
-/// Smaller letters than this are only gray noise.
-const SMALLEST: f32 = 3.5;
 /// Below this size, a block only has its name, in letters that stay readable.
 const OVERVIEW: f32 = 0.55;
 /// The space before the words of a block.
 const INDENT: f32 = 16.;
-
-/// How the picture lies in the window.
-#[derive(Clone, Copy)]
-struct View {
-    origin: Point<Pixels>,
-    corner: (f32, f32),
-    factor: f32,
-}
-
-impl View {
-    fn at(&self, (x, y): (f32, f32)) -> Point<Pixels> {
-        self.origin
-            + point(
-                px((x - self.corner.0) * self.factor),
-                px((y - self.corner.1) * self.factor),
-            )
-    }
-
-    fn long(&self, length: f32) -> Pixels {
-        px(length * self.factor)
-    }
-}
-
-struct Words {
-    size: f32,
-    font: Font,
-    color: Hsla,
-}
 
 pub fn color_of(kind: Kind, look: &Look) -> Color {
     match kind {
@@ -60,11 +31,7 @@ impl CodeMap {
     pub(super) fn draw(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         let Some(map) = &self.map else { return };
         let look = look(cx).clone();
-        let view = View {
-            origin: bounds.origin,
-            corner: self.corner,
-            factor: self.factor(cx),
-        };
+        let view = self.sheet.view(bounds, cx);
         let selected = self.selected.map(|symbol| map.card_of(symbol));
         let selected = selected.and_then(|symbol| self.layout.card_of(symbol));
         let center = selected.or(self.hovered);
@@ -165,7 +132,7 @@ impl CodeMap {
         let Some(map) = &self.map else { return };
         let symbol = &map.symbols[card.symbol];
         let color = c(color_of(symbol.kind, look)).opacity(strength);
-        let is_overview = self.scale < OVERVIEW;
+        let is_overview = self.sheet.scale < OVERVIEW;
         let length = if is_overview { card.height } else { HEAD };
         let stripe = Bounds::new(
             view.at((card.x + 6., card.y + 13.)),
@@ -183,7 +150,7 @@ impl CodeMap {
             color: c(color).opacity(strength),
         };
         if is_overview {
-            let size = (11. / self.scale).min(34.);
+            let size = (11. / self.sheet.scale).min(34.);
             let height = size * 1.3;
             let lines = ((card.height - 12.) / height).max(1.) as usize;
             let large = words(size, look.fg, FontWeight::SEMIBOLD);
@@ -292,53 +259,5 @@ fn draw_arrow(route: &Route, kind: EdgeKind, color: Hsla, view: &View, window: &
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
     }
-    let end = route.end();
-    let back = end.0 - route.direction * 10.;
-    let mut head = PathBuilder::fill();
-    head.move_to(view.at(end));
-    head.line_to(view.at((back, end.1 - 5.)));
-    head.line_to(view.at((back, end.1 + 5.)));
-    head.close();
-    if let Ok(head) = head.build() {
-        window.paint_path(head, color);
-    }
-}
-
-/// Writes one line, and cuts it where its room ends.
-fn write(
-    text: impl Into<SharedString>,
-    at: (f32, f32),
-    width: f32,
-    words: &Words,
-    view: &View,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let font_size = words.size * view.factor;
-    if font_size < SMALLEST {
-        return;
-    }
-    let text: SharedString = text.into();
-    let run = TextRun {
-        len: text.len(),
-        font: words.font.clone(),
-        color: words.color,
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    let system = window.text_system().clone();
-    // Its letters have one width, so the text is cut before it is shaped.
-    let id = system.resolve_font(&words.font);
-    let letter = system.advance(id, px(font_size), 'm').map(|it| it.width);
-    let letter = letter.unwrap_or(px(font_size * 0.6));
-    let most = (f32::from(view.long(width)) / f32::from(letter)).max(1.) as usize;
-    let shown: SharedString = clover_map::drawing::shorten(&text, most).into();
-    let run = TextRun {
-        len: shown.len(),
-        ..run
-    };
-    let shaped = system.shape_line(shown, px(font_size), &[run], None);
-    let height = px(font_size * 1.35);
-    let _ = shaped.paint(view.at(at), height, TextAlign::Left, None, window, cx);
+    view.tip(route.end(), route.direction, color, window);
 }

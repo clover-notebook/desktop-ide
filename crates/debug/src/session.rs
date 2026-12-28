@@ -427,7 +427,12 @@ impl Session {
         self.command(command, Some(frame))
     }
 
-    fn command(&self, command: &str, frame: Option<i64>) -> Answer<Value> {
+    pub(crate) fn command(&self, command: &str, frame: Option<i64>) -> Answer<Value> {
+        if let Some(frame) = frame {
+            // This is how LLDB learns which function its commands are about. The frame
+            // of a command alone doesn't tell it in version 18.
+            drop(self.scopes(frame));
+        }
         self.evaluate(&format!("`{command}"), frame, Ask::Console)
     }
 

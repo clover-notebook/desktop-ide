@@ -115,12 +115,21 @@ impl Workbench {
         let cells = Cells {
             gate: steps.gate(),
             order: order.clone().into(),
+            texts: order
+                .iter()
+                .filter_map(|path| {
+                    let (_, cell) = cell_of(path)?;
+                    let text = view.read(cx).cell_text(cell, cx)?.to_string();
+                    Some((path.clone(), text.lines().map(str::to_owned).collect()))
+                })
+                .collect(),
         };
         // Without a breakpoint the program would be over before anyone sees it.
         let first = started.first.filter(|_| {
             let breakpoints = &self.debugger.read(cx).breakpoints;
             let mut own = breakpoints.iter().filter(|known| !known.off);
-            !own.any(|known| order.contains(&known.file))
+            // A recording doesn't stop at them.
+            self.debugger.read(cx).records_next() || !own.any(|known| order.contains(&known.file))
         });
         self.debugged = Some(Debugged {
             program: Program::Cells(Rc::new(started)),
@@ -244,6 +253,7 @@ impl Workbench {
                     self.show_line(path.clone(), *line, window, cx);
                 }
             }
+            DebuggerEvent::Mark(path, line) => self.mark_recorded(path, *line, window, cx),
             DebuggerEvent::Values(path) => {
                 if let Some(source) = self.text_at(path, cx) {
                     debugger.update(cx, |debugger, cx| debugger.read_beside(&source, cx));
@@ -474,6 +484,11 @@ impl Workbench {
                 debugger.update(cx, |debugger, _| debugger.forget_cursor());
                 self.run(Goal::Debug, window, cx);
             }
+            Command::Record if state.is_some() => {
+                tell("Stop debugging the other program first.", window, cx);
+            }
+            Command::Record => self.record_run(window, cx),
+            Command::Drawing => self.show_drawing(window, cx),
             Command::DebugPanel if self.side == Some(Side::Debug) => {
                 self.side = None;
                 self.focus_editor(window, cx);
@@ -588,12 +603,16 @@ impl Workbench {
             .child(button("arrow-up-from-dot", Command::StepOut, is_stopped))
             .child(button("rotate-ccw", Command::RestartDebug, true))
             .child(button("square", Command::Stop, true));
-        // Below the tabs, in the middle.
+        // Below the tabs, in the middle, but not over the steps of a drawing.
+        let drawing = match self.panes.len() {
+            2 => self.place_of_drawing().map(|(pane, ..)| pane),
+            _ => None,
+        };
         let place = row()
             .absolute()
             .top(u(44.))
-            .left_0()
-            .right_0()
+            .left(relative(if drawing == Some(0) { 0.5 } else { 0. }))
+            .right(relative(if drawing == Some(1) { 0.5 } else { 0. }))
             .justify_center();
         Some(place.child(bar).into_any_element())
     }

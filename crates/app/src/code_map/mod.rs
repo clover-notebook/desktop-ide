@@ -5,11 +5,9 @@
 mod details;
 mod picture;
 
-use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
 
 use clover_map::drawing::{Colors, svg};
@@ -20,17 +18,13 @@ use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u, zoom};
 use crate::save_file::save_file;
+use crate::sheet::Sheet;
 use crate::widgets::{column, hint, icon, icon_button, row, text};
 
 /// With less room than this, the details go below the picture.
 const WIDE: f32 = 760.;
 /// More blocks than this are no longer readable in one view.
 const MANY: usize = 40;
-/// How large the picture can be drawn, compared with its natural size.
-const SCALES: Range<f32> = 0.08..2.5;
-/// Fit never makes it larger than this.
-const NATURAL: f32 = 1.;
-
 pub enum CodeMapEvent {
     Open(PathBuf, Range<usize>),
     /// The same, as blocks.
@@ -104,13 +98,9 @@ pub struct CodeMap {
     moved: HashMap<Key, (f32, f32)>,
     selected: Option<usize>,
     tab: Tab,
-    /// The point of the picture in the left upper corner, and how large it is drawn.
-    corner: (f32, f32),
-    scale: f32,
-    needs_fit: bool,
+    sheet: Sheet,
     drag: Option<Drag>,
     hovered: Option<usize>,
-    bounds: Rc<Cell<Bounds<Pixels>>>,
     width: f32,
     search: Entity<InputState>,
     focus: FocusHandle,
@@ -151,12 +141,9 @@ impl CodeMap {
             moved: HashMap::new(),
             selected: None,
             tab: Tab::Connections,
-            corner: (0., 0.),
-            scale: 1.,
-            needs_fit: true,
+            sheet: Sheet::default(),
             drag: None,
             hovered: None,
-            bounds: Rc::default(),
             width: 1000.,
             search,
             focus: cx.focus_handle(),
@@ -201,7 +188,7 @@ impl CodeMap {
     }
 
     fn go_to_start(&mut self, map: &Map) {
-        self.needs_fit = true;
+        self.sheet.needs_fit = true;
         let start = self.start.take();
         let place_of = |path: &Path| map.sources.iter().position(|it| it.path == path);
         let cursor = start.as_ref().and_then(|start| start.cursor.as_ref());
@@ -261,7 +248,7 @@ impl CodeMap {
 
     fn set_view(&mut self, view: View, cx: &mut Context<Self>) {
         self.view = view;
-        self.needs_fit = true;
+        self.sheet.needs_fit = true;
         self.arrange(cx);
     }
 
@@ -288,16 +275,16 @@ impl CodeMap {
     }
 
     fn bring_into_view(&mut self, card: usize, cx: &mut Context<Self>) {
-        let (width, height) = self.view_size(cx);
+        let (width, height) = self.sheet.view_size(cx);
         let card = &self.layout.cards[card];
-        let (left, top) = self.corner;
+        let (left, top) = self.sheet.corner;
         let is_inside = card.x >= left
             && card.right() <= left + width
             && card.y >= top
             && card.y + card.height.min(height) <= top + height;
         if !is_inside {
             let middle = (card.x + card.right()) / 2.;
-            self.corner = (middle - width / 2., card.y + card.height / 2. - height / 2.);
+            self.sheet.corner = (middle - width / 2., card.y + card.height / 2. - height / 2.);
         }
     }
 
@@ -328,68 +315,15 @@ impl CodeMap {
         }
     }
 
-    /// Pixels of the window for one unit of the picture.
-    fn factor(&self, cx: &App) -> f32 {
-        self.scale * zoom(cx)
-    }
-
-    fn view_size(&self, cx: &App) -> (f32, f32) {
-        let size = self.bounds.get().size;
-        let factor = self.factor(cx);
-        (
-            f32::from(size.width) / factor,
-            f32::from(size.height) / factor,
-        )
-    }
-
-    /// The place in the picture under the pointer.
-    fn inside(&self, position: Point<Pixels>, cx: &App) -> (f32, f32) {
-        let from = position - self.bounds.get().origin;
-        let factor = self.factor(cx);
-        (
-            self.corner.0 + f32::from(from.x) / factor,
-            self.corner.1 + f32::from(from.y) / factor,
-        )
-    }
-
     fn card_at(&self, position: Point<Pixels>, cx: &App) -> Option<usize> {
-        let (x, y) = self.inside(position, cx);
+        let (x, y) = self.sheet.inside(position, cx);
         // The last one is on top.
         self.layout.cards.iter().rposition(|card| card.has(x, y))
     }
 
-    fn zoom_at(&mut self, position: Point<Pixels>, change: f32, cx: &mut Context<Self>) {
-        let (x, y) = self.inside(position, cx);
-        self.scale = (self.scale * change).clamp(SCALES.start, SCALES.end);
-        let now = self.inside(position, cx);
-        self.corner.0 += x - now.0;
-        self.corner.1 += y - now.1;
-        cx.notify();
-    }
-
-    fn zoom_by(&mut self, change: f32, cx: &mut Context<Self>) {
-        self.zoom_at(self.bounds.get().center(), change, cx);
-    }
-
-    fn fit(&mut self, cx: &App) {
-        let size = self.bounds.get().size;
-        let (width, height) = (f32::from(size.width), f32::from(size.height));
-        if width < 1. || height < 1. {
-            return;
-        }
-        self.needs_fit = false;
-        let (left, top, right, bottom) = self.layout.bounds();
-        let margin = 28.;
-        let scale = (width / zoom(cx) / (right - left + 2. * margin))
-            .min(height / zoom(cx) / (bottom - top + 2. * margin));
-        self.scale = scale.clamp(SCALES.start, NATURAL);
-        let (width, height) = self.view_size(cx);
-        self.corner = ((left + right - width) / 2., (top + bottom - height) / 2.);
-    }
-
     fn move_back(&mut self, cx: &mut Context<Self>) {
         self.moved.clear();
-        self.needs_fit = true;
+        self.sheet.needs_fit = true;
         self.arrange(cx);
     }
 
@@ -399,7 +333,7 @@ impl CodeMap {
             self.drag = Some(Drag::Picture(event.position));
             return;
         };
-        let (x, y) = self.inside(event.position, cx);
+        let (x, y) = self.sheet.inside(event.position, cx);
         let card = self.layout.cards[index].clone();
         let symbol = row_at(&card, y).unwrap_or(card.symbol);
         if event.click_count == 2 {
@@ -418,14 +352,12 @@ impl CodeMap {
         let position = event.position;
         match self.drag {
             Some(Drag::Picture(before)) => {
-                let factor = self.factor(cx);
-                self.corner.0 -= f32::from(position.x - before.x) / factor;
-                self.corner.1 -= f32::from(position.y - before.y) / factor;
+                self.sheet.pull(position - before, cx);
                 self.drag = Some(Drag::Picture(position));
                 cx.notify();
             }
             Some(Drag::Card(index, dx, dy)) => {
-                let (x, y) = self.inside(position, cx);
+                let (x, y) = self.sheet.inside(position, cx);
                 let place = (x - dx, y - dy);
                 let Some(card) = self.layout.cards.get(index) else {
                     return;
@@ -453,24 +385,6 @@ impl CodeMap {
         }
     }
 
-    fn scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        match event.delta {
-            // Two fingers on a touchpad move the picture, and a wheel makes it larger.
-            ScrollDelta::Pixels(by) if !event.modifiers.secondary(cx) => {
-                let factor = self.factor(cx);
-                self.corner.0 -= f32::from(by.x) / factor;
-                self.corner.1 -= f32::from(by.y) / factor;
-                cx.notify();
-            }
-            ScrollDelta::Pixels(by) => {
-                self.zoom_at(event.position, (f32::from(by.y) / 200.).exp(), cx);
-            }
-            ScrollDelta::Lines(by) => {
-                self.zoom_at(event.position, 1.12_f32.powf(by.y.clamp(-4., 4.)), cx);
-            }
-        }
-    }
-
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
         // What someone types into the search isn't for the picture.
@@ -480,15 +394,8 @@ impl CodeMap {
         if modifiers.control || modifiers.platform || modifiers.alt {
             return;
         }
-        let step = 80. / self.scale;
         match event.keystroke.key.as_str() {
-            "left" => self.corner.0 -= step,
-            "right" => self.corner.0 += step,
-            "up" => self.corner.1 -= step,
-            "down" => self.corner.1 += step,
-            "+" | "=" => self.zoom_by(1.2, cx),
-            "-" => self.zoom_by(1. / 1.2, cx),
-            "0" => self.fit(cx),
+            key if self.sheet.on_key(key, cx) => {}
             "/" => {
                 let search = self.search.clone();
                 search.update(cx, |search, cx| search.focus(window, cx));
@@ -633,7 +540,7 @@ impl CodeMap {
                         "Library" => this.library = !this.library,
                         _ => this.variables = !this.variables,
                     }
-                    this.needs_fit = true;
+                    this.sheet.needs_fit = true;
                     this.arrange(cx);
                 },
             ))
@@ -679,42 +586,13 @@ impl CodeMap {
 
     /// The buttons in the corner of the picture.
     fn render_controls(&self, cx: &mut Context<Self>) -> Div {
-        let look = look(cx).clone();
-        let percent = format!("{:.0} %", self.scale * 100.);
-        row()
-            .absolute()
-            .left(u(12.))
-            .bottom(u(12.))
-            .p(u(3.))
-            .gap(u(1.))
-            .rounded(u(9.))
-            .bg(c(look.panel))
-            .border_1()
-            .border_color(c(look.line))
-            .occlude()
-            .child(
-                icon_button("map-smaller", "minus", "Smaller", cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1. / 1.2, cx))),
+        let buttons = self.sheet.controls(|this: &mut Self| &mut this.sheet, cx);
+        buttons.when(!self.moved.is_empty(), |buttons| {
+            buttons.child(
+                icon_button("map-reset", "rotate-ccw", "Put moved blocks back", cx)
+                    .on_click(cx.listener(|this, _, _, cx| this.move_back(cx))),
             )
-            .child(text(percent, 12., look.muted).w(u(44.)).text_center())
-            .child(
-                icon_button("map-larger", "plus", "Larger", cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1.2, cx))),
-            )
-            .child(
-                icon_button("map-fit", "maximize-2", "Show everything", cx).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.fit(cx);
-                        cx.notify();
-                    },
-                )),
-            )
-            .when(!self.moved.is_empty(), |buttons| {
-                buttons.child(
-                    icon_button("map-reset", "rotate-ccw", "Put moved blocks back", cx)
-                        .on_click(cx.listener(|this, _, _, cx| this.move_back(cx))),
-                )
-            })
+        })
     }
 
     /// What the picture doesn't show, in few words.
@@ -749,15 +627,15 @@ impl CodeMap {
             .min_h_0()
             .overflow_hidden();
         let this = cx.entity();
-        let bounds = self.bounds.clone();
+        let bounds = self.sheet.bounds.clone();
         let draw = canvas(
             {
                 let this = this.clone();
                 move |now, _, cx| {
                     bounds.set(now);
                     this.update(cx, |this, cx| {
-                        if this.needs_fit && this.map.is_some() {
-                            this.fit(cx);
+                        if this.sheet.needs_fit && this.map.is_some() {
+                            this.sheet.fit(this.layout.bounds(), cx);
                             // The buttons show the size.
                             cx.notify();
                         }
@@ -824,10 +702,12 @@ impl CodeMap {
                     )
                     .on_scroll(cx.listener(|this, event, _, cx| {
                         cx.stop_propagation();
-                        this.scroll(event, cx);
+                        this.sheet.scroll(event, cx);
+                        cx.notify();
                     }))
                     .on_pinch(cx.listener(|this, event: &PinchEvent, _, cx| {
-                        this.zoom_at(event.position, 1. + event.delta, cx);
+                        this.sheet.zoom_at(event.position, 1. + event.delta, cx);
+                        cx.notify();
                     }))
                     .child(draw.size_full()),
             )

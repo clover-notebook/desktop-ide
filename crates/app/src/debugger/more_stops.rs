@@ -58,7 +58,12 @@ impl Debugger {
     pub(super) fn send_functions(&self, cx: &mut Context<Self>) {
         let Some(run) = &self.run else { return };
         let on = self.functions.iter().filter(|known| !known.off);
-        let names: Vec<_> = on.map(|known| known.name.clone()).collect();
+        let names: Vec<_> = match self.recording.is_going() {
+            // The place from which every line counts. Notebooks start at a cell.
+            true if self.cells.order.is_empty() => vec!["main".to_owned()],
+            true => Vec::new(),
+            false => on.map(|known| known.name.clone()).collect(),
+        };
         // In a notebook, cells that only run again don't stop.
         let gate = self.cells.gate.as_deref().unwrap_or_default();
         let names_now = names.iter().map(String::as_str);

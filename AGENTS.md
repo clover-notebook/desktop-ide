@@ -54,7 +54,7 @@ For every pull request, GitHub runs all of these on Linux and checks that the co
 | `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
 | `crates/snippets`  | Snippets: the ones we have, their form, their places to fill in, files of VS Code with them   |
 | `crates/vim`       | What each key of Vim does with a text, without an editor                                      |
-| `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line        |
+| `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line, the memory as a drawing |
 | `crates/tests`     | Finds the tests in the code, runs their programs and reads the results                        |
 | `crates/coverage`  | Finds out which lines of a program ran, with the tools of Clang or GCC                        |
 | `crates/profile`   | Measures where a program spends its time, and finds the functions and lines                   |
@@ -194,6 +194,8 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 **How marks follow the code:** breakpoints and bookmarks belong to a line of a file, or of a cell, which has a path inside of its notebook. `app/src/anchors.rs` moves both while someone edits, when cells move and when a file gets another name. Anything new that people put on a line should be `Anchored` too.
 
 **How memory and machine code work:** `memory.rs` and `machine.rs` in `crates/debug` read what LLDB's commands print, for the same reason: version 18 ends when the protocol asks for memory. In the app, `debugger/inside.rs` asks, and `memory_view.rs` and `machine_view.rs` beside it ask again only while they are seen and something new was read (`pictures`).
+
+**How the drawing of the memory works:** `drawn/` in `crates/debug` asks LLDB for all variables with their addresses and follows the pointers one level at a time (`collect.rs`), and `layout.rs` gives everything a place. Only the program itself knows how large a piece of memory is and whether it was freed, so `heap.c` is linked into every debug build of ours and notes it. Programs that CMake, Make or Meson built lack it, and there only the first element of a piece shows. `debugger/recording.rs` in the app keeps a step for each stop while the drawing is seen. For a whole run it goes on by itself, into the functions of the project and out of all others, up to 1500 steps. `drawing_page/` is the page, and `sheet.rs` has the moving and zooming that it shares with the code map. LLDB learns from the question for scopes which function a command is about (`command` in `session.rs`): version 18 ignores the frame of the command itself.
 
 **How the debugger works in notebooks:** a build for it names the cells by their whole path, such as `/project/notes.ccnb/cell-3.c`, and gives the lines around them the number 0, which debuggers step over (`Plan::for_debugger`). Breakpoints have the same paths, and `follow_cells` renames them when cells move. The program gets pipes instead of a terminal, so that its output goes to the cells as always. In Free mode, breakpoints only count from the new cell on, because the others just run again (`Plan::gate`). `crates/cells/tests/debug.rs` tries this with a real LLDB.
 

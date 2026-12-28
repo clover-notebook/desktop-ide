@@ -314,6 +314,12 @@ pub(super) fn profiler_for(
     Ok(profiler)
 }
 
+/// Adds what a drawing of the memory needs. Debugging works without it too.
+pub(super) fn note_memory(main: &Path, options: &mut Options, compiler: &Compiler) {
+    let output = output_folder(main, options, compiler.boxed);
+    options.heap = clover_debug::heap::object(compiler, &output).ok();
+}
+
 impl Workbench {
     pub(super) fn find_compilers(&mut self, cx: &mut Context<Self>) {
         let own = settings(cx).build.own_compilers.clone();
@@ -592,6 +598,9 @@ impl Workbench {
             (options.checks, options.races) = (false, true);
         }
         options.debugged = goal == Goal::Debug;
+        if options.debugged {
+            note_memory(&plan.target.main, &mut options, &compiler);
+        }
         options.coverage = self.counts_lines(goal);
         if goal == Goal::RunProfiled {
             match profiler_for(&plan.target.main, &mut options, &compiler) {

@@ -30,6 +30,7 @@ mod debug_panel;
 mod debugger;
 mod document;
 mod download_settings;
+mod drawing_page;
 mod edits;
 mod explorer;
 mod fonts;
@@ -70,6 +71,7 @@ mod session;
 mod settings_view;
 
 mod setup;
+mod sheet;
 mod signature_form;
 mod snippet_form;
 mod snippet_settings;

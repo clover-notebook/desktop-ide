@@ -5,6 +5,7 @@ mod inside;
 pub mod machine_view;
 pub mod memory_view;
 pub mod more_stops;
+pub mod recording;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -22,6 +23,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::anchors::{Anchors, Moved};
 use crate::notebook::cell_of;
+use recording::Recording;
 
 /// Functions of a thread that are listed. A program that calls itself without
 /// end has very many.
@@ -48,6 +50,8 @@ pub enum DebuggerEvent {
     },
     /// It stopped, or someone chose another function.
     Show(PathBuf, u32),
+    /// Someone looks at this line in a recording.
+    Mark(PathBuf, u32),
     /// It goes on, and not only for a short step.
     Runs,
     /// There are new values for this file.
@@ -179,6 +183,11 @@ pub struct Debugger {
     starts: u64,
     pictures: u64,
     stops: u64,
+    recording: Recording,
+    records_next: bool,
+    /// Someone looks at the drawing of the memory.
+    draws: bool,
+    drawing: Option<Task<()>>,
 }
 
 /// What is special when the program is a notebook.
@@ -188,6 +197,8 @@ pub struct Cells {
     pub gate: Option<String>,
     /// The cells in the order in which they run.
     pub order: Rc<[PathBuf]>,
+    /// Their code.
+    pub texts: HashMap<PathBuf, Vec<String>>,
 }
 
 impl Default for Cells {
@@ -195,6 +206,7 @@ impl Default for Cells {
         Self {
             gate: None,
             order: Rc::new([]),
+            texts: HashMap::new(),
         }
     }
 }
@@ -234,13 +246,17 @@ impl Debugger {
 
     /// The line where the program is, in the function that is shown.
     pub fn here(&self) -> Option<(&Path, u32)> {
-        self.picture()?.here()
+        self.marked().or_else(|| self.picture()?.here())
     }
 
     pub fn status(&self) -> Option<(String, bool)> {
         let run = self.run.as_ref()?;
         Some(match (run.state, &run.picture) {
             (State::Starting, _) => ("Starting the debugger…".into(), true),
+            _ if self.recording.is_going() => (
+                format!("Recording step {}", self.recording.steps.len()),
+                true,
+            ),
             (State::Stopped, Some(picture)) => (picture.words(), !picture.stop.is_crash()),
             _ => ("Debugging".into(), true),
         })
@@ -272,6 +288,9 @@ impl Debugger {
         self.run = None;
         self.console.clear();
         self.folder = folder;
+        self.recording =
+            Recording::new(std::mem::take(&mut self.records_next), cells.texts.clone());
+        self.drawing = None;
         self.cells = cells;
         self.starts += 1;
         let number = self.starts;
@@ -341,6 +360,10 @@ impl Debugger {
                 });
             }
             Event::Stopped(stop) => {
+                if self.recording.is_going() && self.record(&stop, cx) {
+                    return;
+                }
+                let Some(run) = &mut self.run else { return };
                 run.state = State::Stopped;
                 run.clearing = None;
                 self.stops += 1;
@@ -349,6 +372,7 @@ impl Debugger {
                 }
                 self.look(Some(stop), None, None, cx);
             }
+            Event::Continued if self.recording.is_going() => return,
             Event::Continued => self.goes_on(cx),
             Event::Placed(placed) => {
                 let known = |known: &Placed| known.id.is_some() && known.id == placed.id;
@@ -382,6 +406,7 @@ impl Debugger {
 
     fn finish(&mut self, cx: &mut Context<Self>) {
         self.until = None;
+        self.end_recording();
         if self.run.take().is_some() {
             cx.emit(DebuggerEvent::Ended);
         }
@@ -390,6 +415,7 @@ impl Debugger {
 
     /// Ends the program with the debugger.
     pub fn stop(&mut self, cx: &mut Context<Self>) {
+        self.stop_recording();
         self.finish(cx);
     }
 
@@ -486,6 +512,7 @@ impl Debugger {
     /// The next start doesn't end at an old place of the cursor.
     pub fn forget_cursor(&mut self) {
         self.until = None;
+        self.records_next = false;
     }
 
     // Looking at the program.
@@ -542,6 +569,9 @@ impl Debugger {
                 cx.emit(DebuggerEvent::Show(path.clone(), line));
             }
             cx.emit(DebuggerEvent::Values(path));
+        }
+        if self.draws {
+            self.draw_stop(!moved, cx);
         }
         cx.notify();
     }
@@ -708,7 +738,12 @@ impl Debugger {
     // Breakpoints.
 
     fn all_places(&self) -> impl Iterator<Item = &Breakpoint> {
-        self.breakpoints.iter().chain(&self.until)
+        // A whole run is recorded without other stops.
+        let own = self
+            .breakpoints
+            .iter()
+            .filter(|_| !self.recording.is_going());
+        own.chain(&self.until)
     }
 
     pub fn breakpoint(&self, file: &Path, line: u32) -> Option<&Breakpoint> {
@@ -823,6 +858,7 @@ impl Debugger {
 
     /// Moves the breakpoints of an open file with its lines.
     pub fn follow(&mut self, file: &Path, text: &Rope, cx: &mut Context<Self>) {
+        self.recorded_text_changed(file);
         match self.anchors.follow(&mut self.breakpoints, file, text) {
             Moved::Nothing => return,
             Moved::Lines => {}

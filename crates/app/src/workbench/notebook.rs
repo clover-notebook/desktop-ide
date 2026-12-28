@@ -24,7 +24,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
 use super::libraries::{headers_of_project, libraries_of};
-use super::run::{Goal, NOT_BOXED, Plan, State, output_folder, profiler_for};
+use super::run::{Goal, NOT_BOXED, Plan, State, note_memory, output_folder, profiler_for};
 use crate::ask::{failed, tell};
 use crate::document::Document;
 use crate::libraries::{Including, Others};
@@ -238,6 +238,7 @@ impl Workbench {
         options.debugged = goal == Goal::Debug;
         options.coverage = goal == Goal::RunCovered;
         if options.debugged {
+            note_memory(&path, &mut options, &compiler);
             cells.for_debugger(&path);
             options.extra.insert(0, session::QUIET_LINE_0.to_owned());
         }
