@@ -131,7 +131,8 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Feature                                                                    | From  | State |
 | -------------------------------------------------------------------------- | ----- | ----- |
 | Tests panel: GoogleTest, Catch2, doctest, Unity and plain test programs    | W V C | done  |
-| Tests of Boost.Test and CTest, and signs beside the code of each test      | V C   |       |
+| A button beside each test in the code, which then says how it went         | V C   | done  |
+| Tests of Boost.Test and CTest                                              | V C   |       |
 | Coverage in the editor, for programs, tests and notebooks                  | W V C | done  |
 | Profiler, with flame graph                                                 | W C   | done  |
 | Memory mistakes, races and undefined behavior, shown at the right line     | C     | done  |

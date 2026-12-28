@@ -81,9 +81,11 @@ A program can also stop when a function is called, wherever that happens, and wh
 
 The panel finds the tests in your files, also before anything was built, and runs all of them, one file or a single one. A failed test shows what it expected, what it got and what it printed, and a click leads to the line. The debugger can start with one test. Under **Build** are also the failed tests again and the test at the cursor. If GoogleTest or another library is missing, the app offers to add it.
 
+Beside each test in the code is a small Run button. A click runs only this test, a right click debugs it, and afterwards the button says whether it passed. A click on the line number still sets a breakpoint.
+
 A program with a name such as `list_test.c` that uses no test library counts too: it passes when it ends with 0.
 
-![Tests, two of which failed](../pictures/tests.webp)
+![Tests, one of which failed, in the panel and beside the code](../pictures/tests.webp)
 
 ## Coverage
 

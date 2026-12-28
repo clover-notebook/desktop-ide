@@ -21,6 +21,7 @@ use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
 use crate::profiler;
+use crate::test_signs;
 use crate::topics;
 use crate::vim;
 use crate::widgets::{
@@ -362,6 +363,10 @@ impl Workbench {
                 let is_marked =
                     self.covered.read(cx).has(&read.path) || self.measured.read(cx).has(&read.path);
                 let view = debug_marks::around(view.into_any_element(), editor, path.clone(), cx);
+                let view = match self.test_signs.get(&document.entity_id()) {
+                    Some(signs) => test_signs::around(view, signs, cx),
+                    None => view,
+                };
                 let view = coverage::around(view, editor, path.clone(), is_debugged, cx);
                 let view = profiler::around(view, editor, path, is_debugged, cx);
                 let view = vim::around(view, editor, cx);

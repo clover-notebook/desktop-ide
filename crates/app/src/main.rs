@@ -77,6 +77,7 @@ mod start_page;
 mod table_page;
 mod task_form;
 mod terminal_view;
+mod test_signs;
 mod tests_panel;
 mod todo_panel;
 mod topics;

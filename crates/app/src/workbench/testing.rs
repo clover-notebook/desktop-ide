@@ -14,6 +14,7 @@ use clover_tests::run::{Launch, Running, Told};
 use clover_tests::{Failure, Framework, Test};
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language;
+use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
 use super::coverage::Recording;
@@ -21,7 +22,10 @@ use super::run::{Goal, Plan, Target};
 use super::{Panel, Side, Workbench};
 use crate::ask::{failed, tell};
 use crate::builder::{State as Reading, System};
+use crate::debug_marks::Place;
+use crate::document::Document;
 use crate::terminal_view::took;
+use crate::test_signs;
 use crate::tests_panel::{TestsEvent, TestsPanel};
 
 /// Folders with the code of others, whose tests are their own business.
@@ -124,6 +128,23 @@ impl Workbench {
             let found = work.await;
             let _ = this.update(cx, |this, cx| this.show_tests(found, cx));
         }));
+    }
+
+    /// Shows the signs of tests in this document.
+    pub(super) fn follow_test_signs(
+        &mut self,
+        document: &Entity<Document>,
+        editor: &Entity<EditorState>,
+        place: Place,
+        cx: &mut Context<Self>,
+    ) {
+        let root = self.folder.as_deref().unwrap_or(Path::new(""));
+        if !is_own_source(&document.read(cx).path, root) {
+            return;
+        }
+        let signs = test_signs::follow(editor, place, &self.tests, &self.bookmarks, cx);
+        cx.observe(&signs, |_, _, cx| cx.notify()).detach();
+        self.test_signs.insert(document.entity_id(), signs);
     }
 
     fn show_tests(&mut self, found: Vec<(PathBuf, Found)>, cx: &mut Context<Self>) {

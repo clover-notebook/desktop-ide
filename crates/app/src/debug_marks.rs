@@ -17,6 +17,7 @@ use crate::document::Document;
 use crate::look::{c, look};
 use crate::notebook::NotebookView;
 use crate::preferences::settings;
+use crate::test_signs;
 
 struct Marks {
     debugger: Entity<Debugger>,
@@ -81,6 +82,28 @@ pub fn has_sign(path: &Path, line: u32, cx: &App) -> bool {
         let debugger = debugger.read(cx);
         debugger.breakpoint(path, line).is_some() || debugger.here() == Some((path, line))
     })
+}
+
+/// Whether the pointer is where a click sets a breakpoint in this line.
+pub fn is_pointed(path: &Path, line: u32, cx: &App) -> bool {
+    let shared = cx.try_global::<Shared>();
+    shared.is_some_and(|Shared(debugger)| debugger.read(cx).pointed() == Some((path, line)))
+}
+
+/// Whether the pointer is beside the code, where the toolkit takes it for the first
+/// word of the line.
+pub fn is_beside_code(cx: &App) -> bool {
+    let shared = cx.try_global::<Shared>();
+    let is_at_number = shared.is_some_and(|Shared(it)| it.read(cx).pointed().is_some());
+    is_at_number || test_signs::is_pointed(cx)
+}
+
+pub fn point_at_nothing(cx: &mut App) {
+    let shared = cx.try_global::<Shared>();
+    let debugger = shared.map(|Shared(debugger)| debugger.clone());
+    if let Some(debugger) = debugger.filter(|it| it.read(cx).pointed().is_some()) {
+        debugger.update(cx, |debugger, cx| debugger.point_at(None, cx));
+    }
 }
 
 /// Shows the marks in this editor from now on.

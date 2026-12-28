@@ -394,7 +394,8 @@ impl Workbench {
             let place = debug_marks::Place::of_file(document);
             coverage::follow(&self.covered, &editor, place.clone(), cx);
             profiler::follow(&self.measured, &editor, place.clone(), cx);
-            debug_marks::follow(&self.debugger, &editor, place, cx);
+            debug_marks::follow(&self.debugger, &editor, place.clone(), cx);
+            self.follow_test_signs(document, &editor, place, cx);
             let place = debug_marks::Place::of_text(document);
             bookmarks::follow(&self.bookmarks, &editor, place, cx);
         }

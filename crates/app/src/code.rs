@@ -37,6 +37,7 @@ use gpui_kit::component::input::{
 };
 use gpui_kit::{prelude::*, *};
 
+use crate::debug_marks;
 use crate::debugger::Debugger;
 use crate::document::Document;
 use crate::notebook::{self, NotebookView};
@@ -1278,6 +1279,9 @@ impl HoverProvider for Helper {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<anyhow::Result<Option<Hover>>> {
+        if debug_marks::is_beside_code(cx) {
+            return Task::ready(Ok(None));
+        }
         let value = self.value_at(text, offset, cx);
         let explained = self.explain(text, offset, cx);
         cx.background_executor().spawn(async move {

@@ -97,6 +97,7 @@ use crate::session::Session;
 use crate::settings_view::SettingsView;
 use crate::start_page::{StartEvent, StartPage};
 use crate::terminal_view::TerminalView;
+use crate::test_signs::TestSigns;
 use crate::tests_panel::TestsPanel;
 use crate::todo_panel::TodoPanel;
 use crate::topics::Topics;
@@ -269,6 +270,7 @@ pub struct Workbench {
     marked: HashSet<EntityId>,
     /// What changed since the last commit, for each open document.
     changes: HashMap<EntityId, Entity<ChangeMarks>>,
+    test_signs: HashMap<EntityId, Entity<TestSigns>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
     uses: Option<code::Uses>,
     hierarchy: Entity<Hierarchy>,
@@ -482,6 +484,7 @@ impl Workbench {
             topic_pages: Vec::new(),
             marked: HashSet::new(),
             changes: HashMap::new(),
+            test_signs: HashMap::new(),
             authors: HashMap::new(),
             uses: None,
             closed: Vec::new(),
