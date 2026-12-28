@@ -155,6 +155,7 @@ impl Help {
             .flat_map(|usage| capitals(&usage[command.len()..]))
             .map(str::to_owned)
             .collect();
+        words.extend(described(command, text, first));
         words.sort();
         words.dedup();
         words
@@ -244,19 +245,54 @@ fn usage(command: &str, text: &str, first: Option<&str>) -> Vec<String> {
     if let Some(first) = first {
         let with: Vec<String> = found
             .iter()
-            .filter(|usage| {
-                let inside = &usage[start.len()..];
-                // The first word, or one of several in {A | B}.
-                let end = match inside.starts_with('{') {
-                    true => inside.find('}'),
-                    false => inside.find([' ', ')', '\n']),
-                };
-                capitals(&inside[..end.unwrap_or(inside.len())]).any(|word| word == first)
-            })
+            .filter(|usage| begins_with(&usage[start.len()..], first))
             .cloned()
             .collect();
         if !with.is_empty() {
             return with;
+        }
+    }
+    found
+}
+
+/// Whether this is the first word inside of a form, or one of several in `{A | B}`.
+fn begins_with(inside: &str, first: &str) -> bool {
+    let end = match inside.starts_with('{') {
+        true => inside.find('}'),
+        false => inside.find([' ', ')', '\n']),
+    };
+    capitals(&inside[..end.unwrap_or(inside.len())]).any(|word| word == first)
+}
+
+/// Words that a form only calls `<options>` or `<type>`, as CMake does more and more
+/// since version 4. They are in the list of explanations below it.
+fn described(command: &str, text: &str, first: Option<&str>) -> Vec<String> {
+    let mut found = Vec::new();
+    for part in text.split("\n.. signature::").skip(1) {
+        let is_inside = |line: &&str| line.is_empty() || line.starts_with(' ');
+        let (form, below) = part.split_once('\n').unwrap_or((part, ""));
+        let lines: Vec<&str> = below.lines().take_while(is_inside).collect();
+        let forms = usage(command, &format!(" {form}\n{}", lines.join("\n")), None);
+        let is_asked = forms.iter().any(|form| {
+            let inside = &form[command.len() + 1..];
+            (form.contains("<options>") || form.contains("<type>"))
+                && first.is_none_or(|first| begins_with(inside, first))
+        });
+        if !is_asked {
+            continue;
+        }
+        let depth = |line: &str| line.len() - line.trim_start().len();
+        for lines in lines.windows(2) {
+            let [name, below] = lines else { continue };
+            let word = name
+                .trim()
+                .strip_prefix("``")
+                .and_then(|name| name.strip_suffix("``"));
+            if let Some(word) = word
+                && depth(below) > depth(name)
+            {
+                found.extend(capitals(word).map(str::to_owned));
+            }
         }
     }
     found
@@ -446,6 +482,17 @@ mod tests {
             "READ",
         ];
         assert_eq!(help.keywords("file", None), all);
+    }
+
+    #[test]
+    fn finds_words_that_are_only_in_the_explanations() {
+        let text = "\nAdd one.\n\n.. signature::\n  add_y(<name> <options>... <sources>...)\n  \
+                    :target: normal\n\n  Add ``y``.\n\n  ``WIN32``\n    A window. ``TRUE``\n\n  \
+                    ``DEPENDS <file>``\n    First this.\n\n``OTHER``\n  Not of it.\n\n\
+                    .. signature::\n  add_y(ALIAS <target>)\n\n  ``NEVER``\n    An example.\n";
+        let help = Help::of(&[(Kind::Command, "add_y", text)]);
+        assert_eq!(help.keywords("add_y", None), ["ALIAS", "DEPENDS", "WIN32"]);
+        assert_eq!(help.keywords("add_y", Some("ALIAS")), ["ALIAS"]);
     }
 
     #[test]
