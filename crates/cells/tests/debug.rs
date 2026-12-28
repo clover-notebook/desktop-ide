@@ -44,6 +44,8 @@ struct Run {
     plan: Plan,
     notebook: PathBuf,
     folder: tempfile::TempDir,
+    /// The one that stopped. Windows starts others, which can come first in the list.
+    thread: i64,
 }
 
 /// Starts the debugger with breakpoints in cells, counted from 1. Linux systems
@@ -115,6 +117,7 @@ fn start(which: Which, past: &[Step], places: &[(usize, u32)]) -> Option<Run> {
         plan,
         notebook,
         folder: holder,
+        thread: 0,
     };
     run.wait(|event| matches!(event, Event::Ready));
     for (cell, line) in places {
@@ -191,18 +194,15 @@ impl Run {
         let Event::Stopped(stop) = event else {
             panic!("it ended");
         };
-        let frames = self.debugger.frames(stop.thread_id.unwrap(), 20).wait();
+        self.thread = stop.thread_id.unwrap();
+        let frames = self.debugger.frames(self.thread, 20).wait();
         let frames = frames.unwrap().stack_frames;
         let (file, line) = frames[0].place().unwrap();
         (stop, file.to_owned(), line)
     }
 
-    fn go(&mut self, how: Go) {
-        drop(self.debugger.go(how, self.thread()));
-    }
-
-    fn thread(&self) -> i64 {
-        self.debugger.threads().wait().unwrap().threads[0].id
+    fn go(&self, how: Go) {
+        self.debugger.go(how, self.thread).wait().unwrap();
     }
 
     /// Everything that the program wrote until its end, by steps.

@@ -218,15 +218,7 @@ impl Session {
         launch: &Launch,
         on_event: impl Fn(Event) + Send + 'static,
     ) -> io::Result<Self> {
-        let mut command = process::command(debugger);
-        // For a while, to see what differs on Windows.
-        if let Some(folder) = std::env::var_os("CLOVER_DEBUG_LOG") {
-            static COUNT: AtomicI64 = AtomicI64::new(1);
-            let number = COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let name = format!("{}-{number}.log", std::process::id());
-            command.env("LLDBDAP_LOG", Path::new(&folder).join(name));
-        }
-        let mut child = command
+        let mut child = process::command(debugger)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
