@@ -2,7 +2,7 @@
 //! it needs, so that nobody has to list them. Files that didn't change since the
 //! last build are not compiled again.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -510,6 +510,9 @@ fn link(request: &Request, objects: Vec<Object>, broken: Vec<Diagnostic>) -> io:
         .arg("-o")
         .arg(&program)
         .args(request.options.link_flags(request.compiler));
+    if request.compiler.for_windows && request.compiler.family == Family::Gcc {
+        command.args(weak_definitions(&objects));
+    }
     let Some(finished) = process::run(command, request.stop)? else {
         return Ok(Outcome::Stopped);
     };
@@ -546,6 +549,36 @@ fn link(request: &Request, objects: Vec<Object>, broken: Vec<Diagnostic>) -> io:
         problems,
         details: finished.errors,
     })
+}
+
+/// The linker of GCC for Windows doesn't see that another file defines a function
+/// as weak. It only finds the symbol that GCC makes of it, such as
+/// `.weak.draw.first`, so the options say that this is the one.
+fn weak_definitions(objects: &[Object]) -> Vec<String> {
+    let defined: HashSet<&str> = objects
+        .iter()
+        .flat_map(|object| &object.symbols.defined)
+        .map(String::as_str)
+        .collect();
+    let needed: BTreeSet<&str> = objects
+        .iter()
+        .flat_map(|object| &object.symbols.needed)
+        .map(String::as_str)
+        .filter(|name| !defined.contains(name))
+        .collect();
+    let mut options = Vec::new();
+    for name in needed {
+        let start = format!(".weak.{name}.");
+        let real = objects
+            .iter()
+            .filter(|object| object.symbols.shared.contains(name))
+            .flat_map(|object| &object.symbols.defined)
+            .find(|symbol| symbol.starts_with(&start));
+        if let Some(real) = real {
+            options.push(format!("-Wl,--defsym,{name}={real}"));
+        }
+    }
+    options
 }
 
 /// Points at the first use of a name that nothing defines, since the linker only

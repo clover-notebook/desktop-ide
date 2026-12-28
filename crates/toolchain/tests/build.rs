@@ -419,6 +419,28 @@ fn the_safe_box_stops_mistakes_and_keeps_programs_in_their_folder() {
 }
 
 #[test]
+fn a_weak_function_is_used_until_a_program_has_its_own() {
+    let library = "int first(void) { return 0; }\n\
+                   __attribute__((weak)) int size(void) { return 1; }\n\
+                   __attribute__((weak)) int color(void) { return 2; }\n\
+                   int both(void) { return size() * 10 + color(); }\n";
+    let main = "#include <stdio.h>\nint size(void);\nint color(void);\nint both(void);\n\
+                int main(void) { printf(\"%d %d %d\", size(), color(), both()); }\n";
+    let own = "int size(void) { return 7; }\n";
+    let project = Project::new(&[
+        ("main.c", main),
+        ("own.c", &format!("{main}{own}")),
+        ("library.c", library),
+    ]);
+    for compiler in compilers() {
+        let outcome = project.build(&compiler, "main.c", &Options::default());
+        assert_eq!(output(&compiler, &outcome), "1 2 12");
+        let outcome = project.build(&compiler, "own.c", &Options::default());
+        assert_eq!(output(&compiler, &outcome), "7 2 72");
+    }
+}
+
+#[test]
 fn a_wrong_option_is_explained() {
     let project = Project::new(&[("main.c", "int main(void) { return 0; }\n")]);
     let options = Options {
