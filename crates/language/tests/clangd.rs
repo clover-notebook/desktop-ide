@@ -358,3 +358,55 @@ fn formats_with_our_style_or_that_of_the_project() {
     fs::write(project.folder.join(".clang-format"), style).unwrap();
     assert_eq!(format(&project.folder.join("other.c")), body(" "));
 }
+
+/// The program of a notebook is on no disk and on no list.
+#[test]
+fn reads_a_program_that_is_only_told() {
+    let Some(project) = open() else { return };
+    assert_eq!(project.mistakes(1), []);
+    let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
+    let compilers = compiler::find_all(Path::new(&included), Path::new(""));
+    let options = Options {
+        defines: vec!["WIDTH=7".into()],
+        extra: vec![format!("-iquote{}", project.folder.display())],
+        ..Options::default()
+    };
+    let name = "nowhere/notebook.cpp";
+    let file = project.folder.join(name);
+    database::tell(
+        &project.server,
+        &compilers[0],
+        &options,
+        &project.folder,
+        &file,
+    );
+    let text = "#include \"shape.h\"\nint main() { return area(WIDTH, 2); }\n";
+    let shown = TextDocumentItem::new(project.uri(name), "cpp".into(), 5, text.into());
+    let open = DidOpenTextDocumentParams {
+        text_document: shown,
+    };
+    project.server.notify::<DidOpenTextDocument>(open);
+    assert_eq!(project.mistakes(5), []);
+
+    // Files of the project change with it.
+    let started = Instant::now();
+    loop {
+        let edit = project.server.request::<request::Rename>(RenameParams {
+            text_document_position: project.at(name, 1, 21),
+            new_name: "space".into(),
+            work_done_progress_params: Default::default(),
+        });
+        let changes = convert::changes(edit.wait().unwrap().unwrap()).unwrap();
+        let mut names: Vec<_> = changes
+            .iter()
+            .map(|(path, _)| path.file_name().unwrap().to_string_lossy())
+            .collect();
+        names.sort();
+        // The other files are read in the background.
+        if names == ["main.cpp", "notebook.cpp", "shape.cpp", "shape.h"] {
+            return;
+        }
+        assert!(started.elapsed() < Duration::from_secs(60), "{names:?}");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}

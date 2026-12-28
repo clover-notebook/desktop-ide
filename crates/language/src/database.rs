@@ -8,7 +8,11 @@ use std::path::{Path, PathBuf};
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::Options;
+use lsp_types::DidChangeConfigurationParams;
+use lsp_types::notification::DidChangeConfiguration;
 use serde_json::{Value, json};
+
+use crate::server::Server;
 
 const FILE_NAME: &str = "compile_commands.json";
 
@@ -39,6 +43,23 @@ pub fn write(
     std::fs::create_dir_all(place)?;
     clover_workspace::save::write(&list, text.as_bytes())?;
     Ok(true)
+}
+
+/// Tells a running clangd how a file is compiled that is on no list, because it isn't
+/// on the disk.
+pub fn tell(server: &Server, compiler: &Compiler, options: &Options, folder: &Path, file: &Path) {
+    let Some(language) = language::of_source(file) else {
+        return;
+    };
+    let change = json!({
+        "workingDirectory": folder,
+        "compilationCommand": command(compiler, options, language, file),
+    });
+    let mut changes = serde_json::Map::new();
+    changes.insert(file.to_string_lossy().into_owned(), change);
+    server.notify::<DidChangeConfiguration>(DidChangeConfigurationParams {
+        settings: json!({ "compilationDatabaseChanges": changes }),
+    });
 }
 
 fn command(compiler: &Compiler, options: &Options, language: Language, file: &Path) -> Vec<String> {

@@ -19,6 +19,8 @@ const MOST_SHOWN: usize = 5;
 
 struct Shown {
     document: WeakEntity<Document>,
+    /// A notebook has one for each cell.
+    editor: WeakEntity<EditorState>,
     ways: Vec<Signature>,
     /// Where the hint appeared. It stays there while the arguments are written.
     start: usize,
@@ -44,27 +46,25 @@ impl Hints {
         }
     }
 
-    /// Watches what is written in this document from now on.
+    /// Watches what is written in this editor of a document from now on.
     pub fn follow(
         &mut self,
+        editor: &Entity<EditorState>,
         document: &Entity<Document>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(editor) = document.read(cx).editor().cloned() else {
-            return;
-        };
         let id = editor.entity_id();
         if !self.followed.insert(id) {
             return;
         }
-        cx.observe_release(&editor, move |this, _, _| {
+        cx.observe_release(editor, move |this, _, _| {
             this.followed.remove(&id);
         })
         .detach();
         let weak = document.downgrade();
         cx.subscribe(
-            &editor,
+            editor,
             move |this, editor, event: &InputEvent, cx| match event {
                 InputEvent::Change => this.on_change(&weak, &editor, cx),
                 InputEvent::Blur => this.hide(cx),
@@ -73,8 +73,8 @@ impl Hints {
         )
         .detach();
         let weak = document.downgrade();
-        cx.observe_in(&editor, window, move |this, editor, _, cx| {
-            if !this.is_for(&weak) {
+        cx.observe_in(editor, window, move |this, editor, _, cx| {
+            if !this.is_for(&editor) {
                 return;
             }
             // The cursor may be at another argument, or have left the call.
@@ -87,9 +87,9 @@ impl Hints {
         .detach();
     }
 
-    fn is_for(&self, document: &WeakEntity<Document>) -> bool {
+    fn is_for(&self, editor: &Entity<EditorState>) -> bool {
         let shown = self.shown.as_ref();
-        shown.is_some_and(|shown| shown.document == *document)
+        shown.is_some_and(|shown| shown.editor.entity_id() == editor.entity_id())
     }
 
     fn on_change(
@@ -98,7 +98,7 @@ impl Hints {
         editor: &Entity<EditorState>,
         cx: &mut Context<Self>,
     ) {
-        if self.is_for(document) {
+        if self.is_for(editor) {
             return self.ask(document, cx);
         }
         if !settings(cx).editor.parameter_hints {
@@ -121,25 +121,27 @@ impl Hints {
         };
         let (path, editor) = {
             let document = entity.read(cx);
-            let Some(editor) = document.editor() else {
+            let Some(editor) = document.editor_in_use(cx) else {
                 return self.hide(cx);
             };
-            (document.path.clone(), editor.clone())
+            (document.path.clone(), editor)
         };
         let cursor = editor.read(cx).cursor();
         self.asked = cursor;
         let place = self
             .code
             .update(cx, |code, cx| code.in_document(&path, cursor, cx));
-        let Some((server, place)) = place else {
+        let Some(asked) = place else {
             return self.hide(cx);
         };
-        let answer = server.request::<request::SignatureHelpRequest>(SignatureHelpParams {
-            context: None,
-            text_document_position_params: place,
-            work_done_progress_params: Default::default(),
-        });
-        let document = document.clone();
+        let answer = asked
+            .server
+            .request::<request::SignatureHelpRequest>(SignatureHelpParams {
+                context: None,
+                text_document_position_params: asked.place(),
+                work_done_progress_params: Default::default(),
+            });
+        let (document, editor) = (document.clone(), editor.downgrade());
         // This also takes back a question that wasn't answered yet.
         self.asking = Some(cx.spawn(async move |this, cx| {
             let answer = answer.get().await;
@@ -152,12 +154,12 @@ impl Hints {
                 }
                 let before = this.shown.take();
                 // A call inside of the arguments gets its hint at its own place.
-                let before = before.filter(|shown| {
-                    shown.document == document && shown.ways[0].text == ways[0].text
-                });
+                let before = before
+                    .filter(|shown| shown.editor == editor && shown.ways[0].text == ways[0].text);
                 this.shown = Some(Shown {
                     start: before.map_or(cursor, |shown| shown.start.min(cursor)),
                     document,
+                    editor,
                     ways,
                 });
                 cx.notify();
@@ -199,10 +201,8 @@ impl Render for Hints {
         let Some(shown) = &self.shown else {
             return nothing();
         };
-        let editor = shown
-            .document
-            .upgrade()
-            .and_then(|document| document.read(cx).editor().cloned());
+        // It hides with its document, which keeps its editors.
+        let editor = shown.document.upgrade().and(shown.editor.upgrade());
         let Some(editor) = editor else {
             return nothing();
         };

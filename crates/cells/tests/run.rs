@@ -81,8 +81,10 @@ impl Place {
         for entry in fs::read_dir(&self.folder).unwrap() {
             files.push(entry.unwrap().path());
         }
+        let mut defines = session::definitions(self.compiler.boxed);
+        defines.push(session::IN_NOTEBOOK.to_owned());
         let options = Options {
-            defines: session::definitions(self.compiler.boxed),
+            defines,
             extra: vec![format!("-iquote{}", self.folder.display())],
             ..Options::default()
         };

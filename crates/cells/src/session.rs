@@ -60,12 +60,22 @@ pub fn plain_message(message: &str) -> String {
     message.replace("clover_taken_", "")
 }
 
-/// The options that rename them, and tell the libraries of Clover Notebook that they
-/// are in a notebook.
+/// Warnings that would only disturb: a later cell can use what this one declares, and
+/// can declare the same name again.
+pub const QUIET: [&str; 4] = [
+    "-Wno-unused-variable",
+    "-Wno-unused-but-set-variable",
+    "-Wno-unused-function",
+    "-Wno-shadow",
+];
+
+/// Tells the libraries of Clover Notebook that they are in a notebook.
+pub const IN_NOTEBOOK: &str = "CLOVER_NOTEBOOK";
+
+/// The options that rename them.
 pub fn definitions(is_boxed: bool) -> Vec<String> {
     let names = renamed(is_boxed).iter();
     names
         .map(|name| format!("{name}=clover_taken_{name}"))
-        .chain(["CLOVER_NOTEBOOK".to_owned()])
         .collect()
 }

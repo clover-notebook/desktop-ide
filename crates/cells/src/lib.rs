@@ -7,6 +7,7 @@ pub mod drawing;
 pub mod file;
 pub mod media;
 pub mod plan;
+pub mod reading;
 pub mod recorder;
 pub mod run;
 pub mod session;

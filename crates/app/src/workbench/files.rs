@@ -15,8 +15,9 @@ use super::git::is_of_git;
 use super::run::Goal;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
-use crate::document::{Document, DocumentEvent, SaveError, Stores};
+use crate::document::{Document, DocumentEvent, SaveError, Stores, same_place};
 use crate::explorer::Explorer;
+use crate::notebook::cell_of;
 use crate::places;
 use crate::preferences::{self, settings};
 use crate::setup;
@@ -348,8 +349,10 @@ impl Workbench {
             .detach();
         cx.observe(&document, |_, _, cx| cx.notify()).detach();
         self.code.update(cx, |code, cx| code.follow(&document, cx));
-        self.hints
-            .update(cx, |hints, cx| hints.follow(&document, window, cx));
+        if let Some(editor) = document.read(cx).editor().cloned() {
+            self.hints
+                .update(cx, |hints, cx| hints.follow(&editor, &document, window, cx));
+        }
         self.follow_breakpoints(&document, cx);
         self.follow_changes(&document, window, cx);
         let path = document.read(cx).path.clone();
@@ -399,10 +402,14 @@ impl Workbench {
         match event {
             DocumentEvent::Changed => {
                 let path = document.read(cx).path.clone();
-                if self.code.read(cx).problems(&path, cx).is_some() {
-                    // clangd says from now on what is wrong in this file.
-                    self.runner.problems.retain(|problem| problem.file != path);
-                } else if document.read(cx).is_code_changed(cx) {
+                if !document.read(cx).is_code_changed(cx) {
+                    // New results of a notebook say nothing about its code.
+                } else if self.code.read(cx).problems(&path, cx).is_some() {
+                    // clangd says from now on what is wrong in this file or its cells.
+                    self.runner.problems.retain(|problem| {
+                        problem.file != path && problem.file.parent() != Some(&path)
+                    });
+                } else {
                     self.runner.mark_outdated(&path);
                 }
                 self.code.update(cx, |code, cx| code.changed(&path, cx));
@@ -410,6 +417,14 @@ impl Workbench {
             }
             DocumentEvent::Run(which) => {
                 self.run_cells(document, *which, Goal::Run, window, cx);
+            }
+            DocumentEvent::CellEditor(cell, editor) => {
+                self.code.update(cx, |code, cx| {
+                    code.help(editor, document, Some(*cell), true, cx);
+                });
+                self.hints.update(cx, |hints, cx| {
+                    hints.follow(editor, document, window, cx);
+                });
             }
             DocumentEvent::Say(words) => tell(words.clone(), window, cx),
             DocumentEvent::KeepFailed(error) => ask::not_kept(error, window, cx),
@@ -890,6 +905,22 @@ impl Workbench {
         let stores = cx.global::<Stores>().clone();
         let (mut failures, mut closed) = (Vec::new(), Vec::new());
         for path in paths {
+            if let Some((notebook, cell)) = cell_of(path) {
+                let document = self.document_at(notebook, cx);
+                let view = document.and_then(|document| document.read(cx).notebook().cloned());
+                let Some(view) = view else {
+                    failures.push(format!("{}: it isn't open", self.short_path(notebook)));
+                    continue;
+                };
+                view.update(cx, |view, cx| {
+                    let mut codes = view.code(cx).into_iter();
+                    let code = codes.find(|(index, _)| *index == cell);
+                    if let Some(text) = code.and_then(|(_, code)| new(path, &code)) {
+                        view.set_code(cell, text, same_place, window, cx);
+                    }
+                });
+                continue;
+            }
             if let Some(document) = self.document_at(path, cx) {
                 document.update(cx, |document, cx| {
                     if let Some(text) = new(path, &document.source(cx)) {

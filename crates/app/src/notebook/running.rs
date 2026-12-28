@@ -4,8 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use clover_cells::file::Kind;
-use clover_cells::file::{Mode, Output};
+use clover_cells::file::{Kind, Mode, Output, is_notebook};
 use clover_cells::media::Picture;
 use clover_cells::plan::{Plan, Step, Which};
 use clover_cells::recorder::Drawn;
@@ -14,6 +13,7 @@ use clover_cells::session::{self, Session};
 use clover_cells::{charts, media};
 use clover_run::ending::Ending;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
+use clover_toolchain::options::Options;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
@@ -59,6 +59,20 @@ pub fn cell_name(index: usize, is_cpp: bool) -> String {
     format!("cell-{}.{extension}", index + 1)
 }
 
+/// What is different for the program of a notebook, whoever reads or compiles it.
+pub fn set_options(options: &mut Options, notebook: &Path, folder: &Path) {
+    options.defines.push(session::IN_NOTEBOOK.to_owned());
+    // What people chose themselves comes later, and so it wins.
+    options
+        .extra
+        .splice(0..0, session::QUIET.map(str::to_owned));
+    // The program is elsewhere, but looks for headers from here.
+    let beside = notebook.parent().unwrap_or(Path::new(""));
+    for folder in [beside, folder] {
+        options.extra.push(format!("-iquote{}", folder.display()));
+    }
+}
+
 /// Whether code seems to read what people type. A guess: only the program knows.
 fn reads_input(source: &str) -> bool {
     const NAMES: [&str; 9] = [
@@ -70,6 +84,13 @@ fn reads_input(source: &str) -> bool {
 }
 
 /// The number of a cell in such a name.
+/// The notebook and the place of the cell that such a path names.
+pub fn cell_of(path: &Path) -> Option<(&Path, usize)> {
+    let notebook = path.parent().filter(|path| is_notebook(path))?;
+    let number = cell_number(&path.file_name()?.to_string_lossy())?;
+    Some((notebook, number.checked_sub(1)?))
+}
+
 pub fn cell_number(name: &str) -> Option<usize> {
     let number = name.strip_prefix("cell-")?;
     let (number, extension) = number.split_once('.')?;
