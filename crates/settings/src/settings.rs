@@ -70,6 +70,8 @@ pub struct Editor {
     pub completion: bool,
     pub hover_info: bool,
     pub live_problems: bool,
+    /// What Clang-Tidy says about code without mistakes.
+    pub advice: bool,
     pub parameter_hints: bool,
     pub format_on_save: bool,
     pub compare_side_by_side: bool,
@@ -171,6 +173,7 @@ impl Default for Editor {
             completion: true,
             hover_info: true,
             live_problems: true,
+            advice: true,
             parameter_hints: true,
             format_on_save: false,
             compare_side_by_side: true,

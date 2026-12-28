@@ -3,10 +3,12 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use clover_language::advice::{FILE_NAME as FILE_OF_ADVICE, Topic};
 use clover_project::{Build, FILE_NAME, Project, inside, join_arguments, split_arguments};
 use clover_toolchain::options::{CStandard, CppStandard, Optimization, Options, Strictness};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::{prelude::*, *};
@@ -15,6 +17,15 @@ use crate::look::{look, u, zoom};
 use crate::preferences::settings;
 use crate::repository_form::{buttons, part};
 use crate::widgets::{column, paragraph, row};
+
+/// What a project wants to be told about its code, which is in a file of its own.
+pub struct Advice {
+    /// `None` when only a person can change the file.
+    pub topics: Option<Vec<Topic>>,
+    pub save: Rc<SaveTopics>,
+}
+
+type SaveTopics = dyn Fn(&[Topic], &mut Window, &mut App);
 
 struct Form {
     folder: PathBuf,
@@ -25,6 +36,7 @@ struct Form {
     options: Entity<InputState>,
     /// The tool that builds the programs of the project, if it isn't the app.
     tool: Option<&'static str>,
+    topics: Option<Vec<Topic>>,
     problem: Option<String>,
 }
 
@@ -151,6 +163,49 @@ impl Form {
     }
 }
 
+impl Form {
+    fn render_topics(&self, cx: &mut Context<Self>) -> Div {
+        let look = look(cx).clone();
+        let words = format!(
+            "What Clang-Tidy says about code without mistakes. Without a choice, only what is nearly always right. Kept in {FILE_OF_ADVICE}, which other editors read too."
+        );
+        let Some(chosen) = &self.topics else {
+            let words = format!(
+                "{FILE_OF_ADVICE} has comments between its rules, or a special form. Change it by hand."
+            );
+            return part("Advice", paragraph(words, 12., look.muted), cx);
+        };
+        let one = |topic: Topic, cx: &mut Context<Self>| {
+            let is_on = chosen.contains(&topic);
+            let box_ = Checkbox::new(topic.label())
+                .checked(is_on)
+                .label(topic.label())
+                .on_click(cx.listener(move |form, on: &bool, _, cx| {
+                    if let Some(chosen) = &mut form.topics {
+                        chosen.retain(|known| *known != topic);
+                        chosen.extend(on.then_some(topic));
+                        // To compare them with those before.
+                        chosen.sort_by_key(|topic| *topic as usize);
+                    }
+                    cx.notify();
+                }));
+            column()
+                .flex_1()
+                .flex_basis(px(0.))
+                .min_w_0()
+                .gap(u(2.))
+                .child(box_)
+                .child(paragraph(topic.detail(), 12., look.muted).pl(u(24.)))
+        };
+        let mut lines = column().gap(u(10.));
+        for topics in Topic::ALL.chunks(3) {
+            let line = row().items_start().gap(u(14.));
+            lines = lines.child(line.children(topics.iter().map(|&topic| one(topic, cx))));
+        }
+        part("Advice", lines, cx).child(paragraph(words, 12., look.muted))
+    }
+}
+
 impl Render for Form {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
@@ -215,8 +270,9 @@ impl Render for Form {
                 look.warn,
             )
         });
-        let kept =
-            format!("Kept in {FILE_NAME}, so it is the same for everybody who opens the project.");
+        let kept = format!(
+            "Everything else is kept in {FILE_NAME}. Both files are for everybody who opens the project."
+        );
         column()
             .gap(u(16.))
             .children(tool)
@@ -252,6 +308,7 @@ impl Render for Form {
                         cx,
                     )),
             )
+            .child(self.render_topics(cx))
             .child(match &self.problem {
                 Some(problem) => paragraph(problem.clone(), 12.5, look.bad),
                 None => paragraph(kept, 12.5, look.hint),
@@ -263,6 +320,7 @@ pub fn open(
     folder: PathBuf,
     project: &Project,
     tool: Option<&'static str>,
+    advice: Advice,
     done: impl Fn(&mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
@@ -314,15 +372,24 @@ pub fn open(
             link,
             options,
             tool,
+            topics: advice.topics.clone(),
             problem: None,
         }
     });
-    let done = Rc::new(done);
+    let (done, advice) = (Rc::new(done), Rc::new(advice));
     window.open_dialog(cx, move |dialog, _, cx| {
         let act = {
-            let (form, done) = (form.clone(), done.clone());
-            move |_: &mut Window, cx: &mut App| {
+            let (form, done, advice) = (form.clone(), done.clone(), advice.clone());
+            move |window: &mut Window, cx: &mut App| {
                 let is_saved = form.update(cx, |form, cx| form.save(cx));
+                let topics = form.read(cx).topics.clone();
+                if is_saved
+                    && topics != advice.topics
+                    && let Some(topics) = topics
+                {
+                    let save = advice.save.clone();
+                    window.defer(cx, move |window, cx| save(&topics, window, cx));
+                }
                 if is_saved {
                     let done = done.clone();
                     cx.defer(move |cx| done(cx));

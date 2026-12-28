@@ -135,6 +135,7 @@ commands! {
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
     BuildAll "build.all" Build "Build the whole project" ["", "", ""];
     ReadCMake "build.cmake" Build "Read the project again" ["", "", ""];
+    CheckProject "build.check-project" Build "Check the whole project" ["", "", ""];
     RunTests "tests.run-all" Build "Run all tests" ["", "", ""];
     RunFailedTests "tests.run-failed" Build "Run the failed tests again" ["", "", ""];
     RunTestHere "tests.run-here" Build "Run the test at the cursor" ["", "", "ctrl-shift-f10"];

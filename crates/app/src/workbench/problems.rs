@@ -1,5 +1,6 @@
 //! The list of what the compiler said.
 
+use clover_language::advice::page;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use gpui_kit::{prelude::*, *};
 
@@ -70,6 +71,20 @@ impl Workbench {
                 .flex_1()
                 .min_w_0()
                 .child(paragraph(problem.message.clone(), 13., look.fg));
+        // A rule of Clang-Tidy, and not an option of the compiler.
+        let rule = problem.option.clone();
+        if let Some((rule, page)) = rule.and_then(|rule| Some((rule.clone(), page(&rule)?))) {
+            let words = text(rule, 12., look.accent)
+                .id(("rule", index))
+                .cursor_pointer();
+            let words = words
+                .hover(|style| style.underline())
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    cx.open_url(&page);
+                });
+            lines = lines.child(row().child(words));
+        }
         for note in &problem.notes {
             let place = self.problem_place(&note.file, note.line) + "  ";
             let place = if note.line > 0 { place } else { String::new() };

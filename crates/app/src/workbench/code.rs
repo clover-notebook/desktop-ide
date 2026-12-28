@@ -82,6 +82,7 @@ impl Workbench {
             options,
             folder,
             trusted: is_trusted,
+            advice: settings(cx).editor.advice,
             commands: self.known_commands(cx),
         };
         let files = self.files.clone();
@@ -106,6 +107,13 @@ impl Workbench {
                 // The editor that was clicked is still busy with the click.
                 cx.defer_in(window, move |this, window, cx| {
                     this.show_place(&path, start, window, cx);
+                });
+            }
+            CodeEvent::Checked(files) => self.project_checked(*files, window, cx),
+            CodeEvent::TurnOff(rule, code) => {
+                let (rule, code) = (rule.clone(), code.clone());
+                cx.defer_in(window, move |this, window, cx| {
+                    this.turn_off_rule(&rule, &code, window, cx);
                 });
             }
             CodeEvent::Change(edit, texts) => {
@@ -808,7 +816,11 @@ impl Workbench {
 
     /// What the status bar says about clangd, if there is something to say.
     pub(super) fn code_status(&self, cx: &App) -> Option<String> {
-        match self.code.read(cx).status {
+        let code = self.code.read(cx);
+        if let Some(survey) = code.survey() {
+            return Some(format!("Checking {} of {}", survey.done, survey.total));
+        }
+        match code.status {
             Status::Idle | Status::Ready => None,
             Status::Reading(percent) => Some(format!("Reading the project, {percent} %")),
             Status::Missing => Some("No completion".to_owned()),
@@ -817,6 +829,24 @@ impl Workbench {
     }
 
     pub(super) fn explain_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.code.read(cx).survey().is_some() {
+            let stop = cx.weak_entity();
+            let stop = Answer::new("Stop the check", move |window, cx| {
+                let _ = stop.update(cx, |this, cx| {
+                    // It can be over by now.
+                    if this.code.read(cx).survey().is_some() {
+                        this.check_project(window, cx);
+                    }
+                });
+            });
+            return ask(
+                "All files of the project are being checked",
+                "You can work meanwhile. What is found goes to the list of problems.",
+                vec![Answer::close("Go on").main(), stop],
+                window,
+                cx,
+            );
+        }
         let status = self.code.read(cx).status.clone();
         if !matches!(status, Status::Missing | Status::Stopped) {
             return tell(explain(&status), window, cx);

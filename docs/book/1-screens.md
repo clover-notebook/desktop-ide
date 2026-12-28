@@ -73,6 +73,14 @@ A program with a name such as `list_test.c` that uses no test library counts too
 
 ![Tests, two of which failed](../pictures/tests.webp)
 
+## Advice
+
+Besides the mistakes, the editor marks code that works but could be better, such as a loop that copies each element. It comes from Clang-Tidy, and is never counted as a mistake or a warning. **Ctrl+.** offers to correct it, to accept it on this line or to turn that rule off in the project. A click on the name of the rule opens its explanation.
+
+Only few rules are on at the start. **Project settings** has more by topic: mistakes, speed, modern C and C++, reading, the C++ Core Guidelines and security. They are kept in `.clang-tidy`, which other editors read too. **Build > Check the whole project** looks at every file, also those that aren't open. The settings turn all advice off.
+
+![Advice and its corrections](../pictures/advice.webp)
+
 ## Libraries
 
 One button per library. It downloads and builds it, notes it in the project and adds the include. When a program includes one that is missing, Run offers the same button.

@@ -133,7 +133,8 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Coverage in the editor                                                     | W V C |       |
 | Profiler, with flame graph                                                 | W C   |       |
 | Memory mistakes, races and undefined behavior, shown at the right line     | C     |       |
-| Clang-Tidy checks with quick fixes                                         | V C   |       |
+| Clang-Tidy checks with quick fixes, and a check of the whole project       | V C   | done  |
+| The slow Clang-Tidy checks, which follow every way through a program       | V C   |       |
 | Extract, inline, move, change a signature, create missing functions        | V C   |       |
 | Call and type hierarchies, outline, includes of a file                     | W V C |       |
 | To do panel, code map and visual editor, once they are finished on the web | W C   |       |

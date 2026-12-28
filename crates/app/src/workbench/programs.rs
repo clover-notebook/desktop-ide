@@ -4,8 +4,10 @@
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
+use clover_language::advice::Topic;
 use clover_project::builds::{self, Repaired};
 use clover_project::includes::Move;
 use clover_project::{FILE_NAME, Program, Project, inside, within};
@@ -20,6 +22,7 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
+use super::advice::topics;
 use super::run::Target;
 use crate::ask::{failed, tell, warn};
 use crate::builder::System;
@@ -230,7 +233,16 @@ impl Workbench {
         let done = move |cx: &mut App| {
             let _ = this.update(cx, |this, cx| this.list_files(cx));
         };
-        project_settings::open(folder, &project, tool, done, window, cx);
+        let this = cx.weak_entity();
+        let topics = topics(&folder);
+        let advise = move |chosen: &[Topic], window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| this.choose_topics(chosen, window, cx));
+        };
+        let advice = project_settings::Advice {
+            topics,
+            save: Rc::new(advise),
+        };
+        project_settings::open(folder, &project, tool, advice, done, window, cx);
     }
 
     fn add_program(&mut self, window: &mut Window, cx: &mut Context<Self>) {

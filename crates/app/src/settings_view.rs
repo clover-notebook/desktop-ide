@@ -415,6 +415,12 @@ fn editor() -> SettingPage {
             "Before you build. When this is off, they appear after a build.",
             |values| values.editor.live_problems,
             |values, on| values.editor.live_problems = on,
+        ))
+        .item(switch(
+            "Give advice",
+            "What could be better in code without mistakes, by Clang-Tidy. A project chooses more or less of it in its settings.",
+            |values| values.editor.advice,
+            |values, on| values.editor.advice = on,
         ));
     let vim = SettingGroup::new()
         .title("Vim")

@@ -641,12 +641,14 @@ fn chosen_of(job: &Job, file: &Path, panel: &TestsPanel) -> Option<Vec<Test>> {
 }
 
 fn is_own_source(path: &Path, root: &Path) -> bool {
-    if language::of_source(path).is_none() {
-        return false;
-    }
+    language::of_source(path).is_some() && !is_of_others(path, root)
+}
+
+/// Whether a file came with a library or a build.
+pub(super) fn is_of_others(path: &Path, root: &Path) -> bool {
     let inside = path.strip_prefix(root).unwrap_or(path);
     let mut folders = inside.parent().into_iter().flat_map(Path::components);
-    !folders.any(|folder| {
+    folders.any(|folder| {
         let name = folder.as_os_str().to_string_lossy().to_lowercase();
         OF_OTHERS.contains(&name.as_str())
     })

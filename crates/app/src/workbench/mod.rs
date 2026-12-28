@@ -1,6 +1,7 @@
 //! The window: which files are open, which panels show, and how the parts work
 //! together. The parts themselves know nothing about each other.
 
+mod advice;
 mod apart;
 mod bars;
 mod builder;
