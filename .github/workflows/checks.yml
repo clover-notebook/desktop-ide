@@ -64,4 +64,4 @@ jobs:
           fi
           echo "CLOVER_SAFE_BOX=$folder" >> "$GITHUB_ENV"
       - run: cargo clippy --workspace --all-targets --locked
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --locked --no-fail-fast

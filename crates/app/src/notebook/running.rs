@@ -539,14 +539,14 @@ mod tests {
         let found = messages(problems, &plan, Path::new("/x/a.ccnb"));
         let found: Vec<_> = found
             .iter()
-            .map(|problem| (problem.file.to_str().unwrap(), problem.message.as_str()))
+            .map(|problem| (problem.file.as_path(), problem.message.as_str()))
             .collect();
         assert_eq!(
             found,
             [
-                ("/x/a.ccnb/cell-1.c", "bad a"),
-                ("/x/a.ccnb/cell-2.c", "call to clock"),
-                ("/cache/list.h", "other"),
+                (Path::new("/x/a.ccnb/cell-1.c"), "bad a"),
+                (Path::new("/x/a.ccnb/cell-2.c"), "call to clock"),
+                (Path::new("/cache/list.h"), "other"),
             ]
         );
     }
