@@ -70,6 +70,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
 similar = "2.7"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tar = { version = "0.4.47", default-features = false }
 tempfile = "3"
 ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }

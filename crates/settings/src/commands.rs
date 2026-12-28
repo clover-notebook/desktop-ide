@@ -187,6 +187,7 @@ commands! {
 
     Debug "debug.start" Debug "Debug" ["f5", "f5", "shift-f9"];
     Continue "debug.continue" Debug "Continue" ["", "", "f9"];
+    JoinProgram "debug.join" Debug "Debug a running program…" ["", "", ""];
     PauseProgram "debug.pause" Debug "Pause" ["f6", "f6", ""];
     RestartDebug "debug.restart" Debug "Start again" ["", "ctrl-shift-f5", ""];
     StepOver "debug.over" Debug "Step over" ["f10", "f10", "f8"];
@@ -196,6 +197,8 @@ commands! {
     DebugTestHere "tests.debug-here" Debug "Debug the test at the cursor" ["", "", ""];
     ToggleBreakpoint "debug.breakpoint" Debug "Breakpoint" ["f9", "f9", "mod-f8"];
     BreakpointOptions "debug.breakpoint-options" Debug "Breakpoint with a condition…" ["shift-f9", "shift-f9", "mod-shift-f8"];
+    StopInFunction "debug.function" Debug "Stop in a function…" ["", "", ""];
+    StopAtChange "debug.change" Debug "Stop when this value changes" ["", "", ""];
     RemoveBreakpoints "debug.remove-breakpoints" Debug "Remove all breakpoints" ["", "mod-shift-f9", ""];
     DebugPanel "debug.panel" Debug "Values and breakpoints" ["mod-shift-d", "mod-shift-d", "alt-5"];
     DebugConsole "debug.console" Debug "Debug console" ["mod-shift-y", "mod-shift-y", ""];

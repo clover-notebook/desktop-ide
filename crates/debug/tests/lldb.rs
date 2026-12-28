@@ -7,9 +7,9 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use clover_debug::breakpoints::Breakpoint;
-use clover_debug::lldb;
 use clover_debug::session::{Ask, Event, Go, Launch, Session, Stop};
 use clover_debug::values::{Frame, Variable};
+use clover_debug::{followed, lldb, running};
 use clover_run::terminal::{Command, Size, Terminal};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, Family, find_all};
@@ -76,7 +76,15 @@ fn tools() -> Option<(Compiler, PathBuf)> {
     found
 }
 
-fn start(name: &str, code: &str, breakpoints: &[(u32, &str)]) -> Option<Run> {
+/// A program that was built for the debugger.
+struct Built {
+    debugger: PathBuf,
+    program: PathBuf,
+    main: PathBuf,
+    folder: tempfile::TempDir,
+}
+
+fn prepare(name: &str, code: &str) -> Option<Built> {
     let (compiler, debugger) = tools()?;
     let folder = tempfile::Builder::new()
         .prefix("projet été ")
@@ -102,13 +110,24 @@ fn start(name: &str, code: &str, breakpoints: &[(u32, &str)]) -> Option<Run> {
     let Ok(Outcome::Built { program, .. }) = built else {
         panic!("{built:?}");
     };
-    let launch = Launch {
+    Some(Built {
+        debugger,
         program,
-        folder: place,
+        main,
+        folder,
+    })
+}
+
+/// The debugger waits to hear where the program should stop.
+fn open(name: &str, code: &str) -> Option<Run> {
+    let built = prepare(name, code)?;
+    let launch = Launch {
+        program: built.program,
+        folder: built.main.parent().unwrap().to_owned(),
         ..Launch::default()
     };
     let (send, events) = mpsc::channel();
-    let session = Session::start(&debugger, &launch, move |event| {
+    let session = Session::start(&built.debugger, &launch, move |event| {
         let _ = send.send(event);
     })
     .unwrap();
@@ -116,10 +135,15 @@ fn start(name: &str, code: &str, breakpoints: &[(u32, &str)]) -> Option<Run> {
         session,
         events,
         terminal: None,
-        main,
-        _folder: folder,
+        main: built.main,
+        _folder: built.folder,
     };
     run.wait(|event| matches!(event, Event::Ready));
+    Some(run)
+}
+
+fn start(name: &str, code: &str, breakpoints: &[(u32, &str)]) -> Option<Run> {
+    let run = open(name, code)?;
     let mut all = Vec::new();
     for (line, condition) in breakpoints {
         let mut breakpoint = Breakpoint::new(&run.main, *line);
@@ -341,4 +365,153 @@ fn pauses_and_ends_a_program_that_never_does() {
     assert_eq!(run.line(&stop), 3);
     run.session.stop();
     run.wait(|event| matches!(event, Event::Ended));
+}
+
+const COUNTS: &str = r#"#include <stdio.h>
+
+int found_before;
+
+int count(const int *list, int size) {
+    int found = 0;
+    for (int i = 0; i < size; i++) {
+        if (list[i] > 2)
+            found++;
+    }
+    return found;
+}
+
+int main(void) {
+    int list[4] = {1, 2, 3, 4};
+    int all = count(list, 4);
+    puts("between");
+    all += count(list, 3);
+    found_before = all;
+    return 0;
+}
+"#;
+
+#[test]
+fn stops_in_functions_and_when_a_value_changes() {
+    let Some(mut run) = open("main.c", COUNTS) else {
+        return;
+    };
+    let names = ["count", "nobody"].into_iter();
+    let placed = run.session.stop_in_functions(names, "").wait().unwrap();
+    let is_there: Vec<_> = placed.breakpoints.iter().map(|it| it.verified).collect();
+    assert_eq!(is_there, [true, false]);
+    run.session.begin();
+    let stop = run.stopped();
+    assert_eq!(run.line(&stop), 6);
+    assert_eq!(stop.changed(), None);
+    drop(run.session.stop_in_functions([].into_iter(), "").wait());
+
+    let frame = run.frames(&stop)[0].id;
+    let follow = |run: &Run, name: &str| {
+        let answer = run.session.follow(name, frame).wait().unwrap();
+        followed::created(&answer.shown())
+    };
+    let found = follow(&run, "found").unwrap();
+    let later = follow(&run, "found_before").unwrap();
+    assert!(follow(&run, "nothing").unwrap_err().contains("nothing"));
+
+    // It starts with whatever was in the memory, so the first change can be missing.
+    let mut changes = Vec::new();
+    let mut thread = stop.thread_id.unwrap();
+    loop {
+        run.session.go(Go::On, thread);
+        let stop = run.stopped();
+        assert_eq!(stop.words(), "Paused after a value changed", "{stop:?}");
+        thread = stop.thread_id.unwrap();
+        let all = followed::read(&run.session.followed().wait().unwrap().shown());
+        let number = stop.changed().unwrap();
+        let one = all.into_iter().find(|it| it.number == number).unwrap();
+        if number == later {
+            // The other one is gone with its function, which was called once more.
+            assert_eq!(run.line(&stop), 20);
+            assert_eq!(
+                (one.name.as_str(), one.now.as_deref()),
+                ("found_before", Some("3"))
+            );
+            break;
+        }
+        assert_eq!((number, one.name.as_str()), (found, "found"));
+        changes.push(one.now.unwrap());
+    }
+    changes.retain(|now| now != "0");
+    assert_eq!(changes, ["1", "2"]);
+    let all = followed::read(&run.session.followed().wait().unwrap().shown());
+    assert_eq!(all.len(), 1, "{all:?}");
+    run.session.follow_no_more(later).wait().unwrap();
+    run.session.go(Go::On, thread);
+    run.wait(|event| matches!(event, Event::Ended));
+}
+
+/// It ends by itself, also if the test doesn't.
+const WAITS: &str = r#"#include <stdio.h>
+#ifdef _WIN32
+#include <windows.h>
+#define wait() Sleep(20)
+#else
+#include <unistd.h>
+#define wait() usleep(20000)
+#endif
+#ifdef __linux__
+// Many systems let nobody but its parent look into a program.
+#include <sys/prctl.h>
+#define let_in() prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY)
+#else
+#define let_in() (void)0
+#endif
+
+volatile int goes_on = 1;
+
+int main(void) {
+    int rounds = 0;
+    let_in();
+    while (goes_on && rounds < 2000) {
+        rounds++;
+        wait();
+    }
+    return rounds < 2000 ? 7 : 1;
+}
+"#;
+
+#[test]
+fn joins_a_program_that_runs_and_lets_it_go() {
+    let Some(built) = prepare("main.c", WAITS) else {
+        return;
+    };
+    let mut program = std::process::Command::new(&built.program).spawn().unwrap();
+    let place = built.program.parent().unwrap().to_owned();
+    let first = running::list(&[place]).unwrap().into_iter().next().unwrap();
+    assert_eq!(first.number, program.id(), "{first:?}");
+
+    let (send, events) = mpsc::channel();
+    let session = Session::join(&built.debugger, first.number, move |event| {
+        let _ = send.send(event);
+    });
+    let mut run = Run {
+        session: session.unwrap(),
+        events,
+        terminal: None,
+        main: built.main,
+        _folder: built.folder,
+    };
+    run.wait(|event| matches!(event, Event::Ready));
+    let place = Breakpoint::new(&run.main, 23);
+    let places = std::iter::once(&place);
+    run.session.stop_in_file(&run.main, places).wait().unwrap();
+    run.session.begin();
+    let stop = run.stopped();
+    assert_eq!(run.line(&stop), 23);
+    let frame = run.frames(&stop)[0].id;
+    let (_, locals) = run.locals(frame);
+    assert!(locals.iter().any(|it| it.name == "rounds"));
+
+    // It goes on alone, and does what was changed.
+    let change = run.session.evaluate("goes_on = 0", Some(frame), Ask::Watch);
+    change.wait().unwrap();
+    run.session.stop();
+    run.wait(|event| matches!(event, Event::Ended));
+    assert_eq!(program.wait().unwrap().code(), Some(7));
 }

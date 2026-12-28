@@ -3,9 +3,11 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use clover_debug::breakpoints::Breakpoint;
+use clover_debug::breakpoints::{Breakpoint, Function};
+use clover_debug::followed::Followed;
 use clover_debug::values::Variable;
 use clover_settings::commands::Command;
+use clover_settings::themes::Color;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -14,6 +16,7 @@ use gpui_kit::{prelude::*, *};
 use crate::ask::ask_words;
 use crate::debug_marks::sign;
 use crate::debugger::has_text;
+use crate::debugger::more_stops::name_of;
 use crate::debugger::{Content, Debugger, Line, State};
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, place_name};
@@ -228,17 +231,21 @@ impl DebugPanel {
                 } else {
                     shown
                 };
-                let button = match parent {
+                // A whole structure can't be written in one field.
+                let is_single = !variable.is_reference() && value != "{…}";
+                match parent {
                     _ if watched && line.depth == 0 => {
-                        Some(self.forget_button(variable.name.clone(), cx))
+                        shown.child(self.forget_button(variable.name.clone(), cx))
                     }
-                    // A whole structure can't be written in one field.
-                    Some(parent) if !variable.is_reference() && value != "{…}" => {
-                        Some(self.change_button(variable, parent, cx))
+                    Some(parent) if is_single => {
+                        let follow = name_of(&variable).map(str::to_owned);
+                        let follow = follow.map(|name| self.follow_button(name, cx));
+                        let change = self.change_button(variable, parent, cx);
+                        shown.children(follow).child(change)
                     }
-                    _ => None,
-                };
-                shown.children(button).into_any_element()
+                    _ => shown,
+                }
+                .into_any_element()
             }
         }
     }
@@ -259,6 +266,17 @@ impl DebugPanel {
                 cx.stop_propagation();
                 this.debugger
                     .update(cx, |debugger, cx| debugger.forget_watch(&expression, cx));
+            }))
+    }
+
+    fn follow_button(&self, name: String, cx: &mut Context<Self>) -> Stateful<Div> {
+        let id = format!("follow {name}");
+        self.hover_button(id, "eye", "Stop when it changes", cx)
+            .right(u(28.))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.debugger
+                    .update(cx, |debugger, cx| debugger.stop_at_change(&name, cx));
             }))
     }
 
@@ -458,16 +476,118 @@ impl DebugPanel {
             .into_any_element()
     }
 
+    /// A line of the list of breakpoints that belongs to no place in the code.
+    fn render_other(
+        &self,
+        id: String,
+        name: String,
+        detail: String,
+        color: Color,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let look = look(cx).clone();
+        let hover = c(look.hover);
+        row()
+            .id(ElementId::Name(id.into()))
+            .group("value")
+            .relative()
+            .h(u(26.))
+            .w_full()
+            .flex_none()
+            .px(u(14.))
+            .gap(u(8.))
+            .overflow_hidden()
+            .hover(move |style| style.bg(hover))
+            .child(
+                text(name, 12.5, color)
+                    .font(look.code_font.clone())
+                    .flex_none()
+                    .max_w(relative(0.6))
+                    .truncate(),
+            )
+            .child(text(detail, 12., look.muted).truncate())
+    }
+
+    fn render_function(&self, function: Function, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let trouble = self.debugger.read(cx).trouble_with(&function);
+        let color = match function.off || trouble.is_some() {
+            true => look.muted,
+            false => look.fg,
+        };
+        let name = function.name.clone();
+        let id = format!("function {name}");
+        let switched = name.clone();
+        let switch = Checkbox::new(ElementId::Name(format!("on {name}").into()))
+            .small()
+            .checked(!function.off)
+            .on_click(cx.listener(move |this, on: &bool, _, cx| {
+                let (name, off) = (switched.clone(), !on);
+                this.debugger.update(cx, |debugger, cx| {
+                    debugger.put_function(Function { name, off }, cx);
+                });
+            }));
+        let removed = name.clone();
+        let remove = self
+            .hover_button(format!("remove {name}"), "x", "Remove", cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.debugger
+                    .update(cx, |debugger, cx| debugger.remove_function(&removed, cx));
+            }));
+        let detail = "when it is called".to_owned();
+        let line = self.render_other(id, format!("{name}()"), detail, color, cx);
+        let line = line
+            .child(remove)
+            .when_some(trouble, |line, trouble| line.tooltip(hint(trouble)));
+        self.after_sign(switch, line)
+    }
+
+    fn after_sign(&self, sign: impl IntoElement, line: Stateful<Div>) -> AnyElement {
+        let sign = row().w(u(16.)).flex_none().justify_center().child(sign);
+        row()
+            .w_full()
+            .pl(u(14.))
+            .child(sign)
+            .child(line.flex_1().min_w_0().pl(u(8.)))
+            .into_any_element()
+    }
+
+    fn render_followed(&self, followed: Followed, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let number = followed.number;
+        let remove = self
+            .hover_button(format!("unfollow {number}"), "x", "Remove", cx)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.debugger
+                    .update(cx, |debugger, cx| debugger.forget_change(number, cx));
+            }));
+        let detail = "when it changes".to_owned();
+        let id = format!("followed {number}");
+        let line = self.render_other(id, followed.name, detail, look.fg, cx);
+        self.after_sign(icon("eye", 14., look.muted), line.child(remove))
+    }
+
     fn render_breakpoints(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let all = self.debugger.read(cx).breakpoints.clone();
-        let at_exceptions = self.debugger.read(cx).at_exceptions;
+        let debugger = self.debugger.read(cx);
+        let all = debugger.breakpoints.clone();
+        let functions = debugger.functions.clone();
+        let picture = debugger.picture();
+        let followed = picture.map(|picture| picture.followed.clone());
+        let followed = followed.unwrap_or_default();
+        let at_exceptions = debugger.at_exceptions;
         let mut lines = Vec::new();
-        if all.is_empty() {
+        if all.is_empty() && functions.is_empty() && followed.is_empty() {
             let words = "Click beside a line number, and the program stops there. A right click also asks for a condition.";
             lines.push(self.note(words, cx).into_any_element());
         }
         for (index, breakpoint) in all.into_iter().enumerate() {
             lines.push(self.render_breakpoint(index, breakpoint, cx));
+        }
+        for function in functions {
+            lines.push(self.render_function(function, cx));
+        }
+        for one in followed {
+            lines.push(self.render_followed(one, cx));
         }
         let exceptions = Checkbox::new("exceptions")
             .small()
@@ -584,7 +704,16 @@ impl Render for DebugPanel {
             }
             sections = sections.child(calls);
         }
-        let remove_all = (!self.debugger.read(cx).breakpoints.is_empty()).then(|| {
+        let add = icon_button("add-function", "plus", "Stop in a function…", cx)
+            .size(u(22.))
+            .on_click(cx.listener(|_, _, window, cx| {
+                cx.stop_propagation();
+                window.dispatch_action(Box::new(Do(Command::StopInFunction)), cx);
+            }))
+            .into_any_element();
+        let debugger = self.debugger.read(cx);
+        let has_any = !debugger.breakpoints.is_empty() || !debugger.functions.is_empty();
+        let remove_all = has_any.then(|| {
             icon_button("remove-all", "trash", "Remove all breakpoints", cx)
                 .size(u(22.))
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -594,7 +723,7 @@ impl Render for DebugPanel {
                 }))
                 .into_any_element()
         });
-        let buttons = remove_all.into_iter().collect();
+        let buttons = [add].into_iter().chain(remove_all).collect();
         let mut breakpoints = self.section(Section::Breakpoints, "Breakpoints", buttons, cx);
         if is_open(Section::Breakpoints) {
             breakpoints = breakpoints.children(self.render_breakpoints(cx));

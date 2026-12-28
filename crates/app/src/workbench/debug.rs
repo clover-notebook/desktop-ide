@@ -5,17 +5,19 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use clover_debug::breakpoints::Breakpoint;
-use clover_debug::lldb;
+use clover_debug::breakpoints::{Breakpoint, Function};
+use clover_debug::running::{self, Running};
 use clover_debug::session::{Go, Launch};
+use clover_debug::{expression, lldb};
 use clover_run::terminal::Command as Start;
 use clover_settings::commands::Command;
+use gpui_kit::component::RopeExt;
 use gpui_kit::{prelude::*, *};
 
 use super::notebook::Started;
 use super::run::{Goal, Plan};
 use super::{Panel, Side, Workbench};
-use crate::ask::{Answer, ask, failed, tell};
+use crate::ask::{Answer, ask, ask_words, failed, tell};
 use crate::bookmarks;
 use crate::breakpoint_form;
 use crate::coverage;
@@ -25,6 +27,8 @@ use crate::debugger::{Cells, Debugger, DebuggerEvent, State, has_text};
 use crate::document::Document;
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, file_of};
+use crate::palette::Mode;
+use crate::places;
 use crate::profiler;
 use crate::widgets::{command_button, row};
 
@@ -40,6 +44,8 @@ enum Program {
     Terminal(String, Start),
     /// In the cells of a notebook.
     Cells(Rc<Started>),
+    /// It ran before, and has its own place for that. This is its name.
+    Elsewhere(String),
 }
 
 impl Workbench {
@@ -133,6 +139,81 @@ impl Workbench {
         }
     }
 
+    /// Lists the programs that run on this computer.
+    fn choose_running(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = self.folder.clone().unwrap_or_default();
+        // The programs that we built are in our cache.
+        let folders = [folder, places::cache().join("build")];
+        let list = cx
+            .background_executor()
+            .spawn(async move { running::list(&folders) });
+        cx.spawn_in(window, async move |this, cx| {
+            let list = list.await;
+            let _ = this.update_in(cx, |this, window, cx| match list {
+                Ok(list) => this.open_palette(Mode::Programs(list), window, cx),
+                Err(why) => failed(format!("Programs can't be listed: {why}"), window, cx),
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn join_program(
+        &mut self,
+        program: &Running,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.debugger.read(cx).is_active() {
+            return tell("Stop debugging the other program first.", window, cx);
+        }
+        let Some(compiler) = self.compiler(cx).filter(|compiler| !compiler.boxed) else {
+            return tell(super::run::NOT_BOXED, window, cx);
+        };
+        let Some(debugger) = lldb::find(compiler) else {
+            return explain_missing_debugger(window, cx);
+        };
+        self.debugged = Some(Debugged {
+            program: Program::Elsewhere(program.name.clone()),
+            shown: false,
+        });
+        let folder = self.folder.clone().unwrap_or_default();
+        let joined = self
+            .debugger
+            .update(cx, |state, cx| state.join(&debugger, program, folder, cx));
+        match joined {
+            Ok(()) => {
+                self.show_side(Side::Debug, cx);
+                let words = "The debugger looks into {}. Pause it, or wait for a breakpoint. When you stop debugging, the program goes on.";
+                tell(words.replace("{}", &program.name), window, cx);
+            }
+            Err(error) => failed(format!("The debugger can't start: {error}"), window, cx),
+        }
+    }
+
+    /// The value under the cursor stops the program from now on when it changes.
+    fn stop_at_change_here(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = self
+            .active_document()
+            .and_then(|document| document.read(cx).editor_in_use(cx));
+        let name = editor.and_then(|editor| {
+            let editor = editor.read(cx);
+            let (text, place) = (editor.text(), editor.cursor_position());
+            let line = text.slice_line(place.line as usize).to_string();
+            let column = editor.cursor() - text.line_start_offset(place.line as usize);
+            expression::at(&line, column).map(str::to_owned)
+        });
+        match name.filter(|_| self.debugger.read(cx).is_stopped()) {
+            Some(name) => self
+                .debugger
+                .update(cx, |debugger, cx| debugger.stop_at_change(&name, cx)),
+            None => tell(
+                "Pause the program first, and put the cursor on a variable that the function knows.",
+                window,
+                cx,
+            ),
+        }
+    }
+
     pub(super) fn on_debugger(
         &mut self,
         debugger: &Entity<Debugger>,
@@ -173,7 +254,16 @@ impl Workbench {
                     view.update(cx, |view, cx| view.goes_on(cx));
                 }
             }
-            DebuggerEvent::Failed(problem) => failed(problem.clone(), window, cx),
+            DebuggerEvent::Failed(problem) => {
+                let program = self.debugged.as_ref().map(|debugged| &debugged.program);
+                let words = match program {
+                    Some(Program::Elsewhere(name)) if !debugger.read(cx).is_active() => {
+                        cant_join(name, problem)
+                    }
+                    _ => problem.clone(),
+                };
+                failed(words, window, cx);
+            }
             DebuggerEvent::BadCondition => failed(
                 "The condition of a breakpoint can't be checked, so the program stopped there. \
                  The debug console says why.",
@@ -195,6 +285,7 @@ impl Workbench {
             DebuggerEvent::Remember => {
                 let debugger = debugger.read(cx);
                 self.session.breakpoints = debugger.breakpoints.clone();
+                self.session.stop_functions = debugger.functions.clone();
                 self.session.watches = debugger.watches.clone();
                 self.session.stops_at_exceptions = debugger.at_exceptions;
                 self.save_session(cx);
@@ -215,6 +306,7 @@ impl Workbench {
         };
         let (title, start) = match &debugged.program {
             Program::Terminal(title, start) => (title.clone(), start),
+            Program::Elsewhere(_) => return Err("it runs already".into()),
             Program::Cells(started) => {
                 let mut launch = started.launch(cx);
                 launch.program = program.into();
@@ -401,6 +493,9 @@ impl Workbench {
                     }
                 }
             }
+            Command::JoinProgram => self.choose_running(window, cx),
+            Command::StopInFunction => ask_function(debugger, window, cx),
+            Command::StopAtChange => self.stop_at_change_here(window, cx),
             Command::RemoveBreakpoints => {
                 debugger.update(cx, |debugger, cx| debugger.remove_all_breakpoints(cx));
             }
@@ -408,6 +503,13 @@ impl Workbench {
                 tell("Start the program with Debug first.", window, cx);
             }
             Command::PauseProgram => debugger.update(cx, |debugger, cx| debugger.pause(cx)),
+            Command::RestartDebug if debugger.read(cx).has_joined() => {
+                tell(
+                    "This program was started outside of the app, so start it again there.",
+                    window,
+                    cx,
+                );
+            }
             Command::RestartDebug => {
                 self.stop(cx);
                 if self.last_cells.is_some() {
@@ -466,6 +568,38 @@ impl Workbench {
             .justify_center();
         Some(place.child(bar).into_any_element())
     }
+}
+
+/// The program stops whenever something calls the function.
+pub fn ask_function(debugger: Entity<Debugger>, window: &mut Window, cx: &mut App) {
+    ask_words(
+        "Stop in a function",
+        "The program stops whenever something calls it. Functions of libraries work too, such as malloc.",
+        String::new(),
+        "Add",
+        move |name, _, cx| {
+            // Some people write it as a call.
+            let name = name.trim().trim_end_matches("()").trim().to_owned();
+            if !name.is_empty() {
+                let function = Function { name, off: false };
+                debugger.update(cx, |debugger, cx| debugger.put_function(function, cx));
+            }
+        },
+        window,
+        cx,
+    );
+}
+
+fn cant_join(name: &str, problem: &str) -> String {
+    let why = if cfg!(target_os = "linux") {
+        " Many Linux systems only allow it for programs that the debugger started itself. “sudo sysctl kernel.yama.ptrace_scope=0” allows it until the next start of the computer."
+    } else if cfg!(target_os = "macos") {
+        " macOS only allows it for programs that you built yourself."
+    } else {
+        " Programs that run as administrator can't be joined."
+    };
+    let problem = problem.trim_end_matches('.');
+    format!("The debugger can't look into {name}: {problem}.{why}")
 }
 
 fn explain_missing_debugger(window: &mut Window, cx: &mut App) {

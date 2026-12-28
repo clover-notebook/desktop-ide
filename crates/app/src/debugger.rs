@@ -1,13 +1,16 @@
 //! The program that is being debugged: where it stopped, its values, and the
 //! places where it should stop. Everything that shows them asks here.
 
+pub mod more_stops;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
 use clover_cells::plan::OUTSIDE_OF_CELLS;
-use clover_debug::breakpoints::Breakpoint;
+use clover_debug::breakpoints::{Breakpoint, Function};
+use clover_debug::followed::Followed;
 use clover_debug::inline::{self, Known};
 use clover_debug::session::{Ask, Event, Go, Launch, Placed, Session, Stop};
 use clover_debug::values::{Frame, Scope, Thread, Variable, without_name};
@@ -80,6 +83,8 @@ pub struct Picture {
     order: Rc<[PathBuf]>,
     /// Values beside the lines of the open file.
     pub beside: Vec<(u32, String)>,
+    /// Values that stop the program when they change.
+    pub followed: Vec<Followed>,
 }
 
 struct Parts {
@@ -125,6 +130,11 @@ struct Run {
     looking: Option<Task<()>>,
     clearing: Option<Task<()>>,
     _listening: Task<()>,
+    has_joined: bool,
+    /// Functions that this program doesn't have.
+    missing: HashSet<String>,
+    /// Someone wanted to know when a value changes.
+    follows: bool,
     /// Someone was told that a condition can't be checked. Once is enough.
     warned: bool,
 }
@@ -141,6 +151,7 @@ pub enum Said {
 #[derive(Default)]
 pub struct Debugger {
     pub breakpoints: Vec<Breakpoint>,
+    pub functions: Vec<Function>,
     pub watches: Vec<String>,
     /// Stop when C++ throws an exception.
     pub at_exceptions: bool,
@@ -182,9 +193,15 @@ impl Default for Cells {
 
 impl Debugger {
     /// With what the last start of the app knew.
-    pub fn new(breakpoints: Vec<Breakpoint>, watches: Vec<String>, at_exceptions: bool) -> Self {
+    pub fn new(
+        breakpoints: Vec<Breakpoint>,
+        functions: Vec<Function>,
+        watches: Vec<String>,
+        at_exceptions: bool,
+    ) -> Self {
         Self {
             breakpoints,
+            functions,
             watches,
             at_exceptions,
             ..Self::default()
@@ -216,7 +233,7 @@ impl Debugger {
         let run = self.run.as_ref()?;
         Some(match (run.state, &run.picture) {
             (State::Starting, _) => ("Starting the debugger…".into(), true),
-            (State::Stopped, Some(picture)) => (picture.stop.words(), !picture.stop.is_crash()),
+            (State::Stopped, Some(picture)) => (picture.words(), !picture.stop.is_crash()),
             _ => ("Debugging".into(), true),
         })
     }
@@ -231,6 +248,19 @@ impl Debugger {
         cells: Cells,
         cx: &mut Context<Self>,
     ) -> std::io::Result<()> {
+        self.open(folder, cells, false, cx, |on_event| {
+            Session::start(debugger, launch, on_event)
+        })
+    }
+
+    fn open(
+        &mut self,
+        folder: PathBuf,
+        cells: Cells,
+        has_joined: bool,
+        cx: &mut Context<Self>,
+        start: impl FnOnce(Box<dyn Fn(Event) + Send>) -> std::io::Result<Session>,
+    ) -> std::io::Result<()> {
         self.run = None;
         self.console.clear();
         self.folder = folder;
@@ -238,9 +268,9 @@ impl Debugger {
         self.starts += 1;
         let number = self.starts;
         let (sender, events) = async_channel::unbounded();
-        let session = Session::start(debugger, launch, move |event| {
+        let session = start(Box::new(move |event| {
             let _ = sender.try_send(event);
-        })?;
+        }))?;
         let listening = cx.spawn(async move |this, cx| {
             while let Ok(event) = events.recv().await {
                 let alive = this.update(cx, |this, cx| {
@@ -261,6 +291,9 @@ impl Debugger {
             looking: None,
             clearing: None,
             _listening: listening,
+            has_joined,
+            missing: HashSet::new(),
+            follows: false,
             warned: false,
         });
         cx.notify();
@@ -278,8 +311,12 @@ impl Debugger {
                 for file in files {
                     self.send(&file, cx);
                 }
-                if let Some(run) = &self.run {
+                self.send_functions(cx);
+                if let Some(run) = &mut self.run {
                     run.session.begin();
+                    if run.has_joined {
+                        run.state = State::Running;
+                    }
                 }
             }
             Event::Terminal {
@@ -462,6 +499,7 @@ impl Debugger {
             watches: self.watches.clone(),
             folder: self.folder.clone(),
             order: self.cells.order.clone(),
+            follows: run.follows,
         };
         let session = run.session.clone();
         run.looking = Some(cx.spawn(async move |this, cx| {
@@ -747,6 +785,10 @@ impl Debugger {
     }
 
     pub fn remove_all_breakpoints(&mut self, cx: &mut Context<Self>) {
+        if !self.functions.is_empty() {
+            self.functions.clear();
+            self.functions_changed(cx);
+        }
         let mut files: Vec<_> = self.breakpoints.drain(..).map(|known| known.file).collect();
         files.dedup();
         for file in files {
@@ -829,6 +871,7 @@ struct Wanted {
     watches: Vec<String>,
     folder: PathBuf,
     order: Rc<[PathBuf]>,
+    follows: bool,
 }
 
 async fn look(session: &Session, wanted: Wanted) -> Picture {
@@ -838,7 +881,9 @@ async fn look(session: &Session, wanted: Wanted) -> Picture {
     let thread = wanted.thread.or(first).unwrap_or_default();
     let frames = session.frames(thread, MOST_FRAMES).get().await;
     let frames = frames.map(|answer| answer.stack_frames).unwrap_or_default();
-    let is_step = matches!(wanted.stop.reason.as_str(), "step" | "breakpoint");
+    let reason = wanted.stop.reason.as_str();
+    let is_step = matches!(reason, "step" | "breakpoint" | "function breakpoint")
+        && wanted.stop.changed().is_none();
     let frame = wanted
         .frame
         .unwrap_or_else(|| interesting(&frames, &wanted.folder, is_step));
@@ -855,7 +900,11 @@ async fn look(session: &Session, wanted: Wanted) -> Picture {
         being_made: HashSet::new(),
         order: wanted.order,
         beside: Vec::new(),
+        followed: Vec::new(),
     };
+    if wanted.follows {
+        picture.followed = more_stops::followed(session).await.unwrap_or_default();
+    }
     let Some(id) = picture.frame_id() else {
         return picture;
     };
@@ -1158,6 +1207,7 @@ mod tests {
             being_made: HashSet::new(),
             order: Rc::new([]),
             beside: Vec::new(),
+            followed: Vec::new(),
         }
     }
 

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use clover_debug::running::Running;
 use clover_language::lsp_types::Position;
 use clover_settings::commands::Command;
 use clover_settings::themes;
@@ -37,6 +38,8 @@ pub enum Mode {
     Snippets(Vec<Snippet>, bool),
     /// Those to run, or to change.
     Tasks(Vec<Entry>, bool),
+    /// Those that run on this computer.
+    Programs(Vec<Running>),
 }
 
 /// Where to look for names.
@@ -58,6 +61,7 @@ enum Item {
     Theme(&'static themes::Theme),
     Snippet(Snippet),
     Task(Entry),
+    Program(Running),
     /// A file that isn't in the list.
     Elsewhere,
 }
@@ -76,6 +80,8 @@ pub enum PaletteEvent {
     Insert(Snippet, bool),
     /// Whether someone wants to change it.
     Task(Which, bool),
+    /// The debugger should look into it.
+    Join(Running),
 }
 
 pub struct Palette {
@@ -158,6 +164,7 @@ impl Palette {
             Mode::Snippets(_, true) => "Surround with",
             Mode::Tasks(_, false) => "Run a task",
             Mode::Tasks(_, true) => "Change a task",
+            Mode::Programs(_) => "Debug a program that already runs",
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let events = cx.subscribe_in(&input, window, |this, _, event, _, cx| match event {
@@ -305,6 +312,16 @@ impl Palette {
                 .cloned()
                 .map(Item::Task)
                 .collect(),
+            Mode::Programs(all) => {
+                let query = query.trim();
+                // Some people know its number.
+                let number = all
+                    .iter()
+                    .filter(|program| program.number.to_string() == query);
+                let named = fuzzy::sort(query, all.iter(), |program| &program.name);
+                let all = number.chain(named).cloned();
+                all.map(Item::Program).collect()
+            }
             Mode::Themes => fuzzy::sort(&query, themes::all().iter(), |theme| &theme.name)
                 .into_iter()
                 .map(Item::Theme)
@@ -354,6 +371,7 @@ impl Palette {
                 let is_change = matches!(self.mode, Mode::Tasks(_, true));
                 cx.emit(PaletteEvent::Task(entry.which, is_change));
             }
+            Item::Program(program) => cx.emit(PaletteEvent::Join(program)),
             Item::Theme(theme) => {
                 preferences::choose_theme(theme, cx);
                 cx.emit(PaletteEvent::Close);
@@ -444,6 +462,11 @@ impl Palette {
                     Some(entry.detail.clone()),
                 )
             }
+            Item::Program(program) => (
+                icon("app-window", 14., look.muted).into_any_element(),
+                program.name.clone(),
+                Some(program.detail()),
+            ),
             Item::Theme(theme) => {
                 let p = &theme.palette;
                 let colors = [p.bg, p.accent, p.keyword, p.string]

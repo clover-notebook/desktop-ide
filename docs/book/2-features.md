@@ -68,9 +68,9 @@ The base has to be excellent, because everything stands on it.
 | Feature                                                                            | From  | State |
 | ---------------------------------------------------------------------------------- | ----- | ----- |
 | Breakpoints, also with conditions, counts and messages                             | V C   | done  |
-| Breakpoints on functions and on data                                               | V C   | open  |
+| Breakpoints on functions and on data                                               | V C   | done  |
 | Step, run to the cursor, pause, start again                                        | V C   | done  |
-| Attach to a program that already runs                                              | V C   | open  |
+| Attach to a program that already runs                                              | V C   | done  |
 | Values beside the code and under the pointer, variables, watches, changing a value | W V C | done  |
 | Call stack, threads, stopping at crashes and exceptions                            | V C   | done  |
 | Containers such as `std::vector` and `std::map` shown clearly                      | V C   | done  |

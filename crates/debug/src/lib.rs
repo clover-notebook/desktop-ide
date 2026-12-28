@@ -4,7 +4,9 @@
 
 pub mod breakpoints;
 pub mod expression;
+pub mod followed;
 pub mod inline;
 pub mod lldb;
+pub mod running;
 pub mod session;
 pub mod values;

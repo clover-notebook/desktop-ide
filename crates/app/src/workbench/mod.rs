@@ -282,6 +282,7 @@ impl Workbench {
         let debugger = cx.new(|_| {
             Debugger::new(
                 session.breakpoints.clone(),
+                session.stop_functions.clone(),
                 session.watches.clone(),
                 session.stops_at_exceptions,
             )
@@ -618,6 +619,7 @@ impl Workbench {
                 PaletteEvent::Task(which, is_change) => {
                     this.use_task(which, *is_change, window, cx);
                 }
+                PaletteEvent::Join(program) => this.join_program(program, window, cx),
                 PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {
                     if let Some(document) = this.active_document() {

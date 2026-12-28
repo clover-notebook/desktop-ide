@@ -65,6 +65,12 @@ The values show beside the code, and under the pointer. The panel has the variab
 
 ![Debugger stopped at a breakpoint](../pictures/debugger.webp)
 
+A program can also stop when a function is called, wherever that happens, and when a value changes. For the first, the plus button beside **Breakpoints** asks for the name. For the second, the eye beside a variable is enough, and the panel then says what the value was before and what it is now. The processor does the watching, so the program stays fast, but only a few small values fit.
+
+![Stopped because a value changed, with the old and the new one](../pictures/stops.webp)
+
+**Debug, Debug a running program…** looks into one that already runs, those of the project first. When the debugging stops, the program goes on.
+
 ## Tests
 
 The panel finds the tests in your files, also before anything was built, and runs all of them, one file or a single one. A failed test shows what it expected, what it got and what it printed, and a click leads to the line. The debugger can start with one test. Under **Build** are also the failed tests again and the test at the cursor. If GoogleTest or another library is missing, the app offers to add it.
