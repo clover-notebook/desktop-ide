@@ -68,11 +68,13 @@ commands! {
     CompareFile "file.compare" File "Compare with another file…" ["", "", ""];
     CompareClipboard "file.compare-clipboard" File "Compare with what you copied" ["", "", ""];
     CompareSaved "file.compare-saved" File "Compare with the saved file" ["", "", ""];
+    SaveZip "file.save-zip" File "Save the project as a ZIP file…" ["", "", ""];
     ExportPage "file.export-page" File "Export as a web page…" ["", "", ""];
     Print "file.print" File "Print or save as PDF…" ["", "", ""];
     NewFolder "file.new-folder" File "New folder" ["mod-shift-n", "", ""];
     OpenFile "file.open" File "Open file…" ["mod-o", "mod-o", "mod-o"];
     OpenFolder "file.open-folder" File "Open folder…" ["mod-shift-o", "", "mod-shift-o"];
+    OpenZip "file.open-zip" File "Open a ZIP file…" ["", "", ""];
     Save "file.save" File "Save" ["mod-s", "mod-s", "mod-s"];
     SaveAs "file.save-as" File "Save as…" ["mod-shift-s", "mod-shift-s", ""];
     SaveAll "file.save-all" File "Save all" ["mod-alt-s", "", "mod-alt-shift-s"];

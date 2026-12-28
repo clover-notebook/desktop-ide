@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use clover_github::repositories::{Wish, allowed_name};
+use clover_workspace::files::free_name;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
@@ -264,18 +265,31 @@ pub fn has_something(place: &Path) -> bool {
     }
 }
 
-/// Asks for the folder that a repository is downloaded into. `parent` is only
-/// proposed.
+/// What a new folder is asked for.
+pub struct Question {
+    pub title: String,
+    /// The usual name of the folder.
+    pub name: String,
+    pub detail: Option<String>,
+    /// The words on the button.
+    pub act: &'static str,
+}
+
+/// Asks for the new folder that a project comes into. `parent` is only proposed.
 pub fn place(
-    full_name: &str,
+    question: Question,
     parent: &Path,
     done: impl Fn(PathBuf, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let name = full_name.rsplit('/').next().unwrap_or(full_name).to_owned();
-    let title = format!("Download {full_name}");
-    let folder = parent.join(&name).display().to_string();
+    let Question {
+        title,
+        name,
+        detail,
+        act: words,
+    } = question;
+    let folder = free_name(&parent.join(&name)).display().to_string();
     let form = cx.new(|cx| PlaceForm {
         folder: cx.new(|cx| InputState::new(window, cx).default_value(folder)),
         problem: None,
@@ -312,10 +326,15 @@ pub fn place(
             .child(
                 column()
                     .gap(u(10.))
+                    .children(
+                        detail
+                            .clone()
+                            .map(|detail| paragraph(detail, 13., look.soft)),
+                    )
                     .child(part("Into this new folder", field, cx))
                     .children(problem.map(|problem| paragraph(problem, 12.5, look.bad))),
             )
-            .footer(buttons("Download", act, cx))
+            .footer(buttons(words, act, cx))
             .close_button(false)
             .on_ok(move |_, window, cx| enter(window, cx))
     });

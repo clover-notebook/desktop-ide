@@ -11,7 +11,7 @@ use super::{Side, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::github::{GitHub, GitHubEvent, State};
 use crate::github_panel::{GitHubPanel, GitHubPanelEvent};
-use crate::repository_form;
+use crate::repository_form::{self, Question};
 
 impl Workbench {
     pub(super) fn on_github(
@@ -91,8 +91,15 @@ impl Workbench {
     ) {
         let parent = self.projects_folder();
         let (this, repository) = (cx.entity(), repository.clone());
+        let full_name = &repository.name;
+        let question = Question {
+            title: format!("Download {full_name}"),
+            name: full_name.rsplit('/').next().unwrap_or(full_name).to_owned(),
+            detail: None,
+            act: "Download",
+        };
         repository_form::place(
-            &repository.name.clone(),
+            question,
             &parent,
             move |folder, window, cx| {
                 this.update(cx, |this, cx| {

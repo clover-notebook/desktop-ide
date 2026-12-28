@@ -38,6 +38,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(OpenFile),
                 Some(OpenFolder),
+                Some(OpenZip),
                 Some(CloseFolder),
                 None,
                 Some(Save),
@@ -48,6 +49,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(CompareClipboard),
                 Some(CompareSaved),
                 None,
+                Some(SaveZip),
                 Some(ExportPage),
                 Some(Print),
                 None,
@@ -341,6 +343,7 @@ impl Workbench {
             Command::RecordMacro | Command::PlayMacro | Command::PlayMacroOften => {
                 self.run_macro_command(command, window, cx);
             }
+            Command::OpenZip | Command::SaveZip => self.run_zip_command(command, window, cx),
             Command::NewProject => self.new_project(window, cx),
             Command::NewFolder if self.folder.is_some() => {
                 self.show_side(Side::Files, cx);
@@ -752,7 +755,7 @@ impl Workbench {
                 }
                 Ok(Ok(Some(paths))) => {
                     for path in paths {
-                        this.open_file(&path, window, cx);
+                        this.open_path(&path, window, cx);
                     }
                 }
                 Ok(Err(error)) => {

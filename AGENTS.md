@@ -41,7 +41,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 
 | Part               | Responsibility                                                                                |
 | ------------------ | --------------------------------------------------------------------------------------------- |
-| `crates/workspace` | Files: text formats, safe saving, recovery, local history, comparing, search, trash, watching |
+| `crates/workspace` | Files: text formats, safe saving, recovery, local history, comparing, search, trash, watching, ZIP files |
 | `crates/toolchain` | Finds compilers, turns choices into options, finds the source files of a program, diagnostics |
 | `crates/run`       | Terminals, how programs end, who blocked one                                                  |
 | `crates/cells`     | Notebooks: their file, one program made of the cells, running it and what it needs for that   |
@@ -137,6 +137,8 @@ scripts/safe-box.sh target/release/clover-box safe-box
 **How Find goes on without its bar:** the bar of the toolkit keeps the cursor where it was. `follow` in `workbench/finding.rs` sees it close and selects the match, and remembers the words for Find next. Notebooks have a finder of their own, in `notebook/finding.rs`.
 
 **How tasks work:** `tasks.rs` in `crates/project` has the tasks of a project, reads those of VS Code and fills in places such as `${file}`. `Command::line` in `crates/run` gives a line to the shell of the system. `workbench/tasks.rs` in the app runs them in terminals: `prepare_build` before every build of a file or program and `finish_build` after it, both as a part of the build, so that Stop works and nothing else starts. A build that has to wait for CMake goes on with `run_prepared`, or its tasks would run twice. A program with tests is one build of many, so tasks before a build run once for all of them. Cells don't run any.
+
+**How ZIP files work:** `zip.rs` in `crates/workspace` reads and writes them and checks every file. CMake and the libraries of the person come through it too. `pack.rs` beside it knows what belongs to a project. A ZIP file can be anyone's, so names that would leave the new folder, links and `.git`, whose hooks are programs, are refused, and there are limits. `workbench/archive.rs` in the app has the two commands.
 
 **How macros work:** `workbench/macros.rs` sees each key before everything else, also before Vim and the snippets. It sends the keys again one after the other, each in an update of its own, and only while a text or a field has them. Never let one reach the terminal. Anything that opens by itself after a while has to ask `macros::is_active` first, or a macro does something else on a slow computer.
 

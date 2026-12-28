@@ -3,6 +3,7 @@
 
 mod advice;
 mod apart;
+mod archive;
 mod bars;
 mod bookmarks;
 mod builder;

@@ -13,6 +13,7 @@ use clover_workspace::{files, save, text};
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
+use super::archive::is_zip;
 use super::git::is_of_git;
 use super::run::Goal;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
@@ -325,6 +326,8 @@ impl Workbench {
     pub(super) fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         if path.is_dir() {
             self.open_folder(path, window, cx);
+        } else if is_zip(path) {
+            self.open_zip(path, window, cx);
         } else {
             self.open_file(path, window, cx);
         }

@@ -11,6 +11,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-flate2.workspace = true
 rustls.workspace = true
 ureq.workspace = true

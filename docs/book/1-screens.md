@@ -127,6 +127,17 @@ A task is a command that belongs to a project, written as in a terminal. **Build
 - The tasks of a `.vscode/tasks.json` are in the same list and run after what they depend on. The app never changes that file, and tasks that need an extension of VS Code aren't shown.
 - They are kept in `clover-project.json` and only run once the folder is trusted. When a file moves, the commands that name it change too.
 
+## Projects as one ZIP file
+
+**File > Save the project as a ZIP file…** makes one file of the whole project, to send it, to keep it or to go on in the web version. **File > Open a ZIP file…** opens one as a project in a new folder. You can also drop a ZIP file on the window.
+
+![Opening a ZIP file as a project](../pictures/zip.webp)
+
+- What tools make again, such as the folder `build`, and the history of Git stay out. A message says what was left out.
+- Folders without files and programs that can be started stay as they are.
+- Nothing is written over: the project always gets a new folder. Its programs only run once you trust it.
+- A file that would leave this folder is not unpacked, and neither are links.
+
 ## Macros
 
 A macro presses keys for you. Choose **Edit > Record a macro** (Ctrl Alt R), do something once, such as changing one line and going to the next, and stop with the same keys. Ctrl Alt P does it again, and **Play the macro several times** as often as you want.

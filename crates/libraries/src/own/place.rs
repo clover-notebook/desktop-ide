@@ -134,7 +134,7 @@ pub fn unzip(path: &Path) -> Result<Files, Problem> {
     }
     let archive = fs::read(path)?;
     let mut count = 0;
-    let wanted = clover_web::unzip::unzip(&archive, |name| {
+    let wanted = clover_workspace::zip::unzip(&archive, |name| {
         // Some programs for Windows write these.
         let name = name.replace('\\', "/");
         let stays = name

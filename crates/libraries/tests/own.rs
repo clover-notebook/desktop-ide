@@ -269,7 +269,7 @@ fn a_zip_file_is_copied() {
     let Some(computer) = Computer::new() else {
         return;
     };
-    let zip = clover_web::unzip::zip(&[
+    let zip = clover_workspace::zip::zip(&[
         ("tiny-main/", ""),
         ("tiny-main/tiny.h", "int tiny(void);\n"),
         (
@@ -296,7 +296,11 @@ fn a_zip_file_is_copied() {
 
     fs::write(&path, "no archive").unwrap();
     assert!(add().unwrap_err().to_string().contains("ZIP"));
-    fs::write(&path, clover_web::unzip::zip(&[("a/readme.md", "Hello")])).unwrap();
+    fs::write(
+        &path,
+        clover_workspace::zip::zip(&[("a/readme.md", "Hello")]),
+    )
+    .unwrap();
     assert!(add().unwrap_err().to_string().contains("no header"));
     assert!(computer.own.entries().unwrap().is_empty());
 }

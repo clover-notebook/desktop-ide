@@ -2,7 +2,6 @@
 //! anything about the user.
 
 mod download;
-pub mod unzip;
 
 use std::sync::Arc;
 use std::time::Duration;

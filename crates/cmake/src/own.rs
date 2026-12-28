@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use clover_web::Failure;
-use clover_web::unzip::unzip;
+use clover_workspace::zip::unzip;
 use sha2::{Digest, Sha256};
 
 use crate::tools::Tools;
@@ -305,7 +305,7 @@ mod tests {
     use super::*;
     use crate::help::{Help, Kind};
     use crate::tools;
-    use clover_web::unzip::zip;
+    use clover_workspace::zip::zip;
 
     #[test]
     fn takes_only_what_builds_need() {
