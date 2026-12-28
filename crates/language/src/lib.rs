@@ -8,6 +8,7 @@ pub mod database;
 pub mod format;
 pub mod hierarchy;
 pub mod outline;
+pub mod refactor;
 pub mod server;
 
 pub use lsp_types;

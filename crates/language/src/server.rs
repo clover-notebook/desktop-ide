@@ -12,7 +12,10 @@ use std::time::Duration;
 use clover_wire::{read, write};
 use lsp_types::notification::{self, Notification};
 use lsp_types::request::{self, Request};
-use lsp_types::{InitializeParams, ProgressParams, PublishDiagnosticsParams, ServerCapabilities};
+use lsp_types::{
+    ExecuteCommandParams, InitializeParams, ProgressParams, PublishDiagnosticsParams,
+    ServerCapabilities, WorkspaceEdit,
+};
 use serde_json::{Value, json};
 
 /// How long a server may take to say goodbye.
@@ -50,10 +53,14 @@ type Reply = async_channel::Sender<Result<Value, Failure>>;
 /// `None` once the server has ended, so that nobody waits for it any more.
 type Waiting = Arc<Mutex<Option<HashMap<i64, Reply>>>>;
 
+type Wanted = Arc<Mutex<Option<WorkspaceEdit>>>;
+
 pub struct Server {
     outgoing: mpsc::Sender<Value>,
     waiting: Waiting,
     next: AtomicI64,
+    /// The last change that the server wanted to make by itself.
+    wanted: Wanted,
     child: Option<Child>,
 }
 
@@ -75,10 +82,12 @@ impl Server {
         };
         let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
         let (outgoing, messages) = mpsc::channel();
+        let wanted = Wanted::default();
         let server = Self {
             outgoing: outgoing.clone(),
             waiting: waiting.clone(),
             next: AtomicI64::new(1),
+            wanted: wanted.clone(),
             child: Some(child),
         };
 
@@ -90,7 +99,7 @@ impl Server {
             let mut output = BufReader::new(output);
             let mut hello = Some((hello, ready));
             while let Some(message) = read(&mut output) {
-                receive(message, &waiting, &outgoing, &on_event);
+                receive(message, &waiting, &wanted, &outgoing, &on_event);
                 if let Some((answer, _)) = &hello
                     && let Some(result) = answer.now()
                 {
@@ -124,6 +133,21 @@ impl Server {
             result,
             kind: std::marker::PhantomData,
         }
+    }
+
+    /// What a command of the server would change. Only one may be asked at a time.
+    pub async fn change_of(
+        &self,
+        command: lsp_types::Command,
+    ) -> Result<Option<WorkspaceEdit>, Failure> {
+        lock(&self.wanted).take();
+        let answer = self.request::<request::ExecuteCommand>(ExecuteCommandParams {
+            command: command.command,
+            arguments: command.arguments.unwrap_or_default(),
+            work_done_progress_params: Default::default(),
+        });
+        answer.get().await?;
+        Ok(lock(&self.wanted).take())
     }
 
     pub fn notify<N: Notification>(&self, params: N::Params) {
@@ -202,8 +226,8 @@ fn notice<N: Notification>(params: N::Params) -> Value {
 }
 
 /// A thread that stopped in the middle doesn't make the list wrong.
-fn lock(waiting: &Waiting) -> std::sync::MutexGuard<'_, Option<HashMap<i64, Reply>>> {
-    waiting.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock<T>(shared: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn write_all(mut input: impl Write, messages: &mpsc::Receiver<Value>, ready: &mpsc::Receiver<()>) {
@@ -230,6 +254,7 @@ fn write_all(mut input: impl Write, messages: &mpsc::Receiver<Value>, ready: &mp
 fn receive(
     mut message: Value,
     waiting: &Waiting,
+    wanted: &Wanted,
     outgoing: &mpsc::Sender<Value>,
     on_event: &impl Fn(Event),
 ) {
@@ -254,6 +279,10 @@ fn receive(
         (Some(method), Some(id)) => {
             let answer = if method == request::WorkDoneProgressCreate::METHOD {
                 json!({"jsonrpc": "2.0", "id": id, "result": null})
+            } else if method == request::ApplyWorkspaceEdit::METHOD {
+                // It goes to the one who asked for the change and decides about it.
+                *lock(wanted) = serde_json::from_value(message["params"]["edit"].take()).ok();
+                json!({"jsonrpc": "2.0", "id": id, "result": {"applied": true}})
             } else {
                 let error = json!({"code": -32601, "message": "not supported"});
                 json!({"jsonrpc": "2.0", "id": id, "error": error})

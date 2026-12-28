@@ -43,6 +43,13 @@ impl<'a> Lines<'a> {
         }
     }
 
+    /// The other way around.
+    pub fn position(&self, offset: usize) -> Position {
+        let line = self.starts.partition_point(|&start| start <= offset) - 1;
+        let letters = self.text[self.starts[line]..offset].chars().count();
+        Position::new(line as u32, letters as u32)
+    }
+
     /// clangd marks what comes after a missing `;`, often on another line. The compiler
     /// names the end of what is before, which is where people have to write it.
     fn where_missing(&self, problem: &lsp_types::Diagnostic) -> Option<lsp_types::Range> {

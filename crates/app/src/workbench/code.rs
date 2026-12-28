@@ -118,6 +118,12 @@ impl Workbench {
                     this.turn_off_rule(&rule, &code, window, cx);
                 });
             }
+            CodeEvent::Do(command) => {
+                let command = *command;
+                cx.defer_in(window, move |this, window, cx| {
+                    this.run_command(command, window, cx)
+                });
+            }
             CodeEvent::Change(edit, texts) => {
                 let (edit, texts) = ((**edit).clone(), *texts);
                 cx.defer_in(window, move |this, window, cx| {
@@ -595,7 +601,7 @@ impl Workbench {
 
     /// Changes files as clangd says. The answer is how many, or `None` if not all
     /// could be changed.
-    fn apply_edit(
+    pub(super) fn apply_edit(
         &mut self,
         edit: WorkspaceEdit,
         texts: u64,
@@ -940,7 +946,7 @@ fn why_not_renamed(reason: &str) -> String {
     known.map_or_else(|| reason.to_owned(), |(_, ours)| (*ours).to_owned())
 }
 
-fn explain(status: &Status) -> &'static str {
+pub(super) fn explain(status: &Status) -> &'static str {
     match status {
         Status::Missing if cfg!(target_os = "linux") => {
             "Completion, renaming, formatting and mistakes while you type need clangd. Install it with the package manager of your system, for example with “sudo apt install clangd”."

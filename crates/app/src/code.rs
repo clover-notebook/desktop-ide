@@ -19,8 +19,10 @@ use clover_debug::expression;
 use clover_language::format::{self, Style};
 use clover_language::hierarchy::Signs;
 use clover_language::lsp_types::{self, *};
+use clover_language::refactor::known;
 use clover_language::server::{Answer, Event, Server};
 use clover_language::{advice, clangd, convert, database, outline};
+use clover_settings::commands::Command;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::{Diagnostic as Problem, Severity};
 use clover_toolchain::language::{self, Language};
@@ -60,6 +62,8 @@ pub enum CodeEvent {
     Mistakes(PathBuf),
     /// A correction that someone chose, and the state of the texts it was made for.
     Change(Box<WorkspaceEdit>, u64),
+    /// Someone chose one of our own changes from the corrections.
+    Do(Command),
     /// Someone asked for the place where a name comes from.
     Show(PathBuf, lsp_types::Range),
     /// So many files were checked.
@@ -941,14 +945,68 @@ impl Code {
         };
         let language = if cpp { "cpp" } else { "c" };
         let text = text.to_string();
-        server.notify::<notification::DidOpenTextDocument>(DidOpenTextDocumentParams {
-            text_document: TextDocumentItem::new(uri.clone(), language.into(), 1, text),
-        });
-        let answer = ask_format(&server, uri.clone(), part);
-        server.notify::<notification::DidCloseTextDocument>(DidCloseTextDocumentParams {
-            text_document: TextDocumentIdentifier::new(uri),
-        });
-        Ok(Some(answer))
+        let mut answers = ask_formats(&server, &uri, language, text, [part]);
+        Ok(answers.pop())
+    }
+
+    /// The change that a command of clangd makes, in the layout of the files. clangd
+    /// has a style of its own for projects without one.
+    pub fn change_of(
+        &self,
+        server: Rc<Server>,
+        command: lsp_types::Command,
+        cx: &mut App,
+    ) -> Task<Option<WorkspaceEdit>> {
+        let sheets = self.sheets();
+        let open = self.open.iter();
+        let open: HashMap<PathBuf, String> = open
+            .filter(|(_, open)| open.sheet.is_none())
+            .map(|(path, open)| (path.clone(), open.sent.to_string()))
+            .collect();
+        cx.spawn(async move |cx| {
+            let edit = server.change_of(command).await.ok()??;
+            if !convert::changes(edit.clone())?
+                .iter()
+                .all(|(path, _)| clangd::uri(path).is_some_and(|uri| sheets.is_file(&uri)))
+            {
+                return sheets.edit(edit, None);
+            }
+            #[allow(clippy::mutable_key_type)]
+            let mut tidy = HashMap::new();
+            for (path, edits) in convert::changes(edit)? {
+                let uri = clangd::uri(&path)?;
+                let text = match open.get(&path) {
+                    Some(text) => Some(text.clone()),
+                    None => std::fs::read(&path)
+                        .ok()
+                        .and_then(|bytes| Some(text::decode(&bytes)?.source)),
+                };
+                let text = text.filter(|_| format::own_style(&path).is_none());
+                let Some(text) = text else {
+                    tidy.insert(uri, edits);
+                    continue;
+                };
+                let tabs = cx.update(|cx| crate::document::tabs(&text, cx));
+                let style = Style {
+                    width: tabs.tab_size,
+                    tabs: tabs.hard_tabs,
+                };
+                let (new, lines) = format::changed_lines(&text, &edits);
+                let is_cpp = crate::document::language_name(&path, &text) == "cpp";
+                let file = format::stand_in(&places::cache(), style, is_cpp).ok()?;
+                let language = if is_cpp { "cpp" } else { "c" };
+                let lines = lines.into_iter().map(Some);
+                let place = clangd::uri(&file)?;
+                let answers = ask_formats(&server, &place, language, new.clone(), lines);
+                let mut more = Vec::new();
+                for answer in answers {
+                    more.extend(answer.get().await.ok().flatten().unwrap_or_default());
+                }
+                let new = convert::apply(&new, &more);
+                tidy.insert(uri, vec![format::difference(&text, &new)]);
+            }
+            Some(WorkspaceEdit::new(tidy))
+        })
     }
 }
 
@@ -965,6 +1023,25 @@ fn show(server: &Server, path: &Path, text: String) -> Option<Kept> {
         text_document: TextDocumentItem::new(uri.clone(), name.into(), version, text.clone()),
     });
     Some(Kept { uri, version, text })
+}
+
+/// Asks for the layout of parts of a text that is in no file.
+fn ask_formats(
+    server: &Server,
+    uri: &Uri,
+    language: &str,
+    text: String,
+    parts: impl IntoIterator<Item = Option<lsp_types::Range>>,
+) -> Vec<Answer<Option<Vec<TextEdit>>>> {
+    server.notify::<notification::DidOpenTextDocument>(DidOpenTextDocumentParams {
+        text_document: TextDocumentItem::new(uri.clone(), language.into(), 1, text),
+    });
+    let ask = |part| ask_format(server, uri.clone(), part);
+    let answers = parts.into_iter().map(ask).collect();
+    server.notify::<notification::DidCloseTextDocument>(DidCloseTextDocumentParams {
+        text_document: TextDocumentIdentifier::new(uri.clone()),
+    });
+    answers
 }
 
 fn ask_format(
@@ -1437,6 +1514,88 @@ fn make_room(actions: &mut [CodeAction]) {
     }
 }
 
+/// Asks for the changes that clangd can make by itself at this place.
+pub fn ask_changes(
+    server: &Server,
+    uri: Uri,
+    range: lsp_types::Range,
+) -> Answer<Option<CodeActionResponse>> {
+    server.request::<request::CodeActionRequest>(CodeActionParams {
+        text_document: TextDocumentIdentifier::new(uri),
+        range,
+        // clangd counts some of them as corrections, so it is asked for all.
+        context: CodeActionContext::default(),
+        work_done_progress_params: Default::default(),
+        partial_result_params: Default::default(),
+    })
+}
+
+/// Our own changes that make sense here. Whether they are possible takes longer to
+/// find out, so that comes when someone chooses one.
+fn own_changes(
+    asked: &Asked,
+    range: lsp_types::Range,
+    problems: &[lsp_types::Diagnostic],
+) -> Vec<CodeAction> {
+    let mut found = Vec::new();
+    if asked.cell.is_some() {
+        return found;
+    }
+    let mut offer = |command: Command, title: String| {
+        found.push(CodeAction {
+            title,
+            data: Some(serde_json::json!({ "command": command.id() })),
+            ..Default::default()
+        });
+    };
+    if range.start != range.end {
+        for command in [Command::ExtractFunction, Command::ExtractVariable] {
+            offer(command, command.label().to_owned());
+        }
+    }
+    let here = |problem: &&lsp_types::Diagnostic| {
+        problem.range.start <= range.start && range.start <= problem.range.end
+    };
+    if let Some(name) = problems
+        .iter()
+        .filter(here)
+        .find_map(known::missing_function)
+    {
+        offer(
+            Command::CreateFunction,
+            format!("Create the function “{name}”"),
+        );
+    }
+    found
+}
+
+impl Helper {
+    /// Lets clangd make a change that it offered.
+    fn carry_out(
+        &self,
+        command: lsp_types::Command,
+        texts: u64,
+        cx: &mut App,
+    ) -> Task<anyhow::Result<()>> {
+        let code = self.code.clone();
+        let edit = code.update(cx, |code, cx| {
+            let server = code.server.clone()?;
+            Some(code.change_of(server, command, cx))
+        });
+        let Some(edit) = edit.ok().flatten() else {
+            return Task::ready(Ok(()));
+        };
+        cx.spawn(async move |cx| {
+            if let Some(edit) = edit.await {
+                code.update(cx, |_, cx| {
+                    cx.emit(CodeEvent::Change(Box::new(edit), texts));
+                })?;
+            }
+            Ok(())
+        })
+    }
+}
+
 impl CodeActionProvider for Helper {
     fn id(&self) -> SharedString {
         "clangd".into()
@@ -1459,6 +1618,7 @@ impl CodeActionProvider for Helper {
         if let Ok(texts) = self.code.update(cx, |code, _| code.texts) {
             self.corrected.set(texts);
         }
+        let cursor = range.start;
         let range = lsp_types::Range::new(asked.position, end);
         let path = self
             .document
@@ -1480,6 +1640,7 @@ impl CodeActionProvider for Helper {
             })
             .unwrap_or_default();
         let more = self.about_advice(&asked, &diagnostics, cx);
+        let own = own_changes(&asked, range, &diagnostics);
         let whole = diagnostics.iter().fold(range, |range, problem| {
             lsp_types::Range::new(
                 range.start.min(problem.range.start),
@@ -1499,9 +1660,23 @@ impl CodeActionProvider for Helper {
                 work_done_progress_params: Default::default(),
                 partial_result_params: Default::default(),
             });
+        // In front of the words of a line, clangd finds nothing to change.
+        let mut place = range;
+        if range.start == range.end {
+            let line = text.offset_to_position(cursor).line as usize;
+            let line = text.slice_line(line).to_string();
+            let spaces = line
+                .chars()
+                .take_while(|letter| [' ', '\t'].contains(letter));
+            place.start.character = place.start.character.max(spaces.count() as u32);
+            place.end = place.start;
+        }
+        let changes = ask_changes(&asked.server, asked.uri.clone(), place);
         let (sheets, cell) = (asked.sheets.clone(), asked.cell());
         cx.background_executor().spawn(async move {
             let actions = answer.get().await?.unwrap_or_default();
+            // Without them, the corrections are still useful.
+            let changes = changes.get().await.ok().flatten().unwrap_or_default();
             let ready = actions
                 .into_iter()
                 .chain(more)
@@ -1516,6 +1691,7 @@ impl CodeActionProvider for Helper {
                     CodeActionOrCommand::Command(_) => None,
                 });
             let mut ready: Vec<_> = ready.map(with_capital).collect();
+            ready.extend(own.into_iter().chain(known::offers(changes)));
             make_room(&mut ready);
             Ok(ready)
         })
@@ -1530,6 +1706,16 @@ impl CodeActionProvider for Helper {
         cx: &mut App,
     ) -> Task<anyhow::Result<()>> {
         let texts = self.corrected.get();
+        let own = action.data.as_ref().and_then(|data| data.get("command"));
+        if let Some(command) = own.and_then(|id| Command::find(id.as_str()?)) {
+            return Task::ready(
+                self.code
+                    .update(cx, |_, cx| cx.emit(CodeEvent::Do(command))),
+            );
+        }
+        if let Some(command) = action.command {
+            return self.carry_out(command, texts, cx);
+        }
         if let Some(rule) = action.data.as_ref().and_then(|rule| rule.as_str()) {
             let document = self.document.upgrade();
             let path = document.map(|document| document.read(cx).path.clone());

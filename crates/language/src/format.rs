@@ -8,6 +8,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use lsp_types::{Position, TextEdit};
+
+use crate::convert::{self, Lines};
+
 /// How wide lines may get, as in the web IDE.
 const WIDEST: usize = 100;
 
@@ -50,6 +54,55 @@ pub fn stand_in(data: &Path, style: Style, cpp: bool) -> io::Result<PathBuf> {
         fs::write(&file, words)?;
     }
     Ok(folder.join(if cpp { "code.cpp" } else { "code.c" }))
+}
+
+/// A changed text, and its changed lines from the top to the bottom.
+pub fn changed_lines(text: &str, edits: &[TextEdit]) -> (String, Vec<lsp_types::Range>) {
+    let lines = Lines::new(text);
+    let new = convert::apply(text, edits);
+    let mut edits: Vec<_> = edits.iter().collect();
+    edits.sort_by_key(|edit| (edit.range.start, edit.range.end));
+    let (mut found, mut moved) = (Vec::<(u32, u32)>::new(), 0);
+    let new_lines = Lines::new(&new);
+    for edit in edits {
+        let (start, end) = (lines.offset(edit.range.start), lines.offset(edit.range.end));
+        let from = start.saturating_add_signed(moved);
+        moved += edit.new_text.len() as isize - (end - start) as isize;
+        let first = new_lines.position(from).line;
+        let last = new_lines
+            .position(from + edit.new_text.trim_end().len())
+            .line;
+        match found.last_mut() {
+            Some((_, before)) if first <= *before + 1 => *before = last.max(*before),
+            _ => found.push((first, last)),
+        }
+    }
+    let place = |(first, last)| {
+        let end = new_lines.line(last).chars().count() as u32;
+        lsp_types::Range::new(Position::new(first, 0), Position::new(last, end))
+    };
+    let found = found.into_iter().map(place).collect();
+    (new, found)
+}
+
+/// The one change that turns the first text into the second.
+pub fn difference(before: &str, after: &str) -> TextEdit {
+    let same = |(a, b): &(char, char)| a == b;
+    let length = |letter: (char, char)| letter.0.len_utf8();
+    let start: usize = before
+        .chars()
+        .zip(after.chars())
+        .take_while(same)
+        .map(length)
+        .sum();
+    let ends = before[start..]
+        .chars()
+        .rev()
+        .zip(after[start..].chars().rev());
+    let end: usize = ends.take_while(same).map(length).sum();
+    let lines = Lines::new(before);
+    let range = lsp_types::Range::new(lines.position(start), lines.position(before.len() - end));
+    TextEdit::new(range, after[start..after.len() - end].to_owned())
 }
 
 /// Where the cursor belongs after only spaces and lines changed: at the same letter.
@@ -107,6 +160,30 @@ mod tests {
         assert_eq!(same_letter(before, after, place("  1") + 1), there(" 1"));
         assert_eq!(same_letter(before, after, before.len()), there("\n}") + 2);
         assert_eq!(same_letter("a b", "", 3), 0);
+    }
+
+    #[test]
+    fn finds_the_changed_lines() {
+        let at = |line, letter| Position::new(line, letter);
+        let edit = |start, end, new: &str| {
+            TextEdit::new(lsp_types::Range::new(start, end), new.to_owned())
+        };
+        let text = "é\nb\nc\nd\ne\n";
+        let edits = [
+            edit(at(4, 0), at(4, 1), "E"),
+            edit(at(0, 1), at(0, 1), "1\n2"),
+            edit(at(1, 0), at(1, 1), "B"),
+        ];
+        let (new, lines) = changed_lines(text, &edits);
+        assert_eq!(new, "é1\n2\nB\nc\nd\nE\n");
+        let lines: Vec<_> = lines
+            .iter()
+            .map(|it| (it.start.line, it.end.line))
+            .collect();
+        assert_eq!(lines, [(0, 2), (5, 5)]);
+        let only = difference(text, &new);
+        assert_eq!(convert::apply(text, &[only]), new);
+        assert_eq!(difference("aa", "aaa"), edit(at(0, 2), at(0, 2), "a"));
     }
 
     #[test]

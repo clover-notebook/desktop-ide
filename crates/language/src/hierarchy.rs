@@ -78,6 +78,14 @@ pub fn body(names: &[Name], place: Position) -> Option<Range> {
     names.iter().find(is_it).map(|name| name.range)
 }
 
+/// Everything of the function that this place is inside of.
+pub fn around(names: &[Name], place: Position) -> Option<Range> {
+    let is_around = |name: &&Name| {
+        name.kind == Kind::Function && name.range.start <= place && place <= name.range.end
+    };
+    names.iter().rfind(is_around).map(|name| name.range)
+}
+
 #[cfg(test)]
 mod tests {
     use lsp_types::{SemanticToken, SemanticTokenType};

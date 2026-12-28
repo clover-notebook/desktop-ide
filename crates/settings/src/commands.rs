@@ -107,6 +107,10 @@ commands! {
     ShowParameters "edit.parameters" Edit "Show parameters" ["ctrl-shift-space", "ctrl-shift-space", "ctrl-shift-space"];
     ShowFixes "edit.fixes" Edit "Show corrections" ["mod-.", "mod-.", "alt-enter"];
     Rename "edit.rename" Edit "Rename symbol" ["f2", "f2", "shift-f6"];
+    ExtractFunction "edit.extract-function" Edit "Extract a function…" ["", "", "mod-alt-m"];
+    ExtractVariable "edit.extract-variable" Edit "Extract a variable…" ["", "", "mod-alt-v"];
+    InlineVariable "edit.inline-variable" Edit "Inline the variable" ["", "", "mod-alt-n"];
+    CreateFunction "edit.create-function" Edit "Create the missing function" ["", "", ""];
     ToggleVim "edit.vim" Edit "Vim keys" ["", "", ""];
 
     Palette "view.palette" View "Search everything" ["mod-k mod-shift-p", "mod-shift-p f1", "mod-shift-a"];

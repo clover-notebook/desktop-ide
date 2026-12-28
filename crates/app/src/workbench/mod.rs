@@ -33,6 +33,7 @@ mod page;
 mod problems;
 mod profiler;
 mod programs;
+mod refactoring;
 mod run;
 mod snippets;
 mod tabs;

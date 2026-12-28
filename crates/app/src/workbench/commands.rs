@@ -8,6 +8,7 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::input;
 use gpui_kit::{prelude::*, *};
 
+use super::refactoring::Change;
 use super::run::Goal;
 use super::{Panel, Side, Tab, Workbench};
 use crate::ask::{self, tell};
@@ -78,6 +79,11 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Rename),
                 Some(ShowFixes),
                 Some(Format),
+                None,
+                Some(ExtractFunction),
+                Some(ExtractVariable),
+                Some(InlineVariable),
+                Some(CreateFunction),
                 None,
                 Some(ToggleComment),
                 Some(DuplicateLine),
@@ -673,6 +679,10 @@ impl Workbench {
                 window.dispatch_action(Box::new(input::ToggleCodeActions), cx);
             }
             Command::Rename => self.rename(window, cx),
+            Command::ExtractFunction => self.refactor(Change::Function, window, cx),
+            Command::ExtractVariable => self.refactor(Change::Variable, window, cx),
+            Command::InlineVariable => self.refactor(Change::Inline, window, cx),
+            Command::CreateFunction => self.refactor(Change::Create, window, cx),
             Command::GoToDefinition => self.go_to_definition(window, cx),
             Command::FindReferences => self.find_uses(window, cx),
             Command::CallHierarchy => self.show_calls(window, cx),
