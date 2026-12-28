@@ -34,7 +34,7 @@ The base has to be excellent, because everything stands on it.
 | Parameter hints, formatting of a file, of some lines or when you save, in the style of the project                          | W V C | done    |
 | Search and replace in all files, and search everything with Ctrl K                                                          | W V C | done    |
 | The 13 themes, animation speed, plants and scenes                                                                           | W     | done    |
-| Your own colors (done), 9 code fonts (done), ligatures (done), liquid glass                                                 | W     | in part |
+| Your own colors, 9 code fonts, ligatures, liquid glass with the transparency you like                                       | W     | done    |
 | Automatic saving, recovery after a crash                                                                                    | W C   | done    |
 | Local history of every file, with a view to compare and go back                                                             | W C   | done    |
 | Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets                            | V C   | done    |

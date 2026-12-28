@@ -249,7 +249,7 @@ impl Render for Hints {
             .rounded(u(8.))
             .border_1()
             .border_color(c(look.line))
-            .bg(c(look.pop))
+            .bg(look.floating())
             .shadow_md()
             .children(ways)
             .when(more > 0, |hint| {

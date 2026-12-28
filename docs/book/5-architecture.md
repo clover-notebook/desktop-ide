@@ -19,14 +19,14 @@ This is the hardest choice to change later, so we compared them and tried one.
 
 A throwaway app drew all the pictures in this book.
 
-| Question                  | Result on Linux                                                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Can it draw liquid glass? | **Yes**, with our own addition of one shader. Windows and macOS use other graphics systems and each need the same work |
-| Time to a drawn window    | **0.13 to 0.17 s** over 80 starts, without a graphics card                                                             |
-| Crashes while starting    | None in those 80                                                                                                       |
-| Size                      | 36 MB, without the compiler                                                                                            |
-| Memory                    | 200 MB, high because the processor also did the work of a graphics card                                                |
-| Parts pulled in           | About 690 Rust packages, counting those for other uses                                                                 |
+| Question                  | Result on Linux                                                                                     |
+| ------------------------- | --------------------------------------------------------------------------------------------------- |
+| Can it draw liquid glass? | **Yes**, with our own addition of one shader. It is now in all three graphics systems, see `vendor` |
+| Time to a drawn window    | **0.13 to 0.17 s** over 80 starts, without a graphics card                                          |
+| Crashes while starting    | None in those 80                                                                                    |
+| Size                      | 36 MB, without the compiler                                                                         |
+| Memory                    | 200 MB, high because the processor also did the work of a graphics card                             |
+| Parts pulled in           | About 690 Rust packages, counting those for other uses                                              |
 
 Not tried: Windows, macOS, a real graphics card, very long files, typing. A real app does more, so expect a slower start. Our goal is under one second.
 

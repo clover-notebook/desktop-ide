@@ -205,8 +205,8 @@ fn appearance(colors: Entity<ColorSettings>) -> SettingPage {
             |values, zoom| values.appearance.zoom = zoom,
         ))
         .item(switch(
-            "Glass look",
-            "Menus let a little of what is behind them through.",
+            "Liquid glass",
+            "Menus and other floating windows bend and soften what is behind them.",
             |values| values.appearance.liquid_glass,
             |values, on| values.appearance.liquid_glass = on,
         ))

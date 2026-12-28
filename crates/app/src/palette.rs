@@ -319,7 +319,7 @@ impl Render for Palette {
                     .max_w(relative(0.94))
                     .rounded(u(14.))
                     .overflow_hidden()
-                    .bg(c(look.pop))
+                    .bg(look.floating())
                     .border_1()
                     .border_color(c(look.line))
                     .shadow_lg()

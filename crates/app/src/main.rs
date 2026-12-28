@@ -28,6 +28,8 @@ mod git;
 mod git_panel;
 mod github;
 mod github_panel;
+#[cfg(test)]
+mod glass_tests;
 mod hints;
 mod history_panel;
 mod libraries;

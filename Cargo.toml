@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -63,6 +64,12 @@ url = "2"
 wasmparser = { version = "0.264", default-features = false, features = ["std"] }
 wasmtime = { version = "=52.0.1", default-features = false, features = ["runtime", "cranelift", "parallel-compilation", "std", "gc", "gc-drc", "addr2line", "demangle"] }
 wasmtime-wasi = { version = "=52.0.1", default-features = false, features = ["p1"] }
+
+# GPUI's three ways to draw, with glass added. See vendor/README.md.
+[patch.crates-io]
+gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
+gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

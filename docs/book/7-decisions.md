@@ -40,7 +40,7 @@ We suggest SignPath, plus the Store later. It becomes necessary with the first p
 **First things to try**, before anything else is built on them:
 
 1. A blocked program and the safe box on a real Windows 11 PC with Smart App Control on
-2. Glass on Windows and macOS
+2. Glass on Windows and macOS with real graphics cards. A test draws it on both without one
 3. A file of 200,000 lines, typed in
 4. raylib added with one button on the three systems
 5. LLDB stopping in a program made by our Windows compiler

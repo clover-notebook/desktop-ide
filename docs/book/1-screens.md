@@ -15,7 +15,9 @@ Every panel can move to another side, into its own window or away. **View > Rese
 
 ## Editor
 
-Menus are liquid glass: they bend and soften what is behind them. This is drawn by the graphics card, with our own addition to the toolkit.
+Menus, tooltips and other small floating windows are liquid glass: they bend and soften what is behind them. **Settings > Appearance** has a switch for it and says how transparent it is, 35% at first. Dialogs and panels stay solid. This is drawn by the graphics card, with our own addition to the toolkit.
+
+![The same menu as glass in the gray and in the light theme](../pictures/glass.webp)
 
 ![Editor with the File menu open](../pictures/editor.webp)
 
