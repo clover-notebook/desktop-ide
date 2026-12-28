@@ -774,7 +774,7 @@ impl Workbench {
     ) {
         self.move_history(from, to, cx);
         self.follow_in_project(from, to, window, cx);
-        self.repair_includes(from, to, window, cx);
+        self.repair_names(from, to, window, cx);
         self.debugger
             .update(cx, |debugger, cx| debugger.moved(from, to, cx));
         let stores = cx.global::<Stores>().clone();

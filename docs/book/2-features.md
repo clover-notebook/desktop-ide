@@ -20,7 +20,7 @@ The base has to be excellent, because everything stands on it.
 | Colors for C, C++, CMake, Make, JSON, Markdown and other common files                                                       | W V   | done    |
 | Tabs, side-by-side editors, breadcrumbs, minimap (notebooks too), focus view, zoom, back and forward, from source to header | W V C | done    |
 | Files panel: folders, drag and drop, changes made outside the app                                                           | W V   | done    |
-| Moving or renaming a file also changes the `#include` lines and the project file that name it                               | W C   | done    |
+| Moving or renaming a file also changes the `#include` lines, the project file, CMake files and Makefiles that name it       | W C   | done    |
 | The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                                | W C N | in part |
 | Run, stop, build, arguments, working folder, environment variables. It finds the source files a program needs               | W C   | done    |
 | **Run with checks**: stops at a mistake with memory or arithmetic and names the line                                        | W C   | done    |
@@ -57,7 +57,6 @@ The base has to be excellent, because everything stands on it.
 | Thousands more through vcpkg, from the same search                                       | V N  |
 | Your own libraries, and the ones made for Clover Notebook                                | W    |
 | Open work from the web IDE                                                               | N    |
-| Renaming a file also updates CMake files and Makefiles that name it                      | W C  |
 | Project settings: programs, options, folders and libraries, without editing a file       | W C  |
 | Use another compiler: Visual Studio, GCC, Apple's Clang, WSL                             | V C  |
 

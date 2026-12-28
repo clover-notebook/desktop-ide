@@ -1,10 +1,12 @@
 //! The programs of a project: which one Run starts, what it gets, and keeping it
 //! whole when files move.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use clover_project::builds::{self, Repaired};
 use clover_project::includes::Move;
 use clover_project::{FILE_NAME, Program, Project, inside, within};
 use clover_settings::commands::Command;
@@ -19,7 +21,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
 use super::run::Target;
-use crate::ask::{failed, tell};
+use crate::ask::{failed, tell, warn};
 use crate::look::{c, look, u};
 use crate::preferences::{Do, settings};
 use crate::program_form;
@@ -280,9 +282,9 @@ impl Workbench {
         }
     }
 
-    /// Files that include something name its place. After a move, those that would
-    /// not find it anymore get the new one.
-    pub(super) fn repair_includes(
+    /// Files that include something name its place, and so do the files of a build.
+    /// After a move, those that would not find it anymore get the new one.
+    pub(super) fn repair_names(
         &mut self,
         from: &Path,
         to: &Path,
@@ -316,7 +318,11 @@ impl Workbench {
         let files: Vec<_> = self
             .files
             .iter()
-            .filter(|path| language::of_source(path).is_some() || language::is_header(path))
+            .filter(|path| {
+                language::of_source(path).is_some()
+                    || language::is_header(path)
+                    || builds::is_build_file(path)
+            })
             .map(|path| new_path(path, from, to).unwrap_or(path.clone()))
             .collect();
         // What is written but not saved is only in the editors.
@@ -325,38 +331,75 @@ impl Workbench {
             .iter()
             .map(|document| document.read(cx).path.clone())
             .collect();
-        let looking = change.clone();
+        let before = self.files.clone();
+        let name = PathBuf::from(from.file_name().unwrap_or_default());
+        let repair = move |path: &Path, text: &str| {
+            if builds::is_build_file(path) {
+                return builds::repair(&change, &folder, &before, path, text);
+            }
+            Repaired {
+                text: change.repair(path, text),
+                unclear: false,
+            }
+        };
+        let repair = Arc::new(repair);
+        let looking = repair.clone();
         let work = cx.background_executor().spawn(async move {
             let needs_repair = |path: &PathBuf| {
                 open.contains(path)
                     || fs::read(path)
                         .ok()
                         .and_then(|bytes| text::decode(&bytes))
-                        .is_some_and(|text| looking.repair(path, &text.source).is_some())
+                        .is_some_and(|text| looking(path, &text.source) != Repaired::default())
             };
             files.into_iter().filter(needs_repair).collect::<Vec<_>>()
         });
         cx.spawn_in(window, async move |this, cx| {
             let files = work.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                let count = Cell::new(0);
-                let repair = |path: &Path, text: &str| {
-                    let repaired = change.repair(path, text)?;
-                    count.set(count.get() + 1);
-                    Some(repaired)
+                let (count, builds) = (Cell::new(0), RefCell::new(Vec::new()));
+                let unclear = RefCell::new(Vec::new());
+                let new = |path: &Path, text: &str| {
+                    let repaired = repair(path, text);
+                    if repaired.unclear {
+                        unclear.borrow_mut().push(path.to_owned());
+                    }
+                    let text = repaired.text?;
+                    if builds::is_build_file(path) {
+                        builds.borrow_mut().push(path.to_owned());
+                    } else {
+                        count.set(count.get() + 1);
+                    }
+                    Some(text)
                 };
-                let failures = this.change_files(&files, repair, window, cx);
+                let failures = this.change_files(&files, new, window, cx);
                 if !failures.is_empty() {
-                    let words = "The #include lines in these files still name the old place.";
-                    return failed(format!("{words} {}", failures.join(", ")), window, cx);
+                    let words = "These files still name the old place:";
+                    failed(format!("{words} {}", failures.join(", ")), window, cx);
                 }
+                let mut updated = Vec::new();
                 match count.get() {
                     0 => {}
-                    1 => tell("Updated the #include lines of 1 file.", window, cx),
-                    count => {
-                        let words = format!("Updated the #include lines of {count} files.");
-                        tell(words, window, cx)
-                    }
+                    1 => updated.push("the #include lines of 1 file".to_owned()),
+                    count => updated.push(format!("the #include lines of {count} files")),
+                }
+                updated.extend(builds.into_inner().iter().map(|path| this.short_path(path)));
+                if let Some(last) = updated.pop() {
+                    let words = match updated.as_slice() {
+                        [] => last,
+                        others => format!("{} and {last}", others.join(", ")),
+                    };
+                    tell(format!("Updated {words}."), window, cx);
+                }
+                let unclear = unclear.into_inner();
+                if !unclear.is_empty() {
+                    let old = name.display();
+                    let files: Vec<_> = unclear.iter().map(|path| this.short_path(path)).collect();
+                    let words = format!(
+                        "{} may still mean {old} by its old name. Look at it before you build.",
+                        files.join(", ")
+                    );
+                    warn(words, window, cx);
                 }
             });
         })

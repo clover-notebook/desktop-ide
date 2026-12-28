@@ -146,7 +146,7 @@ fn name_in(line: &str) -> Option<Range<usize>> {
 
 /// Takes `.` and `..` out without asking the disk, where the old folders may be
 /// gone.
-fn tidy(path: &Path) -> PathBuf {
+pub(crate) fn tidy(path: &Path) -> PathBuf {
     let mut tidy = PathBuf::new();
     for part in path.components() {
         match part {
@@ -158,7 +158,7 @@ fn tidy(path: &Path) -> PathBuf {
     tidy
 }
 
-fn with_slashes(path: &Path) -> String {
+pub(crate) fn with_slashes(path: &Path) -> String {
     let parts = path.components();
     let parts: Vec<_> = parts
         .map(|part| part.as_os_str().to_string_lossy())
@@ -166,13 +166,14 @@ fn with_slashes(path: &Path) -> String {
     parts.join("/")
 }
 
-fn relative(folder: &Path, file: &Path) -> Option<String> {
+pub(crate) fn relative(folder: &Path, file: &Path) -> Option<String> {
     let common = folder
         .ancestors()
         .find(|ancestor| file.starts_with(ancestor))?;
     let up = folder.strip_prefix(common).ok()?.components().count();
     let down = with_slashes(file.strip_prefix(common).ok()?);
-    Some("../".repeat(up) + &down)
+    let path = "../".repeat(up) + &down;
+    Some(path.trim_end_matches('/').to_owned())
 }
 
 #[cfg(test)]
