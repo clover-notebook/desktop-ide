@@ -7,6 +7,7 @@ use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::{prelude::*, *};
 
+use super::page::page_switch;
 use super::{Panel, Tab, Workbench};
 use crate::change_marks;
 use crate::comparison::Before;
@@ -14,6 +15,7 @@ use crate::debug_marks;
 use crate::document::{Content, Document};
 use crate::line_authors;
 use crate::look::{c, look, u};
+use crate::markdown_page::Shown;
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
 use crate::topics;
@@ -319,10 +321,18 @@ impl Workbench {
         self.activate(pane, to, window, cx);
     }
 
-    fn render_document(&self, pane: usize, document: &Entity<Document>, cx: &App) -> AnyElement {
+    fn render_document(
+        &self,
+        pane: usize,
+        document: &Entity<Document>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let look = look(cx);
         let read = document.read(cx);
         let content = match &read.content {
+            Content::Text(_) if let (Shown::Page, Some(page)) = (read.shown(), read.page()) => {
+                page.clone().into_any_element()
+            }
             Content::Text(editor) => {
                 let view = Editor::new(editor)
                     .appearance(false)
@@ -349,12 +359,24 @@ impl Workbench {
                     }
                     None => view,
                 };
-                let map = settings(cx).editor.minimap.then(|| minimap(editor, cx));
+                // Two texts beside each other need the room.
+                let has_map = settings(cx).editor.minimap && read.page().is_none();
+                let map = has_map.then(|| minimap(editor, cx));
+                let page = read.page().map(|page| {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .border_l_1()
+                        .border_color(c(look.line))
+                        .child(page.clone())
+                });
                 row()
                     .items_stretch()
                     .size_full()
                     .child(div().flex_1().min_w_0().h_full().child(view))
                     .children(map)
+                    .children(page)
                     .into_any_element()
             }
             Content::Notebook(view) => view.clone().into_any_element(),
@@ -398,6 +420,10 @@ impl Workbench {
             }
             path = path.child(text((*part).to_owned(), 12., look.muted));
         }
+        let path = row()
+            .flex_none()
+            .child(path.flex_1().min_w_0())
+            .children(read.has_page().then(|| page_switch(pane, read.shown(), cx)));
         column()
             .size_full()
             .child(path)

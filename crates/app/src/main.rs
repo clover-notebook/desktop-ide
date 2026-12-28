@@ -37,6 +37,7 @@ mod library_page;
 mod line_authors;
 mod look;
 mod markdown;
+mod markdown_page;
 mod minimap;
 mod notebook;
 mod palette;

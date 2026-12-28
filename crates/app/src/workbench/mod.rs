@@ -14,6 +14,7 @@ mod github;
 mod history;
 mod libraries;
 mod notebook;
+mod page;
 mod problems;
 mod programs;
 mod run;
@@ -53,6 +54,7 @@ use crate::libraries::Libraries;
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
 use crate::look::{c, look, zoom};
+use crate::markdown_page::Shown;
 use crate::notebook::{cell_of, file_of};
 use crate::palette::{Mode, Palette, PaletteEvent};
 use crate::places;
@@ -418,6 +420,11 @@ impl Workbench {
         if let Some(notebook) = notebook {
             return notebook.update(cx, |notebook, cx| notebook.focus(window, cx));
         }
+        let page = document.as_ref().and_then(|document| {
+            let document = document.read(cx);
+            let is_alone = document.shown() == Shown::Page;
+            document.page().filter(|_| is_alone).cloned()
+        });
         let editor = document.and_then(|document| document.read(cx).editor().cloned());
         if let Some(Tab::Commits(commits)) = self.active_tab() {
             return window.focus(&commits.focus_handle(cx), cx);
@@ -426,6 +433,7 @@ impl Workbench {
             return window.focus(&topics.focus_handle(cx), cx);
         }
         match editor {
+            Some(_) if let Some(page) = page => window.focus(&page.focus_handle(cx), cx),
             Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
             None => window.focus(&self.focus, cx),
         }
@@ -550,6 +558,7 @@ impl Workbench {
                 if let Some(document) = self.open_file(path, window, cx)
                     && let Some(editor) = document.read(cx).editor().cloned()
                 {
+                    document.update(cx, |document, cx| document.show_text(cx));
                     editor.update(cx, |editor, cx| {
                         let text = editor.text().clone();
                         let start = range.start.min(text.len());
@@ -854,6 +863,8 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::ToggleWrap => settings.editor.wrap,
         Command::ToggleVim => settings.editor.vim,
         Command::ToggleMinimap => settings.editor.minimap,
+        Command::ShowPage => this.shows(Shown::Page, cx),
+        Command::ShowBoth => this.shows(Shown::Both, cx),
         Command::FocusMode => this.focus_mode,
         _ => false,
     }

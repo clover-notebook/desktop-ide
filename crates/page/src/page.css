@@ -79,6 +79,28 @@ blockquote {
   border-inline-start: 3px solid var(--line);
   color: var(--soft);
 }
+.alert {
+  border-color: var(--kind);
+  color: var(--text);
+}
+.alert > :first-child {
+  color: var(--kind);
+}
+.alert.note {
+  --kind: var(--note);
+}
+.alert.tip {
+  --kind: var(--accent);
+}
+.alert.important {
+  --kind: var(--important);
+}
+.alert.warning {
+  --kind: var(--warn);
+}
+.alert.caution {
+  --kind: var(--bad);
+}
 hr {
   border: 0;
   border-top: 1px solid var(--line);

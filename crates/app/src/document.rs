@@ -21,6 +21,8 @@ use gpui_kit::component::input::{EditorState, InputEvent, Position, Rope, RopeEx
 use gpui_kit::{prelude::*, *};
 
 use crate::edits::{self, Edit, Indentation};
+use crate::markdown::Folders;
+use crate::markdown_page::{MarkdownPage, PageEvent, Shown};
 use crate::notebook::{NotebookEvent, NotebookView};
 use crate::places;
 use crate::preferences::settings;
@@ -78,6 +80,8 @@ pub enum DocumentEvent {
     Debug(Which),
     /// A message for the user.
     Say(String),
+    /// Someone followed a link to a file, and to a place in it.
+    Open(PathBuf, Option<String>),
     /// A cell with code has an editor now.
     CellEditor(u64, Entity<EditorState>),
 }
@@ -102,6 +106,9 @@ pub struct Document {
     pub problems: Vec<Diagnostic>,
     /// Why a notebook only shows as text.
     pub notice: Option<String>,
+    shown: Shown,
+    /// Only while it is seen.
+    page: Option<Entity<MarkdownPage>>,
     saved: Rope,
     disk: Arc<Mutex<OnDisk>>,
     saves: u64,
@@ -225,6 +232,8 @@ impl Document {
             tabs: TabSize::default(),
             problems: Vec::new(),
             notice: None,
+            shown: Shown::Text,
+            page: None,
             saved: Rope::default(),
             disk: Arc::new(Mutex::new(disk)),
             saves: 0,
@@ -236,6 +245,8 @@ impl Document {
 
     fn set_up(&mut self, source: String, window: &mut Window, cx: &mut Context<Self>) {
         self.notice = None;
+        self.shown = Shown::Text;
+        self.page = None;
         if is_notebook(&self.path) {
             // A new notebook has no text yet.
             let read = match source.trim() {
@@ -327,6 +338,61 @@ impl Document {
             Content::Text(editor) => Some(editor),
             _ => None,
         }
+    }
+
+    /// Whether it can also be read as a page.
+    pub fn has_page(&self) -> bool {
+        self.language == "markdown" && self.editor().is_some()
+    }
+
+    pub fn shown(&self) -> Shown {
+        self.shown
+    }
+
+    /// The page, while it is seen.
+    pub fn page(&self) -> Option<&Entity<MarkdownPage>> {
+        self.page.as_ref()
+    }
+
+    /// `project` is the open folder.
+    pub fn show(&mut self, shown: Shown, project: Option<PathBuf>, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor().filter(|_| self.has_page()).cloned() else {
+            return;
+        };
+        self.shown = shown;
+        if shown == Shown::Text {
+            if let Some(page) = self.page.take() {
+                page.update(cx, |page, cx| page.leave(cx));
+            }
+        } else if self.page.is_none() {
+            let folders = Folders {
+                here: self.folder(),
+                project,
+            };
+            let page = cx.new(|cx| MarkdownPage::new(editor, folders, cx));
+            cx.subscribe(&page, |_, _, event, cx| {
+                let PageEvent::Open(path, place) = event;
+                cx.emit(DocumentEvent::Open(path.clone(), place.clone()));
+            })
+            .detach();
+            self.page = Some(page);
+        }
+        if let Some(page) = &self.page {
+            page.update(cx, |page, _| page.is_beside = shown == Shown::Both);
+        }
+        cx.notify();
+    }
+
+    /// Before something happens at a place in the text.
+    pub fn show_text(&mut self, cx: &mut Context<Self>) {
+        if self.shown == Shown::Page {
+            self.show(Shown::Text, None, cx);
+        }
+    }
+
+    fn folder(&self) -> Option<PathBuf> {
+        let folder = self.path.parent().filter(|_| !self.untitled);
+        folder.map(Path::to_owned)
     }
 
     /// Whether the last change was in the code. New results of a notebook aren't.
@@ -562,6 +628,10 @@ impl Document {
             self.set_up(source, window, cx);
             (self.saved, self.dirty) = (saved, dirty);
         }
+        if let Some(page) = &self.page {
+            let here = self.folder();
+            page.update(cx, |page, _| page.folders.here = here);
+        }
         cx.notify();
     }
 
@@ -730,7 +800,8 @@ impl Document {
     }
 
     /// Goes to a place, counted from 1 with bytes, as compilers do.
-    pub fn go_to(&self, line: u32, column: u32, window: &mut Window, cx: &mut App) {
+    pub fn go_to(&mut self, line: u32, column: u32, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_text(cx);
         if let Some(editor) = self.editor_in_use(cx) {
             put_cursor(&editor, line, column, window, cx);
         }

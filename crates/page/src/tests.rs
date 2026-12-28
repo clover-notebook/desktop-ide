@@ -53,6 +53,10 @@ fn writes_markdown() {
         "<p><a href=\"https://a.org/?a&amp;b\">a</a> \
          <a href=\"https://b.org\">https://b.org</a></p>\n"
     );
+    assert_eq!(
+        note("> [!TIP]\n> *a*"),
+        "<blockquote class=\"alert tip\">\n<p><b>Tip</b></p>\n<p><em>a</em></p>\n</blockquote>\n"
+    );
     let footnote = note("a[^1]\n\n[^1]: why");
     assert!(
         footnote.contains("<a href=\"#note-1-1\">1</a>"),

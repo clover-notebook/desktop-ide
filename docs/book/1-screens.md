@@ -89,6 +89,12 @@ Breakpoints and steps work in cells too. Debug takes the whole notebook, and "De
 
 ![A notebook stopped in a loop, with its values beside the code](../pictures/debug-cell.webp)
 
+## Markdown files
+
+A Markdown file opens as a page, as on GitHub: with colored code, formulas, diagrams, notes and warnings. Three small buttons change between the text, the page and both beside each other, and the choice is kept for the next file. Links lead to headings, to other files and to lines of code such as `list.c#L12`. A click on a checkbox changes the file. Pictures of websites aren't loaded, because that would tell their owner who reads. Their words are shown instead.
+
+![A Markdown file beside its text](../pictures/markdown.webp)
+
 ## Export and print
 
 A notebook, a Markdown file or code becomes one web page with everything inside, in the colors of the window. "Print or save as PDF" opens a light version in the browser, which asks for a printer or makes a PDF. "Save as a source file" turns a notebook into a C or C++ program that any compiler takes.

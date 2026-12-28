@@ -5,7 +5,9 @@ use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
-use clover_markdown::{Drawing, Drawn, Formula, draw_diagram, draw_formula};
+use clover_markdown::{
+    Alert, Drawing, Drawn, Formula, HeadingNames, draw_diagram, draw_formula, text_of,
+};
 use markdown::mdast::{AlignKind, List, Node, Table};
 use markdown::{Constructs, ParseOptions, to_mdast};
 
@@ -42,7 +44,7 @@ pub struct Note<'a> {
     /// Footnotes in the order in which the text names them.
     footnotes: Vec<String>,
     /// So that every heading has another name for links.
-    headings: HashMap<String, usize>,
+    headings: HeadingNames,
     number: usize,
 }
 
@@ -54,7 +56,7 @@ impl<'a> Note<'a> {
             tags: Tags::default(),
             places: HashMap::new(),
             footnotes: Vec::new(),
-            headings: HashMap::new(),
+            headings: HeadingNames::default(),
             number: 0,
         }
     }
@@ -118,7 +120,7 @@ impl<'a> Note<'a> {
             Node::Text(text) => escape(&text.value),
             Node::Paragraph(paragraph) => self.around("p", &paragraph.children) + "\n",
             Node::Heading(heading) => {
-                let name = self.name_heading(&text_of(&heading.children));
+                let name = self.headings.name(&text_of(&heading.children));
                 let depth = heading.depth;
                 let inside = self.all(&heading.children);
                 format!("<h{depth} id=\"{}\">{inside}</h{depth}>\n", escape(&name))
@@ -126,6 +128,13 @@ impl<'a> Note<'a> {
             Node::Strong(strong) => self.around("strong", &strong.children),
             Node::Emphasis(emphasis) => self.around("em", &emphasis.children),
             Node::Delete(delete) => self.around("del", &delete.children),
+            Node::Blockquote(quote) if let Some((alert, nodes)) = Alert::read(quote) => {
+                let title = alert.title();
+                let (kind, inside) = (title.to_lowercase(), self.all(&nodes));
+                format!(
+                    "<blockquote class=\"alert {kind}\">\n<p><b>{title}</b></p>\n{inside}</blockquote>\n"
+                )
+            }
             Node::Blockquote(quote) => self.around("blockquote", &quote.children) + "\n",
             Node::InlineCode(code) => format!("<code>{}</code>", escape(&code.value)),
             Node::Break(_) => "<br>\n".to_owned(),
@@ -176,22 +185,6 @@ impl<'a> Note<'a> {
                 }
                 None => escape(&other.to_string()),
             },
-        }
-    }
-
-    fn name_heading(&mut self, text: &str) -> String {
-        let letters = text.trim().to_lowercase();
-        let letters = letters.chars().filter_map(|letter| match letter {
-            ' ' => Some('-'),
-            '-' | '_' => Some(letter),
-            letter => letter.is_alphanumeric().then_some(letter),
-        });
-        let name: String = letters.collect();
-        let count = self.headings.entry(name.clone()).or_default();
-        *count += 1;
-        match *count {
-            1 => name,
-            count => format!("{name}-{}", count - 1),
         }
     }
 
@@ -331,19 +324,6 @@ fn mistake(text: &str, problem: &str) -> String {
         escape(problem),
         escape(text)
     )
-}
-
-/// The text without what it looks like, for the name of a heading.
-fn text_of(nodes: &[Node]) -> String {
-    let text = nodes.iter().map(|node| match node {
-        Node::Text(text) => text.value.clone(),
-        Node::InlineCode(code) => code.value.clone(),
-        other => other
-            .children()
-            .map(|nodes| text_of(nodes))
-            .unwrap_or_default(),
-    });
-    text.collect()
 }
 
 /// What comes before the colon, in small letters. Browsers skip spaces and signs that

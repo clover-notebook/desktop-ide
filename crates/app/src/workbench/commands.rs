@@ -13,6 +13,7 @@ use super::{Panel, Side, Tab, Workbench};
 use crate::ask::{self, tell};
 use crate::edits;
 use crate::look::{look, u, zoom};
+use crate::markdown_page::Shown;
 use crate::palette::Mode;
 use crate::places;
 use crate::preferences::{Do, change, settings};
@@ -86,6 +87,9 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Problems),
                 Some(NewTerminal),
                 Some(TerminalWindow),
+                None,
+                Some(ShowPage),
+                Some(ShowBoth),
                 None,
                 Some(SplitEditor),
                 Some(FocusMode),
@@ -259,6 +263,9 @@ impl Workbench {
             cx.notify();
             return;
         }
+        if self.leave_page_for(command, window, cx) {
+            return;
+        }
         match command {
             Command::NewFile if self.folder.is_some() => {
                 self.show_side(Side::Files, cx);
@@ -402,6 +409,8 @@ impl Workbench {
             Command::Libraries => self.open_libraries(None, window, cx),
             Command::NewTerminal => self.new_terminal(window, cx),
             Command::TerminalWindow => self.move_terminals(window, cx),
+            Command::ShowPage => self.toggle_page(Shown::Page, window, cx),
+            Command::ShowBoth => self.toggle_page(Shown::Both, window, cx),
             Command::SplitEditor => self.split(window, cx),
             Command::ToggleWrap => change(cx, |values| values.editor.wrap ^= true),
             Command::ToggleVim => change(cx, |values| values.editor.vim ^= true),

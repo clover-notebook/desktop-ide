@@ -143,6 +143,9 @@ impl Page<'_> {
             ("code", p.code),
             ("accent", p.accent),
             ("bad", p.bad),
+            ("warn", p.warn),
+            ("note", p.type_),
+            ("important", p.keyword),
         ] {
             let _ = writeln!(style, "  --{name}: {};", color.text());
         }
