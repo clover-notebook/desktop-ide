@@ -2,7 +2,8 @@
 //! older letters that the system has for its language, such as Make in the names of
 //! folders.
 
-/// Line by line, because tools that start others can mix both.
+/// Tools can mix both: Make in the lines of what it starts, and gcov even in one line,
+/// where the names of folders and of files come from different places.
 pub fn read(bytes: &[u8]) -> String {
     if let Ok(text) = str::from_utf8(bytes) {
         return text.to_owned();
@@ -17,6 +18,17 @@ fn line(bytes: &[u8]) -> String {
     if let Ok(text) = str::from_utf8(bytes) {
         return text.to_owned();
     }
+    let is_mixed = bytes.utf8_chunks().any(|chunk| !chunk.valid().is_ascii());
+    if !is_mixed {
+        return old(bytes);
+    }
+    let parts = bytes.utf8_chunks();
+    parts
+        .map(|chunk| format!("{}{}", chunk.valid(), old(chunk.invalid())))
+        .collect()
+}
+
+fn old(bytes: &[u8]) -> String {
     #[cfg(windows)]
     if let Some(letters) = old::letters() {
         return letters.decode_without_bom_handling(bytes).0.into_owned();
@@ -77,5 +89,13 @@ mod tests {
             assert_eq!(second, "'C:/été'");
         }
         assert_eq!(lines.next(), Some("end"));
+
+        // gcov names its folder in the old letters and the files in UTF-8.
+        let line = read(b"{\"at\":\"C:/\xe9t\xe9\",\"file\":\"C:/\xc3\xa9t\xc3\xa9/main.c\"}");
+        assert!(line.contains("\"C:/été/main.c\""), "{line}");
+        #[cfg(windows)]
+        if old::letters() == Some(encoding_rs::WINDOWS_1252) {
+            assert!(line.contains("\"C:/été\""), "{line}");
+        }
     }
 }
