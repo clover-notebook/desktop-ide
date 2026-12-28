@@ -42,7 +42,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `toolchain` | The included compiler, other compilers, options, building                                          | 0.1   |
 | `run`       | Starting programs, terminal, who blocked a program                                                 | 0.1   |
 | `safe-box`  | The program that compiles and runs WebAssembly where Windows blocks new programs                   | 0.1   |
-| `project`   | `clover-project.json`: the programs of a project and how they are built                            | 0.1   |
+| `project`   | `clover-project.json`: the programs of a project, how they are built, tasks                        | 0.1   |
 | `templates` | The files that a new project starts with, and new classes and headers                              | 0.1   |
 | `cmake`     | Runs CMake: what a project builds, its presets, mistakes and builds                                | 0.1   |
 | `make`      | Asks Make what a Makefile builds, and lets it build                                                | 0.1   |

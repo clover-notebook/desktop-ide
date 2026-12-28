@@ -89,7 +89,7 @@ impl Workbench {
             return;
         };
         if is_known || builder.state == Reading::Missing {
-            self.run_target(target, goal, window, cx);
+            self.run_prepared(target, goal, window, cx);
         } else {
             self.show_panel(Panel::Problems, cx);
         }

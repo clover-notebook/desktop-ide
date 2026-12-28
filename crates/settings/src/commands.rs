@@ -168,6 +168,9 @@ commands! {
     RunTestsCovered "tests.run-covered" Build "Run all tests with coverage" ["", "", ""];
     RunFailedTests "tests.run-failed" Build "Run the failed tests again" ["", "", ""];
     RunTestHere "tests.run-here" Build "Run the test at the cursor" ["", "", "ctrl-shift-f10"];
+    RunTask "build.task" Build "Run a task…" ["", "", ""];
+    RepeatTask "build.repeat-task" Build "Run the last task again" ["", "", ""];
+    ChangeTask "build.change-task" Build "Change a task…" ["", "", ""];
     ProjectSettings "project.settings" Build "Settings of this project…" ["", "", ""];
     ProgramOptions "build.options" Build "Arguments and options…" ["", "", ""];
 

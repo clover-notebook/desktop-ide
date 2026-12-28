@@ -17,6 +17,7 @@ use crate::look::{c, look, u};
 use crate::outline::{self, Symbol};
 use crate::preferences::{self, shortcut};
 use crate::widgets::{column, file_icon, icon, row, text};
+use crate::workbench::tasks::{Entry, Which};
 
 /// How many files are drawn at most. More letters find the others.
 const SHOWN: usize = 200;
@@ -34,6 +35,8 @@ pub enum Mode {
     Compare(PathBuf),
     /// Those to insert, or to put around the chosen lines.
     Snippets(Vec<Snippet>, bool),
+    /// Those to run, or to change.
+    Tasks(Vec<Entry>, bool),
 }
 
 /// Where to look for names.
@@ -54,6 +57,7 @@ enum Item {
     Name(Symbol),
     Theme(&'static themes::Theme),
     Snippet(Snippet),
+    Task(Entry),
     /// A file that isn't in the list.
     Elsewhere,
 }
@@ -70,6 +74,8 @@ pub enum PaletteEvent {
     CompareElsewhere(PathBuf),
     /// Whether it goes around lines.
     Insert(Snippet, bool),
+    /// Whether someone wants to change it.
+    Task(Which, bool),
 }
 
 pub struct Palette {
@@ -150,6 +156,8 @@ impl Palette {
             Mode::Compare(_) => "Compare with",
             Mode::Snippets(_, false) => "Insert a snippet",
             Mode::Snippets(_, true) => "Surround with",
+            Mode::Tasks(_, false) => "Run a task",
+            Mode::Tasks(_, true) => "Change a task",
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let events = cx.subscribe_in(&input, window, |this, _, event, _, cx| match event {
@@ -292,6 +300,11 @@ impl Palette {
                     .map(|(_, snippet)| Item::Snippet((*snippet).clone()))
                     .collect()
             }
+            Mode::Tasks(all, _) => fuzzy::sort(query.trim(), all.iter(), |entry| entry.name())
+                .into_iter()
+                .cloned()
+                .map(Item::Task)
+                .collect(),
             Mode::Themes => fuzzy::sort(&query, themes::all().iter(), |theme| &theme.name)
                 .into_iter()
                 .map(Item::Theme)
@@ -336,6 +349,10 @@ impl Palette {
             Item::Snippet(snippet) => {
                 let is_around = matches!(self.mode, Mode::Snippets(_, true));
                 cx.emit(PaletteEvent::Insert(snippet, is_around));
+            }
+            Item::Task(entry) => {
+                let is_change = matches!(self.mode, Mode::Tasks(_, true));
+                cx.emit(PaletteEvent::Task(entry.which, is_change));
             }
             Item::Theme(theme) => {
                 preferences::choose_theme(theme, cx);
@@ -416,6 +433,17 @@ impl Palette {
                 snippet.name.clone(),
                 Some(snippet.words.join(", ")),
             ),
+            Item::Task(entry) => {
+                let sign = match entry.which {
+                    Which::New => "plus",
+                    _ => "square-terminal",
+                };
+                (
+                    icon(sign, 14., look.muted).into_any_element(),
+                    entry.name().to_owned(),
+                    Some(entry.detail.clone()),
+                )
+            }
             Item::Theme(theme) => {
                 let p = &theme.palette;
                 let colors = [p.bg, p.accent, p.keyword, p.string]

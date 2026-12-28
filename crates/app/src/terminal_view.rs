@@ -4,6 +4,7 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use clover_run::blocked::StartError;
+use clover_run::ending::Ending;
 use clover_run::keys::Modifiers as Pressed;
 use clover_run::screen::{self, CursorKind, Screen, Style};
 use clover_run::terminal::{Command, Event, Size as Cells, Terminal};
@@ -42,6 +43,8 @@ pub struct TerminalView {
     terminal: Option<Terminal>,
     focus: FocusHandle,
     started: Instant,
+    /// Who wants to know how it ends.
+    waiting: Option<async_channel::Sender<Ending>>,
     /// The size of one character, and where the first one is.
     cell: Size<Pixels>,
     origin: Point<Pixels>,
@@ -63,6 +66,7 @@ impl TerminalView {
             terminal: None,
             focus: cx.focus_handle(),
             started: Instant::now(),
+            waiting: None,
             cell: size(px(8.), px(18.)),
             origin: Point::default(),
             cells: Cells::default(),
@@ -81,6 +85,7 @@ impl TerminalView {
         })?;
         self.terminal = Some(terminal);
         self.note = None;
+        self.waiting = None;
         self.started = Instant::now();
         cx.spawn(async move |this, cx| {
             while let Ok(event) = receiver.recv().await {
@@ -110,6 +115,9 @@ impl TerminalView {
             }
             Event::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             Event::Ended(ending) => {
+                if let Some(waiting) = self.waiting.take() {
+                    let _ = waiting.try_send(ending.clone());
+                }
                 let took = took(self.started.elapsed());
                 self.note = Some(Note {
                     good: ending.is_success() || ending.stopped,
@@ -124,6 +132,14 @@ impl TerminalView {
 
     pub fn is_running(&self) -> bool {
         self.terminal.as_ref().is_some_and(Terminal::is_running)
+    }
+
+    /// Gets how the program ends. Closes without an answer if another one takes its
+    /// place before.
+    pub fn wait(&mut self) -> async_channel::Receiver<Ending> {
+        let (sender, receiver) = async_channel::bounded(1);
+        self.waiting = Some(sender);
+        receiver
     }
 
     pub fn stop(&self) {

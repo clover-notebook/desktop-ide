@@ -189,8 +189,13 @@ impl Workbench {
     }
 
     pub(super) fn list_files(&mut self, cx: &mut Context<Self>) {
+        self.read_files(cx).detach();
+    }
+
+    /// Ends once the new list is there.
+    pub(super) fn read_files(&mut self, cx: &mut Context<Self>) -> Task<()> {
         let Some(folder) = self.folder.clone() else {
-            return;
+            return Task::ready(());
         };
         self.files_asked += 1;
         let asked = self.files_asked;
@@ -208,7 +213,6 @@ impl Workbench {
                 }
             });
         })
-        .detach();
     }
 
     fn read_snippets(&self, cx: &mut Context<Self>) {

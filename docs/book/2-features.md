@@ -155,7 +155,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Snippets, also your own and those of VS Code. Done                   | V C  |
 | Find next without the bar, the cursor stays at the match. Done       | V C  |
 | Macros of keys. Done                                                 | V C  |
-| Tasks you define, before or after a build                            | V C  |
+| Tasks you define, before or after a build. Done                      | V C  |
 
 ## 0.8 and 0.9 Make it solid
 

@@ -11,9 +11,12 @@ use clover_workspace::files::new_path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use tasks::Task;
+
 mod arguments;
 pub mod builds;
 pub mod includes;
+pub mod tasks;
 pub use arguments::{join as join_arguments, split as split_arguments};
 
 pub const FILE_NAME: &str = "clover-project.json";
@@ -36,6 +39,10 @@ pub struct Project {
     /// the desktop app knows this field.
     #[serde(default, skip_serializing_if = "Build::is_empty")]
     pub build: Build,
+    /// Commands to run by hand or around each build. Only the desktop app knows this
+    /// field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<Task>,
     /// Fields of a newer version stay in the file.
     #[serde(flatten)]
     pub other: Map<String, Value>,
@@ -243,7 +250,19 @@ impl Project {
             follow(&mut program.input);
             follow(&mut program.folder);
         }
-        self.include.iter_mut().flatten().for_each(follow);
+        self.include.iter_mut().flatten().for_each(&mut follow);
+        for task in &mut self.tasks {
+            follow(&mut task.folder);
+        }
+        if let (Some(old), Some(new)) = (within(folder, from), within(folder, to)) {
+            // Elsewhere, a path in a command starts from another folder.
+            for task in self.tasks.iter_mut().filter(|task| task.folder.is_empty()) {
+                if let Some(command) = tasks::follow(&task.command, &old, &new) {
+                    task.command = command;
+                    changed = true;
+                }
+            }
+        }
         changed
     }
 }
@@ -425,5 +444,27 @@ mod tests {
         assert_eq!(load(folder.path()), Ok(Project::default()));
         fs::write(folder.path().join(FILE_NAME), "{").unwrap();
         assert!(load(folder.path()).unwrap_err().starts_with(FILE_NAME));
+    }
+
+    #[test]
+    fn tasks_follow_what_moves() {
+        let folder = Path::new("/p");
+        let task = |command: &str, place: &str| Task {
+            command: command.into(),
+            folder: place.into(),
+            ..Task::default()
+        };
+        let mut project = Project {
+            tasks: vec![
+                task("python tools/a.py", ""),
+                task("python tools/a.py", "tools"),
+            ],
+            ..Project::default()
+        };
+        assert!(project.moved(folder, Path::new("/p/tools"), Path::new("/p/scripts")));
+        assert_eq!(project.tasks[0].command, "python scripts/a.py");
+        // It starts in the folder that moved, so it never meant that one.
+        assert_eq!(project.tasks[1], task("python tools/a.py", "scripts"));
+        assert!(!project.moved(folder, Path::new("/p/other"), Path::new("/p/b")));
     }
 }

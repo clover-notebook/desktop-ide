@@ -4,6 +4,7 @@
 pub mod compare;
 pub mod files;
 pub mod history;
+pub mod json;
 pub mod names;
 pub mod recovery;
 pub mod save;

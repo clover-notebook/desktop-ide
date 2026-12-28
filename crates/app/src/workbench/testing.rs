@@ -86,6 +86,8 @@ pub struct Testing {
     program: Option<(Running, Task<()>)>,
     recording: Option<Recording>,
     started: Option<Instant>,
+    /// The tasks before a build ran.
+    pub(super) prepared: bool,
     /// What the compiler said about all programs of this run.
     problems: Vec<Diagnostic>,
     /// A library to offer once everything else ran.
@@ -316,6 +318,7 @@ impl Workbench {
         }
         self.testing.problems.clear();
         self.testing.lacks = None;
+        self.testing.prepared = false;
         self.testing.started = Some(Instant::now());
         self.tests.update(cx, |panel, cx| {
             panel.started_all(cx);

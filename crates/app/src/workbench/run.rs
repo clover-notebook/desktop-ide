@@ -118,6 +118,8 @@ pub struct Runner {
     pub details: String,
     pub(super) turns: Turns,
     pub(super) building: Option<(Arc<AtomicBool>, Task<()>)>,
+    /// The task that runs as a part of it.
+    pub(super) task: Option<WeakEntity<TerminalView>>,
     /// The program of the last run, for "Run" in a header or another file.
     pub(super) last: Option<Target>,
     /// What to do once Apple's compiler is installed.
@@ -401,6 +403,28 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.save_and_build(target, goal, false, window, cx);
+    }
+
+    /// The same for one whose tasks ran already.
+    pub(super) fn run_prepared(
+        &mut self,
+        target: Target,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.save_and_build(target, goal, true, window, cx);
+    }
+
+    fn save_and_build(
+        &mut self,
+        target: Target,
+        goal: Goal,
+        is_prepared: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.runner.is_building() {
             return;
         }
@@ -421,7 +445,7 @@ impl Workbench {
         if untitled.is_none() && !self.session.is_trusted(&target.main) {
             let folder = self.project_folder(&target.main);
             let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
-                this.run_target(target.clone(), goal, window, cx);
+                this.save_and_build(target.clone(), goal, is_prepared, window, cx);
             };
             return self.ask_trust(folder, goal, again, window, cx);
         }
@@ -436,8 +460,8 @@ impl Workbench {
         }
         let saved = self.save_all(cx);
         cx.spawn_in(window, async move |this, cx| {
-            // A failed save already said why.
-            if saved.await {
+            // What failed already said why.
+            if saved.await && (is_prepared || Self::prepare_build(&this, &target, goal, cx).await) {
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.start_build(target, goal, window, cx)
                 });
@@ -626,7 +650,7 @@ impl Workbench {
     pub(super) fn built(
         &mut self,
         outcome: std::io::Result<Outcome>,
-        mut plan: Plan,
+        plan: Plan,
         goal: Goal,
         time: String,
         window: &mut Window,
@@ -669,15 +693,9 @@ impl Workbench {
         };
         self.show_problems(problems, cx);
         match outcome {
-            Ok(Outcome::Built { program, .. }) => match goal {
-                Goal::Build => {}
-                Goal::Debug => {
-                    plan.arguments.extend(self.take_debugged_test());
-                    self.start_debugging(program, plan, window, cx);
-                }
-                Goal::Test => self.tests_built(program, plan, window, cx),
-                _ => self.start_program(program, plan, window, cx),
-            },
+            Ok(Outcome::Built { program, .. }) => {
+                self.finish_build(program, plan, goal, window, cx);
+            }
             Ok(Outcome::Failed { problems, .. }) if goal == Goal::Test => {
                 let words = "These tests can't be built.";
                 self.tests_not_built(&plan.target, problems, words, window, cx);
@@ -709,6 +727,26 @@ impl Workbench {
         }
         // They wait for every build.
         self.next_tests(window, cx);
+    }
+
+    /// Does what the program was built for.
+    pub(super) fn use_program(
+        &mut self,
+        program: PathBuf,
+        mut plan: Plan,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match goal {
+            Goal::Build => {}
+            Goal::Debug => {
+                plan.arguments.extend(self.take_debugged_test());
+                self.start_debugging(program, plan, window, cx);
+            }
+            Goal::Test => self.tests_built(program, plan, window, cx),
+            _ => self.start_program(program, plan, window, cx),
+        }
     }
 
     /// Puts what the compiler said into the open files.
@@ -1068,7 +1106,8 @@ impl Workbench {
             notebook.update(cx, |notebook, _| notebook.stop());
         }
         self.debugger.update(cx, |debugger, cx| debugger.stop(cx));
-        if let Some(terminal) = self.running_program(cx) {
+        let task = self.runner.task.as_ref().and_then(WeakEntity::upgrade);
+        if let Some(terminal) = task.as_ref().or(self.running_program(cx)) {
             terminal.read(cx).stop();
         }
     }

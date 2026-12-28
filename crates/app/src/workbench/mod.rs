@@ -33,6 +33,7 @@ mod programs;
 mod run;
 mod snippets;
 mod tabs;
+pub mod tasks;
 mod testing;
 mod topics;
 mod tour;
@@ -227,6 +228,7 @@ pub struct Workbench {
     /// What to read once the program in this terminal or notebook has ended.
     measuring: Option<(EntityId, profiler::Measuring)>,
     /// The cells that ran last, if that was the last thing that ran.
+    last_task: Option<tasks::Which>,
     last_cells: Option<(WeakEntity<Document>, Which)>,
     /// To debug them once more when their program has ended.
     debugs_again: bool,
@@ -420,6 +422,7 @@ impl Workbench {
             recorded: coverage::Recorded::default(),
             measured,
             measuring: None,
+            last_task: None,
             last_cells: None,
             debugs_again: false,
             git,
@@ -603,6 +606,9 @@ impl Workbench {
                 }
                 PaletteEvent::Insert(snippet, is_around) => {
                     this.use_snippet(snippet, *is_around, window, cx);
+                }
+                PaletteEvent::Task(which, is_change) => {
+                    this.use_task(which, *is_change, window, cx);
                 }
                 PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {

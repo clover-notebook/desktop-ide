@@ -115,6 +115,18 @@ Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole 
 
 After **Edit > Find**, Escape closes the bar and leaves the cursor at the match, so that you can change it at once. F3 then goes to the next one and Shift F3 to the one before, also in other files and in the cells of a notebook.
 
+## Tasks
+
+A task is a command that belongs to a project, written as in a terminal. **Build > Run a task…** lists them, and **Change a task…** changes one or adds a new one.
+
+![A task that writes a source file before each build](../pictures/tasks.webp)
+
+- A task before each build can write a source file, and one after it can copy or check the program. When one fails, the build stops there and its terminal says why.
+- Each has its own terminal, so it can ask something, and Stop ends it.
+- `${file}`, `${workspaceFolder}` and the others have the names of VS Code. `${program}` is what was just built.
+- The tasks of a `.vscode/tasks.json` are in the same list and run after what they depend on. The app never changes that file, and tasks that need an extension of VS Code aren't shown.
+- They are kept in `clover-project.json` and only run once the folder is trusted. When a file moves, the commands that name it change too.
+
 ## Macros
 
 A macro presses keys for you. Choose **Edit > Record a macro** (Ctrl Alt R), do something once, such as changing one line and going to the next, and stop with the same keys. Ctrl Alt P does it again, and **Play the macro several times** as often as you want.

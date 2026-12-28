@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+clover-workspace.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -18,5 +19,4 @@ serde_json.workspace = true
 [dev-dependencies]
 clover-project.workspace = true
 clover-toolchain.workspace = true
-clover-workspace.workspace = true
 tempfile.workspace = true

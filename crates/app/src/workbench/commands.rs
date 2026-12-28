@@ -173,6 +173,10 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(CheckProject),
                 Some(ReadCMake),
                 None,
+                Some(RunTask),
+                Some(RepeatTask),
+                Some(ChangeTask),
+                None,
                 Some(RunTests),
                 Some(RunTestsCovered),
                 Some(RunFailedTests),
@@ -330,6 +334,9 @@ impl Workbench {
             }
             Command::InsertSnippet | Command::Surround | Command::NewSnippet => {
                 self.run_snippet_command(command, window, cx);
+            }
+            Command::RunTask | Command::RepeatTask | Command::ChangeTask => {
+                self.run_task_command(command, window, cx);
             }
             Command::RecordMacro | Command::PlayMacro | Command::PlayMacroOften => {
                 self.run_macro_command(command, window, cx);

@@ -1,5 +1,6 @@
 //! Reads and writes files with snippets, in the form of VS Code.
 
+use clover_workspace::json::plain as plain_json;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -45,7 +46,7 @@ impl Lines {
 /// Reads a file. `language` is what a file such as `cpp.json` of VS Code is for, whose
 /// snippets don't say it themselves.
 pub fn read(text: &str, language: Option<&str>) -> Result<Vec<Snippet>, String> {
-    let text = plain_json(text.trim_start_matches('\u{feff}'));
+    let text = plain_json(text);
     if text.trim().is_empty() {
         return Ok(Vec::new());
     }
@@ -86,61 +87,6 @@ pub fn write(all: &[Snippet]) -> String {
     });
     let all: Map<String, Value> = entries.collect();
     serde_json::to_string_pretty(&all).expect("snippets are only text") + "\n"
-}
-
-/// VS Code allows comments and commas before a closing bracket.
-fn plain_json(text: &str) -> String {
-    let mut plain = String::with_capacity(text.len());
-    let mut letters = text.chars().peekable();
-    // A comma and the space after it, until it is clear what follows.
-    let mut waiting: Option<String> = None;
-    let mut is_text = false;
-    while let Some(letter) = letters.next() {
-        if is_text {
-            plain.push(letter);
-            match letter {
-                '\\' => plain.extend(letters.next()),
-                '"' => is_text = false,
-                _ => {}
-            }
-            continue;
-        }
-        if letter == '/' && letters.next_if_eq(&'/').is_some() {
-            while letters.next_if(|letter| *letter != '\n').is_some() {}
-            continue;
-        }
-        if letter == '/' && letters.next_if_eq(&'*').is_some() {
-            let mut last = ' ';
-            for letter in letters.by_ref() {
-                if last == '*' && letter == '/' {
-                    break;
-                }
-                last = letter;
-            }
-            continue;
-        }
-        if let Some(space) = &mut waiting {
-            if letter.is_whitespace() {
-                space.push(letter);
-                continue;
-            }
-            if !matches!(letter, '}' | ']') {
-                plain.push(',');
-            }
-            plain.push_str(space);
-            waiting = None;
-        }
-        if letter == ',' {
-            waiting = Some(String::new());
-            continue;
-        }
-        is_text = letter == '"';
-        plain.push(letter);
-    }
-    if waiting.is_some() {
-        plain.push(',');
-    }
-    plain
 }
 
 #[cfg(test)]
