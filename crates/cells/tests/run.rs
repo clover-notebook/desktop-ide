@@ -398,9 +398,15 @@ fn a_program_can_have_its_own_plot() {
     let cells = [
         (Declarations, "int plot(int x) { return x + 1; }"),
         (Code, "printf(\"%d\", plot(2));"),
+        (
+            Code,
+            "#include <picture.h>\nunsigned char dot[] = {9};\nshow_picture(\"P\", dot, 1, 1, 1);",
+        ),
     ];
     for mut place in places(false, &cells) {
         assert_eq!(place.one(0), "");
         assert_eq!(place.one(1), "3");
+        let drawn = place.run(Which::One(2), Mode::Free, "");
+        assert_eq!(drawn.pictures.len(), 1);
     }
 }
