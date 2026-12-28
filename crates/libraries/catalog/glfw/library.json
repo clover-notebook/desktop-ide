@@ -1,0 +1,131 @@
+{
+  "id": "glfw",
+  "name": "GLFW",
+  "version": "3.5.1",
+  "language": "c",
+  "category": "games",
+  "summary": "Opens a window for OpenGL or Vulkan, and reads keys, mouse and gamepads.",
+  "license": "zlib",
+  "documentation": "https://www.glfw.org/docs/latest/",
+  "headers": [
+    "GLFW/glfw3.h",
+    "GLFW/glfw3native.h"
+  ],
+  "words": [
+    "opengl",
+    "vulkan",
+    "window"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "glfw/glfw",
+    "commit": "d9d6f0f1f967807ffade6598ea9a631ebaf37a56",
+    "keep": [
+      "LICENSE.md",
+      "include/**/*.h",
+      "src/*.c",
+      "src/*.h",
+      "src/*.m"
+    ],
+    "leave_out": [
+      "src/wl_*"
+    ],
+    "size": 915141,
+    "fingerprint": "633e24b24494832839b1fae3ea7a1a9f5bd7a6313b81fdb26156b576b8b37b6c"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "src/context.c",
+      "src/init.c",
+      "src/input.c",
+      "src/monitor.c",
+      "src/platform.c",
+      "src/vulkan.c",
+      "src/window.c",
+      "src/egl_context.c",
+      "src/osmesa_context.c",
+      "src/null_*.c"
+    ],
+    "windows": {
+      "sources": [
+        "src/win32_*.c",
+        "src/wgl_context.c"
+      ],
+      "flags": [
+        "-D_GLFW_WIN32",
+        "-DUNICODE",
+        "-D_UNICODE"
+      ],
+      "links": [
+        "-lopengl32",
+        "-lgdi32"
+      ]
+    },
+    "macos": {
+      "sources": [
+        "src/cocoa_*.m",
+        "src/nsgl_context.m",
+        "src/macos_time.c",
+        "src/posix_module.c",
+        "src/posix_thread.c"
+      ],
+      "flags": [
+        "-D_GLFW_COCOA"
+      ],
+      "defines": [
+        "GL_SILENCE_DEPRECATION"
+      ],
+      "links": [
+        "-framework",
+        "Cocoa",
+        "-framework",
+        "IOKit",
+        "-framework",
+        "QuartzCore",
+        "-framework",
+        "CoreFoundation",
+        "-framework",
+        "OpenGL"
+      ]
+    },
+    "linux": {
+      "sources": [
+        "src/x11_*.c",
+        "src/xkb_unicode.c",
+        "src/glx_context.c",
+        "src/linux_joystick.c",
+        "src/posix_*.c"
+      ],
+      "flags": [
+        "-D_GLFW_X11",
+        "-D_DEFAULT_SOURCE"
+      ],
+      "links": [
+        "-lGL",
+        "-lm",
+        "-ldl",
+        "-lpthread",
+        "-lrt"
+      ],
+      "headers": [
+        "X11/Xlib.h",
+        "X11/extensions/shape.h",
+        "X11/extensions/Xrandr.h",
+        "X11/extensions/Xinerama.h",
+        "X11/Xcursor/Xcursor.h",
+        "X11/extensions/XInput2.h",
+        "GL/gl.h"
+      ],
+      "packages": {
+        "apt": "libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev",
+        "dnf": "libX11-devel libXext-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel mesa-libGL-devel",
+        "pacman": "libx11 libxext libxrandr libxinerama libxcursor libxi mesa",
+        "zypper": "libX11-devel libXext-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel Mesa-libGL-devel"
+      }
+    }
+  }
+}

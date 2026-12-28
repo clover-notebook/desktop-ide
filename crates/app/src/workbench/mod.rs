@@ -11,6 +11,7 @@ mod files;
 mod git;
 mod github;
 mod history;
+mod libraries;
 mod notebook;
 mod problems;
 mod programs;
@@ -43,6 +44,8 @@ use crate::github::GitHub;
 use crate::github_panel::GitHubPanel;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
+use crate::libraries::Libraries;
+use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
 use crate::look::{c, look, zoom};
 use crate::notebook::{cell_of, file_of};
@@ -75,13 +78,14 @@ pub enum Tab {
     Comparison(Entity<Comparison>),
     Commits(Entity<Commits>),
     Settings(Entity<SettingsView>),
+    Libraries(Entity<LibraryPage>),
 }
 
 impl Tab {
     fn document(&self) -> Option<&Entity<Document>> {
         match self {
             Self::Document(document) => Some(document),
-            Self::Comparison(_) | Self::Commits(_) | Self::Settings(_) => None,
+            Self::Comparison(_) | Self::Commits(_) | Self::Settings(_) | Self::Libraries(_) => None,
         }
     }
 }
@@ -138,6 +142,10 @@ pub struct Workbench {
     history: Entity<HistoryPanel>,
     start_page: Entity<StartPage>,
     settings_view: Entity<SettingsView>,
+    libraries: Entity<Libraries>,
+    library_page: Entity<LibraryPage>,
+    /// The file that someone worked in last, also while a page is in front.
+    last_document: Option<WeakEntity<Document>>,
     palette: Option<(Entity<Palette>, Subscription)>,
     terminals: Vec<Entity<TerminalView>>,
     terminal: usize,
@@ -178,6 +186,8 @@ impl Workbench {
         let history = cx.new(|_| HistoryPanel::default());
         let start_page = cx.new(StartPage::new);
         let settings_view = cx.new(|cx| SettingsView::new(window, cx));
+        let libraries = cx.new(|_| Libraries::new());
+        let library_page = cx.new(|cx| LibraryPage::new(libraries.clone(), window, cx));
         let session = Session::load(&Self::session_path());
         let (account, copies) = (session.github.clone(), session.copies.clone());
         let github = cx.new(|cx| GitHub::new(git.clone(), account, copies, cx));
@@ -209,8 +219,14 @@ impl Workbench {
             cx.subscribe_in(&history, window, Self::on_history),
             cx.observe_self(|this, cx| {
                 this.follow_history(cx);
+                this.follow_libraries(cx);
+                if let Some(document) = this.active_document() {
+                    this.last_document = Some(document.downgrade());
+                }
                 this.follow_git(cx);
             }),
+            cx.subscribe_in(&library_page, window, Self::on_library_page),
+            cx.observe(&libraries, |_, _, cx| cx.notify()),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
                 for document in this.documents() {
@@ -266,6 +282,9 @@ impl Workbench {
             history,
             start_page,
             settings_view,
+            libraries,
+            library_page,
+            last_document: None,
             palette: None,
             terminals: Vec::new(),
             terminal: 0,

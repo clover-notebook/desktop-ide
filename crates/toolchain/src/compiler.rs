@@ -39,7 +39,7 @@ pub struct Compiler {
 
 impl Compiler {
     /// Starts it without options.
-    pub(crate) fn command(&self, language: Language) -> Command {
+    pub fn command(&self, language: Language) -> Command {
         let mut command = process::command(self.for_language(language));
         if self.boxed {
             // One program that is both compilers.

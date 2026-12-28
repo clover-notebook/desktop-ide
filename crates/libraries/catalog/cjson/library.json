@@ -1,0 +1,41 @@
+{
+  "id": "cjson",
+  "name": "cJSON",
+  "version": "1.7.19",
+  "language": "c",
+  "category": "data",
+  "summary": "Read and write JSON in C.",
+  "license": "MIT",
+  "documentation": "https://github.com/DaveGamble/cJSON#usage",
+  "headers": [
+    "cJSON.h"
+  ],
+  "source": {
+    "repository": "clover-notebook/web-ide-libraries",
+    "commit": "717678020a802f943dee3eb7e0361136cc9d7835b51514c3df4b050f9b3442ff",
+    "keep": [
+      "cjson/*"
+    ],
+    "one_by_one": true,
+    "files": [
+      "cjson/LICENSE",
+      "cjson/cJSON.c",
+      "cjson/cJSON.h"
+    ],
+    "size": 97906,
+    "fingerprint": "55f20a755f930d50523839aa4a935d2bc5589574ef2ce1831c9355687256c3d4"
+  },
+  "build": {
+    "include": [
+      "cjson"
+    ],
+    "sources": [
+      "cjson/cJSON.c"
+    ],
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    }
+  }
+}

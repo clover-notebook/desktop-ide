@@ -143,9 +143,37 @@ pub fn undefined_names(text: &str) -> Vec<String> {
     names
 }
 
+/// GCC 11 to 13.2 for Windows has this function twice in C++23, once in its headers
+/// and once in its library, and then refuses programs that are right. It only counts
+/// if nothing else is defined twice or missing.
+pub fn is_mistake_of_gcc(errors: &str) -> bool {
+    let mut reasons = errors
+        .lines()
+        .filter(|line| line.contains(": ") && !line.contains("ld returned"))
+        .peekable();
+    reasons.peek().is_some()
+        && reasons.all(|line| {
+            line.contains("libstdc++")
+                && line.contains("multiple definition of `std::type_info::operator==(")
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_the_mistake_of_gcc() {
+        let twice = "C:/gcc/bin/ld.exe: C:/gcc/lib\\libstdc++.a(tinfo.o):(.text$_ZNKSt9type_infoeqERKS_+0x0): multiple definition of `std::type_info::operator==(std::type_info const&) const'; built\\main.o:C:/gcc/include/c++/13.2.0/typeinfo:194: first defined here\r\n";
+        let end = "collect2.exe: error: ld returned 1 exit status\n";
+        assert!(is_mistake_of_gcc(&format!("{twice}{end}")));
+        let own = "C:/gcc/bin/ld.exe: b.o:b.cpp:1: multiple definition of `draw()'; a.o:a.cpp:1: first defined here\r\n";
+        assert!(!is_mistake_of_gcc(&format!("{twice}{own}{end}")));
+        assert!(!is_mistake_of_gcc(&format!("{own}{end}")));
+        let missing = "C:/gcc/bin/ld.exe: a.o:a.cpp:3: undefined reference to `draw()'\r\n";
+        assert!(!is_mistake_of_gcc(&format!("{twice}{missing}{end}")));
+        assert!(!is_mistake_of_gcc(end) && !is_mistake_of_gcc(""));
+    }
 
     #[test]
     fn reads_clang() {

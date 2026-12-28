@@ -1,0 +1,53 @@
+{
+  "id": "httplib",
+  "name": "cpp-httplib",
+  "version": "0.73.0",
+  "language": "cpp",
+  "category": "internet",
+  "summary": "A web server and a client for HTTP in one header.",
+  "license": "MIT",
+  "documentation": "https://github.com/yhirose/cpp-httplib#readme",
+  "headers": [
+    "httplib.h"
+  ],
+  "words": [
+    "http",
+    "web",
+    "server"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "yhirose/cpp-httplib",
+    "commit": "ed77289bd395e72632b1b6870521cce2a590ad41",
+    "keep": [
+      "LICENSE",
+      "httplib.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "httplib.h"
+    ],
+    "size": 939924,
+    "fingerprint": "76961c48da42102227506c47a10d1729e68f02a5fef5859babdc95f5c8ad1005"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "windows": {
+      "defines": [
+        "_WIN32_WINNT=0x0A00"
+      ],
+      "links": [
+        "-lws2_32",
+        "-lcrypt32"
+      ]
+    },
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    }
+  }
+}

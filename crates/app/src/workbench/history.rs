@@ -40,7 +40,9 @@ impl Workbench {
                     compared: version.map(|version| version.when),
                 }
             }
-            Some(Tab::Settings(_) | Tab::Commits(_)) | None => Subject::default(),
+            Some(Tab::Settings(_) | Tab::Commits(_) | Tab::Libraries(_)) | None => {
+                Subject::default()
+            }
         };
         self.history.update(cx, |panel, cx| panel.show(subject, cx));
     }

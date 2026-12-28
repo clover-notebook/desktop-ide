@@ -1,0 +1,66 @@
+{
+  "id": "imgui",
+  "name": "Dear ImGui",
+  "version": "1.93.1",
+  "language": "cpp",
+  "category": "windows",
+  "summary": "Buttons, sliders, tables and windows for tools and games.",
+  "license": "MIT",
+  "documentation": "https://github.com/ocornut/imgui/wiki",
+  "headers": [
+    "imgui.h",
+    "imgui_impl_glfw.h",
+    "imgui_impl_opengl3.h",
+    "imgui_internal.h",
+    "imgui_stdlib.h"
+  ],
+  "words": [
+    "gui",
+    "interface",
+    "buttons"
+  ],
+  "needs": [
+    "glfw"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "ocornut/imgui",
+    "commit": "1ddd7ee13d12cf2663ca175141e38398fab39711",
+    "keep": [
+      "LICENSE.txt",
+      "*.h",
+      "*.cpp",
+      "backends/imgui_impl_glfw.*",
+      "backends/imgui_impl_opengl3*",
+      "misc/cpp/imgui_stdlib.*"
+    ],
+    "size": 2205832,
+    "fingerprint": "484197210728f0c7580f875d12edb9b20b0c0fb06973d78ed8efa4153bf663d6"
+  },
+  "build": {
+    "include": [
+      ".",
+      "backends",
+      "misc/cpp"
+    ],
+    "sources": [
+      "*.cpp",
+      "backends/*.cpp",
+      "misc/cpp/*.cpp"
+    ],
+    "windows": {
+      "links": [
+        "-limm32",
+        "-lshell32",
+        "-ldwmapi"
+      ]
+    },
+    "linux": {
+      "links": [
+        "-ldl",
+        "-lm"
+      ]
+    }
+  }
+}

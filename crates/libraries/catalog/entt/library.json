@@ -1,0 +1,37 @@
+{
+  "id": "entt",
+  "name": "EnTT",
+  "version": "4.0.0",
+  "language": "cpp",
+  "category": "games",
+  "summary": "Keeps thousands of game objects and their parts, and is very fast.",
+  "license": "MIT",
+  "documentation": "https://skypjack.github.io/entt/",
+  "headers": [
+    "entt/entt.hpp"
+  ],
+  "words": [
+    "ecs",
+    "game"
+  ],
+  "source": {
+    "repository": "skypjack/entt",
+    "commit": "85c6bba014049b5de8fad49d25424df2f1f6a8c1",
+    "keep": [
+      "LICENSE",
+      "single_include/entt/entt.hpp"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "single_include/entt/entt.hpp"
+    ],
+    "size": 3614310,
+    "fingerprint": "4e86e5f50e1412b1b5c6a8b1c6db9832b1117ed6bf00ce7a4f7c56782f6a4ce7"
+  },
+  "build": {
+    "include": [
+      "single_include"
+    ]
+  }
+}

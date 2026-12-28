@@ -1,0 +1,44 @@
+{
+  "id": "eigen",
+  "name": "Eigen",
+  "version": "5.0.1",
+  "language": "cpp",
+  "category": "math",
+  "summary": "Matrices, vectors and equations for science and engineering.",
+  "license": "MPL-2.0",
+  "terms": "Your own code keeps the license that you want. If you change files of Eigen itself and share your program, you have to share these files too.",
+  "documentation": "https://libeigen.gitlab.io/eigen/docs-nightly/",
+  "headers": [
+    "Eigen/Dense",
+    "Eigen/Core",
+    "Eigen/LU",
+    "Eigen/QR",
+    "Eigen/SVD",
+    "Eigen/Eigenvalues",
+    "Eigen/Geometry",
+    "Eigen/Sparse",
+    "Eigen/Cholesky",
+    "Eigen/Eigen"
+  ],
+  "words": [
+    "matrix",
+    "linear algebra"
+  ],
+  "source": {
+    "site": "gitlab",
+    "repository": "libeigen/eigen",
+    "commit": "bc3b39870ecb690a623a3f49149a358b95c5781d",
+    "keep": [
+      "COPYING*",
+      "LICENSE*",
+      "Eigen/**"
+    ],
+    "size": 2969440,
+    "fingerprint": "57ccc493d48b0f3afdfa9b2337ae227e591d222a709245b1de7e8da1bf824868"
+  },
+  "build": {
+    "include": [
+      "."
+    ]
+  }
+}

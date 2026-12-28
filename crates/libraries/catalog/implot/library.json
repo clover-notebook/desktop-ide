@@ -1,0 +1,42 @@
+{
+  "id": "implot",
+  "name": "ImPlot",
+  "version": "1.1",
+  "language": "cpp",
+  "category": "math",
+  "summary": "Charts that people can move and zoom, inside Dear ImGui.",
+  "license": "MIT",
+  "documentation": "https://github.com/epezent/implot#readme",
+  "headers": [
+    "implot.h",
+    "implot_internal.h"
+  ],
+  "words": [
+    "plot",
+    "graph"
+  ],
+  "needs": [
+    "imgui"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "epezent/implot",
+    "commit": "819f200639455a58b6b3d4156b70e4271aeb2d00",
+    "keep": [
+      "LICENSE",
+      "*.h",
+      "*.cpp"
+    ],
+    "size": 157676,
+    "fingerprint": "1cea82b599b82da14cc35e1aa5ba5c529d79e75e40e5d7a6efb9ffb0ce81c5c9"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "*.cpp"
+    ]
+  }
+}

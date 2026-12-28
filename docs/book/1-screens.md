@@ -43,9 +43,11 @@ The values show beside the code, and under the pointer. The panel has the variab
 
 ## Libraries
 
-One button per library. It fetches a ready-made build, changes the project and adds the include.
+One button per library. It downloads and builds it, notes it in the project and adds the include. When a program includes one that is missing, Run offers the same button.
 
 ![Libraries](../pictures/libraries.webp)
+
+![A game made with raylib, running beside its code](../pictures/raylib.webp)
 
 ## Notebook in a project
 

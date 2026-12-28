@@ -85,6 +85,33 @@ impl Move {
     }
 }
 
+/// The names in the `#include` lines of a text.
+pub fn included(source: &str) -> impl Iterator<Item = &str> {
+    names(source).into_iter().map(|name| &source[name])
+}
+
+/// Where a new `#include` line goes: after the others, or at the start. `None` if the
+/// text has this one already. The new text has its line breaks.
+pub fn insertion(source: &str, line: &str) -> Option<(usize, String)> {
+    let new = included(line).next()?;
+    let known = names(source);
+    if known.iter().any(|name| &source[name.clone()] == new) {
+        return None;
+    }
+    let ending = if source.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let Some(last) = known.last() else {
+        return Some((0, format!("{line}{ending}{ending}")));
+    };
+    Some(match source[last.end..].find('\n') {
+        Some(end) => (last.end + end + 1, format!("{line}{ending}")),
+        None => (source.len(), format!("{ending}{line}{ending}")),
+    })
+}
+
 fn folders<'a>(own: Option<&'a Path>, others: &'a [PathBuf]) -> Vec<&'a Path> {
     own.into_iter()
         .chain(others.iter().map(PathBuf::as_path))
@@ -182,6 +209,32 @@ mod tests {
                 after: paths(after),
             }
         }
+    }
+
+    #[test]
+    fn adds_a_line_after_the_others() {
+        let line = "#include \"raylib.h\"";
+        let with = |source: &str| {
+            let (at, text) = insertion(source, line)?;
+            Some(format!("{}{text}{}", &source[..at], &source[at..]))
+        };
+        assert_eq!(
+            with("// A game\n#include <math.h>\n\nint main(void) {}\n").unwrap(),
+            "// A game\n#include <math.h>\n#include \"raylib.h\"\n\nint main(void) {}\n"
+        );
+        assert_eq!(
+            with("int a;\n").unwrap(),
+            "#include \"raylib.h\"\n\nint a;\n"
+        );
+        assert_eq!(
+            with("#include <a.h>").unwrap(),
+            "#include <a.h>\n#include \"raylib.h\"\n"
+        );
+        assert_eq!(with("#include <raylib.h>\n"), None);
+        assert_eq!(
+            with("#include <a.h>\r\nint a;\r\n").unwrap(),
+            "#include <a.h>\r\n#include \"raylib.h\"\r\nint a;\r\n"
+        );
     }
 
     #[test]

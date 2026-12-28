@@ -1,0 +1,48 @@
+{
+  "id": "kann",
+  "name": "KANN",
+  "version": "r557",
+  "language": "c",
+  "category": "learning",
+  "summary": "Small neural networks that learn on the processor.",
+  "license": "MIT",
+  "documentation": "https://github.com/attractivechaos/kann#readme",
+  "headers": [
+    "kann.h",
+    "kautodiff.h"
+  ],
+  "words": [
+    "machine learning",
+    "ai"
+  ],
+  "source": {
+    "repository": "clover-notebook/web-ide-libraries",
+    "commit": "717678020a802f943dee3eb7e0361136cc9d7835b51514c3df4b050f9b3442ff",
+    "keep": [
+      "kann/*"
+    ],
+    "one_by_one": true,
+    "files": [
+      "kann/LICENSE.txt",
+      "kann/kann.c",
+      "kann/kann.h",
+      "kann/kautodiff.c",
+      "kann/kautodiff.h"
+    ],
+    "size": 126583,
+    "fingerprint": "a9a045701c54ef82c3361ff02f1fce39cc19d5cf1ba46f2ff5b974ac5c70bd93"
+  },
+  "build": {
+    "include": [
+      "kann"
+    ],
+    "sources": [
+      "kann/*.c"
+    ],
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    }
+  }
+}

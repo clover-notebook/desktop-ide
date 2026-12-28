@@ -194,6 +194,7 @@ impl Workbench {
                 .entry(name.to_owned())
                 .or_insert(value.to_owned());
         }
+        let library_ids = self.libraries_of(&project, &plan.folder, &cells.source, cx)?;
         let is_known = self.folder.as_ref() == Some(&plan.folder);
         let work = Work {
             source: cells.source.clone(),
@@ -208,8 +209,15 @@ impl Workbench {
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, turns) = (stop.clone(), self.runner.turns.clone());
         let folder = plan.folder.clone();
+        let libraries = self.libraries.update(cx, |libraries, cx| {
+            libraries.prepare(library_ids, &compiler, stop.clone(), cx)
+        });
         let started = Instant::now();
         let work = cx.background_executor().spawn(async move {
+            options.ready = match libraries.await {
+                Ok(ready) => ready,
+                Err(outcome) => return Ok(outcome),
+            };
             let output = work.output.clone();
             turns.take(&output, || {
                 let (main, files) = work.prepare(&folder)?;
@@ -269,6 +277,7 @@ impl Workbench {
                 self.runner.state = bad();
                 let problems = messages(problems, &cells, &notebook);
                 view.update(cx, |view, cx| view.failed(&problems, &details, cx));
+                self.offer_library(&problems, notebook.into(), goal, window, cx);
                 self.runner.details = details;
                 self.show_problems(problems, cx);
             }

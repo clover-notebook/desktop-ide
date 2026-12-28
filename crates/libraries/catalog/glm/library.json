@@ -1,0 +1,40 @@
+{
+  "id": "glm",
+  "name": "GLM",
+  "version": "1.0.3",
+  "language": "cpp",
+  "category": "math",
+  "summary": "Vectors and matrices for graphics, like in shaders.",
+  "license": "MIT",
+  "documentation": "https://github.com/g-truc/glm/blob/master/manual.md",
+  "headers": [
+    "glm/glm.hpp",
+    "glm/ext.hpp",
+    "glm/gtc/matrix_transform.hpp",
+    "glm/gtc/type_ptr.hpp",
+    "glm/gtx/string_cast.hpp"
+  ],
+  "words": [
+    "opengl",
+    "vector",
+    "matrix"
+  ],
+  "source": {
+    "repository": "g-truc/glm",
+    "commit": "8d1fd52e5ab5590e2c81768ace50c72bae28f2ed",
+    "keep": [
+      "copying.txt",
+      "glm/**/*.hpp",
+      "glm/**/*.inl",
+      "glm/**/*.h",
+      "glm/*.hpp"
+    ],
+    "size": 4599946,
+    "fingerprint": "02e404c62b68f2dfafa2e6a81c1218cd46dba48360cfc7c58487f7c37350fe23"
+  },
+  "build": {
+    "include": [
+      "."
+    ]
+  }
+}

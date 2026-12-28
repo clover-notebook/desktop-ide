@@ -29,7 +29,7 @@ cargo fmt --all
 cargo deny check licenses bans sources
 ```
 
-On Linux the window and the sound need `sudo apt install libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev`, or what these are called elsewhere.
+On Linux the window and the sound need `sudo apt install libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev`, or what these are called elsewhere. Libraries that open a window also need `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev`.
 
 `cargo run -p clover-notebook -- folder` opens the app. Set `CLOVER_NOTEBOOK_HOME` to an empty folder first, so that your tests don't touch the settings and unsaved text of your own app. Without a screen, use `Xvfb :11 -noreset`, `GPUI_X11_SCALE_FACTOR=2` and `xdotool`, and look at the screenshots.
 
@@ -50,6 +50,8 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line        |
 | `crates/git`       | Runs the Git of the computer: what changed, commits, branches, servers                        |
 | `crates/github`    | Talks to GitHub: signing in, the account, repositories                                        |
+| `crates/libraries` | The libraries that people add with one button: the list, downloading and building them        |
+| `crates/web`       | Downloads from the internet, for GitHub and the libraries                                     |
 | `crates/wire`      | The form of the messages that clangd and LLDB share                                           |
 | `crates/safe-box`  | The program `clover-box`: compiles and runs WebAssembly where Windows blocks new programs     |
 | `crates/project`   | `clover-project.json`, the same file as in the web IDE                                        |
@@ -65,6 +67,14 @@ Only `app` knows anything about windows, so every other part can be tested alone
 **How notebooks work:** the file is the one of the web IDE, which `file.rs` in `crates/cells` reads and writes. The whole text of an open notebook is this file, so saving, recovery and the history work as for every other. `plan.rs` makes one program of the cells that take part. In Free mode these are all cells that ran before, whose output is thrown away while they run again, and then the new one. What someone typed and what the clocks said is kept and given to them again (`session.rs` and `support.c`, linked into each program), so that they do the same as before. But a cell that writes a file writes it again. `run.rs` starts the program and says which cell its output belongs to. In the app, `notebook/mod.rs` has the cells and what changes them, `running.rs` what happens while they run, `finding.rs` Find and Replace, and `workbench/notebook.rs` builds them with everything of the project that they use. Only the cells near the screen are drawn, and a cell gets its editor when it is drawn first.
 
 **How charts, pictures and sound of a notebook work:** `plot.h`, `picture.h` and `sound.h` are made in [clover-libraries](https://github.com/clover-notebook/clover-libraries). `scripts/clover-libraries.sh` takes them from there into `libraries/clover`, so never change them here. The app puts them in its cache folder, where every compiler looks last (`headers.rs` in `crates/toolchain`), so a header of the project with the same name wins. In a notebook they call functions of `drawings.c`, which send everything through the terminal, hidden in a sequence that no terminal shows. `recorder.rs` checks it and keeps the limits of the web IDE, `drawing.rs` makes an SVG of a chart, and `media.rs` has pictures and sounds. In the app, `chart_view.rs` and `media_view.rs` show them, and `sound.rs` plays one at a time on a thread of its own.
+
+**How libraries work:** each folder of `crates/libraries/catalog` is one library: `library.json` says where its official files are, how to build them and what they need, beside an example. `fetch.rs` downloads a fixed version and compares its fingerprint, and `make.rs` builds it with the compiler of the person. The result stays in the cache folder, once for each compiler. `clover-project.json` only has names and versions, and a name must be in our list, so a stranger's project can't bring a library of its own. `Ready` in `crates/toolchain` is what a build gets of a library. In the app, `libraries.rs` knows what is there and what is being built, `library_page.rs` shows it, and `workbench/libraries.rs` changes the project and offers what a program lacks.
+
+To add one, write its folder, let `cargo run -p clover-libraries --example note -- name` fill in the size and the fingerprint, and try it. `.github/workflows/libraries.yml` does the same on the three systems when this part changes:
+
+```sh
+CLOVER_LIBRARIES=name cargo test -p clover-libraries --test every_library -- --ignored --nocapture
+```
 
 **How the safe box works:** `clover-box` takes the options of Clang and gives them to Clang and LLD, which are WebAssembly too and run in Wasmtime. So for `crates/toolchain` it is one more `Compiler`, with `boxed` set, and every test of real builds also runs in it. `scripts/safe-box.sh` fills its folder, from fixed versions, and `support/` has what is linked into each program. The web IDE has the same compiler and libraries: update both together. Set `CLOVER_SAFE_BOX` to the folder to try or test it.
 

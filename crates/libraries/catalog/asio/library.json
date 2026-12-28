@@ -1,0 +1,50 @@
+{
+  "id": "asio",
+  "name": "Asio",
+  "version": "1.40.0",
+  "language": "cpp",
+  "category": "internet",
+  "summary": "Connections, timers and servers that wait without blocking.",
+  "license": "BSL-1.0",
+  "documentation": "https://think-async.com/Asio/asio-1.40.0/doc/",
+  "headers": [
+    "asio.hpp"
+  ],
+  "words": [
+    "network",
+    "tcp",
+    "socket"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "chriskohlhoff/asio",
+    "commit": "b06b5eaf695e255bf3e3807a5596118615c76da6",
+    "keep": [
+      "LICENSE_1_0.txt",
+      "include/**/*.hpp",
+      "include/**/*.ipp"
+    ],
+    "size": 3143522,
+    "fingerprint": "4a64468ea36957514145d96877192ca870eb592bb4477852dc5eac08cd69cffa"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {
+      "defines": [
+        "_WIN32_WINNT=0x0A00",
+        "ASIO_HAS_THREADS=1"
+      ],
+      "links": [
+        "-lws2_32",
+        "-lmswsock"
+      ]
+    },
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    }
+  }
+}

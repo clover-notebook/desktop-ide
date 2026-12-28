@@ -1,0 +1,610 @@
+//! The page of libraries: one button adds one to the project.
+
+use std::collections::BTreeMap;
+
+use clover_libraries::recipe::{self, Category, Recipe};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::{prelude::*, *};
+
+use crate::libraries::{Libraries, Progress};
+use crate::look::{c, look, u, zoom};
+use crate::widgets::{
+    column, heading, hint, icon, icon_button, logo, main_button, paragraph, quiet_button, row, text,
+};
+
+/// Below this width, in units, the groups are between the title and the cards.
+const ROOM_FOR_GROUPS: f32 = 760.;
+const CARD: f32 = 300.;
+const GAP: f32 = 14.;
+
+pub enum LibraryEvent {
+    /// Adds it to the project, or only downloads it while no folder is open.
+    Add(&'static Recipe),
+    Remove(&'static Recipe),
+    Delete(&'static Recipe),
+    Example {
+        source: &'static str,
+        is_cpp: bool,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Group {
+    All,
+    InProject,
+    Here,
+    About(Category),
+    Own,
+}
+
+impl Group {
+    fn label(self) -> &'static str {
+        match self {
+            Self::All => "All libraries",
+            Self::InProject => "In this project",
+            Self::Here => "On this computer",
+            Self::About(category) => category.label(),
+            Self::Own => "Clover Notebook",
+        }
+    }
+
+    fn sign(self) -> &'static str {
+        match self {
+            Self::All => "sparkles",
+            Self::InProject => "circle-check",
+            Self::Here => "download",
+            Self::About(category) => sign(category),
+            Self::Own => "chart-line",
+        }
+    }
+}
+
+fn sign(category: Category) -> &'static str {
+    match category {
+        Category::Games => "gamepad-2",
+        Category::Windows => "app-window",
+        Category::Math => "sigma",
+        Category::Data => "database",
+        Category::Internet => "globe",
+        Category::Everyday => "package",
+        Category::Learning => "brain",
+        Category::Sound => "music",
+        Category::Testing => "flask-conical",
+    }
+}
+
+/// Our own libraries are part of the app, so nobody has to add them.
+struct Own {
+    name: &'static str,
+    summary: &'static str,
+    page: &'static str,
+    example: &'static str,
+}
+
+const OWN: &[Own] = &[
+    Own {
+        name: "plot.h",
+        summary: "Line plots, bar charts, histograms and heatmaps.",
+        page: "plot",
+        example: include_str!("examples/plot.c"),
+    },
+    Own {
+        name: "picture.h",
+        summary: "Shows pixels that a program computes as a picture.",
+        page: "picture",
+        example: include_str!("examples/picture.c"),
+    },
+    Own {
+        name: "sound.h",
+        summary: "Plays the samples that a program computes.",
+        page: "sound",
+        example: include_str!("examples/sound.c"),
+    },
+    Own {
+        name: "stats.h",
+        summary: "Mean, range, variance and standard deviation of many numbers.",
+        page: "stats",
+        example: include_str!("examples/stats.c"),
+    },
+];
+
+pub struct LibraryPage {
+    libraries: Entity<Libraries>,
+    search: Entity<InputState>,
+    group: Group,
+    scroll: ScrollHandle,
+    /// The name of the open folder.
+    pub project: Option<String>,
+    /// The libraries of the project, with the versions that it was made with.
+    pub chosen: BTreeMap<String, String>,
+    /// How wide the page was when it was drawn last.
+    width: Pixels,
+    _events: Vec<Subscription>,
+}
+
+impl EventEmitter<LibraryEvent> for LibraryPage {}
+
+impl LibraryPage {
+    pub fn new(libraries: Entity<Libraries>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search libraries"));
+        let events = vec![
+            cx.observe(&libraries, |_, _, cx| cx.notify()),
+            cx.subscribe(&search, |this, _, event, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.scroll.scroll_to_item(0);
+                    cx.notify();
+                }
+            }),
+        ];
+        Self {
+            libraries,
+            search,
+            group: Group::All,
+            scroll: ScrollHandle::new(),
+            project: None,
+            chosen: BTreeMap::new(),
+            width: px(0.),
+            _events: events,
+        }
+    }
+
+    /// Shows the libraries that fit a word, or all.
+    pub fn find(&mut self, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.group = Group::All;
+        self.search.update(cx, |search, cx| {
+            search.set_value(words.to_owned(), window, cx);
+            search.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    fn fits(&self, recipe: &Recipe, group: Group, cx: &App) -> bool {
+        match group {
+            Group::All => true,
+            Group::InProject => self.chosen.contains_key(&recipe.id),
+            Group::Here => self.libraries.read(cx).has(&recipe.id),
+            Group::About(category) => recipe.category == category,
+            Group::Own => false,
+        }
+    }
+
+    fn groups(&self, cx: &App) -> Vec<(Group, usize)> {
+        let mut groups = vec![Group::All];
+        if self.project.is_some() {
+            groups.push(Group::InProject);
+        }
+        groups.push(Group::Here);
+        groups.extend(Category::ALL.map(Group::About));
+        groups.push(Group::Own);
+        let count = |group| match group {
+            Group::Own => OWN.len(),
+            group => {
+                let fitting = recipe::all().iter().filter(|it| self.fits(it, group, cx));
+                fitting.count()
+            }
+        };
+        groups.into_iter().map(|it| (it, count(it))).collect()
+    }
+
+    fn render_group(&self, group: Group, count: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+        let look = look(cx).clone();
+        let is_on = self.group == group && self.search.read(cx).value().is_empty();
+        let hover = c(look.hover);
+        row()
+            .id(group.label())
+            .role(Role::Button)
+            .aria_label(group.label())
+            .h(u(34.))
+            .px(u(11.))
+            .gap(u(10.))
+            .rounded(u(8.))
+            .map(|line| match is_on {
+                true => line.bg(c(look.accent).opacity(0.14)),
+                false => line.hover(move |style| style.bg(hover)),
+            })
+            .child(icon(
+                group.sign(),
+                15.,
+                if is_on { look.accent } else { look.muted },
+            ))
+            .child(text(group.label(), 13., look.fg))
+            .child(div().flex_1())
+            .child(text(count.to_string(), 11.5, look.hint))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.group = group;
+                this.scroll.scroll_to_item(0);
+                this.search
+                    .update(cx, |search, cx| search.set_value("", window, cx));
+                cx.notify();
+            }))
+    }
+
+    fn render_list(&self, is_wide: bool, cx: &mut Context<Self>) -> Div {
+        let look = look(cx).clone();
+        let groups = self.groups(cx);
+        let lines: Vec<_> = groups
+            .into_iter()
+            .map(|(group, count)| self.render_group(group, count, cx))
+            .collect();
+        if is_wide {
+            column()
+                .w(u(228.))
+                .flex_none()
+                .h_full()
+                .gap(u(1.))
+                .p(u(12.))
+                .bg(c(look.panel))
+                .border_r_1()
+                .border_color(c(look.edge))
+                .child(heading("Libraries", cx).px(u(11.)).py(u(8.)))
+                .children(lines)
+        } else {
+            row().flex_wrap().gap(u(4.)).children(lines)
+        }
+    }
+
+    fn card(
+        &self,
+        id: &str,
+        sign: AnyElement,
+        name: &str,
+        detail: String,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let look = look(cx);
+        column()
+            .id(SharedString::from(format!("library-{id}")))
+            .p(u(16.))
+            .gap(u(12.))
+            .rounded(u(12.))
+            .bg(c(look.panel))
+            .border_1()
+            .border_color(c(look.edge))
+            .child(
+                row()
+                    .gap(u(12.))
+                    .child(
+                        row()
+                            .justify_center()
+                            .size(u(36.))
+                            .flex_none()
+                            .rounded(u(9.))
+                            .bg(c(look.accent).opacity(0.13))
+                            .child(sign),
+                    )
+                    .child(
+                        column()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(u(2.))
+                            .child(
+                                text(name.to_owned(), 14., look.fg)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .truncate(),
+                            )
+                            .child(text(detail, 11.5, look.muted).truncate()),
+                    ),
+            )
+    }
+
+    fn render_library(&self, recipe: &'static Recipe, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let id = recipe.id.as_str();
+        let libraries = self.libraries.read(cx);
+        let (progress, is_here) = (libraries.progress(id), libraries.has(id));
+        let made_with = self.chosen.get(id);
+        let picture = icon(sign(recipe.category), 18., look.accent).into_any_element();
+        let detail = format!("{}  ·  {}", recipe.version, recipe.license);
+        let mut card = self.card(id, picture, &recipe.name, detail, cx).child(
+            div()
+                .flex_1()
+                .min_h(u(38.))
+                .child(paragraph(recipe.summary.clone(), 12.5, look.soft)),
+        );
+        if let Some(terms) = &recipe.terms {
+            card = card.tooltip(hint(terms.clone()));
+        }
+        if let Some(progress) = progress {
+            return card
+                .border_color(c(look.accent))
+                .child(self.render_progress(recipe, progress, cx))
+                .into_any_element();
+        }
+        let id = |what: &str| SharedString::from(format!("{what}-{}", recipe.id));
+        let emit = |event: fn(&'static Recipe) -> LibraryEvent| {
+            cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(event(recipe)))
+        };
+        let state = if made_with.is_some() {
+            let other = made_with.filter(|version| **version != recipe.version);
+            let words = match other {
+                Some(version) => format!("Made with {version}"),
+                None => "In this project".to_owned(),
+            };
+            row()
+                .gap(u(7.))
+                .h(u(30.))
+                .child(icon("circle-check", 15., look.accent))
+                .child(text(words, 12.5, look.accent))
+                .child(
+                    icon_button(id("remove"), "x", "Take it out of this project", cx)
+                        .on_click(emit(LibraryEvent::Remove)),
+                )
+        } else if self.project.is_some() {
+            row().child(
+                main_button(id("add"), "plus", "Add to project", cx)
+                    .on_click(emit(LibraryEvent::Add)),
+            )
+        } else if is_here {
+            row()
+                .gap(u(7.))
+                .h(u(30.))
+                .child(icon("circle-check", 15., look.accent))
+                .child(text("Ready to use", 12.5, look.accent))
+        } else {
+            row().child(
+                main_button(id("add"), "download", "Get it", cx).on_click(emit(LibraryEvent::Add)),
+            )
+        };
+        let delete = (is_here && made_with.is_none()).then(|| {
+            icon_button(id("delete"), "trash", "Delete it from this computer", cx)
+                .on_click(emit(LibraryEvent::Delete))
+        });
+        let page = recipe.documentation.as_str();
+        let links = self.links(&recipe.id, recipe.example, recipe.is_cpp(), page, cx);
+        card.child(
+            row()
+                .child(state)
+                .child(div().flex_1())
+                .children(delete)
+                .child(links),
+        )
+        .into_any_element()
+    }
+
+    fn links(
+        &self,
+        id: &str,
+        example: &'static str,
+        is_cpp: bool,
+        page: &str,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let look = look(cx).clone();
+        let page = page.to_owned();
+        let link = |what: &str, words: &'static str, more: &'static str| {
+            let bright = c(look.fg);
+            text(words, 12.5, look.soft)
+                .id(SharedString::from(format!("{what}-{id}")))
+                .role(Role::Link)
+                .aria_label(more)
+                .px(u(7.))
+                .py(u(5.))
+                .hover(move |style| style.text_color(bright).underline())
+                .tooltip(hint(more))
+        };
+        let example = link("example", "Example", "Open an example in a new tab").on_click(
+            cx.listener(move |_, _, _, cx| {
+                cx.emit(LibraryEvent::Example {
+                    source: example,
+                    is_cpp,
+                })
+            }),
+        );
+        let docs = link("docs", "Docs", "Read the documentation in the browser")
+            .on_click(move |_, _, cx| cx.open_url(&page));
+        row().child(example).child(docs)
+    }
+
+    fn render_progress(
+        &self,
+        recipe: &'static Recipe,
+        progress: Progress,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let look = look(cx).clone();
+        let part = f32::from(progress.percent) / 100.;
+        let stop = icon_button(
+            SharedString::from(format!("stop-{}", recipe.id)),
+            "x",
+            "Stop",
+            cx,
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.libraries.read(cx).stop(&recipe.id)));
+        row()
+            .h(u(30.))
+            .gap(u(8.))
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(u(6.))
+                    .child(
+                        row()
+                            .child(text(format!("{}…", progress.words), 12.5, look.fg))
+                            .child(div().flex_1())
+                            .child(text(format!("{} %", progress.percent), 12.5, look.accent)),
+                    )
+                    .child(
+                        div()
+                            .h(u(4.))
+                            .w_full()
+                            .rounded(u(2.))
+                            .bg(c(look.line))
+                            .child(
+                                div()
+                                    .h_full()
+                                    .rounded(u(2.))
+                                    .w(relative(part))
+                                    .bg(c(look.accent)),
+                            ),
+                    ),
+            )
+            .child(stop)
+    }
+
+    fn render_own(&self, own: &'static Own, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let page = format!(
+            "https://github.com/clover-notebook/clover-libraries/blob/main/{}/README.md",
+            own.page
+        );
+        let picture = logo(22., cx).into_any_element();
+        let detail = "Made for Clover Notebook  ·  MIT".to_owned();
+        let state = row()
+            .gap(u(7.))
+            .h(u(30.))
+            .child(icon("circle-check", 15., look.accent))
+            .child(text("Always there", 12.5, look.accent));
+        self.card(own.name, picture, own.name, detail, cx)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(u(38.))
+                    .child(paragraph(own.summary, 12.5, look.soft)),
+            )
+            .child(row().child(state).child(div().flex_1()).child(self.links(
+                own.name,
+                own.example,
+                false,
+                &page,
+                cx,
+            )))
+            .into_any_element()
+    }
+
+    fn cards(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let words = self.search.read(cx).value().trim().to_lowercase();
+        let is_searching = !words.is_empty();
+        let mut cards = Vec::new();
+        for recipe in recipe::all() {
+            let is_shown = match is_searching {
+                true => recipe.matches(&words),
+                false => self.fits(recipe, self.group, cx),
+            };
+            if is_shown {
+                cards.push(self.render_library(recipe, cx));
+            }
+        }
+        for own in OWN {
+            let text = format!("{} {}", own.name, own.summary).to_lowercase();
+            let is_shown = match is_searching {
+                true => words.split_whitespace().all(|word| text.contains(word)),
+                false => self.group == Group::Own,
+            };
+            if is_shown {
+                cards.push(self.render_own(own, cx));
+            }
+        }
+        cards
+    }
+
+    /// What to say when no card is there.
+    fn render_nothing(&self, cx: &mut Context<Self>) -> Div {
+        let look = look(cx).clone();
+        let is_searching = !self.search.read(cx).value().is_empty();
+        let words = match self.group {
+            _ if is_searching => {
+                "No library here fits these words. You can still use every other one: put its files \
+                 in your project, or name it in Settings if it is installed on this computer."
+            }
+            Group::InProject => "This project uses no library yet.",
+            _ => "No library was downloaded yet.",
+        };
+        let all = quiet_button("all-libraries", "", "Show all libraries", cx)
+            .on_click(cx.listener(|this, _, window, cx| this.find("", window, cx)));
+        column()
+            .items_center()
+            .gap(u(16.))
+            .py(u(60.))
+            .child(icon("boxes", 34., look.hint))
+            .child(
+                paragraph(words, 13.5, look.muted)
+                    .max_w(u(440.))
+                    .text_center(),
+            )
+            .child(all)
+    }
+}
+
+impl Render for LibraryPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = look(cx).clone();
+        let width = f32::from(self.width) / zoom(cx);
+        let is_wide = width >= ROOM_FOR_GROUPS;
+        let room = width - 48. - if is_wide { 218. } else { 0. };
+        let columns = ((room + GAP) / (CARD + GAP)).floor().max(1.) as u16;
+        let detail = match &self.project {
+            Some(name) => format!(
+                "One button downloads it, builds it for this computer and adds it to {name}."
+            ),
+            None => "One button downloads it and builds it for this computer. Then any program can include it.".to_owned(),
+        };
+        let title = column()
+            .flex_1()
+            .min_w(u(280.))
+            .gap(u(6.))
+            .child(text("Add a library", 22., look.fg).font_weight(FontWeight::SEMIBOLD))
+            .child(paragraph(detail, 13., look.muted));
+        let head = row()
+            .flex_wrap()
+            .gap(u(16.))
+            .child(title)
+            .child(div().w(u(260.)).child(Input::new(&self.search)));
+        let cards = self.cards(cx);
+        let content = if cards.is_empty() {
+            self.render_nothing(cx)
+        } else {
+            div().grid().grid_cols(columns).gap(u(GAP)).children(cards)
+        };
+        let note = row()
+            .gap(u(10.))
+            .child(icon("shield-check", 15., look.accent))
+            .child(
+                paragraph(
+                    "All files come from the official places, in versions that were tried for Clover Notebook. They are kept on this computer, so they also work offline.",
+                    12.,
+                    look.muted,
+                )
+                .flex_1()
+                .min_w_0(),
+            );
+        let page = column()
+            .id("library-page")
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .p(u(24.))
+            .gap(u(20.))
+            .child(head)
+            .children((!is_wide).then(|| self.render_list(false, cx)))
+            .child(content)
+            .child(note);
+        let this = cx.entity().downgrade();
+        let measure = canvas(
+            move |bounds, _, cx| {
+                // It can't be drawn again while it is being drawn.
+                let width = bounds.size.width;
+                let this = this.clone();
+                cx.defer(move |cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        if this.width != width {
+                            this.width = width;
+                            cx.notify();
+                        }
+                    });
+                });
+            },
+            |_, _, _, _| {},
+        );
+        div()
+            .relative()
+            .flex()
+            .size_full()
+            .bg(c(look.bg))
+            .child(measure.absolute().size_full())
+            .children(is_wide.then(|| self.render_list(true, cx)))
+            .child(page)
+    }
+}

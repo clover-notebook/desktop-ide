@@ -1,7 +1,6 @@
 //! Questions to GitHub's servers and what can go wrong with them.
 
 use std::fmt;
-use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -9,7 +8,6 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use ureq::Body;
 use ureq::http::Response;
-use ureq::tls::{RootCerts, TlsConfig};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
@@ -84,20 +82,7 @@ impl Server {
     }
 
     fn new(site: &str, api: &str, https_only: bool) -> Self {
-        let provider = rustls::crypto::aws_lc_rs::default_provider();
-        let tls = TlsConfig::builder()
-            // Schools and companies add certificates of their own to the system.
-            .root_certs(RootCerts::PlatformVerifier)
-            .unversioned_rustls_crypto_provider(Arc::new(provider))
-            .build();
-        let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
-            .https_only(https_only)
-            .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(20)))
-            .user_agent("Clover-Notebook")
-            .build()
-            .new_agent();
+        let agent = clover_web::agent(https_only, Some(Duration::from_secs(20)));
         Self {
             agent,
             site: site.to_owned(),

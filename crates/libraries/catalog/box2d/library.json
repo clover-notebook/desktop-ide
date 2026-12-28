@@ -1,0 +1,47 @@
+{
+  "id": "box2d",
+  "name": "Box2D",
+  "version": "3.2.0",
+  "language": "c",
+  "category": "games",
+  "summary": "Physics in two dimensions: falling, rolling and bouncing.",
+  "license": "MIT",
+  "documentation": "https://box2d.org/documentation/",
+  "headers": [
+    "box2d/box2d.h",
+    "box2d/math_functions.h",
+    "box2d/collision.h",
+    "box2d/types.h"
+  ],
+  "words": [
+    "physics",
+    "game"
+  ],
+  "source": {
+    "repository": "erincatto/box2d",
+    "commit": "178495ba35695aefe9c321e569d2277f06db3b90",
+    "keep": [
+      "LICENSE",
+      "include/**/*.h",
+      "src/*.c",
+      "src/*.h",
+      "src/*.inl"
+    ],
+    "size": 1472466,
+    "fingerprint": "74b4b721aca9c3543db9f314183c51c319d1bed8d79b6e920a3eccd17490499c"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "src/*.c"
+    ],
+    "linux": {
+      "links": [
+        "-lm",
+        "-lpthread"
+      ]
+    }
+  }
+}

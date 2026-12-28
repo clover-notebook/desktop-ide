@@ -33,7 +33,7 @@ Section: devel
 Priority: optional
 Installed-Size: $(du -sk "$root/usr" | cut -f 1)
 Depends: libc6 (>= $libc), libgcc-s1, libfontconfig1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libasound2t64 | libasound2, clang | g++
-Recommends: clangd, git, lldb, mesa-vulkan-drivers | vulkan-icd, libvulkan1, xdg-desktop-portal
+Recommends: clangd, git, lldb, libx11-dev, libxrandr-dev, libxinerama-dev, libxcursor-dev, libxi-dev, libgl-dev, mesa-vulkan-drivers | vulkan-icd, libvulkan1, xdg-desktop-portal
 Description: IDE for C and C++
  Write, build and run C and C++ programs. It finds the files that belong to a
  program by itself, explains the mistakes that the compiler finds, and has a

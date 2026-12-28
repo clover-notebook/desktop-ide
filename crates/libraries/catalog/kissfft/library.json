@@ -1,0 +1,52 @@
+{
+  "id": "kissfft",
+  "name": "KISS FFT",
+  "version": "131.1.0",
+  "language": "c",
+  "category": "math",
+  "summary": "Finds the frequencies in a signal, quickly.",
+  "license": "BSD-3-Clause",
+  "documentation": "https://github.com/mborgerding/kissfft#readme",
+  "headers": [
+    "kiss_fftr.h",
+    "kiss_fft.h"
+  ],
+  "words": [
+    "fourier",
+    "spectrum",
+    "signal"
+  ],
+  "source": {
+    "repository": "clover-notebook/web-ide-libraries",
+    "commit": "717678020a802f943dee3eb7e0361136cc9d7835b51514c3df4b050f9b3442ff",
+    "keep": [
+      "kissfft/*"
+    ],
+    "one_by_one": true,
+    "files": [
+      "kissfft/COPYING",
+      "kissfft/LICENSE.txt",
+      "kissfft/_kiss_fft_guts.h",
+      "kissfft/kiss_fft.c",
+      "kissfft/kiss_fft.h",
+      "kissfft/kiss_fft_log.h",
+      "kissfft/kiss_fftr.c",
+      "kissfft/kiss_fftr.h"
+    ],
+    "size": 29868,
+    "fingerprint": "973a8cd7f39456e526a38be66e4be604501a6f6cbbe6675575fe540b8fd989da"
+  },
+  "build": {
+    "include": [
+      "kissfft"
+    ],
+    "sources": [
+      "kissfft/*.c"
+    ],
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "id": "microui",
+  "name": "microui",
+  "version": "2.02",
+  "language": "c",
+  "category": "windows",
+  "summary": "Tiny windows, buttons and sliders, drawn here with raylib.",
+  "license": "MIT",
+  "documentation": "https://github.com/rxi/microui/blob/master/doc/usage.md",
+  "headers": [
+    "microui.h"
+  ],
+  "words": [
+    "gui",
+    "interface"
+  ],
+  "needs": [
+    "raylib"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "clover-notebook/web-ide-libraries",
+    "commit": "717678020a802f943dee3eb7e0361136cc9d7835b51514c3df4b050f9b3442ff",
+    "keep": [
+      "microui/*"
+    ],
+    "one_by_one": true,
+    "files": [
+      "microui/LICENSE",
+      "microui/microui.c",
+      "microui/microui.h"
+    ],
+    "size": 48398,
+    "fingerprint": "ecf5506040d017ebc43e58b52816c4323d0146ea90b3986c8b7a47a1d1d98d97"
+  },
+  "build": {
+    "include": [
+      "microui"
+    ],
+    "sources": [
+      "microui/microui.c"
+    ],
+    "c_linkage": [
+      "microui.h"
+    ]
+  }
+}

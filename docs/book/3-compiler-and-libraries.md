@@ -55,28 +55,35 @@ We planned to include our own compiler here too, and chose the one of the system
 Today even CLion asks you to [set up vcpkg and edit the CMake file yourself](https://www.jetbrains.com/help/clion/package-management.html). Ours works like this:
 
 1. You press **Add to project**.
-2. The app downloads a build made for exactly this compiler and system, and checks its fingerprint.
-3. It changes the project, adds the include and offers an example.
-4. **Remove** takes all of it back.
+2. The app downloads the library from its official place, always in the same version, and checks its fingerprint.
+3. It builds it with your compiler. This happens once and takes from a second to a minute.
+4. It notes the library in `clover-project.json`, adds the include and offers an example.
+5. **Remove from the project** takes it out again, and the bin deletes it from the computer.
 
-The project notes the exact version, so it builds the same in a year or on another computer. A library is downloaded once, then works offline.
+If a program includes a library that isn't there yet, **Run** says so and offers the same button. A file outside of a project can use every library that is on the computer.
+
+The project notes the version, so it builds the same on another computer. A library is downloaded once, then works offline.
+
+We planned to build them on our own servers and send them ready-made. Building them on your computer turned out better: each fits exactly your compiler, nobody has to trust files of ours, and nothing stops working if we do.
+
+On Linux, the ones that open a window need a few packages of the system. The app names the command that installs them.
 
 ### Two sources, one search
 
-**The popular ones, built by us.** We compile them on our own servers for the three systems and run a program with each before they appear. First list:
+**The popular ones, chosen and tried by us.** A test builds each on the three systems and runs its example:
 
-| For                  | Libraries                                                                |
-| -------------------- | ------------------------------------------------------------------------ |
-| Games and graphics   | raylib, SDL3 with image, sound and text, SFML, GLFW, Box2D, Jolt Physics |
-| Windows with buttons | Dear ImGui, ImPlot, microui                                              |
-| Math and science     | Eigen, GLM, OpenBLAS, KISS FFT                                           |
-| Data and files       | SQLite, nlohmann/json, cJSON, zlib, libpng, stb, pugixml                 |
-| Internet             | curl, OpenSSL, Asio                                                      |
-| Every day            | fmt, spdlog, Boost, CLI11                                                |
-| Neural networks      | KANN, ONNX Runtime                                                       |
-| Sound                | miniaudio, TinySoundFont                                                 |
-| Tests                | GoogleTest, Catch2, doctest, Unity                                       |
-| Ours                 | plot, picture, sound, stats, soundfont, microui_raylib                   |
+| For                  | Libraries now                                            | Later                    |
+| -------------------- | -------------------------------------------------------- | ------------------------ |
+| Games and graphics   | raylib, GLFW, Box2D, EnTT                                | SDL3, SFML, Jolt Physics |
+| Windows with buttons | Dear ImGui, ImPlot, microui                              |                          |
+| Math and science     | Eigen, GLM, KISS FFT                                     | OpenBLAS                 |
+| Data and files       | SQLite, nlohmann/json, cJSON, zlib, libpng, stb, pugixml |                          |
+| Internet             | cpp-httplib, Asio                                        | curl, OpenSSL            |
+| Every day            | fmt, spdlog, CLI11                                       | Boost                    |
+| Neural networks      | KANN                                                     | ONNX Runtime             |
+| Sound                | miniaudio                                                | TinySoundFont            |
+| Tests                | GoogleTest, Catch2, doctest, Unity                       |                          |
+| Ours                 | plot, picture, sound, stats                              | soundfont                |
 
 **The rest, through [vcpkg](https://vcpkg.io)**, Microsoft's open source collection of [more than 2,800 libraries](https://devblogs.microsoft.com/cppblog/whats-new-in-vcpkg-oct-2026/). These are compiled on your computer the first time, which can take minutes.
 

@@ -67,13 +67,14 @@ impl Workbench {
             .as_ref()
             .filter(|folder| self.session.is_trusted(folder));
         let is_trusted = trusted.is_some();
-        let options = match trusted.map(|folder| (folder, clover_project::load(folder))) {
-            Some((folder, Ok(project))) => project.options(folder, user),
-            _ => match &folder {
-                Some(folder) => clover_project::Project::default().options(folder, user),
-                None => user.clone(),
-            },
+        let project = trusted.map(|folder| clover_project::load(folder));
+        let project = project.and_then(Result::ok).unwrap_or_default();
+        let mut options = match &folder {
+            Some(folder) => project.options(folder, user),
+            None => user.clone(),
         };
+        // All of this computer, because files outside of the project can use every one.
+        options.ready = self.libraries.read(cx).ready(&compiler);
         let setup = Setup {
             compiler,
             options,

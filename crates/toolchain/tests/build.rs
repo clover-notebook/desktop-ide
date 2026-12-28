@@ -4,13 +4,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
 
 use clover_toolchain::advice::Sample;
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, Family, find_all};
 use clover_toolchain::diagnostics::Severity;
 use clover_toolchain::language::Language;
-use clover_toolchain::options::{CStandard, CppStandard, Options, Strictness};
+use clover_toolchain::options::{CStandard, CppStandard, Options, Ready, Strictness};
 
 struct Project {
     folder: tempfile::TempDir,
@@ -284,6 +285,45 @@ fn offers_the_programs_that_use_a_file_without_main() {
 }
 
 #[test]
+fn uses_libraries_and_the_main_of_one() {
+    let project = Project::new(&[(
+        "checks.c",
+        "#include <answers.h>\nint check(void) { return answer(LEVEL); }\n",
+    )]);
+    let library = project.folder.path().join("library");
+    fs::create_dir_all(library.join("include")).unwrap();
+    let header = "static int unused;\nint answer(int level);\n";
+    fs::write(library.join("include/answers.h"), header).unwrap();
+    let source = library.join("answers.c");
+    let code = "#include <stdio.h>\nint check(void);\nint answer(int level) { return level * 6; }\nint main(void) { printf(\"%d\\n\", check()); return 0; }\n";
+    fs::write(&source, code).unwrap();
+    for compiler in compilers() {
+        let object = library.join(format!("{:?} {}.o", compiler.family, compiler.boxed));
+        let mut command = compiler.command(Language::C);
+        command.arg("-c").arg(&source).arg("-o").arg(&object);
+        assert!(command.status().unwrap().success());
+        let mut options = Options {
+            ready: vec![Ready {
+                include: vec![library.join("include")],
+                defines: vec!["LEVEL=7".into()],
+                archive: Some(object),
+                links: Vec::new(),
+                has_main: true,
+            }],
+            ..Options::default()
+        };
+        let outcome = project.build(&compiler, "checks.c", &options);
+        assert_eq!(output(&compiler, &outcome), "42\n");
+        // Its header has a mistake that only its makers can correct.
+        assert!(matches!(outcome, Outcome::Built { warnings, .. } if warnings.is_empty()));
+
+        options.ready[0].has_main = false;
+        let outcome = project.build(&compiler, "checks.c", &options);
+        assert!(matches!(outcome, Outcome::NoMain { .. }));
+    }
+}
+
+#[test]
 fn builds_every_standard() {
     let project = Project::new(&[
         (
@@ -437,6 +477,28 @@ fn a_weak_function_is_used_until_a_program_has_its_own() {
         assert_eq!(output(&compiler, &outcome), "1 2 12");
         let outcome = project.build(&compiler, "own.c", &Options::default());
         assert_eq!(output(&compiler, &outcome), "7 2 72");
+    }
+}
+
+#[test]
+fn large_libraries_of_cpp_are_read_quickly() {
+    let main = "#include <cstdio>\n#include <utility>\n\
+                template <std::size_t N> int part() { return int(N) % 2; }\n\
+                template <std::size_t... N> int sum(std::index_sequence<N...>) {\n\
+                    int all[] = {part<N>()...};\n    int sum = 0;\n\
+                    for (int one : all) sum += one;\n    return sum;\n}\n\
+                int main() { std::printf(\"%d\", sum(std::make_index_sequence<3000>())); }\n";
+    let project = Project::new(&[("main.cpp", main)]);
+    for compiler in compilers() {
+        let start = Instant::now();
+        let outcome = project.build(&compiler, "main.cpp", &Options::default());
+        let time = start.elapsed();
+        assert_eq!(output(&compiler, &outcome), "1500");
+        assert!(
+            time < Duration::from_secs(60),
+            "{}: {time:?}",
+            compiler.name()
+        );
     }
 }
 

@@ -1,0 +1,36 @@
+{
+  "id": "doctest",
+  "name": "doctest",
+  "version": "2.5.3",
+  "language": "cpp",
+  "category": "testing",
+  "summary": "Tests beside the code that they check, quick to compile.",
+  "license": "MIT",
+  "documentation": "https://github.com/doctest/doctest/blob/master/doc/markdown/readme.md",
+  "headers": [
+    "doctest/doctest.h"
+  ],
+  "words": [
+    "unit test"
+  ],
+  "source": {
+    "repository": "doctest/doctest",
+    "commit": "2d0a9359a60c51affe2a9bebb1be1dca47868151",
+    "keep": [
+      "LICENSE.txt",
+      "doctest/doctest.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE.txt",
+      "doctest/doctest.h"
+    ],
+    "size": 364016,
+    "fingerprint": "b0a0d3abfedd076052f15ffc9c5af84307f30b0c090087c3fb12434a910d6734"
+  },
+  "build": {
+    "include": [
+      "."
+    ]
+  }
+}

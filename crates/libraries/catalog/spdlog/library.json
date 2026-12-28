@@ -1,0 +1,61 @@
+{
+  "id": "spdlog",
+  "name": "spdlog",
+  "version": "1.17.0",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Messages of a program with time, level and color, also in files.",
+  "license": "MIT",
+  "documentation": "https://github.com/gabime/spdlog/wiki",
+  "headers": [
+    "spdlog/spdlog.h",
+    "spdlog/sinks/basic_file_sink.h",
+    "spdlog/sinks/rotating_file_sink.h",
+    "spdlog/sinks/stdout_color_sinks.h",
+    "spdlog/async.h",
+    "spdlog/stopwatch.h"
+  ],
+  "words": [
+    "log"
+  ],
+  "needs": [
+    "fmt"
+  ],
+  "source": {
+    "repository": "gabime/spdlog",
+    "commit": "79524ddd08a4ec981b7fea76afd08ee05f83755d",
+    "keep": [
+      "LICENSE",
+      "include/**/*.h",
+      "src/*.cpp"
+    ],
+    "leave_out": [
+      "src/bundled_fmtlib_format.cpp",
+      "include/spdlog/fmt/bundled/**"
+    ],
+    "size": 281845,
+    "fingerprint": "1439d42f6d8871b47cb5573c198d5394cd33db0fd30e4d24d5fb1beb80c7b151"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "src/*.cpp"
+    ],
+    "defines": [
+      "SPDLOG_COMPILED_LIB",
+      "SPDLOG_FMT_EXTERNAL"
+    ],
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {
+      "written": {
+        "getpid.cpp": "extern \"C\" int getpid() { return 1; }\n"
+      }
+    }
+  }
+}

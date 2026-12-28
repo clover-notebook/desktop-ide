@@ -1,0 +1,40 @@
+{
+  "id": "unity",
+  "name": "Unity",
+  "version": "2.7.2",
+  "language": "c",
+  "category": "testing",
+  "summary": "Tests for C, small enough for every device.",
+  "license": "MIT",
+  "documentation": "https://github.com/ThrowTheSwitch/Unity/blob/master/docs/UnityAssertionsReference.md",
+  "headers": [
+    "unity.h"
+  ],
+  "words": [
+    "unit test"
+  ],
+  "source": {
+    "repository": "clover-notebook/web-ide-libraries",
+    "commit": "717678020a802f943dee3eb7e0361136cc9d7835b51514c3df4b050f9b3442ff",
+    "keep": [
+      "unity/*"
+    ],
+    "one_by_one": true,
+    "files": [
+      "unity/LICENSE.txt",
+      "unity/unity.c",
+      "unity/unity.h",
+      "unity/unity_internals.h"
+    ],
+    "size": 296243,
+    "fingerprint": "058535f26de3a1d76aaa871bf26484c40061940b424d661d4566fe154cc30dbc"
+  },
+  "build": {
+    "include": [
+      "unity"
+    ],
+    "sources": [
+      "unity/unity.c"
+    ]
+  }
+}
