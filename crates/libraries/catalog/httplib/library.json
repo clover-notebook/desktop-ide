@@ -36,6 +36,9 @@
       "."
     ],
     "windows": {
+      "defines": [
+        "_WIN32_WINNT=0x0A00"
+      ],
       "links": [
         "-lws2_32",
         "-lcrypt32"

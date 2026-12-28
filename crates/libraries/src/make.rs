@@ -110,6 +110,11 @@ fn install_command(system: &System) -> Option<String> {
     })
 }
 
+fn defines<'a>(recipe: &'a Recipe, compiler: &Compiler) -> impl Iterator<Item = &'a String> {
+    let all = recipe.build.defines.iter();
+    all.chain(&system(recipe, compiler).defines)
+}
+
 fn describe(recipe: &Recipe, compiler: &Compiler, place: &Path, folder: &Path) -> Ready {
     let build = &recipe.build;
     let files = place.join("files");
@@ -121,7 +126,7 @@ fn describe(recipe: &Recipe, compiler: &Compiler, place: &Path, folder: &Path) -
     include.extend(build.include.iter().map(|inner| joined(&files, inner)));
     Ready {
         include,
-        defines: build.defines.clone(),
+        defines: defines(recipe, compiler).cloned().collect(),
         archive: (!is_only_headers).then(|| folder.join(format!("lib{}.a", recipe.id))),
         links: system(recipe, compiler).links.clone(),
         has_main: build.has_main,
@@ -241,7 +246,7 @@ fn flags(
     let build = &recipe.build;
     // Its warnings are nothing that people here can do something about.
     let mut flags: Vec<OsString> = vec!["-O2".into(), "-w".into()];
-    flags.extend(build.defines.iter().map(|name| format!("-D{name}").into()));
+    flags.extend(defines(recipe, compiler).map(|name| format!("-D{name}").into()));
     flags.extend(build.flags.iter().map(Into::into));
     flags.extend(system(recipe, compiler).flags.iter().map(Into::into));
     let inside = build.inside.iter().map(|inner| joined(files, inner));

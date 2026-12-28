@@ -507,19 +507,30 @@ fn link(request: &Request, objects: Vec<Object>, broken: Vec<Diagnostic>) -> io:
     fs::create_dir_all(&folder)?;
     let program = folder.join(format!("{stem}{suffix}"));
 
-    let mut command = request.compiler.command(language);
-    command
-        .current_dir(request.folder)
-        .args(objects.iter().map(|object| &object.path))
-        .arg("-o")
-        .arg(&program)
-        .args(request.options.link_flags(request.compiler));
-    if request.compiler.for_windows && request.compiler.family == Family::Gcc {
-        command.args(weak_definitions(&objects));
-    }
-    let Some(finished) = process::run(command, request.stop)? else {
+    let arguments = || {
+        let mut command = request.compiler.command(language);
+        command
+            .current_dir(request.folder)
+            .args(objects.iter().map(|object| &object.path))
+            .arg("-o")
+            .arg(&program)
+            .args(request.options.link_flags(request.compiler));
+        if request.compiler.for_windows && request.compiler.family == Family::Gcc {
+            command.args(weak_definitions(&objects));
+        }
+        command
+    };
+    let Some(mut finished) = process::run(arguments(), request.stop)? else {
         return Ok(Outcome::Stopped);
     };
+    if !finished.status.success() && diagnostics::is_mistake_of_gcc(&finished.errors) {
+        let mut again = arguments();
+        again.arg("-Wl,--allow-multiple-definition");
+        let Some(second) = process::run(again, request.stop)? else {
+            return Ok(Outcome::Stopped);
+        };
+        finished = second;
+    }
     let mut messages = diagnostics::unique(
         objects
             .iter()

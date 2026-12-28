@@ -189,6 +189,8 @@ pub struct System {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub defines: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub flags: Vec<String>,
     /// Options for the linker, such as `-lgdi32`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
