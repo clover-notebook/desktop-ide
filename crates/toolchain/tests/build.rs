@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
+use std::time::{Duration, Instant};
 
 use clover_toolchain::advice::Sample;
 use clover_toolchain::build::{Outcome, Request, build};
@@ -476,6 +477,28 @@ fn a_weak_function_is_used_until_a_program_has_its_own() {
         assert_eq!(output(&compiler, &outcome), "1 2 12");
         let outcome = project.build(&compiler, "own.c", &Options::default());
         assert_eq!(output(&compiler, &outcome), "7 2 72");
+    }
+}
+
+#[test]
+fn large_libraries_of_cpp_are_read_quickly() {
+    let main = "#include <cstdio>\n#include <utility>\n\
+                template <std::size_t N> int part() { return int(N) % 2; }\n\
+                template <std::size_t... N> int sum(std::index_sequence<N...>) {\n\
+                    int all[] = {part<N>()...};\n    int sum = 0;\n\
+                    for (int one : all) sum += one;\n    return sum;\n}\n\
+                int main() { std::printf(\"%d\", sum(std::make_index_sequence<3000>())); }\n";
+    let project = Project::new(&[("main.cpp", main)]);
+    for compiler in compilers() {
+        let start = Instant::now();
+        let outcome = project.build(&compiler, "main.cpp", &Options::default());
+        let time = start.elapsed();
+        assert_eq!(output(&compiler, &outcome), "1500");
+        assert!(
+            time < Duration::from_secs(60),
+            "{}: {time:?}",
+            compiler.name()
+        );
     }
 }
 

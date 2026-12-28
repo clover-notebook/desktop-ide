@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-use object::{Object, ObjectSymbol};
+use object::{Object, ObjectSection, ObjectSymbol, SectionFlags, pe};
 use wasmparser::{KnownCustom, Linking, Payload, SymbolFlags, SymbolInfo};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -107,16 +107,16 @@ fn read_wasm(bytes: &[u8]) -> Option<Symbols> {
     Some(symbols)
 }
 
-/// On Windows, shared definitions are ordinary symbols in a COMDAT section.
+/// On Windows, shared definitions are ordinary symbols in a COMDAT section. The
+/// section itself says so. Asking which COMDAT it belongs to would read all symbols
+/// for each of them, which takes minutes for large libraries of C++.
 fn is_shared(file: &object::File, symbol: &object::Symbol) -> bool {
-    use object::ObjectComdat;
-    let Some(section) = symbol.section_index() else {
-        return false;
-    };
-    file.format() == object::BinaryFormat::Coff
-        && file
-            .comdats()
-            .any(|group| group.sections().any(|member| member == section))
+    let section = symbol.section_index();
+    let section = section.and_then(|index| file.section_by_index(index).ok());
+    section.is_some_and(|section| {
+        matches!(section.flags(), SectionFlags::Coff { characteristics }
+            if characteristics & pe::IMAGE_SCN_LNK_COMDAT != 0)
+    })
 }
 
 /// The names a person wrote that a symbol is made of. For C that is the symbol
