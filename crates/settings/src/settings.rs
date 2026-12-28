@@ -77,6 +77,12 @@ pub struct Editor {
     pub change_marks: bool,
     /// Who wrote the line of the cursor, after its code.
     pub line_author: bool,
+    /// The keys of Vim.
+    pub vim: bool,
+    /// With them, keys such as Ctrl D do what they do in Vim, not in the app.
+    pub vim_ctrl: bool,
+    /// What Vim copies and pastes is what other programs do.
+    pub vim_clipboard: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +174,9 @@ impl Default for Editor {
             compare_side_by_side: true,
             change_marks: true,
             line_author: true,
+            vim: false,
+            vim_ctrl: true,
+            vim_clipboard: false,
         }
     }
 }

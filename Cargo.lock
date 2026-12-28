@@ -1328,6 +1328,7 @@ dependencies = [
  "clover-run",
  "clover-settings",
  "clover-toolchain",
+ "clover-vim",
  "clover-workspace",
  "cpal",
  "embed-resource",
@@ -1380,6 +1381,15 @@ dependencies = [
  "serde",
  "tempfile",
  "wasmparser",
+]
+
+[[package]]
+name = "clover-vim"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

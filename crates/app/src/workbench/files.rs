@@ -660,7 +660,7 @@ impl Workbench {
         );
     }
 
-    fn save_and_close(
+    pub(super) fn save_and_close(
         &mut self,
         document: Entity<Document>,
         window: &mut Window,

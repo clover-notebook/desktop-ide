@@ -414,7 +414,27 @@ fn editor() -> SettingPage {
             |values| values.editor.live_problems,
             |values, on| values.editor.live_problems = on,
         ));
-    SettingPage::new("Editor").groups([font, text, indentation, help, around])
+    let vim = SettingGroup::new()
+        .title("Vim")
+        .item(switch(
+            "Vim keys",
+            "Modes, motions, registers, macros and the line after a colon, in files and in the cells of notebooks.",
+            |values| values.editor.vim,
+            |values, on| values.editor.vim = on,
+        ))
+        .item(switch(
+            "Ctrl keys of Vim",
+            "Ctrl D, U, F, B, O, R, V, W and a few more do what they do in Vim. When this is off, they belong to the app.",
+            |values| values.editor.vim_ctrl,
+            |values, on| values.editor.vim_ctrl = on,
+        ))
+        .item(switch(
+            "Share the clipboard",
+            "What y and d take is also for other programs, and p takes what they copied. Without this, use the register +.",
+            |values| values.editor.vim_clipboard,
+            |values, on| values.editor.vim_clipboard = on,
+        ));
+    SettingPage::new("Editor").groups([font, text, indentation, help, around, vim])
 }
 
 fn files() -> SettingPage {

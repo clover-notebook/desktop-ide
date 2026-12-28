@@ -18,6 +18,7 @@ mod programs;
 mod run;
 mod tabs;
 mod updates;
+mod vim;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -57,6 +58,7 @@ use crate::session::Session;
 use crate::settings_view::SettingsView;
 use crate::start_page::{StartEvent, StartPage};
 use crate::terminal_view::TerminalView;
+use crate::vim::VimKeys;
 use crate::widgets::{column, row};
 
 pub use commands::system_menus;
@@ -155,6 +157,7 @@ pub struct Workbench {
     runner: Runner,
     code: Entity<Code>,
     hints: Entity<Hints>,
+    vim: Entity<VimKeys>,
     debugger: Entity<Debugger>,
     debug_panel: Entity<DebugPanel>,
     debug_console: Entity<DebugConsole>,
@@ -203,7 +206,11 @@ impl Workbench {
         let debug_console = cx.new(|cx| DebugConsole::new(debugger.clone(), window, cx));
         let code = cx.new(|_| Code::new(debugger.clone()));
         let hints = cx.new(|_| Hints::new(code.clone()));
+        let vim = VimKeys::new(cx);
         let subscriptions = vec![
+            vim::listen(cx),
+            cx.observe(&vim, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&vim, window, Self::on_composed),
             cx.subscribe_in(&debugger, window, Self::on_debugger),
             cx.observe(&debugger, |_, _, cx| cx.notify()),
             cx.subscribe_in(&debug_panel, window, Self::on_debug_panel),
@@ -293,6 +300,7 @@ impl Workbench {
             runner: Runner::default(),
             code,
             hints,
+            vim,
             debugger,
             debug_panel,
             debug_console,
@@ -730,6 +738,9 @@ impl Render for Workbench {
             .when(!self.focus_mode, |window| {
                 window.child(self.render_status_bar(cx))
             })
+            .when(self.focus_mode, |window| {
+                window.children(self.render_vim_line(cx))
+            })
             .child(self.hints.clone())
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
     }
@@ -807,6 +818,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::DebugPanel => this.side == Some(Side::Debug),
         Command::DebugConsole => this.panel == Some(Panel::Console),
         Command::ToggleWrap => settings.editor.wrap,
+        Command::ToggleVim => settings.editor.vim,
         Command::ToggleMinimap => settings.editor.minimap,
         Command::FocusMode => this.focus_mode,
         _ => false,

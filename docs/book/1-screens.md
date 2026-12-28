@@ -23,6 +23,14 @@ The same screen in the light theme:
 
 ![Editor in the light theme](../pictures/editor-light.webp)
 
+## Vim keys
+
+For those who know Vim, and off until someone turns them on in the settings. They work in files and in the cells of notebooks. The status bar shows the mode and what is typed after a colon or a slash.
+
+![Vim asks before it replaces a word](../pictures/vim.webp)
+
+![Three lines selected with V in a cell of a notebook](../pictures/vim-notebook.webp)
+
 ## Start
 
 Shown when nothing is open. Your recent projects are one click away, and the two tutorials keep their blue icons.

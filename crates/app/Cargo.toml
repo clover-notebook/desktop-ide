@@ -18,6 +18,7 @@ clover-project.workspace = true
 clover-run.workspace = true
 clover-settings.workspace = true
 clover-toolchain.workspace = true
+clover-vim.workspace = true
 clover-workspace.workspace = true
 anyhow.workspace = true
 async-channel.workspace = true

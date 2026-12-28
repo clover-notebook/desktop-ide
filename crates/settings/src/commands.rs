@@ -88,6 +88,7 @@ commands! {
     ShowParameters "edit.parameters" Edit "Show parameters" ["ctrl-shift-space", "ctrl-shift-space", "ctrl-shift-space"];
     ShowFixes "edit.fixes" Edit "Show corrections" ["mod-.", "mod-.", "alt-enter"];
     Rename "edit.rename" Edit "Rename symbol" ["f2", "f2", "shift-f6"];
+    ToggleVim "edit.vim" Edit "Vim keys" ["", "", ""];
 
     Palette "view.palette" View "Search everything" ["mod-k mod-shift-p", "mod-shift-p f1", "mod-shift-a"];
     ToggleSidebar "view.sidebar" View "Side panel" ["mod-b", "mod-b", "alt-1"];

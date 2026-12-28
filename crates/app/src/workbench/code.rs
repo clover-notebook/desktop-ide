@@ -277,6 +277,27 @@ impl Workbench {
         }
     }
 
+    /// What the name at the cursor is, in the status bar.
+    pub(super) fn explain_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((asked, name)) = self.at_cursor(window, cx) else {
+            return;
+        };
+        let answer = asked.server.request::<request::HoverRequest>(HoverParams {
+            text_document_position_params: asked.place(),
+            work_done_progress_params: Default::default(),
+        });
+        cx.spawn(async move |this, cx| {
+            let explained = answer.get().await.ok().flatten();
+            let words = explained.and_then(|hover| match hover.contents {
+                HoverContents::Markup(text) => code_in(&text.value),
+                _ => None,
+            });
+            let words = words.unwrap_or_else(|| format!("Nothing is known about {name}"));
+            let _ = this.update(cx, |this, cx| this.vim_say(words, cx));
+        })
+        .detach();
+    }
+
     pub(super) fn go_to_definition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((asked, name)) = self.at_cursor(window, cx) else {
             return;
@@ -811,6 +832,14 @@ fn may_use(notebook: &Path, has_word: impl Fn(&str) -> bool) -> bool {
     };
     code.iter().flat_map(|code| code.lines()).any(includes)
         && code.iter().any(|code| has_word(code))
+}
+
+/// The last block of code in an explanation, on one line.
+fn code_in(words: &str) -> Option<String> {
+    let (_, code) = words.rsplit_once("```cpp\n")?;
+    let lines = code.lines().take_while(|line| !line.starts_with("```"));
+    let lines = lines.map(str::trim).filter(|line| !line.starts_with("//"));
+    Some(lines.collect::<Vec<_>>().join(" ")).filter(|words| !words.is_empty())
 }
 
 fn is_namespace(explained: Hover) -> bool {

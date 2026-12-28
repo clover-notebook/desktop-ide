@@ -358,6 +358,9 @@ impl Workbench {
                     .child(word(language.to_owned()));
             }
         }
+        let vim = self.vim_status(cx);
+        // The line after a colon can be long.
+        let is_asking = vim.as_ref().is_some_and(|status| status.is_asking);
         row()
             .h(u(27.))
             .flex_none()
@@ -367,8 +370,13 @@ impl Workbench {
             .bg(c(look.bar))
             .border_t_1()
             .border_color(c(look.edge))
-            .children(self.render_git_status(cx))
-            .child(problems)
+            .children(
+                vim.as_ref()
+                    .map(|status| self.render_vim_status(status, cx)),
+            )
+            .when(!is_asking, |bar| {
+                bar.children(self.render_git_status(cx)).child(problems)
+            })
             .child(
                 row()
                     .id("compiler")

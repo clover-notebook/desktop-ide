@@ -67,6 +67,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(DuplicateLine),
                 Some(MoveLineUp),
                 Some(MoveLineDown),
+                None,
+                Some(ToggleVim),
             ],
         ),
         menu(
@@ -335,10 +337,7 @@ impl Workbench {
             }
             Command::ToggleComment => {
                 if let Some(document) = self.active_document() {
-                    let sign = match document.read(cx).language {
-                        "cmake" | "make" | "bash" | "python" | "yaml" | "toml" => "#",
-                        _ => "//",
-                    };
+                    let sign = document.read(cx).comment_sign();
                     self.edit(window, cx, |text, at| {
                         Some(edits::toggle_comment(text, at, sign))
                     });
@@ -390,6 +389,7 @@ impl Workbench {
             Command::TerminalWindow => self.move_terminals(window, cx),
             Command::SplitEditor => self.split(window, cx),
             Command::ToggleWrap => change(cx, |values| values.editor.wrap ^= true),
+            Command::ToggleVim => change(cx, |values| values.editor.vim ^= true),
             Command::ToggleMinimap => change(cx, |values| values.editor.minimap ^= true),
             Command::ZoomIn | Command::ZoomOut | Command::ZoomReset => {
                 let steps = match command {
@@ -440,7 +440,7 @@ impl Workbench {
                     self.activate(self.pane, (pane.active + step) % count, window, cx);
                 }
             }
-            Command::NextProblem => self.next_problem(window, cx),
+            Command::NextProblem => self.next_problem(false, window, cx),
 
             Command::Run => self.run(Goal::Run, window, cx),
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
@@ -538,7 +538,12 @@ impl Workbench {
     }
 
     /// Undo and the like belong to the field with the keyboard, or to the file.
-    fn pass_to_editor(&self, action: Box<dyn Action>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn pass_to_editor(
+        &self,
+        action: Box<dyn Action>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !window.has_focused_input(cx) {
             self.focus_editor(window, cx);
         }

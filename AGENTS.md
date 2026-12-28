@@ -47,6 +47,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/cells`     | Notebooks: their file, one program made of the cells, running it and what it needs for that   |
 | `crates/markdown`  | Formulas and diagrams of Markdown texts, drawn as SVG pictures                                |
 | `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
+| `crates/vim`       | What each key of Vim does with a text, without an editor                                      |
 | `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line        |
 | `crates/git`       | Runs the Git of the computer: what changed, commits, branches, servers                        |
 | `crates/github`    | Talks to GitHub: signing in, the account, repositories                                        |
@@ -84,6 +85,12 @@ scripts/safe-box.sh target/release/clover-box safe-box
 ```
 
 **How the app understands code:** clangd does the thinking, as a program of its own. `crates/language` speaks its protocol and writes the list of files and options in the cache folder, never in the project. `app/src/code.rs` keeps clangd in step with the editors, answers their questions and starts it again after a crash. clangd reads closed files only once, so the app also opens those there that changed on the disk. `app/src/workbench/code.rs` has the commands, such as Rename, and joins its mistakes with those of the last build. `app/src/hints.rs` shows the parameters of a call. clangd also formats: without a `.clang-format` file in the project, `crates/language/src/format.rs` shows it the text under a name in the cache folder, beside our own style. The options of a project only count once its folder is trusted.
+
+**How the keys of Vim work:** `crates/vim` gets a key, the text and the selection, and answers with changes, a cursor and at most one wish for the window, such as saving. `app/src/vim.rs` gives it each key before the shortcuts, applies the answer and draws the cursor, and `workbench/vim.rs` fulfils the wishes. Letters with Ctrl that the app needs stay with it (`LEFT_TO_APP`). While letters are commands, `vim.rs` also takes the place of the editor for composed ones, such as `^` on a French keyboard. The tests compare with what the real Vim did (`tests/cases.json`). With Vim installed, this compares thousands of new random commands. One to four in a hundred differ, mostly where Vim itself is odd:
+
+```sh
+cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
+```
 
 **How formulas and diagrams in notes work:** the toolkit reads Markdown and asks `markdown.rs` in the app about formulas and blocks of code. `crates/markdown` decides what is a formula, by the rules of GitHub that the web IDE follows too, and draws it with RaTeX, and Mermaid diagrams with Merman, in the colors of the window. Both give an SVG picture, which the app turns into pixels in the background for the exact size on the screen. A text can be anyone's, so keep the limits there.
 

@@ -312,6 +312,14 @@ impl Document {
             .into_owned()
     }
 
+    /// What starts a comment.
+    pub fn comment_sign(&self) -> &'static str {
+        match self.language {
+            "cmake" | "make" | "bash" | "python" | "yaml" | "toml" => "#",
+            _ => "//",
+        }
+    }
+
     pub fn editor(&self) -> Option<&Entity<EditorState>> {
         match &self.content {
             Content::Text(editor) => Some(editor),

@@ -15,6 +15,7 @@ The base has to be excellent, because everything stands on it.
 | Installers for Windows, macOS and Linux. All are made and tried on GitHub, but none is published                            | N     | in part |
 | Says when a new version is out, and opens its page                                                                          | V C   | done    |
 | Editor: very long files, many cursors, folding, bracket pairs, indentation, find and replace with patterns                  | W V C | done    |
+| Vim keys, off at first: modes, motions, registers, macros and the line after a colon, in files and cells                    | V C   | done    |
 | Block selection                                                                                                             | V C   | open    |
 | Colors for C, C++, CMake, Make, JSON, Markdown and other common files                                                       | W V   | done    |
 | Tabs, side-by-side editors, breadcrumbs, minimap (notebooks too), focus view, zoom, back and forward, from source to header | W V C | done    |

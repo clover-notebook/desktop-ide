@@ -15,6 +15,7 @@ use super::{Cell, Drawings, NotebookView};
 use crate::look::{Look, c, look, u};
 use crate::markdown;
 use crate::preferences::settings;
+use crate::vim;
 use crate::widgets::{column, hint, hint_of, icon, icon_button, row, text};
 
 /// Longer output scrolls in its place, so that the next cell stays near.
@@ -258,9 +259,11 @@ impl NotebookView {
         } else {
             let editor = self.make_editor(index, window, cx);
             let name = format!("Cell {}", index + 1);
-            self.render_editor(&editor, usize::MAX, window, cx)
+            let view = self
+                .render_editor(&editor, usize::MAX, window, cx)
                 .aria_label(name)
-                .into_any_element()
+                .into_any_element();
+            vim::around(view, &editor, cx)
         };
         let is_plain = is_rendered && !is_active;
         let label = (self.cells[index].kind == Kind::Declarations && !is_folded).then(|| {
@@ -773,12 +776,25 @@ impl NotebookView {
 
     /// At the edge of a cell, the arrow keys go on to the next one.
     fn on_arrow(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.leave_at_edge(down, window, cx) {
+            cx.stop_propagation();
+        }
+    }
+
+    /// To the next cell, if the cursor is on the last line of this one. Says whether it
+    /// did.
+    pub fn leave_at_edge(
+        &mut self,
+        down: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(editor) = self.editor(cx) else {
-            return;
+            return false;
         };
         let read = editor.read(cx);
         if !read.focus_handle(cx).is_focused(window) || read.selections().len() > 1 {
-            return;
+            return false;
         }
         let map = read.display_map();
         let row = map.offset_to_display_row(read.cursor(), false);
@@ -787,9 +803,7 @@ impl NotebookView {
         } else {
             row == 0
         };
-        if is_edge && self.step_out(down, window, cx) {
-            cx.stop_propagation();
-        }
+        is_edge && self.step_out(down, window, cx)
     }
 
     /// Keys while a page of Markdown is chosen, which has no cursor.

@@ -17,6 +17,7 @@ use crate::line_authors;
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
+use crate::vim;
 use crate::widgets::{carried, column, command_button, file_icon, icon, icon_button, row, text};
 
 /// A tab that is being moved.
@@ -330,6 +331,7 @@ impl Workbench {
                 };
                 let view = view.into_any_element();
                 let view = debug_marks::around(view, document, &self.debugger, options, cx);
+                let view = vim::around(view, editor, cx);
                 let view = match self.changes.get(&document.entity_id()) {
                     Some(marks) => change_marks::around(view, marks),
                     None => view,

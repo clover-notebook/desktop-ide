@@ -21,6 +21,7 @@ clover-project = { path = "crates/project" }
 clover-run = { path = "crates/run" }
 clover-settings = { path = "crates/settings" }
 clover-toolchain = { path = "crates/toolchain" }
+clover-vim = { path = "crates/vim" }
 clover-wire = { path = "crates/wire" }
 clover-web = { path = "crates/web" }
 clover-workspace = { path = "crates/workspace" }

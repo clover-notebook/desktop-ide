@@ -880,7 +880,12 @@ impl Workbench {
         }
     }
 
-    pub(super) fn next_problem(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn next_problem(
+        &mut self,
+        is_back: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let here = self.place(cx);
         let mut places: Vec<_> = self
             .runner
@@ -891,11 +896,22 @@ impl Workbench {
         places.sort_by_key(|problem| (problem.file.clone(), problem.line, problem.column));
         let next = here.and_then(|here| {
             let here = (here.path, here.line, here.column);
-            places
-                .iter()
-                .find(|problem| (problem.file.clone(), problem.line, problem.column) > here)
+            let at = |problem: &&&Diagnostic| {
+                let place = (problem.file.clone(), problem.line, problem.column);
+                if is_back { place < here } else { place > here }
+            };
+            if is_back {
+                places.iter().rfind(at)
+            } else {
+                places.iter().find(at)
+            }
         });
-        let Some(problem) = next.or(places.first()).map(|&problem| problem.clone()) else {
+        let first = if is_back {
+            places.last()
+        } else {
+            places.first()
+        };
+        let Some(problem) = next.or(first).map(|&problem| problem.clone()) else {
             return tell("No problems. Build or run to look for some.", window, cx);
         };
         self.open_problem(&problem, window, cx);

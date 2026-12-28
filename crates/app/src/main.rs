@@ -51,6 +51,7 @@ mod sound;
 mod start_page;
 mod terminal_view;
 mod updates;
+mod vim;
 mod widgets;
 mod workbench;
 
