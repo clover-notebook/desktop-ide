@@ -125,6 +125,10 @@ What CMake makes stays in the app's own cache folder, never in the project. Read
 
 ![A CMake project, stopped at a breakpoint, with its programs and presets](../pictures/cmake.webp)
 
+While you write a CMake file, the app suggests commands, their words, variables, modules, and the targets and files of the project. Pointing at a word explains it, in the words of the CMake that builds the project. `F12` goes to where a target, function or variable comes from, or opens the file.
+
+![Suggestions in a CMake file](../pictures/cmake-help.webp)
+
 If CMake isn't on the computer, one button gets it, and then the program runs.
 
 ![The question whether to download CMake](../pictures/get-cmake.webp)

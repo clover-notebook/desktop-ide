@@ -1,6 +1,7 @@
 //! What the app knows about the code that is open. It starts clangd, keeps it in step
 //! with the editors and passes their questions on.
 
+pub mod build_files;
 mod cells;
 
 use std::cell::Cell;
@@ -420,6 +421,9 @@ impl Code {
         let is_code = matches!(document.read(cx).language, "c" | "cpp");
         if let Some(editor) = document.read(cx).editor().cloned() {
             self.help(&editor, document, None, is_code, cx);
+            if document.read(cx).language == "cmake" {
+                self.help_with_build(&editor, document, cx);
+            }
         }
         let is_code = is_code || sheet.is_some();
         let place = match &sheet {
@@ -498,29 +502,36 @@ impl Code {
             lsp.completion_provider = helper.clone().map(|helper| helper as _);
             lsp.hover_provider = helper.clone().map(|helper| helper as _);
             lsp.definition_provider = helper.clone().map(|helper| helper as _);
-            lsp.show_document = helper.clone().map(|helper| {
-                let code = helper.code.clone();
-                Rc::new(
-                    move |shown: &ShowDocumentParams, _: &mut Window, cx: &mut App| {
-                        let Some(path) = clangd::path(&shown.uri) else {
-                            return false;
-                        };
-                        let range = shown.selection.unwrap_or_default();
-                        code.update(cx, |_, cx| cx.emit(CodeEvent::Show(path, range)))
-                            .is_ok()
-                    },
-                ) as _
-            });
+            lsp.show_document = helper
+                .as_ref()
+                .map(|helper| Rc::new(shows(helper.code.clone())) as _);
             lsp.code_action_providers = helper.into_iter().map(|helper| helper as _).collect();
             lsp.completion_menu.max_width = px(560.);
             // clangd also finds a name by its middle or by some of its letters.
+            lsp.set_completion_highlighter(Rc::new(highlight));
+        });
+    }
+
+    /// The same for a CMake file, which clangd doesn't know.
+    fn help_with_build(
+        &self,
+        editor: &Entity<EditorState>,
+        document: &Entity<Document>,
+        cx: &mut Context<Self>,
+    ) {
+        let helper = Rc::new(build_files::BuildHelper {
+            code: cx.weak_entity(),
+            document: document.downgrade(),
+        });
+        editor.update(cx, |editor, _| {
+            let lsp = editor.lsp_mut();
+            lsp.completion_provider = Some(helper.clone());
+            lsp.hover_provider = Some(helper.clone());
+            lsp.show_document = Some(Rc::new(shows(helper.code.clone())));
+            lsp.definition_provider = Some(helper);
+            // Only the last part of ${NAME or src/name is in the list.
             lsp.set_completion_highlighter(Rc::new(|query, item| {
-                let whole = highlight_contains(query, item);
-                if whole.is_empty() {
-                    highlight_characters(query, item)
-                } else {
-                    whole
-                }
+                highlight(query.rsplit(['{', '/']).next().unwrap_or_default(), item)
             }));
         });
     }
@@ -868,6 +879,28 @@ fn sheet(path: &Path, view: &NotebookView, now: Option<(u64, &Rope)>, cx: &App) 
         notebook: path.to_owned(),
         is_cpp: view.is_cpp(),
         reading: Arc::new(view.reading(now, cx)),
+    }
+}
+
+/// The letters of a suggestion that someone typed.
+fn highlight(query: &str, item: &CompletionItem) -> Vec<Range<usize>> {
+    let whole = highlight_contains(query, item);
+    if whole.is_empty() {
+        highlight_characters(query, item)
+    } else {
+        whole
+    }
+}
+
+/// Opens the place that a click with Ctrl asks for.
+fn shows(code: WeakEntity<Code>) -> impl Fn(&ShowDocumentParams, &mut Window, &mut App) -> bool {
+    move |shown, _, cx| {
+        let Some(path) = clangd::path(&shown.uri) else {
+            return false;
+        };
+        let range = shown.selection.unwrap_or_default();
+        code.update(cx, |_, cx| cx.emit(CodeEvent::Show(path, range)))
+            .is_ok()
     }
 }
 

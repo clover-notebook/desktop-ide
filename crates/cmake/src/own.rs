@@ -303,6 +303,7 @@ fn make_runnable(_: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::help::{Help, Kind};
     use crate::tools;
     use crate::unzip::tests::zip;
 
@@ -363,5 +364,13 @@ mod tests {
         assert_eq!(found.version, packages[0].version);
         assert!(found.can_build());
         assert!(missing(Some(&found)).is_empty());
+        let help = Help::read(&found);
+        let explained = help.explain(Kind::Command, "add_executable", None).unwrap();
+        assert!(explained.contains("<name>") && explained.contains("executable to the project"));
+        assert!(
+            help.names(Kind::Variable)
+                .contains(&"CMAKE_CXX_FLAGS".to_owned())
+        );
+        assert!(!explained.contains(":ref:"), "{explained}");
     }
 }

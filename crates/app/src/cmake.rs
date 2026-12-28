@@ -325,7 +325,7 @@ pub fn shelf() -> PathBuf {
     places::cache().join("tools")
 }
 
-fn find_tools() -> Option<Tools> {
+pub fn find_tools() -> Option<Tools> {
     tools::find(&own::folders(&shelf()))
 }
 

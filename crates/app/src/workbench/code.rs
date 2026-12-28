@@ -23,6 +23,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, ask_words, failed, tell};
+use crate::code::build_files::Question;
 use crate::code::{Asked, Code, CodeEvent, Setup, Status, ask_definition, definitions};
 use crate::document::{Document, language_name, replace_text, tabs};
 use crate::look::{c, look, u};
@@ -307,6 +308,25 @@ impl Workbench {
     }
 
     pub(super) fn go_to_definition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(question) = self.about_build(cx) {
+            let answer = cx
+                .background_executor()
+                .spawn(async move { question.definition() });
+            cx.spawn_in(window, async move |this, cx| {
+                let place = answer.await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    let place = place.and_then(|place| {
+                        Some((clangd::path(&place.target_uri)?, place.target_range.start))
+                    });
+                    match place {
+                        Some((path, start)) => this.show_place(&path, start, window, cx),
+                        None => tell("This comes from nowhere in this project.", window, cx),
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
         let Some((asked, name)) = self.at_cursor(window, cx) else {
             return;
         };
@@ -332,6 +352,16 @@ impl Workbench {
             });
         })
         .detach();
+    }
+
+    /// The cursor in a CMake file, which clangd doesn't know.
+    fn about_build(&self, cx: &App) -> Option<Question> {
+        let document = self.active_document()?.read(cx);
+        let editor = document.editor()?.read(cx);
+        (document.language == "cmake").then(|| {
+            let code = self.code.read(cx);
+            Question::new(code, document.path.clone(), editor.text(), editor.cursor())
+        })
     }
 
     pub(super) fn find_uses(&mut self, window: &mut Window, cx: &mut Context<Self>) {
