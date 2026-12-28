@@ -89,6 +89,18 @@ It also works for all tests at once, which shows what no test looks at, for the 
 
 ![The outline of a header](../pictures/outline.webp)
 
+## Hierarchies
+
+Three commands of the **Go** menu show how the parts of a project belong together, as a tree in the lower panel:
+
+- **Call hierarchy** (Ctrl Alt H) shows who calls the function at the cursor, or what it calls. In a notebook, the callers are its cells.
+- **Type hierarchy** shows what a class comes from, or what comes from it.
+- **Include hierarchy** shows which files include the open one, or what it includes.
+
+Each line opens further, for as long as there is more to show. A function that calls itself, also through others, is marked with "again". A click goes to the place.
+
+![Who calls a function](../pictures/hierarchy.webp)
+
 ## Profiler
 
 **Build > Run with the profiler** shows where a program spends its time. The picture in the panel has each function below the one that called it, and the wider it is, the more time it took. A click goes nearer to a function and a double-click opens its code. The list beside it has the time of each function alone and with everything that it called, and in the code, each line that matters shows its share.

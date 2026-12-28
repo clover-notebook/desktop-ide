@@ -6,6 +6,7 @@ pub mod clangd;
 pub mod convert;
 pub mod database;
 pub mod format;
+pub mod hierarchy;
 pub mod outline;
 pub mod server;
 

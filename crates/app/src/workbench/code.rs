@@ -251,7 +251,7 @@ impl Workbench {
     }
 
     /// The question about the name at the cursor, or a message why there is none.
-    fn at_cursor(
+    pub(super) fn at_cursor(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,

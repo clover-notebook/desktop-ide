@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use clover_language::advice::{self, Rules, Topic};
 use clover_language::format::{Style, stand_in};
+use clover_language::hierarchy::{self, Signs};
 use clover_language::outline::{self, Kind};
 use clover_language::server::{Event, Failure, Server};
 use clover_language::{clangd, convert, database};
@@ -496,4 +497,39 @@ fn lists_the_names_of_a_file_and_of_the_project() {
         assert!(Instant::now() < until, "area was never found");
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+#[test]
+fn knows_what_a_function_calls() {
+    let Some(project) = open() else { return };
+    let capabilities = loop {
+        match project.events.recv_timeout(Duration::from_secs(60)) {
+            Ok(Event::Ready(capabilities)) => break capabilities,
+            Ok(_) => {}
+            Err(_) => panic!("clangd said nothing"),
+        }
+    };
+    let document = || TextDocumentIdentifier::new(project.uri("main.cpp"));
+    let tokens = project
+        .server
+        .request::<request::SemanticTokensFullRequest>(SemanticTokensParams {
+            text_document: document(),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        });
+    let names = project
+        .server
+        .request::<request::DocumentSymbolRequest>(DocumentSymbolParams {
+            text_document: document(),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        });
+    let Some(SemanticTokensResult::Tokens(tokens)) = tokens.wait().unwrap() else {
+        panic!("no tokens");
+    };
+    let names = outline::names(names.wait().unwrap());
+    let body = hierarchy::body(&names, Position::new(3, 4)).unwrap();
+    // The size of a vector is no function of the project.
+    let calls = Signs::of(&capabilities).calls(&tokens, body);
+    assert_eq!(calls, [Position::new(5, 11)]);
 }

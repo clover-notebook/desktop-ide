@@ -123,6 +123,9 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(GoToDefinition),
                 Some(FindReferences),
+                Some(CallHierarchy),
+                Some(TypeHierarchy),
+                Some(IncludeHierarchy),
                 Some(SwitchHeader),
                 Some(NextProblem),
                 None,
@@ -619,6 +622,9 @@ impl Workbench {
             Command::Rename => self.rename(window, cx),
             Command::GoToDefinition => self.go_to_definition(window, cx),
             Command::FindReferences => self.find_uses(window, cx),
+            Command::CallHierarchy => self.show_calls(window, cx),
+            Command::TypeHierarchy => self.show_types(window, cx),
+            Command::IncludeHierarchy => self.show_includes(window, cx),
             Command::ShowParameters => {
                 self.focus_editor(window, cx);
                 if let Some(document) = self.active_document() {

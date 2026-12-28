@@ -127,7 +127,7 @@ impl Workbench {
         self.close_all(window, cx);
         self.folder = Some(path.to_owned());
         (self.files, self.files_read) = (Arc::default(), 0);
-        self.uses = None;
+        self.forget_answers(cx);
         self.set_up_code(cx);
         self.session.opened_folder(path);
         self.explorer.update(cx, |explorer, cx| {
@@ -151,7 +151,7 @@ impl Workbench {
         self.session.folder = None;
         (self.watch, self.watching) = (None, None);
         (self.files, self.files_read) = (Arc::default(), 0);
-        self.uses = None;
+        self.forget_answers(cx);
         self.set_up_code(cx);
         self.explorer
             .update(cx, |explorer, cx| explorer.set_root(None, cx));

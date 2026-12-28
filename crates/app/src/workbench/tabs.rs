@@ -512,6 +512,17 @@ impl Workbench {
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Uses, cx)))
         });
+        let has_hierarchy = !self.hierarchy.read(cx).is_empty();
+        let hierarchy = has_hierarchy.then(|| {
+            let active = self.panel == Some(Panel::Hierarchy);
+            self.panel_tab("hierarchy-tab".into(), active, cx)
+                .child(text(
+                    "Hierarchy",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Hierarchy, cx)))
+        });
         let has_console = !self.debugger.read(cx).console.is_empty();
         let has_console = has_console || self.panel == Some(Panel::Console);
         let console = has_console.then(|| {
@@ -585,6 +596,7 @@ impl Workbench {
                 ))
                 .into_any_element(),
             (Some(Panel::Uses), _) => self.render_uses(cx),
+            (Some(Panel::Hierarchy), _) => self.hierarchy.clone().into_any_element(),
             (Some(Panel::Coverage), _) => self.covered.clone().into_any_element(),
             (Some(Panel::Profiler), _) => self.measured.clone().into_any_element(),
             (Some(Panel::Console), _) => self.debug_console.clone().into_any_element(),
@@ -605,6 +617,7 @@ impl Workbench {
                     .border_color(c(look.edge))
                     .child(problems)
                     .children(uses)
+                    .children(hierarchy)
                     .children(console)
                     .children(coverage)
                     .children(profiler)
@@ -655,6 +668,8 @@ fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
             &[
                 Command::GoToDefinition,
                 Command::FindReferences,
+                Command::CallHierarchy,
+                Command::TypeHierarchy,
                 Command::Rename,
                 Command::ShowFixes,
                 Command::Format,

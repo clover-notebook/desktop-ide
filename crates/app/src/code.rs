@@ -3,6 +3,7 @@
 
 pub mod build_files;
 mod cells;
+pub mod hierarchy;
 mod survey;
 
 use std::cell::Cell;
@@ -16,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use clover_debug::expression;
 use clover_language::format::{self, Style};
+use clover_language::hierarchy::Signs;
 use clover_language::lsp_types::{self, *};
 use clover_language::server::{Answer, Event, Server};
 use clover_language::{advice, clangd, convert, database, outline};
@@ -179,6 +181,7 @@ pub struct Code {
     server: Option<Rc<Server>>,
     open: HashMap<PathBuf, Open>,
     kept: HashMap<PathBuf, Kept>,
+    signs: Signs,
     survey: Option<survey::Running>,
     /// Files to check once clangd is there.
     to_check: Vec<PathBuf>,
@@ -205,6 +208,7 @@ impl Code {
             server: None,
             open: HashMap::new(),
             kept: HashMap::new(),
+            signs: Signs::default(),
             survey: None,
             to_check: Vec::new(),
             checked: HashMap::new(),
@@ -369,7 +373,7 @@ impl Code {
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
-            Event::Ready(_) => {}
+            Event::Ready(capabilities) => self.signs = Signs::of(&capabilities),
             Event::Diagnostics(found) => self.on_mistakes(found, cx),
             Event::Progress(progress) => {
                 let ProgressParamsValue::WorkDone(progress) = progress.value;
@@ -1313,13 +1317,18 @@ pub fn definitions(answer: Option<GotoDefinitionResponse>, sheets: &Sheets) -> V
 }
 
 pub fn ask_definition(asked: &Asked) -> Answer<Option<GotoDefinitionResponse>> {
-    asked
-        .server
-        .request::<request::GotoDefinition>(GotoDefinitionParams {
-            text_document_position_params: asked.place(),
-            work_done_progress_params: Default::default(),
-            partial_result_params: Default::default(),
-        })
+    ask_definition_at(&asked.server, asked.place())
+}
+
+fn ask_definition_at(
+    server: &Server,
+    place: TextDocumentPositionParams,
+) -> Answer<Option<GotoDefinitionResponse>> {
+    server.request::<request::GotoDefinition>(GotoDefinitionParams {
+        text_document_position_params: place,
+        work_done_progress_params: Default::default(),
+        partial_result_params: Default::default(),
+    })
 }
 
 impl DefinitionProvider for Helper {

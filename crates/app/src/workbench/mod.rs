@@ -14,6 +14,7 @@ mod export;
 mod files;
 mod git;
 mod github;
+mod hierarchy;
 mod history;
 mod libraries;
 mod new_code;
@@ -59,6 +60,7 @@ use crate::git::Git;
 use crate::git_panel::GitPanel;
 use crate::github::GitHub;
 use crate::github_panel::GitHubPanel;
+use crate::hierarchy::Hierarchy;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
 use crate::libraries::{Libraries, OwnChanged};
@@ -149,6 +151,8 @@ enum Panel {
     Problems,
     /// Where a name is used.
     Uses,
+    /// Who calls it, or what a type or file comes from.
+    Hierarchy,
     /// What the debugger says.
     Console,
     /// Which lines a program reached.
@@ -230,6 +234,7 @@ pub struct Workbench {
     changes: HashMap<EntityId, Entity<ChangeMarks>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
     uses: Option<code::Uses>,
+    hierarchy: Entity<Hierarchy>,
     closed: Vec<PathBuf>,
     back: Vec<Place>,
     forward: Vec<Place>,
@@ -244,6 +249,7 @@ impl Workbench {
         let git_panel = cx.new(|cx| GitPanel::new(git.clone(), window, cx));
         let explorer = cx.new(|cx| Explorer::new(git.clone(), cx));
         let search = cx.new(|cx| SearchPanel::new(window, cx));
+        let hierarchy = cx.new(|_| Hierarchy::default());
         let outline = cx.new(|cx| OutlinePanel::new(window, cx));
         let history = cx.new(|_| HistoryPanel::default());
         let tests = cx.new(|_| TestsPanel::default());
@@ -297,6 +303,7 @@ impl Workbench {
             cx.subscribe_in(&search, window, Self::on_search),
             cx.subscribe_in(&history, window, Self::on_history),
             cx.subscribe_in(&tests, window, Self::on_tests),
+            cx.subscribe_in(&hierarchy, window, Self::on_hierarchy),
             cx.subscribe_in(&outline, window, Self::on_outline),
             cx.observe_self(|this, cx| {
                 this.follow_tests(cx);
@@ -369,6 +376,7 @@ impl Workbench {
             explorer,
             search,
             outline,
+            hierarchy,
             outlined: Default::default(),
             history,
             tests,

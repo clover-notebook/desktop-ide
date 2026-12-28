@@ -1,5 +1,6 @@
 //! Keeps `#include` lines right when files or folders move.
 
+use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 
@@ -88,6 +89,75 @@ impl Move {
 /// The names in the `#include` lines of a text.
 pub fn included(source: &str) -> impl Iterator<Item = &str> {
     names(source).into_iter().map(|name| &source[name])
+}
+
+/// One `#include` line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Included {
+    /// As it is written, without its quotes.
+    pub name: String,
+    /// From 0.
+    pub line: u32,
+    /// Nothing for those of the system and of libraries.
+    pub path: Option<PathBuf>,
+}
+
+/// Which files of a project include which others.
+#[derive(Debug, Default)]
+pub struct Graph(BTreeMap<PathBuf, Vec<Included>>);
+
+impl Graph {
+    /// `texts` are all files of the project with code. Cells count as files inside of
+    /// their notebook, whose name `is_notebook` knows.
+    pub fn new(
+        texts: &[(PathBuf, String)],
+        include_folders: &[PathBuf],
+        is_notebook: impl Fn(&Path) -> bool,
+    ) -> Self {
+        let known: HashSet<&Path> = texts.iter().map(|(path, _)| path.as_path()).collect();
+        let find = |file: &Path, name: &str, is_own: bool| {
+            let mut here = file.parent();
+            if here.is_some_and(&is_notebook) {
+                here = here.and_then(Path::parent);
+            }
+            let places = folders(here.filter(|_| is_own), include_folders);
+            let mut places = places.iter().map(|folder| tidy(&folder.join(name)));
+            if let Some(path) = places.find(|path| known.contains(path.as_path())) {
+                return Some(path);
+            }
+            // The build can have more folders than we know. One file can't be wrong.
+            let end = Path::new(name);
+            let mut others = known.iter().filter(|path| path.ends_with(end));
+            let only = others.next().filter(|_| others.next().is_none())?;
+            Some(only.to_path_buf())
+        };
+        let read = |(file, source): &(PathBuf, String)| {
+            let lines = source.lines().zip(0..);
+            let included = lines.filter_map(|(text, line)| {
+                let name = name_in(text)?;
+                let is_own = text[..name.start].ends_with('"');
+                let name = text[name].to_owned();
+                let path = find(file, &name, is_own);
+                Some(Included { name, line, path })
+            });
+            (file.clone(), included.collect())
+        };
+        Self(texts.iter().map(read).collect())
+    }
+
+    pub fn of(&self, file: &Path) -> &[Included] {
+        self.0.get(file).map_or(&[], Vec::as_slice)
+    }
+
+    /// The files that include this one, with the lines from 0.
+    pub fn who_includes(&self, file: &Path) -> Vec<(&Path, u32)> {
+        let lines = self.0.iter().filter_map(|(other, included)| {
+            let mut included = included.iter();
+            let found = included.find(|included| included.path.as_deref() == Some(file))?;
+            Some((other.as_path(), found.line))
+        });
+        lines.collect()
+    }
 }
 
 /// Where a new `#include` line goes: after the others, or at the start. `None` if the
@@ -196,6 +266,47 @@ pub fn relative(folder: &Path, file: &Path) -> Option<String> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn knows_which_files_include_each_other() {
+        let file = |name: &str, text: &str| (Path::new("/p").join(name), text.to_owned());
+        let texts = [
+            file(
+                "src/main.c",
+                "#include <stdio.h>\n#include \"../lib/boat.h\"\n",
+            ),
+            file("src/boat.c", "\n#include <boat.h>\n#include \"twice.h\"\n"),
+            file("lib/boat.h", "#include \"wind.h\"\n"),
+            file("lib/wind.h", ""),
+            file("a/twice.h", ""),
+            file("b/twice.h", ""),
+            file("notes.ccnb/cell-1.c", "#include \"lib/wind.h\"\n"),
+        ];
+        let is_notebook = |path: &Path| path.extension().is_some_and(|end| end == "ccnb");
+        let graph = Graph::new(&texts, &[], is_notebook);
+        let path = |name: &str| Path::new("/p").join(name);
+        let of: Vec<_> = graph
+            .of(&path("src/main.c"))
+            .iter()
+            .map(|it| (it.name.as_str(), it.line, it.path.clone()))
+            .collect();
+        let expected = [
+            ("stdio.h", 0, None),
+            ("../lib/boat.h", 1, Some(path("lib/boat.h"))),
+        ];
+        assert_eq!(of, expected);
+        let into = |name: &str| graph.who_includes(&path(name)).len();
+        // Two files have this name, and nobody knows which one is meant.
+        assert_eq!(
+            [into("lib/boat.h"), into("lib/wind.h"), into("a/twice.h")],
+            [2, 2, 0]
+        );
+        let main = path("src/main.c");
+        assert_eq!(
+            graph.who_includes(&path("lib/boat.h"))[1],
+            (main.as_path(), 1)
+        );
+    }
 
     #[test]
     fn names_a_header_the_shortest_way() {
