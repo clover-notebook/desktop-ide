@@ -20,6 +20,7 @@ clover-page.workspace = true
 clover-project.workspace = true
 clover-run.workspace = true
 clover-settings.workspace = true
+clover-templates.workspace = true
 clover-toolchain.workspace = true
 clover-vim.workspace = true
 clover-workspace.workspace = true

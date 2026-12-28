@@ -14,6 +14,7 @@ mod git;
 mod github;
 mod history;
 mod libraries;
+mod new_project;
 mod notebook;
 mod page;
 mod problems;

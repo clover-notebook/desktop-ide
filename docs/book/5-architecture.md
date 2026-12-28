@@ -42,7 +42,8 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `toolchain` | The included compiler, other compilers, options, building                                          | 0.1   |
 | `run`       | Starting programs, terminal, who blocked a program                                                 | 0.1   |
 | `safe-box`  | The program that compiles and runs WebAssembly where Windows blocks new programs                   | 0.1   |
-| `project`   | `clover-project.json`: the programs of a project and how they are built. Later templates           | 0.1   |
+| `project`   | `clover-project.json`: the programs of a project and how they are built                            | 0.1   |
+| `templates` | The files that a new project starts with                                                           | 0.1   |
 | `cmake`     | Runs CMake: what a project builds, its presets, mistakes and builds                                | 0.1   |
 | `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1   |
 | `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1   |

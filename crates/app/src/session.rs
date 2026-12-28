@@ -15,6 +15,28 @@ use crate::updates::Version;
 
 const RECENT: usize = 12;
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Habits {
+    pub is_cpp: bool,
+    pub has_example: bool,
+    pub has_tests: bool,
+    pub has_git: bool,
+    pub uses_cmake: bool,
+}
+
+impl Default for Habits {
+    fn default() -> Self {
+        Self {
+            is_cpp: false,
+            has_example: true,
+            has_tests: true,
+            has_git: true,
+            uses_cmake: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Session {
@@ -47,8 +69,10 @@ pub struct Session {
     pub github: Option<Account>,
     /// Folders on this computer, by the full name of their repository on GitHub.
     pub copies: BTreeMap<String, PathBuf>,
-    /// Where the last repository was downloaded to.
+    /// Where the last repository was downloaded to, or a new project made.
     pub copies_folder: Option<PathBuf>,
+    /// What people chose for their last new project.
+    pub new_project: Habits,
     pub sidebar_width: Option<f32>,
     pub panel_height: Option<f32>,
     /// The width and the height of the window of the terminals.

@@ -108,7 +108,7 @@ pub fn new(
     });
 }
 
-fn buttons(
+pub fn buttons(
     words: &'static str,
     act: impl Fn(&mut Window, &mut App) -> bool + 'static,
     cx: &App,
@@ -130,7 +130,7 @@ fn buttons(
         )
 }
 
-fn part(words: &'static str, field: impl IntoElement, cx: &App) -> Div {
+pub fn part(words: &'static str, field: impl IntoElement, cx: &App) -> Div {
     column()
         .gap(u(5.))
         .child(text(words, 12.5, look(cx).soft))
@@ -218,22 +218,35 @@ impl PlaceForm {
         cx.notify();
         self.problem.is_none().then_some(folder)
     }
+}
 
-    fn browse(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        let answer = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: None,
-        });
-        cx.spawn_in(window, async move |this, cx| {
+/// Lets someone choose a folder and writes it into a field, with `inside` for what
+/// will be made in it.
+pub fn browse(
+    field: &Entity<InputState>,
+    inside: Option<String>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let answer = cx.prompt_for_paths(PathPromptOptions {
+        files: false,
+        directories: true,
+        multiple: false,
+        prompt: None,
+    });
+    let field = field.clone();
+    window
+        .spawn(cx, async move |cx| {
             let answer = answer.await;
-            let _ = this.update_in(cx, |this, window, cx| match answer {
+            let _ = cx.update(|window, cx| match answer {
                 Ok(Ok(Some(paths))) => {
                     if let Some(parent) = paths.first() {
-                        let folder = parent.join(name).display().to_string();
-                        this.folder
-                            .update(cx, |field, cx| field.set_value(folder, window, cx));
+                        let folder = match inside {
+                            Some(name) => parent.join(name),
+                            None => parent.clone(),
+                        };
+                        let folder = folder.display().to_string();
+                        field.update(cx, |field, cx| field.set_value(folder, window, cx));
                     }
                 }
                 Ok(Err(error)) => no_file_window(&error, window, cx),
@@ -241,11 +254,10 @@ impl PlaceForm {
             });
         })
         .detach();
-    }
 }
 
 /// A folder that isn't empty, or a file.
-fn has_something(place: &Path) -> bool {
+pub fn has_something(place: &Path) -> bool {
     match place.read_dir() {
         Ok(mut inside) => inside.next().is_some(),
         Err(_) => place.exists(),
@@ -283,19 +295,17 @@ pub fn place(
                 is_done
             }
         };
-        let (enter, browsed, name) = (act.clone(), form.clone(), name.clone());
+        let (enter, name) = (act.clone(), name.clone());
         let look = look(cx);
         let read = form.read(cx);
-        let problem = read.problem.clone();
-        let field = row()
-            .gap(u(8.))
-            .child(div().flex_1().child(Input::new(&read.folder)))
-            .child(quiet_button("browse", "folder", "Choose…", cx).on_click(
-                move |_, window, cx| {
-                    let name = name.clone();
-                    browsed.update(cx, |form, cx| form.browse(name, window, cx));
-                },
-            ));
+        let (problem, browsed) = (read.problem.clone(), read.folder.clone());
+        let field =
+            row()
+                .gap(u(8.))
+                .child(div().flex_1().child(Input::new(&read.folder)))
+                .child(quiet_button("browse", "folder", "Choose…", cx).on_click(
+                    move |_, window, cx| browse(&browsed, Some(name.clone()), window, cx),
+                ));
         dialog
             .w(px(560. * zoom(cx)))
             .title(title.clone())

@@ -49,7 +49,7 @@ The first start offers a tour. It lights up one part of the window after the oth
 
 ## New project
 
-Pick what you want to make. The app writes an ordinary CMake project, with tests and Git if you like.
+Pick what you want to make, give it a name and run it. The app gets the libraries of a game or an app with buttons by itself. Tests and a Git repository come with it if you like. With **CMake project**, it is an ordinary one that also opens in CLion, VS Code and Visual Studio.
 
 ![New project window](../pictures/new-project.webp)
 

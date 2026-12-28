@@ -26,8 +26,11 @@ fn filled(
     menu: PopupMenu,
     commands: &[Option<Command>],
     workbench: &Entity<Workbench>,
+    window: &Window,
     cx: &App,
 ) -> PopupMenu {
+    // A long menu only scrolls where the window has no room for it.
+    let menu = menu.max_h(window.viewport_size().height - px(60. * zoom(cx)));
     commands.iter().fold(menu, |menu, command| match command {
         None => menu.separator(),
         Some(command) => menu.item(
@@ -117,7 +120,9 @@ impl Workbench {
                     .label(group.label())
                     .text_size(u(13.))
                     .text_color(c(look.soft))
-                    .dropdown_menu(move |menu, _, cx| filled(menu, &commands, &this, cx))
+                    .dropdown_menu(move |menu, window, cx| {
+                        filled(menu, &commands, &this, window, cx)
+                    })
             }))
             .into_any_element()
     }
@@ -135,8 +140,8 @@ impl Workbench {
             .dropdown_menu(move |mut menu, window, cx| {
                 for (group, commands) in menus() {
                     let this = this.clone();
-                    menu = menu.submenu(group.label(), window, cx, move |menu, _, cx| {
-                        filled(menu, &commands, &this, cx)
+                    menu = menu.submenu(group.label(), window, cx, move |menu, window, cx| {
+                        filled(menu, &commands, &this, window, cx)
                     });
                 }
                 menu

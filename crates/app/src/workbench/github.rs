@@ -11,7 +11,7 @@ use super::{Side, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::github::{GitHub, GitHubEvent, State};
 use crate::github_panel::{GitHubPanel, GitHubPanelEvent};
-use crate::{places, repository_form};
+use crate::repository_form;
 
 impl Workbench {
     pub(super) fn on_github(
@@ -89,8 +89,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let usual = || places::home().join("Clover Notebook");
-        let parent = self.session.copies_folder.clone().unwrap_or_else(usual);
+        let parent = self.projects_folder();
         let (this, repository) = (cx.entity(), repository.clone());
         repository_form::place(
             &repository.name.clone(),

@@ -63,6 +63,7 @@ commands! {
     NewFile "file.new" File "New file" ["mod-n", "mod-n", "mod-n"];
     NewNotebook "file.new-notebook" File "New C notebook" ["", "", ""];
     NewCppNotebook "file.new-cpp-notebook" File "New C++ notebook" ["", "", ""];
+    NewProject "file.new-project" File "New project…" ["", "", ""];
     ExportPage "file.export-page" File "Export as a web page…" ["", "", ""];
     Print "file.print" File "Print or save as PDF…" ["", "", ""];
     NewFolder "file.new-folder" File "New folder" ["mod-shift-n", "", ""];

@@ -1355,6 +1355,7 @@ dependencies = [
  "clover-project",
  "clover-run",
  "clover-settings",
+ "clover-templates",
  "clover-toolchain",
  "clover-vim",
  "clover-workspace",
@@ -1410,6 +1411,20 @@ dependencies = [
  "clover-toolchain",
  "clover-workspace",
  "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "clover-templates"
+version = "0.1.0"
+dependencies = [
+ "clover-cells",
+ "clover-cmake",
+ "clover-libraries",
+ "clover-project",
+ "clover-toolchain",
+ "clover-workspace",
  "serde_json",
  "tempfile",
 ]

@@ -33,6 +33,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(NewNotebook),
                 Some(NewCppNotebook),
                 Some(NewFolder),
+                Some(NewProject),
                 None,
                 Some(OpenFile),
                 Some(OpenFolder),
@@ -279,6 +280,7 @@ impl Workbench {
             Command::NewFile => self.new_program(false, window, cx),
             Command::NewNotebook => self.new_untitled("ccnb", "", window, cx),
             Command::NewCppNotebook => self.new_untitled("cppcnb", "", window, cx),
+            Command::NewProject => self.new_project(window, cx),
             Command::NewFolder if self.folder.is_some() => {
                 self.show_side(Side::Files, cx);
                 self.explorer

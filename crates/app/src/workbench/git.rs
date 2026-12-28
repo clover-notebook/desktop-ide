@@ -578,7 +578,7 @@ impl Workbench {
         failed(format!("{trouble}: {words}"), window, cx);
     }
 
-    fn create_repository(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn create_repository(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // It is new, so nobody else wrote its settings.
         if let Some(folder) = self.folder.clone() {
             self.session.trust(&folder);

@@ -1,0 +1,9 @@
+# What is built from the code
+build/
+out/
+cmake-build-*/
+*.o
+*.obj
+*.exe
+*.pdb
+CMakeUserPresets.json

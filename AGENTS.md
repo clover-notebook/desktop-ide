@@ -58,6 +58,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/wire`      | The form of the messages that clangd and LLDB share                                           |
 | `crates/safe-box`  | The program `clover-box`: compiles and runs WebAssembly where Windows blocks new programs     |
 | `crates/project`   | `clover-project.json`, the same file as in the web IDE                                        |
+| `crates/templates` | The files that a new project starts with                                                      |
 | `crates/cmake`     | Runs CMake: which programs a project has, how each file is compiled, builds, mistakes. Helps to write its files |
 | `crates/settings`  | Settings and their file, themes, the list of commands, shortcuts                              |
 | `crates/app`       | The window, made with GPUI Kit: editor, panels, terminal, start page, settings page           |
@@ -67,6 +68,12 @@ Only `app` knows anything about windows, so every other part can be tested alone
 **How a program is built:** `build.rs` compiles the file to run and reads which names the object file still needs. `outline.rs` finds the source files that could define them without compiling, and only those are compiled and checked. So nobody has to list files, and unrelated broken files don't matter. Compiled files are kept with a record of everything they were made from.
 
 **How a project with several programs works:** `clover-project.json` lists them, with their arguments, input and folder. The menu beside Run (`workbench/programs.rs`) chooses one, and `program_form.rs` changes its options. Without a choice, Run starts the open file. When a file moves, `Project::moved` keeps the list right, `includes.rs` beside it repairs the `#include` lines that would not find it anymore, and `builds.rs` the names in CMake files, Makefiles and `meson.build`. That one never guesses: where a name can mean several files, the person gets a warning instead. A program that reads its input from a file is started through the shell of the system (`crates/run/src/input.rs`).
+
+**How new projects are made:** `crates/templates/files` has the files themselves, with marks such as `@name@`, and `sets.rs` says which kind of project gets which. `cmake.rs` beside it writes the CMakeLists.txt, with the same versions of the libraries that the app builds itself. In the app, `project_form.rs` is the window and `workbench/new_project.rs` makes and opens the project. Tests build every choice without a warning, also in C90 and C++11. Games and apps with buttons need the network:
+
+```sh
+cargo test -p clover-templates -- --ignored
+```
 
 **How CMake projects work:** `crates/cmake` runs the CMake of the computer and asks its file API what the project builds. The folder that CMake fills is always one in our cache, another for each compiler, kind and preset, for the debugger and for checks. The compiler, the build tool and our options go in as environment variables, so that the project and its presets can choose others. Reading a project already runs its code, so nothing starts before its folder is trusted. `app/src/cmake.rs` reads it again when one of its files changes and has the last answer ready at once after a start. `workbench/cmake.rs` decides what CMake builds: a file that belongs to none of its programs is built by the app as always. clangd gets the commands of CMake (`known` in `crates/language/src/database.rs`). A computer without CMake or Ninja gets them from PyPI (`own.rs`), at a fixed version whose archives have to match a fingerprint. Stopping sends Ninja a signal that it passes on, because it starts each compiler in a group of its own. The tests need CMake.
 

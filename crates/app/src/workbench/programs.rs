@@ -67,7 +67,7 @@ impl Workbench {
         }))
     }
 
-    fn choose_to_run(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn choose_to_run(&mut self, name: Option<String>, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
             return;
         };

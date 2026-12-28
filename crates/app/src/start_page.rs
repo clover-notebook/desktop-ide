@@ -230,6 +230,17 @@ impl Render for StartPage {
                     ))
                     .children(mark(Spot::NewFiles, cx)),
             )
+            .child(
+                self.card(
+                    "new-project",
+                    "folder-plus",
+                    "New project",
+                    "Program, game, app with buttons, library or notebook",
+                    green,
+                    cx,
+                )
+                .on_click(command(Command::NewProject)),
+            )
             .child(pair(
                 self.card(
                     "open-folder",
