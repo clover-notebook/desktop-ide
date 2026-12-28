@@ -23,7 +23,7 @@ The first version of the Clover Notebook app for Windows, macOS and Linux. It is
 - **Projects** with CMake, Make or Meson, or with nothing at all: it finds the source files by itself.
 - **Libraries with one button**, such as raylib, SQLite and Dear ImGui, also in CMake projects.
 - **Code as blocks**, which you can drag and change, and **a map** of what calls what. Both follow your text.
-- **Git**, with the history as a graph, changes marked in the code, and conflicts solved side by side.
+- **Git and GitHub**: sign in once, pick a repository from a list, with the history as a graph, changes marked in the code, and conflicts solved side by side.
 - **Help while you write**: completion, rename, new functions from selected code, moving code to other files, advice, spelling in comments, and a search for mistakes on every way through a program.
 - **Printing** with four designs, as a PDF, a web page or pictures.
 - **The same files and settings on several computers**, through a private repository of yours on GitHub.
@@ -33,7 +33,6 @@ If Windows blocks the programs that you make, the **safe box** in the menu besid
 
 ## Not there yet
 
-- Signing in to GitHub in the browser. A key works.
 - The interface is in English only.
 - Updates: the app says when there is a new version, and you install it by hand.
 

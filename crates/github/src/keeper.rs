@@ -63,6 +63,28 @@ impl Keeper {
         Ok(key)
     }
 
+    /// It is time for new keys.
+    pub fn needs_renewal(&self) -> bool {
+        let kept = self.kept();
+        kept.keys
+            .as_ref()
+            .is_some_and(|keys| keys.needs_renewal(now()))
+    }
+
+    /// Takes the keys from the safe if they are newer. Another window of the app may have
+    /// exchanged the old ones, which only works once.
+    pub fn adopt(&self, keys: Keys) -> bool {
+        let mut kept = self.kept();
+        let is_newer = kept.keys.as_ref().is_some_and(|own| keys.is_newer(own));
+        if is_newer {
+            *kept = Kept {
+                keys: Some(keys),
+                are_new: false,
+            };
+        }
+        is_newer
+    }
+
     /// Keys that have to go into the safe of the system.
     pub fn new_keys(&self) -> Option<Keys> {
         let mut kept = self.kept();

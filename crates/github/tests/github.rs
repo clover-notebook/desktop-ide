@@ -5,7 +5,7 @@ use std::net::TcpListener;
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 
-use clover_github::keeper::Keeper;
+use clover_github::keeper::{Keeper, now};
 use clover_github::repositories::{Account, Wish};
 use clover_github::sign_in::{Answer, Keys};
 use clover_github::web::{Key, Problem, Server};
@@ -191,4 +191,28 @@ fn renews_a_key_once() {
     assert!(keeper.new_keys().is_none());
     keeper.put(Some(Keys::own(" mine ")));
     assert_eq!(keeper.key(), Ok(Key::new("mine")));
+}
+
+/// Another window of the app exchanged the keys first.
+#[test]
+fn takes_newer_keys_from_the_safe() {
+    let (server, _asked) = serve(Vec::new());
+    let keeper = Keeper::new(server, "us");
+    let keys = |access: &str, ends: u64| -> Keys {
+        let keys = json!({ "access": access, "refresh": "r", "ends": ends });
+        serde_json::from_value(keys).unwrap()
+    };
+    let later = now() + 28_800;
+    // Whoever signed out stays out.
+    assert!(!keeper.adopt(keys("theirs", later)));
+    assert_eq!(keeper.key(), Err(Problem::Key));
+
+    keeper.put(Some(keys("old", 5)));
+    assert!(keeper.needs_renewal());
+    assert!(!keeper.adopt(keys("older", 4)));
+    assert!(keeper.adopt(keys("theirs", later)));
+    assert!(!keeper.needs_renewal());
+    assert_eq!(keeper.key(), Ok(Key::new("theirs")));
+    // They come from the safe, so nobody has to write them there.
+    assert!(keeper.new_keys().is_none());
 }

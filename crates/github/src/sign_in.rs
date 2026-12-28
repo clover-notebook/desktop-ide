@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::web::{Key, Problem, Server};
 
-/// What GitHub knows the app by. It is no secret. While it is empty, people can only
-/// sign in with a key that they made themselves.
-pub const CLIENT: &str = "";
+/// What GitHub knows the app by: the OAuth app "Clover Notebook for desktop". It is no
+/// secret. If it is empty, people can only sign in with a key that they made themselves.
+pub const CLIENT: &str = "Ov23liHlkNoJZxcdEHDA";
 
 /// Reading and changing repositories, those with workflows too, and seeing the
 /// organizations of the person.
@@ -63,6 +63,12 @@ impl Keys {
     /// It ends within the next minutes and can be replaced.
     pub fn needs_renewal(&self, now: u64) -> bool {
         self.refresh.is_some() && self.ends.is_some_and(|ends| ends < now + 300)
+    }
+
+    /// They work longer than others.
+    pub fn is_newer(&self, others: &Self) -> bool {
+        let end = |keys: &Self| keys.ends.unwrap_or(u64::MAX);
+        end(self) > end(others)
     }
 }
 
