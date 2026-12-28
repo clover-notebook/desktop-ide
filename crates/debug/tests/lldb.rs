@@ -369,6 +369,27 @@ fn pauses_and_ends_a_program_that_never_does() {
     run.wait(|event| matches!(event, Event::Ended));
 }
 
+/// The system tells a program about each new size of its terminal with a signal.
+#[test]
+fn goes_on_when_the_terminal_gets_another_size() {
+    let code = "#include <unistd.h>\nint main(void) {\n    for (int i = 0; i < 20; i++) usleep(50000);\n    return 0;\n}\n";
+    let Some(mut run) = start("main.c", code, &[(4, "")]) else {
+        return;
+    };
+    for lines in [10, 20, 30, 40, 50] {
+        std::thread::sleep(Duration::from_millis(150));
+        let size = Size {
+            lines,
+            ..Size::default()
+        };
+        run.terminal.as_ref().unwrap().resize(size);
+    }
+    let stop = run.stopped();
+    assert_eq!(stop.words(), "Paused at a breakpoint");
+    run.session.stop();
+    run.wait(|event| matches!(event, Event::Ended));
+}
+
 const COUNTS: &str = r#"#include <stdio.h>
 
 int found_before;
