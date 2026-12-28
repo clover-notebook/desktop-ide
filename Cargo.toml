@@ -29,6 +29,7 @@ clover-meson = { path = "crates/meson" }
 clover-markdown = { path = "crates/markdown" }
 clover-pdf = { path = "crates/pdf" }
 clover-page = { path = "crates/page" }
+clover-print = { path = "crates/print" }
 clover-project = { path = "crates/project" }
 clover-run = { path = "crates/run" }
 clover-settings = { path = "crates/settings" }
@@ -52,10 +53,14 @@ cpp_demangle = "0.5"
 embed-resource = "3.0.12"
 encoding_rs = "0.8"
 flate2 = "1"
+fontdb = "0.24"
 gpui-kit = { version = "=1.1.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake", "tree-sitter-markdown", "tree-sitter-bash", "tree-sitter-make", "tree-sitter-python", "tree-sitter-yaml", "tree-sitter-toml"] }
+harfrust = "0.12"
 hayro = "0.10.0"
 image = { version = "0.25", default-features = false }
 jiff = "1.1.1"
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
+kurbo = "0.13"
 lsp-types = "0.97"
 markdown = "1.0.0"
 merman = "0.14.0"
@@ -78,6 +83,7 @@ similar = "2.7"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tar = { version = "0.4.47", default-features = false }
 tempfile = "3"
+ttf-parser = "0.25"
 ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 url = "2"
 windows-registry = "0.101"

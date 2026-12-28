@@ -25,6 +25,7 @@ clover-map.workspace = true
 clover-markdown.workspace = true
 clover-page.workspace = true
 clover-pdf.workspace = true
+clover-print.workspace = true
 clover-project.workspace = true
 clover-run.workspace = true
 clover-settings.workspace = true

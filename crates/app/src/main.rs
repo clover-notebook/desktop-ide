@@ -63,6 +63,7 @@ mod palette;
 mod pdf_page;
 mod places;
 mod preferences;
+mod print_form;
 mod profiler;
 mod program_form;
 mod project_form;

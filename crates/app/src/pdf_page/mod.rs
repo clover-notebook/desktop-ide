@@ -143,7 +143,11 @@ enum Under {
 }
 
 pub struct PdfPage {
+    /// Empty for a preview, which isn't a file.
     path: PathBuf,
+    is_preview: bool,
+    /// How many PDFs a preview was given.
+    shown: usize,
     stamp: Option<Stamp>,
     state: State,
     /// The one that opened the file, to read it again.
@@ -198,12 +202,15 @@ fn read(path: &Path, password: &str) -> Result<(File, Vec<Entry>), State> {
     }
     let bytes = std::fs::read(path);
     let bytes = bytes.map_err(|error| broken(format!("This file can’t be read: {error}")))?;
+    read_bytes(bytes, password)
+}
+
+fn read_bytes(bytes: Vec<u8>, password: &str) -> Result<(File, Vec<Entry>), State> {
+    let broken = |words: &str| State::Broken(words.into());
     let file = File::open(bytes, password).map_err(|problem| match problem {
         Problem::Password => State::Locked(!password.is_empty()),
-        Problem::Protected => {
-            broken("This PDF is protected in a way that the app can’t read.".into())
-        }
-        Problem::Broken => broken("This PDF is damaged and can’t be shown.".into()),
+        Problem::Protected => broken("This PDF is protected in a way that the app can’t read."),
+        Problem::Broken => broken("This PDF is damaged and can’t be shown."),
     })?;
     let contents = file.contents();
     Ok((file, contents))
@@ -211,6 +218,33 @@ fn read(path: &Path, password: &str) -> Result<(File, Vec<Entry>), State> {
 
 impl PdfPage {
     pub fn new(path: &Path, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::empty(path, false, window, cx);
+        this.open(cx);
+        this
+    }
+
+    /// Shows PDFs that were just made, one after the other, with less around them.
+    pub fn preview(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::empty(Path::new(""), true, window, cx)
+    }
+
+    /// The pages of a preview. What was in view stays there.
+    pub fn show(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
+        self.shown += 1;
+        let shown = self.shown;
+        let work = cx.background_spawn(async move { read_bytes(bytes, "") });
+        cx.spawn(async move |this, cx| {
+            let read = work.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.shown == shown {
+                    this.take(read, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn empty(path: &Path, is_preview: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let finder = cx.new(|cx| InputState::new(window, cx).placeholder("Find text"));
         let goer = cx.new(|cx| InputState::new(window, cx).placeholder("Go to page"));
         let unlocker = cx.new(|cx| {
@@ -235,8 +269,10 @@ impl PdfPage {
                 }
             }),
         ];
-        let mut this = Self {
+        let this = Self {
             path: path.to_owned(),
+            is_preview,
+            shown: 0,
             stamp: None,
             state: State::Reading,
             password: String::new(),
@@ -273,7 +309,6 @@ impl PdfPage {
             }
         })
         .detach();
-        this.open(cx);
         this
     }
 
@@ -323,13 +358,17 @@ impl PdfPage {
                     band.scale = 0.;
                 }
                 let is_first = !matches!(self.state, State::Open(_));
-                if is_first {
+                if is_first && !self.is_preview {
                     self.has_contents = !contents.is_empty();
                 }
                 self.contents = Rc::new(contents);
                 let point = self.middle();
                 let (gap, room) = (self.gap(cx), self.scroll.seen().0);
-                let scale = self.layout.scale;
+                // Pages of a preview can have another direction now.
+                let scale = match self.is_preview {
+                    true => self.zoom.scale(&file.sizes, room, gap, self.whole()),
+                    false => self.layout.scale,
+                };
                 self.state = State::Open(Arc::new(file));
                 self.broken.clear();
                 self.words.clear();
@@ -1039,8 +1078,9 @@ impl PdfPage {
                 .child(text(label, 12., look.soft))
         };
         let size = format!("{:.0}%", self.size() * 100.);
+        let is_file = !self.is_preview;
         pages::bar(cx)
-            .when(!self.contents.is_empty(), |bar| {
+            .when(is_file && !self.contents.is_empty(), |bar| {
                 bar.child(
                     icon_button("pdf-contents", "list-tree", "Contents", cx).on_click(cx.listener(
                         |this, _, _, cx| {
@@ -1050,12 +1090,14 @@ impl PdfPage {
                     )),
                 )
             })
-            .child(
-                div()
-                    .w(u(96.))
-                    .flex_none()
-                    .child(Input::new(&self.goer).small()),
-            )
+            .when(is_file, |bar| {
+                bar.child(
+                    div()
+                        .w(u(96.))
+                        .flex_none()
+                        .child(Input::new(&self.goer).small()),
+                )
+            })
             .child(
                 text(
                     format!("{} of {count}", self.seen_page() + 1),
@@ -1092,15 +1134,17 @@ impl PdfPage {
                     .truncate()
                     .text_right(),
             )
-            .child(pages::finder(&self.finder))
-            .child(
-                icon_button("find-before", "arrow-up", "The one before", cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.find_next(true, cx))),
-            )
-            .child(
-                icon_button("find-next", "arrow-down", "The next one", cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.find_next(false, cx))),
-            )
+            .when(is_file, |bar| {
+                bar.child(pages::finder(&self.finder))
+                    .child(
+                        icon_button("find-before", "arrow-up", "The one before", cx)
+                            .on_click(cx.listener(|this, _, _, cx| this.find_next(true, cx))),
+                    )
+                    .child(
+                        icon_button("find-next", "arrow-down", "The next one", cx)
+                            .on_click(cx.listener(|this, _, _, cx| this.find_next(false, cx))),
+                    )
+            })
     }
 
     fn render_contents(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1179,7 +1223,7 @@ impl PdfPage {
 }
 
 /// Draws a part of a page. `None` if the page is broken.
-fn draw(
+pub fn draw(
     file: &File,
     page: usize,
     scale: f64,

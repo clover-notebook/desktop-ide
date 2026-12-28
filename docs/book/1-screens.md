@@ -390,7 +390,13 @@ Only the part on the screen is read, so a file can be larger than the memory. Fi
 
 ## Export and print
 
-A notebook, a Markdown file or code becomes one web page with everything inside, in the colors of the window. "Print or save as PDF" opens a light version in the browser, which asks for a printer or makes a PDF. "Save as a source file" turns a notebook into a C or C++ program that any compiler takes.
+**Code** gets a design of its own: one file, the open tabs, the code of the project or all its files, in four designs and light, dark or black and white. Line numbers, borders, file names, page numbers, a title page and a list of the files can each be turned on or off. The preview is the PDF itself, so it shows exactly what you get. Save writes a PDF, a web page or pictures, and Print hands the pages to your browser, which asks for the printer. The choices stay for the next time.
+
+![Printing the code of a project with a title page](../pictures/print.webp)
+
+![The four designs](../pictures/print-designs.webp)
+
+**A notebook, a Markdown file or code** also becomes one web page with everything inside, in the colors of the window. For notebooks and Markdown, "Print or save as PDF" opens a light version in the browser, and "Print with a design" is there for them too. "Save as a source file" turns a notebook into a C or C++ program that any compiler takes.
 
 ![A notebook as a web page and as a PDF](../pictures/export.webp)
 

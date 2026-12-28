@@ -72,6 +72,7 @@ commands! {
     SaveZip "file.save-zip" File "Save the project as a ZIP file…" ["", "", ""];
     ExportPage "file.export-page" File "Export as a web page…" ["", "", ""];
     Print "file.print" File "Print or save as PDF…" ["", "", ""];
+    PrintDesign "file.print-design" File "Print with a design…" ["", "", ""];
     NewFolder "file.new-folder" File "New folder" ["mod-shift-n", "", ""];
     OpenFile "file.open" File "Open file…" ["mod-o", "mod-o", "mod-o"];
     OpenFolder "file.open-folder" File "Open folder…" ["mod-shift-o", "", "mod-shift-o"];

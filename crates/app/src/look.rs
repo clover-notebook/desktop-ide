@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
+use clover_page::{Style, Styles};
 use clover_settings::Settings;
 use clover_settings::settings::Motion;
 use clover_settings::themes::{Color, Palette};
-use gpui_kit::component::highlighter::{HighlightTheme, HighlightThemeStyle};
-use gpui_kit::component::{Theme, ThemeMode};
+use gpui_kit::component::highlighter::{HighlightTheme, HighlightThemeStyle, SyntaxHighlighter};
+use gpui_kit::component::{Rope, Theme, ThemeMode};
 use gpui_kit::*;
 use serde_json::json;
 
@@ -181,7 +182,6 @@ pub fn apply(settings: &Settings, cx: &mut App) {
     cx.set_global(look);
 }
 
-/// The colors of code, by the names of Tree-sitter.
 /// The colors of code in a theme, also in one that the window doesn't use.
 pub fn highlight(p: &Palette, dark: bool) -> Option<HighlightTheme> {
     let hex = |color: Color| format!("#{:08x}", color.0);
@@ -245,6 +245,24 @@ pub fn highlight(p: &Palette, dark: bool) -> Option<HighlightTheme> {
     });
     theme.style = style;
     Some(theme)
+}
+
+/// The colors of a text of code, which doesn't have to be in an editor.
+pub fn colored(language: &str, text: &str, theme: &HighlightTheme) -> Styles {
+    let mut highlighter = SyntaxHighlighter::new(language);
+    highlighter.update(None, &Rope::from_str(text), None);
+    let styles = highlighter.styles(&(0..text.len()), theme).into_iter();
+    let found = styles.filter_map(|(range, style)| {
+        let style = Style {
+            color: u32::from(Rgba::from(style.color?)) >> 8,
+            is_italic: style.font_style == Some(FontStyle::Italic),
+            is_bold: style
+                .font_weight
+                .is_some_and(|weight| weight >= FontWeight::BOLD),
+        };
+        Some((range, style))
+    });
+    found.collect()
 }
 
 #[cfg(test)]

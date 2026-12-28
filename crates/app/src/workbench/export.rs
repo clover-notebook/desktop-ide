@@ -6,12 +6,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use clover_cells::source;
-use clover_page::{Page, Part, Style, Styles};
+use clover_page::{Page, Part};
 use clover_settings::commands::Command;
 use clover_settings::themes::{self, Palette};
 use clover_workspace::save;
-use gpui_kit::component::Rope;
-use gpui_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
 use gpui_kit::*;
 
 use super::Workbench;
@@ -86,32 +84,15 @@ impl Export {
             prints,
             color: &|language, text| {
                 let theme = theme.as_ref();
-                theme.map_or_else(Vec::new, |theme| color(language, text, theme))
+                theme.map_or_else(Vec::new, |theme| look::colored(language, text, theme))
             },
         };
         page.write(&self.parts)
     }
 }
 
-fn color(language: &str, text: &str, theme: &HighlightTheme) -> Styles {
-    let mut highlighter = SyntaxHighlighter::new(language);
-    highlighter.update(None, &Rope::from_str(text), None);
-    let styles = highlighter.styles(&(0..text.len()), theme).into_iter();
-    let colored = styles.filter_map(|(range, style)| {
-        let style = Style {
-            color: u32::from(Rgba::from(style.color?)) >> 8,
-            is_italic: style.font_style == Some(FontStyle::Italic),
-            is_bold: style
-                .font_weight
-                .is_some_and(|weight| weight >= FontWeight::BOLD),
-        };
-        Some((range, style))
-    });
-    colored.collect()
-}
-
 /// Leaves the page where a browser can open it, and removes those of earlier prints.
-fn write_for_printing(export: &Export) -> Result<PathBuf, String> {
+pub(crate) fn leave_for_browser(title: &str, page: &str) -> Result<PathBuf, String> {
     let folder = places::cache().join("print");
     let problem = |error: std::io::Error| format!("The page for printing wasn't written: {error}.");
     fs::create_dir_all(&folder).map_err(problem)?;
@@ -123,8 +104,8 @@ fn write_for_printing(export: &Export) -> Result<PathBuf, String> {
             let _ = fs::remove_file(entry.path());
         }
     }
-    let path = folder.join(format!("{}.html", file_name(&export.title, "page")));
-    save::write(&path, export.write(true).as_bytes())
+    let path = folder.join(format!("{}.html", file_name(title, "page")));
+    save::write(&path, page.as_bytes())
         .map_err(|error| format!("The page for printing wasn't written: {error}."))?;
     Ok(path)
 }
@@ -140,6 +121,12 @@ impl Workbench {
             return tell("Open a file first.", window, cx);
         };
         let document = document.read(cx);
+        // Notes with headings and pictures look better as one long page.
+        let is_plain =
+            matches!(document.content, Content::Text(_)) && document.language != "markdown";
+        if command == Command::Print && is_plain {
+            return self.print_with_design(window, cx);
+        }
         let folder = match document.path.parent() {
             Some(folder) if !document.untitled => folder.to_owned(),
             _ => self.folder.clone().unwrap_or_else(places::home),
@@ -169,7 +156,7 @@ impl Workbench {
         let export = export.on_paper();
         let work = cx
             .background_executor()
-            .spawn(async move { write_for_printing(&export) });
+            .spawn(async move { leave_for_browser(&export.title, &export.write(true)) });
         cx.spawn_in(window, async move |this, cx| {
             let written = work.await;
             let _ = this.update_in(cx, |_, window, cx| match written {

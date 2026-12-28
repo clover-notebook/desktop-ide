@@ -55,6 +55,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(SaveZip),
                 Some(ExportPage),
                 Some(Print),
+                Some(PrintDesign),
                 None,
                 Some(CloseTab),
                 Some(ReopenTab),
@@ -707,6 +708,7 @@ impl Workbench {
             Command::ExportPage | Command::Print | Command::SaveAsSource => {
                 self.run_export_command(command, window, cx);
             }
+            Command::PrintDesign => self.print_with_design(window, cx),
             Command::LookForUpdates => self.look_now(window, cx),
             Command::Licenses => match places::licenses() {
                 Some(page) => cx.open_with_system(&page),

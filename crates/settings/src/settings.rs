@@ -19,6 +19,7 @@ pub struct Settings {
     pub files: Files,
     pub build: Build,
     pub terminal: Terminal,
+    pub print: Print,
     pub shortcuts: Shortcuts,
 }
 
@@ -145,6 +146,58 @@ pub struct Terminal {
     pub clear: bool,
 }
 
+/// The choices of the window that prints code.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Print {
+    pub design: Design,
+    pub colors: Inks,
+    pub paper: Paper,
+    pub landscape: bool,
+    /// In points, as in a word processor.
+    pub text_size: f32,
+    pub border: bool,
+    pub line_numbers: bool,
+    pub file_names: bool,
+    /// The title and the date at the top of each page.
+    pub header: bool,
+    pub page_numbers: bool,
+    pub title_page: bool,
+    pub contents: bool,
+    /// Each file starts on a page of its own.
+    pub new_pages: bool,
+    /// For the title page.
+    pub author: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Design {
+    #[default]
+    Clover,
+    Simple,
+    Window,
+    Listing,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Inks {
+    #[default]
+    Light,
+    Dark,
+    /// For a printer without colors.
+    Mono,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Paper {
+    #[default]
+    A4,
+    Letter,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Shortcuts {
@@ -234,6 +287,27 @@ impl Default for Terminal {
     }
 }
 
+impl Default for Print {
+    fn default() -> Self {
+        Self {
+            design: Design::default(),
+            colors: Inks::default(),
+            paper: Paper::default(),
+            landscape: false,
+            text_size: 9.,
+            border: true,
+            line_numbers: true,
+            file_names: true,
+            header: true,
+            page_numbers: true,
+            title_page: false,
+            contents: true,
+            new_pages: true,
+            author: String::new(),
+        }
+    }
+}
+
 pub const ZOOMS: [u16; 9] = [70, 80, 90, 100, 110, 125, 150, 175, 200];
 
 impl Settings {
@@ -246,6 +320,9 @@ impl Settings {
         self.editor.minimap_transparency = self.editor.minimap_transparency.min(90);
         self.terminal.font_size = self.terminal.font_size.clamp(6, 72);
         self.terminal.history = self.terminal.history.min(1_000_000);
+        // Also for what isn't a number.
+        let size = self.print.text_size;
+        self.print.text_size = if size >= 6. { size.min(14.) } else { 9. };
         self
     }
 

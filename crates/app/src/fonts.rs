@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
+use clover_print::Source;
 use gpui_kit::*;
 
 pub const INTERFACE_FONT: &str = "Inter";
@@ -107,6 +108,17 @@ impl Global for Loaded {}
 pub fn load(cx: &mut App) {
     add(INTERFACE, cx);
     load_code_font(CODE_FONT, cx);
+}
+
+/// The files of a code font for pages that are printed.
+pub fn source(name: &str) -> Source<'_> {
+    let font = CODE_FONTS.iter().find(|font| font.name == name);
+    match font.map(|font| font.files) {
+        Some(&[regular, italic, bold, _]) => Source::Files(regular, Some(bold), Some(italic)),
+        Some(&[regular, bold]) => Source::Files(regular, Some(bold), None),
+        Some(files) => Source::Files(files[0], None, None),
+        None => Source::System(name),
+    }
 }
 
 /// Has to come before the first text in this font: the toolkit remembers which

@@ -9,10 +9,13 @@ use hayro::hayro_interpret::{
     BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps,
     InterpreterCache, InterpreterSettings, SoftMask, interpret_page,
 };
+use hayro::hayro_syntax::object::dict::keys::ACTUAL_TEXT;
+use hayro::hayro_syntax::object::{self, Dict};
 use hayro::hayro_syntax::page::Page;
 use hayro::kurbo::{Affine, BezPath, Point, Rect, Vec2};
 
 use crate::Area;
+use crate::links::written;
 
 /// How many units of a glyph are as wide as its font is large.
 const EM: f64 = 1000.;
@@ -160,6 +163,7 @@ pub(crate) fn read(page: &Page<'_>) -> Words {
         words: Words::default(),
         last: None,
         line: 0,
+        marked: Vec::new(),
     };
     interpret_page(page, &mut context, &mut reader);
     reader.words
@@ -178,19 +182,36 @@ struct Reader {
     words: Words,
     last: Option<Last>,
     line: u32,
+    /// The parts of the page that are open now, and what is written there according to
+    /// the file, if its glyphs don't tell.
+    marked: Vec<Option<Instead>>,
+}
+
+/// A text for all glyphs of a part together, such as for letters that a font joins.
+struct Instead {
+    text: String,
+    /// The letter that stands for it, once there is one.
+    letter: Option<usize>,
 }
 
 impl Reader {
     fn take(&mut self, glyph: &Glyph<'_>, transform: Affine, is_down: bool) {
-        let Some(written) = glyph.as_unicode() else {
+        let instead = self.marked.iter().position(Option::is_some);
+        let instead = instead.and_then(|at| Some((at, self.marked[at].as_ref()?)));
+        let letters = match (instead, glyph.as_unicode()) {
+            (Some((_, instead)), _) => instead.text.clone(),
+            (None, Some(BfString::Char(letter))) => {
+                plain(letter).map_or(letter.to_string(), str::to_owned)
+            }
+            (None, Some(BfString::String(all))) => all,
+            (None, None) => return,
+        };
+        let first = instead.map(|(at, instead)| (at, instead.letter));
+        if letters.is_empty() {
             return;
-        };
-        let written = match written {
-            BfString::Char(letter) => plain(letter).map_or(letter.to_string(), str::to_owned),
-            BfString::String(letters) => letters,
-        };
-        let is_gap = written.chars().all(char::is_whitespace);
-        if written.chars().any(|letter| letter.is_control() && !is_gap)
+        }
+        let is_gap = letters.chars().all(char::is_whitespace);
+        if letters.chars().any(|letter| letter.is_control() && !is_gap)
             || self.words.letters.len() >= MOST
         {
             return;
@@ -212,6 +233,12 @@ impl Reader {
         if !place.is_finite() || place.intersect(self.paper).area() <= 0. {
             return;
         }
+        let area = Area {
+            left: place.x0 as f32,
+            top: place.y0 as f32,
+            right: place.x1 as f32,
+            bottom: place.y1 as f32,
+        };
         let start = transform * Point::ZERO;
         let end = transform * step.to_point();
         let unit = if is_down {
@@ -228,6 +255,13 @@ impl Reader {
             along: along / along.hypot().max(f64::MIN_POSITIVE),
             size,
         };
+        if let Some((_, Some(letter))) = first
+            && let Some(letter) = self.words.letters.get_mut(letter)
+        {
+            letter.place = letter.place.with(area);
+            self.last = Some(now);
+            return;
+        }
         if let Some(last) = &self.last {
             let step = now.start - last.end;
             let ahead = step.dot(last.along);
@@ -247,17 +281,17 @@ impl Reader {
         let from = self.words.text.len();
         self.words
             .text
-            .push_str(if is_gap { " " } else { &written });
+            .push_str(if is_gap { " " } else { &letters });
         self.words.letters.push(Letter {
             text: from..self.words.text.len(),
-            place: Area {
-                left: place.x0 as f32,
-                top: place.y0 as f32,
-                right: place.x1 as f32,
-                bottom: place.y1 as f32,
-            },
+            place: area,
             line: self.line,
         });
+        if let Some((at, _)) = first
+            && let Some(instead) = &mut self.marked[at]
+        {
+            instead.letter = Some(self.words.letters.len() - 1);
+        }
         self.last = Some(now);
     }
 
@@ -289,6 +323,17 @@ impl<'a> Device<'a> for Reader {
         for glyph in run.glyphs() {
             self.take(glyph, props.transform * glyph.transform(), is_down);
         }
+    }
+
+    fn begin_marked_content(&mut self, _: &[u8], properties: Option<&Dict<'_>>) {
+        let text = properties.and_then(|it| it.get::<object::String<'_>>(ACTUAL_TEXT));
+        let text = text.map(|text| written(&text));
+        self.marked
+            .push(text.map(|text| Instead { text, letter: None }));
+    }
+
+    fn end_marked_content(&mut self) {
+        self.marked.pop();
     }
 
     fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}

@@ -104,6 +104,20 @@ fn reads_and_finds_text() {
     assert!(place.left > 70. && place.right < 140., "{place:?}");
 }
 
+/// Programs write what a joined letter stands for, and nothing for a decoration.
+#[test]
+fn reads_what_a_drawing_stands_for() {
+    let file = open(&[Sheet {
+        lines: &["No ) Tj /Span <</ActualText(wind)>> BDC (@) Tj EMC \
+             /Span <</ActualText()>> BDC (12) Tj EMC ( today"],
+        ..PLAIN
+    }]);
+    let words = file.words(0);
+    assert_eq!(words.text.trim_end(), "No wind today");
+    assert_eq!(words.find("wind").len(), 1);
+    assert!(words.find("12").is_empty());
+}
+
 #[test]
 fn draws_a_page_in_parts() {
     let file = open(&[PLAIN]);
