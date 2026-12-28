@@ -6,9 +6,11 @@ use std::time::Duration;
 mod boost;
 mod ctest;
 pub mod find;
+pub mod place;
 pub mod read;
 pub mod run;
 mod words;
+pub mod write;
 mod xml;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -221,7 +221,7 @@ impl Workbench {
     }
 
     /// Reads only files that changed since the last time.
-    fn find_tests(&mut self, cx: &mut Context<Self>) -> Task<Vec<(PathBuf, Found)>> {
+    pub(super) fn find_tests(&mut self, cx: &mut Context<Self>) -> Task<Vec<(PathBuf, Found)>> {
         self.testing.looked_at = Some(self.files.clone());
         let files = self.files.clone();
         let root = self.folder.clone().unwrap_or_default();

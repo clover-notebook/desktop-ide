@@ -22,6 +22,11 @@ pub struct Read {
     has_main: bool,
 }
 
+/// Whether a program has its `main` from this file.
+pub fn has_main(code: &str) -> bool {
+    read_code(code).has_main
+}
+
 /// Reads one file, or says that it can't have tests.
 pub fn in_file(path: &Path, code: &str) -> Option<Read> {
     can_have_tests(path, code).then(|| read_code(code))
@@ -94,6 +99,11 @@ fn framework_of(header: &str) -> Option<Framework> {
     } else {
         None
     }
+}
+
+/// Whether this is an `#include` of a framework, without its `#`.
+pub(crate) fn reaches_framework(order: &str) -> bool {
+    included(order).and_then(framework_of).is_some()
 }
 
 /// The header of an `#include`.

@@ -603,6 +603,7 @@ impl Render for TestsPanel {
         let buttons = row().gap(u(2.)).map(|buttons| match self.is_running {
             true => buttons.child(command_button("square", Command::Stop, cx)),
             false => buttons
+                .child(command_button("plus", Command::NewTest, cx))
                 .when(has_failed, |buttons| {
                     buttons.child(command_button("rotate-ccw", Command::RunFailedTests, cx))
                 })
@@ -629,11 +630,13 @@ impl Render for TestsPanel {
                     "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0. So does everything that a CMake project lists with add_test."
                 }
             };
-            let libraries = quiet_button("libraries", "boxes", "Open Libraries", cx).on_click(
-                |_, window, cx| {
-                    window.dispatch_action(Box::new(Do(Command::Libraries)), cx);
-                },
-            );
+            let button = |id: &'static str, icon, words, command| {
+                quiet_button(id, icon, words, cx).on_click(move |_, window, cx| {
+                    window.dispatch_action(Box::new(Do(command)), cx);
+                })
+            };
+            let new = button("new-test", "plus", "Write a test", Command::NewTest);
+            let libraries = button("libraries", "boxes", "Open Libraries", Command::Libraries);
             return page.child(
                 column()
                     .px(u(14.))
@@ -641,7 +644,7 @@ impl Render for TestsPanel {
                     .gap(u(12.))
                     .items_start()
                     .child(paragraph(words, 12.5, look.muted))
-                    .child(libraries),
+                    .child(row().flex_wrap().gap(u(8.)).child(new).child(libraries)),
             );
         }
         let list = uniform_list(

@@ -30,6 +30,7 @@ pub mod macros;
 mod moving;
 mod new_code;
 mod new_project;
+mod new_test;
 mod notebook;
 mod outline;
 mod own_libraries;
