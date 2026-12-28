@@ -78,7 +78,7 @@ The base has to be excellent, because everything stands on it.
 | Registers                                                                          | V C   | done  |
 | Memory and disassembly                                                             | V C   | done  |
 | The visualizer of the web IDE: pointers and structures as a drawing, for debugging | W     | open  |
-| Class layout: size, gaps and offsets                                               | C     | open  |
+| Class layout: size, gaps and offsets, and an order that needs less                 | C     | done  |
 
 ## 0.4 Git and GitHub
 

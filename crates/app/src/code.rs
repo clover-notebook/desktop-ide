@@ -4,6 +4,7 @@
 pub mod build_files;
 mod cells;
 pub mod hierarchy;
+pub mod layout;
 pub mod moving;
 pub mod signature;
 mod survey;
@@ -779,7 +780,7 @@ impl Code {
         self.send(path, &text, document.language == "cpp")
     }
 
-    fn sheets(&self) -> Sheets {
+    pub fn sheets(&self) -> Sheets {
         let sheets = self.open.values();
         Sheets::new(sheets.filter_map(|open| Some((open.place.clone(), open.sheet.clone()?))))
     }

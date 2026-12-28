@@ -113,6 +113,17 @@ Each line opens further, for as long as there is more to show. A function that c
 
 ![Who calls a function](../pictures/hierarchy.webp)
 
+## Type layout
+
+**Type layout** in the Go menu shows how the structure, class or union at the cursor lies in the memory. The cursor can also be on a variable.
+
+- The picture has eight bytes in each line. What nothing uses is hatched. Long arrays take one line.
+- The list beside it has the type, start and size of each field. The pointer finds a field in both, and a click goes to it in the code.
+- If another order of the fields needs less memory, it says which one.
+- It follows the code while someone types.
+
+![Fields of a structure with empty bytes between them](../pictures/type-layout.webp)
+
 ## Snippets
 
 Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Insert a snippet**. **Edit > Surround with** puts an `if`, a loop or another piece around the lines that you chose.

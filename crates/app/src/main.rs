@@ -80,6 +80,7 @@ mod tests_panel;
 mod topics;
 mod tour;
 mod tree_page;
+mod type_layout;
 mod updates;
 mod vim;
 mod widgets;

@@ -43,6 +43,7 @@ pub mod tasks;
 mod testing;
 mod topics;
 mod tour;
+mod type_layout;
 mod updates;
 mod vim;
 
@@ -98,6 +99,7 @@ use crate::tests_panel::TestsPanel;
 use crate::topics::Topics;
 use crate::topics::page::TopicPage;
 use crate::tour::{Spot, mark};
+use crate::type_layout::TypeLayout;
 use crate::vim::VimKeys;
 use crate::widgets::{column, row};
 use clover_cells::plan::Which;
@@ -170,6 +172,8 @@ enum Panel {
     Bookmarks,
     /// Who calls it, or what a type or file comes from.
     Hierarchy,
+    /// How a structure or class lies in the memory.
+    TypeLayout,
     /// What the debugger says.
     Console,
     /// The bytes of the program that stopped.
@@ -262,6 +266,8 @@ pub struct Workbench {
     authors: HashMap<EntityId, Entity<LineAuthors>>,
     uses: Option<code::Uses>,
     hierarchy: Entity<Hierarchy>,
+    type_layout: Entity<TypeLayout>,
+    asking_layout: Option<Task<()>>,
     bookmarks: Entity<Bookmarks>,
     closed: Vec<PathBuf>,
     back: Vec<Place>,
@@ -278,6 +284,7 @@ impl Workbench {
         let explorer = cx.new(|cx| Explorer::new(git.clone(), cx));
         let search = cx.new(|cx| SearchPanel::new(window, cx));
         let hierarchy = cx.new(|_| Hierarchy::default());
+        let type_layout = cx.new(|_| TypeLayout::default());
         let outline = cx.new(|cx| OutlinePanel::new(window, cx));
         let history = cx.new(|_| HistoryPanel::default());
         let tests = cx.new(|_| TestsPanel::default());
@@ -338,6 +345,7 @@ impl Workbench {
             cx.subscribe_in(&history, window, Self::on_history),
             cx.subscribe_in(&tests, window, Self::on_tests),
             cx.subscribe_in(&hierarchy, window, Self::on_hierarchy),
+            cx.subscribe_in(&type_layout, window, Self::on_type_layout),
             cx.subscribe_in(&bookmarks, window, Self::on_bookmarks),
             cx.observe(&bookmarks, |_, _, cx| cx.notify()),
             cx.subscribe_in(&outline, window, Self::on_outline),
@@ -413,6 +421,8 @@ impl Workbench {
             search,
             outline,
             hierarchy,
+            type_layout,
+            asking_layout: None,
             bookmarks,
             outlined: Default::default(),
             history,

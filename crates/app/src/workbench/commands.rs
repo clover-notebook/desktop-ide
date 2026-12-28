@@ -152,6 +152,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(FindReferences),
                 Some(CallHierarchy),
                 Some(TypeHierarchy),
+                Some(TypeLayout),
                 Some(IncludeHierarchy),
                 Some(SwitchHeader),
                 Some(NextProblem),
@@ -705,6 +706,7 @@ impl Workbench {
             Command::FindReferences => self.find_uses(window, cx),
             Command::CallHierarchy => self.show_calls(window, cx),
             Command::TypeHierarchy => self.show_types(window, cx),
+            Command::TypeLayout => self.show_layout(window, cx),
             Command::IncludeHierarchy => self.show_includes(window, cx),
             Command::ShowParameters => {
                 self.focus_editor(window, cx);

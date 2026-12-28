@@ -533,3 +533,64 @@ fn knows_what_a_function_calls() {
     let calls = Signs::of(&capabilities).calls(&tokens, body);
     assert_eq!(calls, [Position::new(5, 11)]);
 }
+
+#[test]
+fn knows_how_types_lie_in_the_memory() {
+    use clover_language::layout::{self, Owner, Which};
+    let Some(project) = open() else { return };
+    let text = "struct Base { virtual ~Base(); int id; };\nstruct Ship : Base {\n    char kind;\n    double speed;\n    bool docked;\n    static int count;\n    unsigned a : 3, : 2, b : 7;\n    struct { int x; char y; } pos;\n    union { int i; double d; };\n    int crew[3];\n    void sail();\n};\ntypedef struct { char c; double d; char e; } Pair;typedef Pair Two;\ntemplate <class T> struct Box { T v; };\nunion Any { int n; char c[9]; };\nstruct Text { int size; char letters[]; };\nTwo pair;\nBox<int> box;\nShip *ship;\nAny any;\nText *text;\nint number;\n";
+    project.show("ship.cpp", "cpp", text);
+    let wait = async |line, column| {
+        let mut at = project.at("ship.cpp", line, column);
+        let found = loop {
+            let found = layout::find(&project.server, at.clone()).await.unwrap()?;
+            if found.range.start == at.position {
+                break found;
+            }
+            at.position = found.range.start;
+        };
+        Some(layout::read(&project.server, Which::In(found)).await)
+    };
+    let read = |line, column| block_on(wait(line, column));
+    let names = |layout: &layout::Layout| -> Vec<_> {
+        let parts = layout.parts.iter();
+        parts
+            .map(|part| (part.name.clone(), part.bits.start))
+            .collect()
+    };
+
+    let ship = read(18, 7).unwrap().unwrap();
+    assert_eq!((ship.name.as_str(), ship.size % 64), ("Ship", 0));
+    let found = names(&ship);
+    let only: Vec<_> = found.iter().map(|(name, _)| name.as_str()).collect();
+    let expected = [
+        "kind", "speed", "docked", "a", "unnamed", "b", "pos", "i, d", "crew",
+    ];
+    assert_eq!(only, expected);
+    assert_eq!(ship.pieces()[0].owner, Owner::Parents);
+    // Known again by its name, once the text around it is another.
+    let known = Which::Known(project.uri("ship.cpp"), "Ship".into());
+    assert_eq!(block_on(layout::read(&project.server, known)), Ok(ship));
+
+    let pair = read(16, 6).unwrap().unwrap();
+    assert_eq!((pair.name.as_str(), pair.size), ("Pair", 24 * 8));
+    assert_eq!(pair.better_order(), Some((vec![1, 0, 2], 16 * 8)));
+    let any = read(19, 5).unwrap().unwrap();
+    assert_eq!(names(&any), [("n".into(), 0), ("c".into(), 0)]);
+    let text = read(20, 7).unwrap().unwrap();
+    assert_eq!((text.size, text.parts[1].bits.clone()), (32, 32..32));
+    let why = read(17, 10).unwrap().unwrap_err();
+    assert!(why.contains("depends on the types"), "{why}");
+    assert_eq!(read(21, 5), None);
+}
+
+fn block_on<T>(work: impl Future<Output = T>) -> T {
+    let mut work = std::pin::pin!(work);
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    loop {
+        if let std::task::Poll::Ready(done) = work.as_mut().poll(&mut context) {
+            return done;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}

@@ -1,5 +1,7 @@
 //! The open files with their tabs, and the panel below them.
 
+use std::time::Duration;
+
 use clover_settings::commands::Command;
 use gpui_kit::component::input::{self, Editor};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
@@ -21,7 +23,9 @@ use crate::preferences::{Do, settings};
 use crate::profiler;
 use crate::topics;
 use crate::vim;
-use crate::widgets::{carried, column, command_button, file_icon, icon, icon_button, row, text};
+use crate::widgets::{
+    carried, column, command_button, file_icon, hint, icon, icon_button, row, text,
+};
 
 /// A tab that is being moved.
 #[derive(Clone)]
@@ -544,6 +548,21 @@ impl Workbench {
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Hierarchy, cx)))
         });
+        let layout = self.type_layout.read(cx).layout();
+        let layout = layout.map(|layout| layout.name.clone()).map(|name| {
+            let active = self.panel == Some(Panel::TypeLayout);
+            self.panel_tab("layout-tab".into(), active, cx)
+                .child(text(
+                    "Type layout",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .tooltip(hint(name))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.ask_layout_again(Duration::ZERO, cx);
+                    this.show_panel(Panel::TypeLayout, cx);
+                }))
+        });
         let has_console = !self.debugger.read(cx).console.is_empty();
         let has_console = has_console || self.panel == Some(Panel::Console);
         let console = has_console.then(|| {
@@ -635,6 +654,7 @@ impl Workbench {
             (Some(Panel::Uses), _) => self.render_uses(cx),
             (Some(Panel::Bookmarks), _) => self.bookmarks.clone().into_any_element(),
             (Some(Panel::Hierarchy), _) => self.hierarchy.clone().into_any_element(),
+            (Some(Panel::TypeLayout), _) => self.type_layout.clone().into_any_element(),
             (Some(Panel::Coverage), _) => self.covered.clone().into_any_element(),
             (Some(Panel::Profiler), _) => self.measured.clone().into_any_element(),
             (Some(Panel::Console), _) => self.debug_console.clone().into_any_element(),
@@ -659,6 +679,7 @@ impl Workbench {
                     .children(uses)
                     .children(bookmarks)
                     .children(hierarchy)
+                    .children(layout)
                     .children(console)
                     .children(below.into_iter().flatten())
                     .children(coverage)
@@ -712,6 +733,7 @@ fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
                 Command::FindReferences,
                 Command::CallHierarchy,
                 Command::TypeHierarchy,
+                Command::TypeLayout,
                 Command::Rename,
                 Command::ShowFixes,
                 Command::Format,

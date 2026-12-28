@@ -448,6 +448,7 @@ impl Workbench {
                 }
                 self.code.update(cx, |code, cx| code.changed(&path, cx));
                 self.outline_changed(&path, cx);
+                self.layout_changed(cx);
                 self.move_breakpoints(document, cx);
             }
             DocumentEvent::Run(which) => {
