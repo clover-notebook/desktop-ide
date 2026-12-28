@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::paths::joined;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
     Error,
@@ -106,7 +108,7 @@ fn read_line(line: &str, folder: &Path) -> Option<Diagnostic> {
     };
     Some(Diagnostic {
         severity,
-        file: folder.join(file),
+        file: joined(folder, file),
         line: line_number,
         column,
         end,
@@ -234,6 +236,13 @@ main.c:9:1: fatal error: 'no.h' file not found
         assert_eq!(found[1].file, Path::new("/p").join("main.c"));
         assert_eq!(found[1].notes[0].message, "'y' declared here");
         assert_eq!(found[2].severity, Severity::Error);
+    }
+
+    #[test]
+    fn a_file_has_one_name_from_every_folder() {
+        let text = "../src/./main.c:7:3: error: expected ';'\n";
+        let found = read(text, Path::new("/p/build"));
+        assert_eq!(found[0].file, Path::new("/p/src/main.c"));
     }
 
     #[test]

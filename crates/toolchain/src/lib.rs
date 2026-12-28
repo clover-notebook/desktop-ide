@@ -10,4 +10,5 @@ pub mod language;
 mod objects;
 pub mod options;
 mod outline;
+pub mod paths;
 pub mod process;

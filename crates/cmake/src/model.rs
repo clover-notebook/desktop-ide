@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use clover_toolchain::paths::joined;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -204,11 +205,6 @@ fn newest_index(folder: &Path) -> io::Result<String> {
 
 fn load<T: DeserializeOwned>(path: &Path) -> io::Result<T> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
-}
-
-/// CMake writes slashes everywhere, also on Windows.
-fn joined(folder: &Path, path: &str) -> PathBuf {
-    folder.join(path).components().collect()
 }
 
 #[derive(Deserialize)]

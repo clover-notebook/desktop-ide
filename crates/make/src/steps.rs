@@ -2,11 +2,12 @@
 //! programs and libraries are made of.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clover_cmake::model::{Configuration, Kind, Model, Target};
 use clover_toolchain::language;
+use clover_toolchain::paths::joined;
 use serde_json::{Value, json};
 
 use crate::goals::Goals;
@@ -133,21 +134,6 @@ fn steps(text: &str, folder: &Path) -> Vec<Step> {
         }
     }
     steps
-}
-
-/// Without `.` and `..`, so that the same file always has the same name.
-pub(crate) fn joined(folder: &Path, path: &str) -> PathBuf {
-    let mut whole = PathBuf::new();
-    for part in folder.join(path).components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                whole.pop();
-            }
-            part => whole.push(part),
-        }
-    }
-    whole
 }
 
 /// The name of a program without its folder and its version, such as `gcc` for

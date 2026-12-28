@@ -1347,6 +1347,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-meson"
+version = "0.1.0"
+dependencies = [
+ "clover-cmake",
+ "clover-toolchain",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "clover-notebook"
 version = "0.1.0"
 dependencies = [
@@ -1362,6 +1373,7 @@ dependencies = [
  "clover-libraries",
  "clover-make",
  "clover-markdown",
+ "clover-meson",
  "clover-page",
  "clover-project",
  "clover-run",

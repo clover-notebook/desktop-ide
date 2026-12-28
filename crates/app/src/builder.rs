@@ -1,4 +1,4 @@
-//! The project of the open folder that CMake or Make builds: what it is made of, read
+//! The project of the open folder that CMake, Meson or Make builds: what it is made of, read
 //! again whenever its files change. Building it is in `workbench/builder.rs`.
 
 use std::collections::hash_map::DefaultHasher;
@@ -27,7 +27,7 @@ use crate::places;
 /// People write more than one line, and each save would read everything again.
 const SETTLE: Duration = Duration::from_millis(700);
 
-/// The ways to build that CMake knows without a preset, in our words.
+/// The ways to build that CMake and Meson know without a preset, in our words.
 pub const KINDS: [(&str, &str); 4] = [
     ("Debug", "Debug"),
     ("Release", "Release"),
@@ -40,20 +40,26 @@ pub const ALL: &str = "all";
 
 /// Looking through `PATH` each time would be a waste.
 static MAKE: LazyLock<Option<PathBuf>> = LazyLock::new(clover_make::find_make);
+static MESON: LazyLock<Option<clover_meson::Tools>> =
+    LazyLock::new(|| clover_meson::find(&own::folders(&shelf())));
 
 /// What builds a project.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum System {
     CMake,
+    Meson,
     Make,
 }
 
 impl System {
-    /// Without Make on the computer, the app builds such a project by itself as well as
-    /// it can. CMake can be had with a button.
+    /// Without Meson or Make on the computer, the app builds such a project by itself as
+    /// well as it can. CMake can be had with a button.
     pub fn of(folder: &Path) -> Option<Self> {
         if clover_cmake::is_project(folder) {
             return Some(Self::CMake);
+        }
+        if clover_meson::is_project(folder) && MESON.is_some() {
+            return Some(Self::Meson);
         }
         (clover_make::is_project(folder) && MAKE.is_some()).then_some(Self::Make)
     }
@@ -61,6 +67,7 @@ impl System {
     pub fn name(self) -> &'static str {
         match self {
             Self::CMake => "CMake",
+            Self::Meson => "Meson",
             Self::Make => "Make",
         }
     }
@@ -68,6 +75,7 @@ impl System {
     fn is_part(self, file: &Path) -> bool {
         match self {
             Self::CMake => clover_cmake::is_part(file),
+            Self::Meson => clover_meson::is_part(file),
             Self::Make => clover_make::is_part(file),
         }
     }
@@ -77,6 +85,7 @@ impl System {
 #[derive(Clone)]
 pub enum Setup {
     CMake(project::Setup),
+    Meson(clover_meson::Setup),
     Make(clover_make::Setup),
 }
 
@@ -91,6 +100,7 @@ impl Setup {
     pub fn place(&self) -> &Path {
         match self {
             Self::CMake(setup) => &setup.place,
+            Self::Meson(setup) => &setup.place,
             Self::Make(setup) => &setup.folder,
         }
     }
@@ -98,6 +108,7 @@ impl Setup {
     pub fn compiler(&self) -> &Compiler {
         match self {
             Self::CMake(setup) => &setup.compiler,
+            Self::Meson(setup) => &setup.compiler,
             Self::Make(setup) => &setup.compiler,
         }
     }
@@ -105,6 +116,7 @@ impl Setup {
     fn read(&self, stop: &AtomicBool) -> io::Result<Outcome<Model>> {
         match self {
             Self::CMake(setup) => setup.read(stop),
+            Self::Meson(setup) => setup.read(stop),
             Self::Make(setup) => setup.read(stop),
         }
     }
@@ -119,6 +131,7 @@ impl Setup {
         let mut said = Vec::new();
         let is_read = match self {
             Self::CMake(setup) => setup.is_read(),
+            Self::Meson(setup) => setup.is_read(),
             Self::Make(_) => false,
         };
         let mut model = None;
@@ -148,6 +161,18 @@ impl Setup {
                 let target = Some(name).filter(|name| *name != ALL);
                 let outcome = setup.build(&kind, target, stop, on_percent)?;
                 // A build can make CMake read the project again.
+                model = Some(setup.model().unwrap_or(before));
+                outcome
+            }
+            Self::Meson(setup) => {
+                let before = match model.take() {
+                    Some(model) => model,
+                    None => setup.model()?,
+                };
+                let known = before.configurations.first();
+                let target = known.and_then(|known| known.target(name));
+                let goal = target.map(|target| target.goal.as_str());
+                let outcome = setup.build(goal, stop, on_percent)?;
                 model = Some(setup.model().unwrap_or(before));
                 outcome
             }
@@ -327,7 +352,7 @@ impl Builder {
                 if let (Some((tools, model)), None, true) =
                     (known, &this.model, Arc::ptr_eq(&this.stop, &mark))
                 {
-                    this.tools = Some(tools);
+                    this.tools = tools;
                     this.model = Some(Rc::new(model));
                     cx.emit(BuilderEvent::Read);
                     cx.notify();
@@ -423,6 +448,7 @@ impl Builder {
                 let setup = setup(&wanted, self.tools.clone()?, has_checks);
                 Some(Setup::CMake(setup))
             }
+            System::Meson => meson_setup(&wanted, has_checks).map(Setup::Meson),
             System::Make => make_setup(&wanted).map(Setup::Make),
         }
     }
@@ -444,30 +470,55 @@ fn make_setup(wanted: &Wanted) -> Option<clover_make::Setup> {
     })
 }
 
-fn setup(wanted: &Wanted, tools: Tools, has_checks: bool) -> project::Setup {
-    let compiler = &wanted.compiler;
-    let (mut compile_flags, mut link_flags) = (Vec::new(), Vec::new());
-    if has_checks {
-        (compile_flags, link_flags) = Options::flags_of_checks(compiler);
-    }
-    if compiler.family == Family::Clang && kind_of(&wanted.choice) == "Debug" {
-        // As in our own builds, for a std::string in the debugger.
-        compile_flags.push("-fstandalone-debug".to_owned());
-    }
-    let mut hasher = DefaultHasher::new();
-    (&wanted.folder, &wanted.choice, has_checks).hash(&mut hasher);
-    (&compiler.c, &compiler.version, &tools.cmake, &tools.version).hash(&mut hasher);
-    // Short, because Windows has trouble with long paths and CMake makes them longer.
-    let name = format!("cmake-{:016x}", hasher.finish());
-    project::Setup {
-        tools,
+fn meson_setup(wanted: &Wanted, has_checks: bool) -> Option<clover_meson::Setup> {
+    let tools = MESON.clone()?;
+    let (compile_flags, link_flags) = flags(wanted, has_checks);
+    Some(clover_meson::Setup {
         source: wanted.folder.clone(),
-        place: places::cache().join("build").join(name),
+        place: place(wanted, has_checks, "meson", (&tools.meson, &tools.version)),
+        tools,
+        compiler: wanted.compiler.clone(),
+        kind: kind_of(&wanted.choice).to_owned(),
+        compile_flags,
+        link_flags,
+    })
+}
+
+fn setup(wanted: &Wanted, tools: Tools, has_checks: bool) -> project::Setup {
+    let (compile_flags, link_flags) = flags(wanted, has_checks);
+    project::Setup {
+        source: wanted.folder.clone(),
+        place: place(wanted, has_checks, "cmake", (&tools.cmake, &tools.version)),
+        tools,
         compiler: wanted.compiler.clone(),
         choice: wanted.choice.clone(),
         compile_flags,
         link_flags,
     }
+}
+
+/// For the compiler and for the linker, on top of those of the project.
+fn flags(wanted: &Wanted, has_checks: bool) -> (Vec<String>, Vec<String>) {
+    let (mut compile_flags, mut link_flags) = (Vec::new(), Vec::new());
+    if has_checks {
+        (compile_flags, link_flags) = Options::flags_of_checks(&wanted.compiler);
+    }
+    if wanted.compiler.family == Family::Clang && kind_of(&wanted.choice) == "Debug" {
+        // As in our own builds, for a std::string in the debugger.
+        compile_flags.push("-fstandalone-debug".to_owned());
+    }
+    (compile_flags, link_flags)
+}
+
+/// The folder for everything that is made, another for each way to build.
+fn place(wanted: &Wanted, has_checks: bool, prefix: &str, tool: (&PathBuf, &String)) -> PathBuf {
+    let compiler = &wanted.compiler;
+    let mut hasher = DefaultHasher::new();
+    (&wanted.folder, &wanted.choice, has_checks).hash(&mut hasher);
+    (&compiler.c, &compiler.version, tool.0, tool.1).hash(&mut hasher);
+    // Short, because Windows has trouble with long paths and CMake makes them longer.
+    let name = format!("{prefix}-{:016x}", hasher.finish());
+    places::cache().join("build").join(name)
 }
 
 /// Where the downloaded tools are.
@@ -485,22 +536,31 @@ fn is_enough(tools: &Tools) -> bool {
 }
 
 /// What the project built when it was read the last time, maybe days ago. With it,
-/// everything works while CMake looks for changes.
-fn known(wanted: &Wanted) -> Option<(Tools, Model)> {
-    if wanted.system != System::CMake {
-        return None;
+/// everything works while the tool looks for changes.
+fn known(wanted: &Wanted) -> Option<(Option<Tools>, Model)> {
+    match wanted.system {
+        System::CMake => {
+            let tools = find_tools().filter(is_enough)?;
+            let model = setup(wanted, tools.clone(), false).model().ok()?;
+            Some((Some(tools), model))
+        }
+        System::Meson => Some((None, meson_setup(wanted, false)?.model().ok()?)),
+        // It leaves nothing behind that could tell.
+        System::Make => None,
     }
-    let tools = find_tools().filter(is_enough)?;
-    let model = setup(wanted, tools.clone(), false).model().ok()?;
-    Some((tools, model))
 }
 
 fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answer> {
-    if let Some(setup) = make_setup(wanted).filter(|_| wanted.system == System::Make) {
+    let other = match wanted.system {
+        System::CMake => None,
+        System::Meson => meson_setup(wanted, false).map(Setup::Meson),
+        System::Make => make_setup(wanted).map(Setup::Make),
+    };
+    if let Some(setup) = other {
         return Ok(Answer {
             tools: None,
             presets: Vec::new(),
-            outcome: Some(turns.take(&setup.folder, || setup.read(stop))?),
+            outcome: Some(turns.take(setup.place(), || setup.read(stop))?),
         });
     }
     let mut answer = Answer {

@@ -147,6 +147,12 @@ To debug a program that the Makefile builds without `-g`, or to run it with chec
 
 ![The programs of a Makefile beside Run](../pictures/make.webp)
 
+## Meson projects
+
+A folder with a `meson.build` works like a CMake project: its programs and the ways to build them are in the menu beside Run, the editor knows the options of each file, and mistakes in `meson.build` show with their line. Meson and Ninja have to be on the computer. What they make stays in the app's own cache folder.
+
+![A Meson project with its programs and the ways to build them](../pictures/meson.webp)
+
 ## Git and GitHub
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.

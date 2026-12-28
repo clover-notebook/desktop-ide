@@ -5,9 +5,9 @@ use std::path::Path;
 
 use clover_cmake::model::{Model, Target};
 use clover_toolchain::options::{CStandard, CppStandard, Options, Ready};
+use clover_toolchain::paths::joined;
 
 use crate::shell;
-use crate::steps::joined;
 
 /// Adds what the commands for the files of `target` say about the code. How much is
 /// optimized or warned about stays as someone chose it in the app.

@@ -174,7 +174,8 @@ pub fn language_name(path: &Path, source: &str) -> &'static str {
         (_, "json" | "jsonc" | "ccnb" | "cppcnb") => "json",
         (_, "md" | "markdown") => "markdown",
         (_, "sh" | "bash" | "zsh") => "bash",
-        (_, "py") => "python",
+        // Meson looks enough like Python for its colors.
+        (_, "py") | ("meson.build" | "meson.options" | "meson_options.txt", _) => "python",
         (_, "yml" | "yaml") | (".clang-format" | ".clang-tidy" | ".clangd", _) => "yaml",
         (_, "toml") => "toml",
         _ => "text",

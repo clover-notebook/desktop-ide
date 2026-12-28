@@ -16,6 +16,7 @@ clover-github.workspace = true
 clover-libraries.workspace = true
 clover-language.workspace = true
 clover-make.workspace = true
+clover-meson.workspace = true
 clover-markdown.workspace = true
 clover-page.workspace = true
 clover-project.workspace = true

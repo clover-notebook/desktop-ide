@@ -20,6 +20,7 @@ clover-github = { path = "crates/github" }
 clover-language = { path = "crates/language" }
 clover-libraries = { path = "crates/libraries" }
 clover-make = { path = "crates/make" }
+clover-meson = { path = "crates/meson" }
 clover-markdown = { path = "crates/markdown" }
 clover-page = { path = "crates/page" }
 clover-project = { path = "crates/project" }

@@ -1,4 +1,4 @@
-//! Building and starting what a project of CMake or Make has.
+//! Building and starting what a project of CMake, Meson or Make has.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -94,7 +94,7 @@ impl Workbench {
     pub(super) fn read_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.builder.read(cx).state {
             Reading::None => tell(
-                "Open a folder with a CMakeLists.txt or a Makefile first.",
+                "Open a folder with a CMakeLists.txt, a meson.build or a Makefile first.",
                 window,
                 cx,
             ),
@@ -123,7 +123,7 @@ impl Workbench {
             .clone()
             .filter(|folder| System::of(folder).is_some());
         let Some(folder) = folder else {
-            let words = "This is only for folders with a CMakeLists.txt or a Makefile. Build compiles the program of the open file.";
+            let words = "This is only for folders with a CMakeLists.txt, a meson.build or a Makefile. Build compiles the program of the open file.";
             return tell(words, window, cx);
         };
         self.run_target(Target::of_tool(&folder, ALL), Goal::Build, window, cx);
@@ -167,7 +167,7 @@ impl Workbench {
         (target.kind == Kind::Program).then(|| target.name.clone())
     }
 
-    /// Builds with CMake or Make what belongs to its project. The answer is what the app
+    /// Builds with CMake, Meson or Make what belongs to its project. The answer is what the app
     /// has to build itself instead, such as a program that the project doesn't know.
     pub(super) fn build_with_tool(
         &mut self,
@@ -205,7 +205,7 @@ impl Workbench {
         match builder.state {
             Reading::None | Reading::Untrusted => {
                 if is_needed {
-                    let words = "This program needs the CMakeLists.txt or the Makefile of this folder, which can't be used now.";
+                    let words = "This program needs the file of this folder that says how to build it, which can't be used now.";
                     failed(words, window, cx);
                 }
                 return (!is_needed).then(|| target.clone());
@@ -270,7 +270,7 @@ impl Workbench {
             });
         }
         if goal == Goal::RunBoxed {
-            let words = "The safe box only runs programs that Clover Notebook builds itself, without CMake. Use Run or Run with checks instead.";
+            let words = "The safe box only runs programs that Clover Notebook builds itself, without CMake or Meson. Use Run or Run with checks instead.";
             failed(words, window, cx);
             return None;
         }
@@ -694,6 +694,7 @@ impl Workbench {
         };
         menu = menu.separator().label(match system {
             System::CMake => "CMake programs",
+            System::Meson => "Meson programs",
             System::Make => "Programs of the Makefile",
         });
         let has_own = |name: &str| {
@@ -734,7 +735,9 @@ impl Workbench {
         if system == System::Make {
             return menu.separator().item(read("Read the project again"));
         }
-        menu = menu.separator().label("How CMake builds");
+        menu = menu
+            .separator()
+            .label(format!("How {} builds", system.name()));
         for (kind, label) in KINDS {
             let is_chosen = chosen.preset.is_none() && chosen.kind() == kind;
             let change = move |chosen: &mut Chosen| {

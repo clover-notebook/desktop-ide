@@ -356,12 +356,13 @@ impl Workbench {
                     "json" => "JSON",
                     "markdown" => "Markdown",
                     "bash" => "Shell",
+                    "python" if document.path.extension().is_none_or(|it| it != "py") => "Meson",
                     "python" => "Python",
                     "yaml" => "YAML",
                     "toml" => "TOML",
                     _ => "Text",
                 };
-                // In a project of CMake, its files say it and not the settings.
+                // In a project with a build tool, its files say it and not the settings.
                 let by_tool = self.known_standard(&document.path, cx);
                 let language = by_tool.unwrap_or(language);
                 let place = row()
