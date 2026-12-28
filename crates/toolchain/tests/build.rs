@@ -515,6 +515,25 @@ fn large_libraries_of_cpp_are_read_quickly() {
 }
 
 #[test]
+fn takes_files_that_nothing_asks_for_if_a_build_tool_has_them() {
+    let main = "#include <cstdio>\nint tests = 0;\nint main() { std::printf(\"%d\", tests); }\n";
+    let test = "extern int tests;\nstatic int added = ++tests;\n";
+    let project = Project::new(&[("main.cpp", main), ("a.cpp", test), ("b.cpp", test)]);
+    for compiler in compilers() {
+        let alone = project.build(&compiler, "main.cpp", &Options::default());
+        assert_eq!(output(&compiler, &alone), "0");
+        let options = Options {
+            parts: ["main.cpp", "a.cpp", "b.cpp"]
+                .map(|it| project.path(it))
+                .to_vec(),
+            ..Options::default()
+        };
+        let whole = project.build(&compiler, "main.cpp", &options);
+        assert_eq!(output(&compiler, &whole), "2");
+    }
+}
+
+#[test]
 fn a_wrong_option_is_explained() {
     let project = Project::new(&[("main.c", "int main(void) { return 0; }\n")]);
     let options = Options {

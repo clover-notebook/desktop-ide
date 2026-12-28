@@ -13,6 +13,7 @@ use clover_cells::file::Kind;
 use clover_cells::plan::{Plan as Cells, Which};
 use clover_cells::run::{Event, Launch, Running};
 use clover_cells::session;
+use clover_coverage::Recorder;
 use clover_run::blocked::StartError;
 use clover_settings::commands::Command;
 use clover_toolchain::build::{Outcome, Request, build};
@@ -69,6 +70,11 @@ impl Started {
     }
 }
 
+/// The program that is made of the cells.
+fn main_name(is_cpp: bool) -> &'static str {
+    if is_cpp { "notebook.cpp" } else { "notebook.c" }
+}
+
 impl Work {
     /// Writes the program into the folder of its build and finds the files that it
     /// may use.
@@ -76,8 +82,7 @@ impl Work {
         // A notebook that has no place yet has no folder either.
         fs::create_dir_all(folder)?;
         fs::create_dir_all(&self.output)?;
-        let extension = if self.is_cpp { "cpp" } else { "c" };
-        let main = self.output.join(format!("notebook.{extension}"));
+        let main = self.output.join(main_name(self.is_cpp));
         let support = self.output.join("clover-support.c");
         save::write(&main, self.source.as_bytes())?;
         save::write(&support, self.support.as_bytes())?;
@@ -222,11 +227,15 @@ impl Workbench {
         let mut options = project.options(&plan.folder, &settings(cx).build.options);
         options.checks |= goal == Goal::RunChecked;
         options.debugged = goal == Goal::Debug;
+        options.coverage = goal == Goal::RunCovered;
         if options.debugged {
             cells.for_debugger(&path);
             options.extra.insert(0, session::QUIET_LINE_0.to_owned());
         }
         let output = output_folder(&path, &options, compiler.boxed);
+        if options.coverage {
+            plan.recorder = Some(Recorder::new(&compiler, &output)?);
+        }
         options.defines.extend(session::definitions(compiler.boxed));
         set_options(&mut options, &path, &plan.folder);
         for (name, value) in options.environment(&compiler) {
@@ -302,7 +311,7 @@ impl Workbench {
         view: &Entity<NotebookView>,
         outcome: io::Result<Outcome>,
         cells: Cells,
-        plan: Plan,
+        mut plan: Plan,
         goal: Goal,
         time: String,
         window: &mut Window,
@@ -319,6 +328,20 @@ impl Workbench {
                 self.show_problems(messages(warnings, &cells, &notebook), cx);
                 if goal == Goal::Build {
                     return view.update(cx, |view, cx| view.give_up(cx));
+                }
+                let root = self.project_folder(&notebook);
+                let recording = match plan.record(&program, &root) {
+                    Ok(recording) => recording,
+                    Err(problem) => {
+                        view.update(cx, |view, cx| view.give_up(cx));
+                        return failed(problem, window, cx);
+                    }
+                };
+                if let Some((recording, recorder)) = recording.zip(plan.recorder.as_ref()) {
+                    let read = view.read(cx);
+                    let main = recorder.output().join(main_name(read.is_cpp()));
+                    let recording = recording.with_cells(&notebook, main, cells.clone());
+                    self.record(view.entity_id(), recording);
                 }
                 let which = self.last_cells.as_ref().map(|(_, which)| *which);
                 let is_whole = which == Some(Which::All);
@@ -392,7 +415,7 @@ impl Workbench {
         })?;
         let view = &started.view;
         view.update(cx, |view, cx| view.launched(running, cx));
-        let view = view.downgrade();
+        let (id, view) = (view.entity_id(), view.downgrade());
         cx.spawn_in(window, async move |this, cx| {
             while let Ok(event) = events.recv().await {
                 let mut together = vec![event];
@@ -407,6 +430,7 @@ impl Workbench {
                 cx.background_executor().timer(SHOW_AFTER).await;
             }
             let _ = this.update_in(cx, |this, window, cx| {
+                this.read_recording(id, cx);
                 // Run takes the place of Stop again.
                 cx.notify();
                 if std::mem::take(&mut this.debugs_again) {

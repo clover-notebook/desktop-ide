@@ -104,6 +104,8 @@ commands! {
     NewTerminal "view.new-terminal" View "New terminal" ["ctrl-shift-`", "ctrl-shift-`", ""];
     TerminalWindow "view.terminal-window" View "Terminal in its own window" ["", "", ""];
     Problems "view.problems" View "Problems" ["mod-shift-m", "mod-shift-m", "alt-6"];
+    Coverage "view.coverage" View "Coverage" ["", "", ""];
+    ClearCoverage "view.clear-coverage" View "Forget the coverage" ["", "", ""];
     SplitEditor "view.split" View "Open to the side" ["mod-\\", "mod-\\", ""];
     ChooseTheme "view.theme" View "Choose a theme…" ["", "", ""];
     ToggleWrap "view.wrap" View "Wrap long lines" ["alt-z", "alt-z", ""];
@@ -129,6 +131,7 @@ commands! {
 
     Run "build.run" Build "Run" ["ctrl-f5 f8", "ctrl-f5", "shift-f10"];
     RunChecked "build.run-checked" Build "Run with checks" ["ctrl-shift-f5", "", ""];
+    RunCovered "build.run-covered" Build "Run with coverage" ["", "", ""];
     RunBoxed "build.run-boxed" Build "Run in the safe box" ["", "", ""];
     BuildOnly "build.build" Build "Build" ["f7", "mod-shift-b", "mod-f9"];
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
@@ -137,6 +140,7 @@ commands! {
     ReadCMake "build.cmake" Build "Read the project again" ["", "", ""];
     CheckProject "build.check-project" Build "Check the whole project" ["", "", ""];
     RunTests "tests.run-all" Build "Run all tests" ["", "", ""];
+    RunTestsCovered "tests.run-covered" Build "Run all tests with coverage" ["", "", ""];
     RunFailedTests "tests.run-failed" Build "Run the failed tests again" ["", "", ""];
     RunTestHere "tests.run-here" Build "Run the test at the cursor" ["", "", "ctrl-shift-f10"];
     ProjectSettings "project.settings" Build "Settings of this project…" ["", "", ""];

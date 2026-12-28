@@ -121,6 +121,13 @@ pub struct Options {
     /// keeps it.
     #[serde(skip)]
     pub debugged: bool,
+    /// Count how often each line runs, for one run too. See `crates/coverage`.
+    #[serde(skip)]
+    pub coverage: bool,
+    /// Source files that belong to the program although nothing asks for them, such as
+    /// tests that register themselves. Only a build tool knows them.
+    #[serde(skip)]
+    pub parts: Vec<PathBuf>,
     /// The libraries of the project. Its file has their names, not these places.
     #[serde(skip)]
     pub ready: Vec<Ready>,
@@ -149,7 +156,7 @@ impl Options {
             Language::Cpp => self.cpp_standard.id(),
         };
         // In optimized code, lines run in another order and variables are gone.
-        let optimization = if self.debugged {
+        let optimization = if self.debugged || self.coverage {
             Optimization::None
         } else {
             self.optimization
@@ -167,6 +174,11 @@ impl Options {
         }
         flags.extend(self.strictness.flags().iter().map(|&flag| flag.to_owned()));
         flags.extend(self.check_flags(compiler).into_iter().map(str::to_owned));
+        flags.extend(
+            self.coverage_flags(compiler)
+                .iter()
+                .map(|&it| it.to_owned()),
+        );
         if self.checks {
             flags.push("-fno-omit-frame-pointer".to_owned());
             if needs_pdb(compiler) {
@@ -205,6 +217,7 @@ impl Options {
         let mut flags: Vec<String> = self
             .check_flags(compiler)
             .into_iter()
+            .chain(self.coverage_flags(compiler).iter().copied())
             .map(str::to_owned)
             .collect();
         // The linker takes only what the program uses. Libraries of the system come
@@ -250,6 +263,17 @@ impl Options {
         (compile, link)
     }
 
+    /// The same for a build that counts how often each line runs.
+    pub fn flags_of_coverage(compiler: &Compiler) -> (Vec<String>, Vec<String>) {
+        let options = Self {
+            coverage: true,
+            ..Self::default()
+        };
+        let flags = options.coverage_flags(compiler).iter();
+        let flags: Vec<_> = flags.map(|&flag| flag.to_owned()).collect();
+        (flags.clone(), flags)
+    }
+
     /// Variables that a program built with these options runs with.
     pub fn environment(&self, compiler: &Compiler) -> Vec<(&'static str, &'static str)> {
         if self.checks && needs_pdb(compiler) {
@@ -258,6 +282,14 @@ impl Options {
             vec![("ASAN_OPTIONS", "external_symbolizer_path=")]
         } else {
             Vec::new()
+        }
+    }
+
+    fn coverage_flags(&self, compiler: &Compiler) -> &'static [&'static str] {
+        match (self.coverage, compiler.family) {
+            (false, _) => &[],
+            (true, Family::Clang) => &["-fprofile-instr-generate", "-fcoverage-mapping"],
+            (true, Family::Gcc) => &["--coverage"],
         }
     }
 

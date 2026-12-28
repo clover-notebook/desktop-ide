@@ -98,10 +98,22 @@ pub fn build(request: &Request) -> io::Result<Outcome> {
     }
 
     let mut objects = vec![main];
+    let mut tried: HashSet<PathBuf> = HashSet::from([request.main.to_owned()]);
+    let parts = request.options.parts.iter().map(PathBuf::as_path);
+    let parts: Vec<_> = parts.filter(|part| *part != request.main).collect();
+    tried.extend(parts.iter().map(|&path| path.to_owned()));
+    let Some(compiled) = compile_all(request, &parts)? else {
+        return Ok(Outcome::Stopped);
+    };
+    for result in compiled {
+        match result {
+            Compiled::Object(object) => objects.push(*object),
+            Compiled::Failed(problems) => return Ok(failed(problems)),
+        }
+    }
     // Problems of files that might have had what is missing. They only matter
     // if the program can't be built without them.
     let mut broken: Vec<Diagnostic> = Vec::new();
-    let mut tried: HashSet<PathBuf> = HashSet::from([request.main.to_owned()]);
     let mut candidates: Option<Vec<Candidate>> = None;
     loop {
         let missing = missing(&objects);

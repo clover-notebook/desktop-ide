@@ -92,6 +92,9 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(NewTerminal),
                 Some(TerminalWindow),
                 None,
+                Some(Coverage),
+                Some(ClearCoverage),
+                None,
                 Some(ShowPage),
                 Some(ShowBoth),
                 Some(ShowBytes),
@@ -130,6 +133,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             &[
                 Some(Run),
                 Some(RunChecked),
+                Some(RunCovered),
                 Some(RunBoxed),
                 Some(Stop),
                 None,
@@ -141,6 +145,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(ReadCMake),
                 None,
                 Some(RunTests),
+                Some(RunTestsCovered),
                 Some(RunFailedTests),
                 Some(RunTestHere),
                 None,
@@ -418,6 +423,18 @@ impl Workbench {
                 self.focus_editor(window, cx);
             }
             Command::Problems => self.show_panel(Panel::Problems, cx),
+            Command::Coverage if self.panel == Some(Panel::Coverage) => {
+                self.panel = None;
+                self.focus_editor(window, cx);
+            }
+            Command::Coverage => self.show_panel(Panel::Coverage, cx),
+            Command::ClearCoverage => {
+                self.forget_coverage(cx);
+                if self.panel == Some(Panel::Coverage) {
+                    self.panel = None;
+                    self.focus_editor(window, cx);
+                }
+            }
             Command::History if self.side == Some(Side::History) => {
                 self.side = None;
                 self.focus_editor(window, cx);
@@ -487,6 +504,7 @@ impl Workbench {
 
             Command::Run => self.run(Goal::Run, window, cx),
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
+            Command::RunCovered => self.run(Goal::RunCovered, window, cx),
             Command::RunBoxed => self.run(Goal::RunBoxed, window, cx),
             Command::BuildOnly => self.run(Goal::Build, window, cx),
             Command::Stop => self.stop(cx),
@@ -511,6 +529,7 @@ impl Workbench {
             | Command::DebugConsole => self.run_debug_command(command, window, cx),
             Command::Tests
             | Command::RunTests
+            | Command::RunTestsCovered
             | Command::RunFailedTests
             | Command::RunTestHere
             | Command::DebugTestHere => self.run_test_command(command, window, cx),

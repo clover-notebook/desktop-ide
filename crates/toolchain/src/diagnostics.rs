@@ -154,6 +154,13 @@ pub fn undefined(name: &str) -> String {
 /// Some systems have the checks of a compiler in a package of their own.
 pub fn missing_checks(errors: &str) -> Option<String> {
     let lower = errors.to_lowercase();
+    if lower.contains("libclang_rt.profile") || lower.contains("lgcov") {
+        let words = "This compiler came without what it needs to count which lines run.";
+        return Some(match cfg!(target_os = "linux") {
+            true => format!("{words} On Ubuntu and Debian that is in the package libclang-rt-dev."),
+            false => format!("{words} Choose another compiler in the settings."),
+        });
+    }
     let names = ["libclang_rt", "lasan", "lubsan"];
     names.iter().any(|name| lower.contains(name)).then(|| {
         "This compiler came without its checks. Turn off \"Run with checks\" or choose \

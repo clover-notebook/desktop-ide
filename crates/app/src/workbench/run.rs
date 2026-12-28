@@ -7,10 +7,11 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
+use clover_coverage::Recorder;
 use clover_project::Program;
 use clover_run::blocked::StartError;
 use clover_run::terminal::Command;
@@ -23,6 +24,7 @@ use clover_toolchain::options::Options;
 use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
+use super::coverage::Recording;
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::libraries::{Including, Others};
@@ -53,6 +55,8 @@ pub enum State {
 pub enum Goal {
     Run,
     RunChecked,
+    /// To see which lines it reaches.
+    RunCovered,
     /// Where no protection of the computer can block it.
     RunBoxed,
     /// Step by step.
@@ -156,6 +160,10 @@ pub(super) struct Plan {
     pub compiler: Compiler,
     /// Folders with libraries of the project, for `PATH` on Windows.
     pub search: Vec<PathBuf>,
+    /// The program counts its lines.
+    pub recorder: Option<Recorder>,
+    /// When all files were saved for this build.
+    pub saved: SystemTime,
 }
 
 impl Plan {
@@ -177,6 +185,8 @@ impl Plan {
             input: None,
             compiler,
             search: Vec::new(),
+            recorder: None,
+            saved: SystemTime::now(),
         };
         if let Some(program) = program {
             let launch = program.launch(folder)?;
@@ -186,6 +196,18 @@ impl Plan {
             plan.input = launch.input;
         }
         Ok(plan)
+    }
+
+    /// Makes the program ready to count its lines, if it was built for that. Adds the
+    /// variables that it needs.
+    pub fn record(&mut self, program: &Path, root: &Path) -> Result<Option<Recording>, String> {
+        let Some(recorder) = self.recorder.clone() else {
+            return Ok(None);
+        };
+        let (recording, variables) =
+            Recording::start(recorder, program, &self.title, root, self.saved)?;
+        self.environment.extend(variables);
+        Ok(Some(recording))
     }
 
     /// Folders that a program needs in `PATH` to find its libraries.
@@ -202,7 +224,7 @@ impl Plan {
 }
 
 /// A folder for the compiled files of a program, apart for builds with checks, for
-/// the debugger and for the safe box, so that changing between them doesn't compile everything
+/// the debugger, for coverage and for the safe box, so that changing between them doesn't compile everything
 /// again.
 pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> PathBuf {
     let mut hasher = DefaultHasher::new();
@@ -212,6 +234,7 @@ pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> Path
         (boxed, "-boxed"),
         (options.checks, "-checked"),
         (options.debugged, "-debug"),
+        (options.coverage, "-coverage"),
     ];
     let kinds = kinds.iter().filter(|(on, _)| *on);
     let kind: String = kinds.map(|(_, name)| *name).collect();
@@ -469,6 +492,7 @@ impl Workbench {
         self.add_known_options(&plan.target.main, &mut options, cx);
         options.checks |= goal == Goal::RunChecked;
         options.debugged = goal == Goal::Debug;
+        options.coverage = self.counts_lines(goal);
         for (name, value) in options.environment(&compiler) {
             plan.environment
                 .entry(name.to_owned())
@@ -485,6 +509,15 @@ impl Workbench {
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, turns) = (stop.clone(), self.runner.turns.clone());
         let output = output_folder(&plan.target.main, &options, compiler.boxed);
+        if options.coverage {
+            match Recorder::new(&compiler, &output) {
+                Ok(recorder) => plan.recorder = Some(recorder),
+                Err(why) => {
+                    self.runner.state = State::Idle;
+                    return failed(why, window, cx);
+                }
+            }
+        }
         let started = std::time::Instant::now();
         let (built_main, folder) = (plan.target.main.clone(), plan.folder.clone());
         let source = fs::read_to_string(&plan.target.main).unwrap_or_default();
@@ -802,10 +835,18 @@ impl Workbench {
     fn start_program(
         &mut self,
         program: PathBuf,
-        plan: Plan,
+        mut plan: Plan,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let root = self
+            .folder
+            .clone()
+            .filter(|root| plan.folder.starts_with(root));
+        let recording = match plan.record(&program, &root.unwrap_or(plan.folder.clone())) {
+            Ok(recording) => recording,
+            Err(problem) => return failed(problem, window, cx),
+        };
         let search = plan.library_folders();
         let title = plan.title;
         let (program, mut arguments) = plan.compiler.launch(&program, &plan.environment);
@@ -826,6 +867,9 @@ impl Workbench {
         if let Err(error) = started {
             let (target, is_boxed) = (plan.target, plan.compiler.boxed);
             return self.explain_start(error, target, is_boxed, window, cx);
+        }
+        if let Some(recording) = recording {
+            self.record(self.terminals[self.terminal].entity_id(), recording);
         }
         self.reveal_terminal(window, cx);
     }
@@ -893,8 +937,11 @@ impl Workbench {
 
     fn add_terminal(&mut self, title: String, is_program: bool, cx: &mut Context<Self>) {
         let terminal = cx.new(|cx| TerminalView::new(title, is_program, cx));
-        cx.subscribe(&terminal, |_, _, TerminalEvent::Ended, cx| cx.notify())
-            .detach();
+        cx.subscribe(&terminal, |this, terminal, TerminalEvent::Ended, cx| {
+            this.read_recording(terminal.entity_id(), cx);
+            cx.notify();
+        })
+        .detach();
         self.terminals.push(terminal);
     }
 

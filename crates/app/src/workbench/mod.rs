@@ -8,6 +8,7 @@ mod builder;
 mod code;
 mod commands;
 mod commits;
+mod coverage;
 mod debug;
 mod export;
 mod files;
@@ -45,6 +46,7 @@ use crate::change_marks::ChangeMarks;
 use crate::code::Code;
 use crate::commits::Commits;
 use crate::comparison::Comparison;
+use crate::coverage::Covered;
 use crate::debug_console::DebugConsole;
 use crate::debug_marks;
 use crate::debug_panel::DebugPanel;
@@ -144,6 +146,8 @@ enum Panel {
     Uses,
     /// What the debugger says.
     Console,
+    /// Which lines a program reached.
+    Coverage,
 }
 
 /// Where the cursor was, for going back.
@@ -192,6 +196,8 @@ pub struct Workbench {
     debug_panel: Entity<DebugPanel>,
     debug_console: Entity<DebugConsole>,
     debugged: Option<debug::Debugged>,
+    covered: Entity<Covered>,
+    recorded: coverage::Recorded,
     /// The cells that ran last, if that was the last thing that ran.
     last_cells: Option<(WeakEntity<Document>, Which)>,
     /// To debug them once more when their program has ended.
@@ -242,6 +248,8 @@ impl Workbench {
         debug_marks::share(&debugger, cx);
         let debug_panel = cx.new(|cx| DebugPanel::new(debugger.clone(), window, cx));
         let debug_console = cx.new(|cx| DebugConsole::new(debugger.clone(), window, cx));
+        let covered = cx.new(|_| Covered::default());
+        crate::coverage::share(&covered, cx);
         let builder = cx.new(|_| Builder::new());
         let code = cx.new(|_| Code::new(debugger.clone()));
         let hints = cx.new(|_| Hints::new(code.clone()));
@@ -253,6 +261,8 @@ impl Workbench {
             cx.subscribe_in(&debugger, window, Self::on_debugger),
             cx.observe(&debugger, |_, _, cx| cx.notify()),
             cx.subscribe_in(&debug_panel, window, Self::on_debug_panel),
+            cx.subscribe_in(&covered, window, Self::on_covered),
+            cx.observe(&covered, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git, window, Self::on_git),
             cx.observe(&git, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git_panel, window, Self::on_git_panel),
@@ -356,6 +366,8 @@ impl Workbench {
             debug_panel,
             debug_console,
             debugged: None,
+            covered,
+            recorded: coverage::Recorded::default(),
             last_cells: None,
             debugs_again: false,
             git,
@@ -892,6 +904,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::GitHubPanel => this.side == Some(Side::GitHub),
         Command::DebugPanel => this.side == Some(Side::Debug),
         Command::Tests => this.side == Some(Side::Tests),
+        Command::Coverage => this.panel == Some(Panel::Coverage),
         Command::DebugConsole => this.panel == Some(Panel::Console),
         Command::ToggleWrap => settings.editor.wrap,
         Command::ToggleVim => settings.editor.vim,

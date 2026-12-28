@@ -52,6 +52,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/vim`       | What each key of Vim does with a text, without an editor                                      |
 | `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line        |
 | `crates/tests`     | Finds the tests in the code, runs their programs and reads the results                        |
+| `crates/coverage`  | Finds out which lines of a program ran, with the tools of Clang or GCC                        |
 | `crates/git`       | Runs the Git of the computer: what changed, commits, branches, servers                        |
 | `crates/github`    | Talks to GitHub: signing in, the account, repositories, pull requests, issues                 |
 | `crates/libraries` | The libraries that people add with one button: the list, downloading and building them        |
@@ -148,6 +149,8 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 ```sh
 cargo test -p clover-tests --test real -- --ignored --nocapture
 ```
+
+**How coverage works:** a build with `Options::coverage` counts, in a folder apart. `Recorder` in `crates/coverage` removes the old counts before a start and reads the new ones with `llvm-cov` or `gcov`, which have to be of the same version as the compiler. It leaves out conditions that nobody wrote, such as whether a call threw an exception. A program that crashed or was stopped writes nothing down. `workbench/coverage.rs` in the app remembers what to read once a program, a cell or the last test has ended, and `app/src/coverage.rs` has the marks, moves them with the text and draws the panel. For a project of CMake or Meson, the options go in as those of the debugger do. A Makefile program is built by the app, with all sources that the Makefile gives it (`Options::parts`), because tests that register themselves are asked for by nobody.
 
 **How Git works:** `crates/git` runs the Git of the computer, so hooks, keys and every kind of repository work as in a terminal. A repository can name programs for Git to start, so nothing runs before its folder is trusted. Files go to Git through its input and never as patterns. `app/src/git.rs` does one thing after the other and takes a new picture of the repository after each and after changes on the disk. `workbench/git.rs` saves all files first and has the questions and messages. Before anything replaces a text, it goes to the history with `keep_versions`. Never force a push.
 

@@ -73,6 +73,14 @@ A program with a name such as `list_test.c` that uses no test library counts too
 
 ![Tests, two of which failed](../pictures/tests.webp)
 
+## Coverage
+
+**Build > Run with coverage** shows which lines of a program ran: green for those that did, with how often, red for those that never did. Orange marks a condition that only went one way. The panel below lists each file with its share, and a click opens it. The marks move with the text while you write.
+
+It also works for all tests at once, which shows what no test looks at, for the cells of a notebook, and for projects made with CMake, Meson or a Makefile. **View > Forget the coverage** takes the marks away.
+
+![The lines of a program that ran and those that didn't](../pictures/coverage.webp)
+
 ## Advice
 
 Besides the mistakes, the editor marks code that works but could be better, such as a loop that copies each element. It comes from Clang-Tidy, and is never counted as a mistake or a warning. **Ctrl+.** offers to correct it, to accept it on this line or to turn that rule off in the project. A click on the name of the rule opens its explanation.

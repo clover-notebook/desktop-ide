@@ -40,6 +40,10 @@ impl Place {
         }))
     }
 
+    pub fn path(&self, cx: &App) -> Option<PathBuf> {
+        (self.0)(cx)
+    }
+
     pub fn of_cell(notebook: WeakEntity<NotebookView>, cell: u64) -> Self {
         Self(Rc::new(move |cx| {
             notebook.upgrade()?.read(cx).path_of_code(cell)
@@ -97,7 +101,7 @@ impl LineDecorationProvider for Marks {
     }
 
     fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
-        let Some(path) = &(self.place.0)(cx) else {
+        let Some(path) = &self.place.path(cx) else {
             return Vec::new();
         };
         let debugger = self.debugger.read(cx);

@@ -17,6 +17,7 @@ use super::git::is_of_git;
 use super::run::Goal;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
+use crate::coverage;
 use crate::debug_marks;
 use crate::document::{Document, DocumentEvent, SaveError, Stores, same_place};
 use crate::explorer::Explorer;
@@ -432,6 +433,7 @@ impl Workbench {
             DocumentEvent::CellEditor(cell, editor) => {
                 if let Some(view) = document.read(cx).notebook() {
                     let place = debug_marks::Place::of_cell(view.downgrade(), *cell);
+                    coverage::follow(&self.covered, editor, place.clone(), cx);
                     debug_marks::follow(&self.debugger, editor, place, cx);
                 }
                 self.code.update(cx, |code, cx| {
@@ -614,6 +616,8 @@ impl Workbench {
                     this.debugger.update(cx, |debugger, cx| {
                         debugger.moved(&before, &path, cx);
                     });
+                    this.covered
+                        .update(cx, |covered, cx| covered.renamed(&before, &path, cx));
                     if close {
                         this.remove_document(&document, window, cx);
                     }
@@ -778,6 +782,8 @@ impl Workbench {
         self.repair_names(from, to, window, cx);
         self.debugger
             .update(cx, |debugger, cx| debugger.moved(from, to, cx));
+        self.covered
+            .update(cx, |covered, cx| covered.renamed(from, to, cx));
         let stores = cx.global::<Stores>().clone();
         for document in self.documents() {
             document.update(cx, |document, cx| {

@@ -16,8 +16,9 @@ use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language;
 use gpui_kit::{prelude::*, *};
 
+use super::coverage::Recording;
 use super::run::{Goal, Plan, Target};
-use super::{Side, Workbench};
+use super::{Panel, Side, Workbench};
 use crate::ask::{failed, tell};
 use crate::builder::{State as Reading, System};
 use crate::terminal_view::took;
@@ -40,6 +41,17 @@ const OF_OTHERS: &[&str] = &[
     "thirdparty",
     "vcpkg_installed",
     "vendor",
+];
+
+/// Test frameworks that people put beside their own tests.
+const FILES_OF_OTHERS: &[&str] = &[
+    "catch.hpp",
+    "catch_amalgamated.cpp",
+    "catch_amalgamated.hpp",
+    "doctest.h",
+    "unity.c",
+    "unity.h",
+    "unity_internals.h",
 ];
 
 /// More text than this isn't written by hand.
@@ -72,6 +84,7 @@ pub struct Testing {
     /// What to run once CMake has read the project.
     wanted: Option<Which>,
     program: Option<(Running, Task<()>)>,
+    recording: Option<Recording>,
     started: Option<Instant>,
     /// What the compiler said about all programs of this run.
     problems: Vec<Diagnostic>,
@@ -169,6 +182,7 @@ impl Workbench {
             }
             Command::Tests => self.show_side(Side::Tests, cx),
             Command::RunTests => self.run_tests(Which::All, window, cx),
+            Command::RunTestsCovered => self.run_covered_tests(window, cx),
             Command::RunFailedTests => self.run_failed_tests(window, cx),
             _ => {
                 let place = self.breakpoint_here(cx);
@@ -191,7 +205,10 @@ impl Workbench {
                     };
                     match command {
                         Command::DebugTestHere => this.debug_test(&place.file, &test, window, cx),
-                        _ => this.start_tests(Which::Of(place.file, Some(test)), window, cx),
+                        _ => {
+                            this.count_lines_of_tests(false);
+                            this.start_tests(Which::Of(place.file, Some(test)), window, cx);
+                        }
                     }
                 });
             }
@@ -214,12 +231,27 @@ impl Workbench {
         }
     }
 
+    /// Those that run already go on as they started.
+    fn count_lines_of_tests(&mut self, on: bool) {
+        if !self.testing.is_active() && !self.runner.is_building() {
+            self.recorded.of_tests = on;
+        }
+    }
+
+    fn run_covered_tests(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_tests(window, cx, |this, window, cx| {
+            this.count_lines_of_tests(true);
+            this.start_tests(Which::All, window, cx);
+        });
+    }
+
     pub(super) fn run_failed_tests(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.run_tests(Which::Failed, window, cx);
     }
 
     fn run_tests(&mut self, which: Which, window: &mut Window, cx: &mut Context<Self>) {
         self.with_tests(window, cx, move |this, window, cx| {
+            this.count_lines_of_tests(false);
             this.start_tests(which, window, cx);
         });
     }
@@ -277,6 +309,9 @@ impl Workbench {
         let jobs = self.jobs_of(&which, cx);
         if jobs.is_empty() {
             return tell("No test failed the last time.", window, cx);
+        }
+        if self.recorded.of_tests {
+            self.forget_coverage(cx);
         }
         self.testing.problems.clear();
         self.testing.lacks = None;
@@ -448,12 +483,17 @@ impl Workbench {
     pub(super) fn tests_built(
         &mut self,
         program: PathBuf,
-        plan: Plan,
+        mut plan: Plan,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(job) = self.current_job(&plan.target, cx) else {
             return;
+        };
+        let root = self.folder.clone().unwrap_or(plan.folder.clone());
+        self.testing.recording = match plan.record(&program, &root) {
+            Ok(recording) => recording,
+            Err(problem) => return self.end_job(&job, vec![without_place(problem)], window, cx),
         };
         let search = plan.library_folders();
         let chosen: Option<Vec<&Test>> = job.chosen.as_ref().map(|all| all.iter().collect());
@@ -532,9 +572,42 @@ impl Workbench {
                         true => Vec::new(),
                         false => vec![explain(&ending, &output)],
                     };
-                    self.end_job(job, failures, window, cx);
+                    let Some(recording) = self.testing.recording.take() else {
+                        return self.end_job(job, failures, window, cx);
+                    };
+                    // The next program could write to the same place.
+                    let read = self.read_counted(recording, cx);
+                    let job = job.clone();
+                    cx.spawn_in(window, async move |this, cx| {
+                        let problem = read.await;
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            this.end_counted_job(&job, failures, problem, window, cx);
+                        });
+                    })
+                    .detach();
                 }
             }
+        }
+    }
+
+    fn end_counted_job(
+        &mut self,
+        job: &Job,
+        failures: Vec<Failure>,
+        problem: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.testing.current.is_none() {
+            // Someone stopped the tests meanwhile.
+            return;
+        }
+        if let Some(problem) = problem {
+            failed(problem, window, cx);
+        }
+        self.end_job(job, failures, window, cx);
+        if self.testing.current.is_none() {
+            self.show_panel(Panel::Coverage, cx);
         }
     }
 
@@ -646,6 +719,10 @@ fn is_own_source(path: &Path, root: &Path) -> bool {
 
 /// Whether a file came with a library or a build.
 pub(super) fn is_of_others(path: &Path, root: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    if FILES_OF_OTHERS.contains(&name.as_ref()) {
+        return true;
+    }
     let inside = path.strip_prefix(root).unwrap_or(path);
     let mut folders = inside.parent().into_iter().flat_map(Path::components);
     folders.any(|folder| {
@@ -705,6 +782,7 @@ mod tests {
         assert!(!is_own("extern/googletest/test/a.cc"));
         assert!(!is_own("Vendor/a.c"));
         assert!(!is_own("tests/notes.md"));
+        assert!(!is_own("tests/unity.c"));
     }
 
     #[test]

@@ -10,6 +10,7 @@ use async_channel::Receiver;
 use clover_cmake::model::{Configuration, Kind, Standard};
 use clover_cmake::own;
 use clover_cmake::project::Outcome;
+use clover_coverage::Recorder;
 use clover_project::Project;
 use clover_settings::commands::Command;
 use clover_toolchain::build::Outcome as Built;
@@ -23,7 +24,8 @@ use super::run::{Goal, Plan, State, Target};
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::builder::{
-    ALL, Builder, BuilderEvent, Chosen, KINDS, Made, Setup, State as Reading, System, Wanted, shelf,
+    ALL, Builder, BuilderEvent, Chosen, Extra, KINDS, Made, Setup, State as Reading, System,
+    Wanted, shelf,
 };
 use crate::preferences::Do;
 use crate::terminal_view::took;
@@ -286,8 +288,9 @@ impl Workbench {
         None
     }
 
-    /// A Makefile has its options written down, so nobody can add the checks or what a
-    /// debugger needs. The app builds the program itself then, beside the one of Make.
+    /// A Makefile has its options written down, so nobody can add the checks, the
+    /// counting of lines or what a debugger needs. The app builds the program itself then,
+    /// beside the one of Make.
     fn is_only_ours(&self, name: &str, goal: Goal, cx: &App) -> bool {
         let builder = self.builder.read(cx);
         let helps = || {
@@ -296,6 +299,7 @@ impl Workbench {
         };
         match goal {
             Goal::RunBoxed | Goal::RunChecked => true,
+            goal if self.counts_lines(goal) => true,
             Goal::Debug => helps() == Some(false),
             _ => false,
         }
@@ -558,7 +562,13 @@ impl Workbench {
     ) {
         let name = target.built_as.clone().unwrap_or_default();
         let builder = self.builder.read(cx);
-        let setup = builder.setup(goal == Goal::Debug, goal == Goal::RunChecked);
+        let counts_lines = self.counts_lines(goal);
+        let setup = builder.setup(match goal {
+            Goal::Debug => Extra::Debugger,
+            Goal::RunChecked => Extra::Checks,
+            _ if counts_lines => Extra::Coverage,
+            _ => Extra::Nothing,
+        });
         let Some(setup) = setup else {
             return self.offer_tools(Some((target, goal)), window, cx);
         };
@@ -577,6 +587,12 @@ impl Workbench {
             Ok(plan) => plan,
             Err(problem) => return failed(problem, window, cx),
         };
+        if counts_lines {
+            match Recorder::new(setup.compiler(), setup.place()) {
+                Ok(recorder) => plan.recorder = Some(recorder),
+                Err(why) => return failed(why, window, cx),
+            }
+        }
         if goal == Goal::RunChecked {
             let checked = Options {
                 checks: true,
@@ -642,7 +658,7 @@ impl Workbench {
         let is_usual = self
             .builder
             .read(cx)
-            .setup(false, false)
+            .setup(Extra::Nothing)
             .is_some_and(|usual| usual.place() == setup.place());
         if let Some(model) = made.model.filter(|_| is_usual) {
             self.builder

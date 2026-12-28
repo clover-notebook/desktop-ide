@@ -12,6 +12,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::map::map;
 use super::{Cell, Drawings, NotebookView, OUTSIDE};
+use crate::coverage;
 use crate::debug_marks;
 use crate::look::{Look, c, look, u};
 use crate::markdown;
@@ -264,7 +265,9 @@ impl NotebookView {
                 .render_editor(&editor, usize::MAX, window, cx)
                 .aria_label(name)
                 .into_any_element();
-            let view = debug_marks::around(view, &editor, self.path_of_code(id), cx);
+            let path = self.path_of_code(id);
+            let view = debug_marks::around(view, &editor, path.clone(), cx);
+            let view = coverage::around(view, &editor, path, debug_marks::is_paused(cx), cx);
             vim::around(view, &editor, cx)
         };
         let is_plain = is_rendered && !is_active;

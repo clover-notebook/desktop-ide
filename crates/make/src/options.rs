@@ -27,6 +27,8 @@ pub fn add_options(model: &Model, target: &Target, options: &mut Options) {
             add(&words, folder, options);
         }
     }
+    let own = target.sources.iter().filter(|source| source.is_file());
+    options.parts.extend(own.cloned());
     if !target.links.is_empty() {
         options.ready.push(Ready {
             links: target.links.clone(),

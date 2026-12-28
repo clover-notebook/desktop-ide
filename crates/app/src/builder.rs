@@ -446,26 +446,36 @@ impl Builder {
         self.model.as_ref()?.configuration(kind_of(&wanted.choice))
     }
 
-    /// How to build it: as it was chosen, for the debugger, or with checks.
-    pub fn setup(&self, is_debugged: bool, has_checks: bool) -> Option<Setup> {
+    /// How to build it: as it was chosen, with something more for one run.
+    pub fn setup(&self, extra: Extra) -> Option<Setup> {
         let mut wanted = self.wanted.clone()?;
         if let Choice::Kind(kind) = &mut wanted.choice {
             // In optimized code, lines run in another order and variables are gone.
             let is_optimized = !matches!(kind.as_str(), "Debug" | "RelWithDebInfo");
-            if (is_debugged || has_checks) && is_optimized {
+            if extra != Extra::Nothing && is_optimized {
                 *kind = "Debug".to_owned();
             }
         }
         match wanted.system {
             System::CMake => {
-                let setup = setup(&wanted, self.tools.clone()?, has_checks);
+                let setup = setup(&wanted, self.tools.clone()?, extra);
                 Some(Setup::CMake(setup))
             }
-            System::Meson => meson_setup(&wanted, has_checks).map(Setup::Meson),
+            System::Meson => meson_setup(&wanted, extra).map(Setup::Meson),
             System::Make => make_setup(&wanted).map(Setup::Make),
             System::List => None,
         }
     }
+}
+
+/// What a build has for one run only.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Extra {
+    Nothing,
+    /// Code that wasn't changed to be fast.
+    Debugger,
+    Checks,
+    Coverage,
 }
 
 /// Of a preset, nobody knows it before CMake has read the project.
@@ -484,12 +494,12 @@ fn make_setup(wanted: &Wanted) -> Option<clover_make::Setup> {
     })
 }
 
-fn meson_setup(wanted: &Wanted, has_checks: bool) -> Option<clover_meson::Setup> {
+fn meson_setup(wanted: &Wanted, extra: Extra) -> Option<clover_meson::Setup> {
     let tools = MESON.clone()?;
-    let (compile_flags, link_flags) = flags(wanted, has_checks);
+    let (compile_flags, link_flags) = flags(wanted, extra);
     Some(clover_meson::Setup {
         source: wanted.folder.clone(),
-        place: place(wanted, has_checks, "meson", (&tools.meson, &tools.version)),
+        place: place(wanted, extra, "meson", (&tools.meson, &tools.version)),
         tools,
         compiler: wanted.compiler.clone(),
         kind: kind_of(&wanted.choice).to_owned(),
@@ -498,11 +508,11 @@ fn meson_setup(wanted: &Wanted, has_checks: bool) -> Option<clover_meson::Setup>
     })
 }
 
-fn setup(wanted: &Wanted, tools: Tools, has_checks: bool) -> project::Setup {
-    let (compile_flags, link_flags) = flags(wanted, has_checks);
+fn setup(wanted: &Wanted, tools: Tools, extra: Extra) -> project::Setup {
+    let (compile_flags, link_flags) = flags(wanted, extra);
     project::Setup {
         source: wanted.folder.clone(),
-        place: place(wanted, has_checks, "cmake", (&tools.cmake, &tools.version)),
+        place: place(wanted, extra, "cmake", (&tools.cmake, &tools.version)),
         tools,
         compiler: wanted.compiler.clone(),
         choice: wanted.choice.clone(),
@@ -512,10 +522,16 @@ fn setup(wanted: &Wanted, tools: Tools, has_checks: bool) -> project::Setup {
 }
 
 /// For the compiler and for the linker, on top of those of the project.
-fn flags(wanted: &Wanted, has_checks: bool) -> (Vec<String>, Vec<String>) {
+fn flags(wanted: &Wanted, extra: Extra) -> (Vec<String>, Vec<String>) {
     let (mut compile_flags, mut link_flags) = (Vec::new(), Vec::new());
-    if has_checks {
-        (compile_flags, link_flags) = Options::flags_of_checks(&wanted.compiler);
+    match extra {
+        Extra::Checks => {
+            (compile_flags, link_flags) = Options::flags_of_checks(&wanted.compiler);
+        }
+        Extra::Coverage => {
+            (compile_flags, link_flags) = Options::flags_of_coverage(&wanted.compiler);
+        }
+        Extra::Nothing | Extra::Debugger => {}
     }
     if wanted.compiler.family == Family::Clang && kind_of(&wanted.choice) == "Debug" {
         // As in our own builds, for a std::string in the debugger.
@@ -525,10 +541,12 @@ fn flags(wanted: &Wanted, has_checks: bool) -> (Vec<String>, Vec<String>) {
 }
 
 /// The folder for everything that is made, another for each way to build.
-fn place(wanted: &Wanted, has_checks: bool, prefix: &str, tool: (&PathBuf, &String)) -> PathBuf {
+fn place(wanted: &Wanted, extra: Extra, prefix: &str, tool: (&PathBuf, &String)) -> PathBuf {
     let compiler = &wanted.compiler;
     let mut hasher = DefaultHasher::new();
-    (&wanted.folder, &wanted.choice, has_checks).hash(&mut hasher);
+    // The debugger takes the usual build of its kind.
+    let extra = extra.max(Extra::Debugger);
+    (&wanted.folder, &wanted.choice, extra).hash(&mut hasher);
     (&compiler.c, &compiler.version, tool.0, tool.1).hash(&mut hasher);
     // Short, because Windows has trouble with long paths and CMake makes them longer.
     let name = format!("{prefix}-{:016x}", hasher.finish());
@@ -555,10 +573,10 @@ fn known(wanted: &Wanted) -> Option<(Option<Tools>, Model)> {
     match wanted.system {
         System::CMake => {
             let tools = find_tools().filter(is_enough)?;
-            let model = setup(wanted, tools.clone(), false).model().ok()?;
+            let model = setup(wanted, tools.clone(), Extra::Nothing).model().ok()?;
             Some((Some(tools), model))
         }
-        System::Meson => Some((None, meson_setup(wanted, false)?.model().ok()?)),
+        System::Meson => Some((None, meson_setup(wanted, Extra::Nothing)?.model().ok()?)),
         // The first leaves nothing behind that could tell, and the second is quick.
         System::Make | System::List => None,
     }
@@ -567,7 +585,7 @@ fn known(wanted: &Wanted) -> Option<(Option<Tools>, Model)> {
 fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answer> {
     let other = match wanted.system {
         System::CMake => None,
-        System::Meson => meson_setup(wanted, false).map(Setup::Meson),
+        System::Meson => meson_setup(wanted, Extra::Nothing).map(Setup::Meson),
         System::Make => make_setup(wanted).map(Setup::Make),
         System::List => {
             return Ok(Answer {
@@ -604,7 +622,7 @@ fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answer> 
             return Ok(answer);
         }
     }
-    let setup = setup(wanted, tools, false);
+    let setup = setup(wanted, tools, Extra::Nothing);
     answer.outcome = Some(turns.take(&setup.place, || setup.read(stop))?);
     Ok(answer)
 }

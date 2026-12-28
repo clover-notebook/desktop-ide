@@ -17,6 +17,7 @@ use super::run::{Goal, Plan};
 use super::{Panel, Side, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::breakpoint_form;
+use crate::coverage;
 use crate::debug_marks;
 use crate::debug_panel::{DebugPanel, DebugPanelEvent};
 use crate::debugger::{Cells, Debugger, DebuggerEvent, State, has_text};
@@ -292,12 +293,14 @@ impl Workbench {
         // A file that is renamed can get a new editor, with other colors.
         if let Some(editor) = editor.filter(|editor| self.marked.insert(editor.entity_id())) {
             let place = debug_marks::Place::of_file(document);
+            coverage::follow(&self.covered, &editor, place.clone(), cx);
             debug_marks::follow(&self.debugger, &editor, place, cx);
         }
         self.move_breakpoints(document, cx);
     }
 
     pub(super) fn move_breakpoints(&self, document: &Entity<Document>, cx: &mut Context<Self>) {
+        self.move_coverage(document, cx);
         let document = document.read(cx);
         if let Some(view) = document.notebook() {
             let (path, view) = (document.path.clone(), view.clone());

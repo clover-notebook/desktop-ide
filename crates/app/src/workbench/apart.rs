@@ -41,6 +41,7 @@ fn stays(command: Command) -> bool {
     matches!(
         command,
         Run | RunChecked
+            | RunCovered
             | RunBoxed
             | BuildOnly
             | CleanBuild

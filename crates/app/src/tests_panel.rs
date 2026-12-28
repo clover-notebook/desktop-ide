@@ -590,7 +590,9 @@ impl Render for TestsPanel {
                     buttons.child(command_button("rotate-ccw", Command::RunFailedTests, cx))
                 })
                 .when(!self.files.is_empty(), |buttons| {
-                    buttons.child(command_button("play", Command::RunTests, cx))
+                    buttons
+                        .child(command_button("gauge", Command::RunTestsCovered, cx))
+                        .child(command_button("play", Command::RunTests, cx))
                 }),
         });
         let page = column().size_full().child(

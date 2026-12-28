@@ -34,7 +34,7 @@ pub enum Which {
     Through(usize),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Plan {
     /// What the session is made of once the program came to its end.
     pub steps: Vec<Step>,
@@ -168,6 +168,28 @@ impl Plan {
         names.map(|name| notebook.join(name)).collect()
     }
 
+    /// Where each line of the program comes from, for tools that don't care for
+    /// `#line`: the step, and the line counted from 1.
+    pub fn origins(&self) -> Vec<Option<(usize, u32)>> {
+        let steps = self.steps.iter();
+        let counts: Vec<_> = steps.map(|step| step.source.lines().count()).collect();
+        let mut here: Option<(usize, u32)> = None;
+        let lines = self.source.lines().map(|line| {
+            if let Some(place) = line.strip_prefix("#line ") {
+                let (number, name) = place.split_once(' ')?;
+                let step = self.step_of(name.trim_matches('"'));
+                here = step.zip(number.parse().ok());
+                return None;
+            }
+            let (step, number) = here.as_mut()?;
+            let origin = (*step, *number);
+            *number += 1;
+            // The program goes on after a cell, as if the cell had more lines.
+            (origin.1 as usize <= counts[origin.0]).then_some(origin)
+        });
+        lines.collect()
+    }
+
     /// Finds the step that a message of the compiler is about. A cell can have run
     /// twice with the same text, and then the last one counts.
     pub fn step_of(&self, file: &str) -> Option<usize> {
@@ -276,6 +298,29 @@ mod tests {
             step(3, Kind::Code, "#include <math.h>\nint x = 3;"),
             step(4, Kind::Code, "printf(\"%d\", x);"),
         ]
+    }
+
+    #[test]
+    fn knows_where_each_line_comes_from() {
+        let cell = |cell, source: &str| Step {
+            cell,
+            source: source.into(),
+            kind: Kind::Code,
+        };
+        let cells = [cell(1, "#include <math.h>\nint a = 1;"), cell(2, "a++;")];
+        let plan = Plan::new(&cells, Which::All, Mode::TopToBottom, &[], false).unwrap();
+        let lines: Vec<_> = plan.source.lines().zip(plan.origins()).collect();
+        let known: Vec<_> = lines
+            .into_iter()
+            .filter(|(_, from)| from.is_some())
+            .collect();
+        let expected = [
+            ("#include <math.h>", Some((0, 1))),
+            ("", Some((0, 1))),
+            ("int a = 1;", Some((0, 2))),
+            ("a++;", Some((1, 1))),
+        ];
+        assert_eq!(known, expected);
     }
 
     #[test]

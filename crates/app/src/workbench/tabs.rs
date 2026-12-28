@@ -11,6 +11,7 @@ use super::page::page_switch;
 use super::{Panel, Tab, Workbench};
 use crate::change_marks;
 use crate::comparison::Before;
+use crate::coverage;
 use crate::debug_marks;
 use crate::document::{Content, Document};
 use crate::line_authors;
@@ -342,18 +343,18 @@ impl Workbench {
                         move |menu, _, _| editor_menu(menu, is_code)
                     });
                 let path = read.path_of_code().map(ToOwned::to_owned);
-                let view = debug_marks::around(view.into_any_element(), editor, path, cx);
+                let here = self.debugger.read(cx).here();
+                let is_debugged = here.is_some_and(|(file, _)| file == read.path);
+                let is_covered = self.covered.read(cx).has(&read.path);
+                let view = debug_marks::around(view.into_any_element(), editor, path.clone(), cx);
+                let view = coverage::around(view, editor, path, is_debugged, cx);
                 let view = vim::around(view, editor, cx);
                 let view = match self.changes.get(&document.entity_id()) {
                     Some(marks) => change_marks::around(view, marks),
                     None => view,
                 };
                 let view = match self.authors.get(&document.entity_id()) {
-                    Some(authors) => {
-                        let here = self.debugger.read(cx).here();
-                        let is_quiet = here.is_some_and(|(file, _)| file == read.path);
-                        line_authors::around(view, authors, is_quiet)
-                    }
+                    Some(authors) => line_authors::around(view, authors, is_debugged || is_covered),
                     None => view,
                 };
                 // Two texts beside each other need the room.
@@ -520,6 +521,27 @@ impl Workbench {
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Console, cx)))
         });
+        let covered = self.covered.read(cx);
+        let percent = covered.percent();
+        let has_coverage = !covered.is_empty() || self.panel == Some(Panel::Coverage);
+        let coverage = has_coverage.then(|| {
+            let active = self.panel == Some(Panel::Coverage);
+            self.panel_tab("coverage-tab".into(), active, cx)
+                .child(text(
+                    "Coverage",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .children(percent.map(|percent| {
+                    let words = text(format!("{percent}%"), 11., look.soft);
+                    div()
+                        .px(u(6.))
+                        .rounded(u(8.))
+                        .bg(c(look.hover))
+                        .child(words)
+                }))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Coverage, cx)))
+        });
         let hide = icon_button("hide-panel", "chevron-down", "Hide this panel", cx).on_click(
             cx.listener(|this, _, window, cx| {
                 this.panel = None;
@@ -549,6 +571,7 @@ impl Workbench {
                 ))
                 .into_any_element(),
             (Some(Panel::Uses), _) => self.render_uses(cx),
+            (Some(Panel::Coverage), _) => self.covered.clone().into_any_element(),
             (Some(Panel::Console), _) => self.debug_console.clone().into_any_element(),
             _ => self.render_problems(cx),
         };
@@ -568,6 +591,7 @@ impl Workbench {
                     .child(problems)
                     .children(uses)
                     .children(console)
+                    .children(coverage)
                     .children(terminals)
                     .child(div().flex_1())
                     .children(apart)
