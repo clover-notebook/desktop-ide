@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clover_map::{Kind, Map};
-use clover_tests::Framework;
 use clover_tests::{find, write};
 use clover_toolchain::language::{self, Language};
 use clover_workspace::files;
@@ -184,7 +183,7 @@ fn around(
 ) -> Around {
     let tests: Vec<TestFile> = found
         .into_iter()
-        .filter(|(_, found)| found.framework != Framework::CTest)
+        .filter(|(_, found)| !found.framework.is_listed())
         .map(|(path, found)| TestFile {
             start: read(&path).and_then(|text| write::start_of(&text)),
             found,

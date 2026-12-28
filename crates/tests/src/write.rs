@@ -67,9 +67,11 @@ pub fn name_in_code(framework: Framework, name: &str) -> String {
             format!("test_{snake}")
         }
         Framework::Boost => snake,
-        Framework::Catch2 | Framework::Doctest | Framework::CTest | Framework::Plain => {
-            name.trim().to_owned()
-        }
+        Framework::Catch2
+        | Framework::Doctest
+        | Framework::CTest
+        | Framework::Meson
+        | Framework::Plain => name.trim().to_owned(),
     }
 }
 
@@ -139,7 +141,7 @@ fn opening(wish: &Wish, has_fixture: bool) -> String {
         Framework::Catch2 | Framework::Doctest => format!("TEST_CASE(\"{}\")", text()),
         Framework::Boost => format!("BOOST_AUTO_TEST_CASE({name})"),
         Framework::Unity => format!("static void {name}(void)"),
-        Framework::Plain | Framework::CTest => String::new(),
+        Framework::Plain | Framework::CTest | Framework::Meson => String::new(),
     }
 }
 
@@ -311,7 +313,7 @@ pub fn file(wish: &Wish, fresh: &Fresh) -> Written {
         Framework::Doctest => "#include <doctest/doctest.h>",
         Framework::Boost => "#include <boost/test/included/unit_test.hpp>",
         Framework::Unity => "#include <unity.h>",
-        Framework::Plain | Framework::CTest => "#include \"check.h\"",
+        Framework::Plain | Framework::CTest | Framework::Meson => "#include \"check.h\"",
     };
     let start = fresh.start.unwrap_or(usual);
     let mut text = String::new();
@@ -334,7 +336,10 @@ pub fn file(wish: &Wish, fresh: &Fresh) -> Written {
     let indent = wish.indent;
     let nothing = if fresh.is_cpp { "" } else { "void" };
     let line;
-    if matches!(wish.framework, Framework::Plain | Framework::CTest) {
+    if matches!(
+        wish.framework,
+        Framework::Plain | Framework::CTest | Framework::Meson
+    ) {
         text += &format!("int main({nothing}) {{\n");
         line = text.lines().count() + 1;
         text += &format!("{indent}\n{indent}return end_of_checks();\n}}\n");

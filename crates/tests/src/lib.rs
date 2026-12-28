@@ -6,6 +6,7 @@ use std::time::Duration;
 mod boost;
 mod ctest;
 pub mod find;
+mod meson;
 pub mod place;
 pub mod read;
 pub mod run;
@@ -22,6 +23,8 @@ pub enum Framework {
     Unity,
     /// Whatever a project of CMake lists. CTest starts the programs.
     CTest,
+    /// Whatever a project of Meson lists. Meson starts the programs.
+    Meson,
     /// A program that ends with 0 if everything was as expected.
     Plain,
 }
@@ -35,8 +38,14 @@ impl Framework {
             Self::Boost => "Boost.Test",
             Self::Unity => "Unity",
             Self::CTest => "CTest",
+            Self::Meson => "Meson",
             Self::Plain => "Program",
         }
+    }
+
+    /// The project lists its tests, and the tool that builds it starts them.
+    pub fn is_listed(self) -> bool {
+        matches!(self, Self::CTest | Self::Meson)
     }
 
     /// Its programs can run only some of their tests.
@@ -64,8 +73,20 @@ impl Framework {
             .into(),
             // With all that they write, one after the other.
             Self::CTest => ["-V", "-j", "1"].map(String::from).into(),
+            Self::Meson => ["test", "--no-rebuild", "--verbose", "--num-processes", "1"]
+                .map(String::from)
+                .into(),
             Self::Unity | Self::Plain => return Vec::new(),
         };
+        if self == Self::Meson {
+            let names = chosen.iter().flat_map(|chosen| chosen.iter());
+            let names: Vec<_> = names.map(|test| test.pattern(self)).collect();
+            // As below, Windows takes only so many.
+            if names.iter().map(|name| name.len() + 3).sum::<usize>() < 30_000 {
+                arguments.extend(names);
+            }
+            return arguments;
+        }
         if let Some(filter) = chosen.and_then(|chosen| self.filter(chosen)) {
             if self == Self::CTest {
                 arguments.push("-R".into());
@@ -84,7 +105,7 @@ impl Framework {
             Self::Doctest => format!("-tc={}", names.join(",")),
             Self::Boost => format!("--run_test={}", names.join(":")),
             Self::CTest => format!("^({})$", names.join("|")),
-            Self::Unity | Self::Plain => return None,
+            Self::Meson | Self::Unity | Self::Plain => return None,
         };
         // Windows takes at most 32,767 letters. Then all of them run.
         (filter.len() < 30_000).then_some(filter)
@@ -183,6 +204,15 @@ impl Test {
             (Framework::CTest, _) => {
                 escaped(&['\\', '^', '$', '.', '[', ']', '|', '(', ')', '*', '+', '?'])
             }
+            // Signs with a meaning lose it in a set of one.
+            (Framework::Meson, _) => self
+                .name
+                .chars()
+                .map(|letter| match letter {
+                    '*' | '?' | '[' => format!("[{letter}]"),
+                    _ => letter.to_string(),
+                })
+                .collect(),
             (Framework::Boost, Kind::Types) => format!("{}<*", self.name),
             (Framework::Boost, _) => self.name.clone(),
             (_, Kind::Single) => self.full_name(),

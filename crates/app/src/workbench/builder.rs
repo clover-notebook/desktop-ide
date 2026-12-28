@@ -690,9 +690,9 @@ impl Workbench {
             Outcome::Done { warnings, .. } => {
                 let target = configuration.as_ref().and_then(|it| it.target(name));
                 let program = target.and_then(|target| target.file.clone());
-                if let Some((ctest, known)) = setup.ctest().zip(configuration.as_ref()) {
+                if let Some((starter, known)) = setup.test_starter().zip(configuration.as_ref()) {
                     plan.listed = Some(ListedTests {
-                        ctest,
+                        starter,
                         place: setup.place().to_owned(),
                         configuration: known.name.clone(),
                         tests: known.tests.clone(),

@@ -403,6 +403,7 @@ impl TestsPanel {
                 let about = match found.framework {
                     Framework::Plain => "Passes if it ends with 0".to_owned(),
                     Framework::CTest => "Tests that this project lists for CTest".to_owned(),
+                    Framework::Meson => "Tests that this project lists in Meson".to_owned(),
                     framework => format!("Tests of {}", framework.name()),
                 };
                 base.role(Role::Button)

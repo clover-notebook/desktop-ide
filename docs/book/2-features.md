@@ -132,7 +132,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | -------------------------------------------------------------------------- | ----- | ----- |
 | Tests panel: GoogleTest, Catch2, doctest, Boost.Test, Unity and programs   | W V C | done  |
 | A button beside each test in the code, which then says how it went         | V C   | done  |
-| Tests that a CMake project lists for CTest                                 | V C   | done  |
+| Tests that a CMake or Meson project lists itself                           | V C   | done  |
 | New test, for the code in front, in the framework that the project uses    | C     | done  |
 | Coverage in the editor, for programs, tests and notebooks                  | W V C | done  |
 | Profiler, with flame graph                                                 | W C   | done  |

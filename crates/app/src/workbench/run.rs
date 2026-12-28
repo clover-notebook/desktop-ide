@@ -161,9 +161,10 @@ impl Runner {
     }
 }
 
-/// The tests that CMake wrote down for one build, and what starts them.
+/// The tests that CMake or Meson wrote down for one build, and what starts them.
 pub(super) struct ListedTests {
-    pub ctest: PathBuf,
+    /// CTest or Meson.
+    pub starter: PathBuf,
     /// Where they were built.
     pub place: PathBuf,
     pub configuration: String,
@@ -191,7 +192,7 @@ pub(super) struct Plan {
     pub reporter: Option<Reporter>,
     /// The program can show charts, pictures and sound.
     pub draws: bool,
-    /// What the project lists for CTest, of this build.
+    /// What the project lists, of this build.
     pub listed: Option<ListedTests>,
     /// When all files were saved for this build.
     pub saved: SystemTime,
