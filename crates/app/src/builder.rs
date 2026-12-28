@@ -15,6 +15,7 @@ use clover_cmake::own::{self, Package};
 use clover_cmake::presets::{self, Preset};
 use clover_cmake::project::{self, Choice, Outcome};
 use clover_cmake::tools::{self, Tools};
+use clover_make::list;
 use clover_toolchain::build::Turns;
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::Diagnostic;
@@ -49,6 +50,8 @@ pub enum System {
     CMake,
     Meson,
     Make,
+    /// Nothing that we can start, but a list says how each file is compiled.
+    List,
 }
 
 impl System {
@@ -61,7 +64,15 @@ impl System {
         if clover_meson::is_project(folder) && MESON.is_some() {
             return Some(Self::Meson);
         }
-        (clover_make::is_project(folder) && MAKE.is_some()).then_some(Self::Make)
+        if clover_make::is_project(folder) && MAKE.is_some() {
+            return Some(Self::Make);
+        }
+        list::file_of(folder).map(|_| Self::List)
+    }
+
+    /// The same, for what can also build the programs of the folder.
+    pub fn that_builds(folder: &Path) -> Option<Self> {
+        Self::of(folder).filter(|system| *system != Self::List)
     }
 
     pub fn name(self) -> &'static str {
@@ -69,6 +80,7 @@ impl System {
             Self::CMake => "CMake",
             Self::Meson => "Meson",
             Self::Make => "Make",
+            Self::List => "Clover Notebook",
         }
     }
 
@@ -77,6 +89,7 @@ impl System {
             Self::CMake => clover_cmake::is_part(file),
             Self::Meson => clover_meson::is_part(file),
             Self::Make => clover_make::is_part(file),
+            Self::List => list::is_part(file),
         }
     }
 }
@@ -450,6 +463,7 @@ impl Builder {
             }
             System::Meson => meson_setup(&wanted, has_checks).map(Setup::Meson),
             System::Make => make_setup(&wanted).map(Setup::Make),
+            System::List => None,
         }
     }
 }
@@ -545,8 +559,8 @@ fn known(wanted: &Wanted) -> Option<(Option<Tools>, Model)> {
             Some((Some(tools), model))
         }
         System::Meson => Some((None, meson_setup(wanted, false)?.model().ok()?)),
-        // It leaves nothing behind that could tell.
-        System::Make => None,
+        // The first leaves nothing behind that could tell, and the second is quick.
+        System::Make | System::List => None,
     }
 }
 
@@ -555,6 +569,13 @@ fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answer> 
         System::CMake => None,
         System::Meson => meson_setup(wanted, false).map(Setup::Meson),
         System::Make => make_setup(wanted).map(Setup::Make),
+        System::List => {
+            return Ok(Answer {
+                tools: None,
+                presets: Vec::new(),
+                outcome: Some(list::read(&wanted.folder)?),
+            });
+        }
     };
     if let Some(setup) = other {
         return Ok(Answer {

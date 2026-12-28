@@ -1,8 +1,9 @@
 //! Projects made with Make. Make itself says which commands it would run, without
 //! running them, and those tell what the project builds. The answer has the form of
-//! the one of CMake.
+//! the one of CMake. `list` is for folders that only have a list of commands.
 
 mod goals;
+pub mod list;
 mod options;
 mod project;
 mod shell;

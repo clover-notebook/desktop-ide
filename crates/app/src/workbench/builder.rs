@@ -121,7 +121,7 @@ impl Workbench {
         let folder = self
             .folder
             .clone()
-            .filter(|folder| System::of(folder).is_some());
+            .filter(|folder| System::that_builds(folder).is_some());
         let Some(folder) = folder else {
             let words = "This is only for folders with a CMakeLists.txt, a meson.build or a Makefile. Build compiles the program of the open file.";
             return tell(words, window, cx);
@@ -134,7 +134,7 @@ impl Workbench {
         let folder = self
             .folder
             .as_ref()
-            .filter(|folder| System::of(folder).is_some())?;
+            .filter(|folder| System::that_builds(folder).is_some())?;
         Some(Target::of_tool(folder, &self.chosen_build().target?))
     }
 
@@ -221,6 +221,10 @@ impl Workbench {
         let Some(configuration) = builder.configuration().cloned() else {
             // It is still being read, or it had a mistake that may be gone now.
             let is_reading = builder.state == Reading::Reading;
+            if system == System::List && !is_reading {
+                // The list only helps. Its mistake is among the problems.
+                return Some(target.clone());
+            }
             self.runner.waiting_for_tool = Some((target.clone(), goal));
             if !is_reading {
                 self.builder
@@ -296,11 +300,15 @@ impl Workbench {
         }
     }
 
-    /// What a Makefile says about the code of a program that the app builds itself.
+    /// What a Makefile or a list of commands says about the code of a program that the app builds itself.
     pub(super) fn add_known_options(&self, main: &Path, options: &mut Options, cx: &App) {
         let builder = self.builder.read(cx);
-        if builder.system() != Some(System::Make) {
-            return;
+        match (builder.system(), builder.model()) {
+            (Some(System::Make), _) => {}
+            (Some(System::List), Some(model)) => {
+                return clover_make::list::add_listed_options(model, main, options);
+            }
+            _ => return,
         }
         let known = builder.configuration().and_then(|it| it.target_of(main));
         if let Some((target, model)) = known.zip(builder.model()) {
@@ -477,6 +485,10 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let folder = self.folder.as_deref();
+        if folder.and_then(System::that_builds).is_none() {
+            return false;
+        }
         if self.builder.read(cx).state == Reading::Missing {
             self.offer_tools(None, window, cx);
             return true;
@@ -663,7 +675,7 @@ impl Workbench {
         let read = |words: &'static str| {
             PopupMenuItem::new(words).action(Box::new(Do(Command::ReadCMake)))
         };
-        let Some(system) = self.folder.as_deref().and_then(System::of) else {
+        let Some(system) = self.folder.as_deref().and_then(System::that_builds) else {
             return menu;
         };
         match builder.state {
@@ -695,7 +707,7 @@ impl Workbench {
         menu = menu.separator().label(match system {
             System::CMake => "CMake programs",
             System::Meson => "Meson programs",
-            System::Make => "Programs of the Makefile",
+            System::Make | System::List => "Programs of the Makefile",
         });
         let has_own = |name: &str| {
             let mut all = project.programs.iter().flatten();

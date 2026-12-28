@@ -1,6 +1,6 @@
 [package]
 name = "clover-make"
-description = "Projects made with Make: reads what they build, and builds it"
+description = "Projects made with Make, or with a list of commands: reads what they build, and builds it"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

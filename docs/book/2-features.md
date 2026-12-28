@@ -48,6 +48,7 @@ The base has to be excellent, because everything stands on it.
 | Suggestions, explanations and jumps in CMake files                                                                          | V C   | done    |
 | Projects with a Makefile: their programs, options, builds and mistakes. Needs GNU Make                                      | C     | done    |
 | Meson projects: their programs, Debug and Release, builds and mistakes. Needs Meson and Ninja                               | C     | done    |
+| Projects of other build tools, through their list of commands (`compile_commands.json`)                                     | V C   | done    |
 | **Popular libraries with one button**, with an example and documentation for each                                           | N     | done    |
 
 ## 0.2 Projects and libraries
@@ -55,8 +56,6 @@ The base has to be excellent, because everything stands on it.
 | Feature                                                                                  | From |
 | ---------------------------------------------------------------------------------------- | ---- |
 | New test                                                                                 | C    |
-| Open projects that only have a list of commands                                          | C    |
-| Code help without any build system                                                       | C    |
 | Thousands more through vcpkg, from the same search                                       | V N  |
 | Your own libraries, and the ones made for Clover Notebook                                | W    |
 | Open work from the web IDE                                                               | N    |

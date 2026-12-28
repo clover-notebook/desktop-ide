@@ -153,6 +153,8 @@ A folder with a `meson.build` works like a CMake project: its programs and the w
 
 ![A Meson project with its programs and the ways to build them](../pictures/meson.webp)
 
+Other build tools can leave a list of how each file is compiled, `compile_commands.json`. When it is in the folder or in its `build` folder, the app takes the options from there, for the help with code and for the programs that it builds.
+
 ## Git and GitHub
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.
