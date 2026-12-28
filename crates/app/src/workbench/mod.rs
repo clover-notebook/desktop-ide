@@ -9,6 +9,7 @@ mod builder;
 mod code;
 mod commands;
 mod commits;
+mod compare;
 mod coverage;
 mod debug;
 mod export;
@@ -555,8 +556,26 @@ impl Workbench {
         let recent = self.session.recent_files.iter();
         let recent: Vec<_> = recent.filter(|path| self.files.contains(path)).collect();
         let others = self.files.iter().filter(|path| !recent.contains(path));
-        let named = recent.iter().copied().chain(others);
-        let named = named.map(|path| (path.clone(), self.short_path(path)));
+        let mut named: Vec<_> = recent.iter().copied().chain(others).cloned().collect();
+        if let Mode::Compare(file) = &mode {
+            // Open files can be from other folders, or not saved yet.
+            let open = self.documents().into_iter();
+            let open = open.map(|document| document.read(cx).path.clone());
+            let elsewhere: Vec<_> = open.filter(|path| !named.contains(path)).collect();
+            named.splice(0..0, elsewhere);
+            named.retain(|path| path != file);
+        }
+        // The last search may have given the keyboard back to a cell a moment ago.
+        let notebook = self
+            .active_document()
+            .and_then(|document| document.read(cx).notebook().cloned());
+        if let Some(notebook) = notebook {
+            notebook.update(cx, |notebook, _| notebook.leave_focus());
+        }
+        let named = named.into_iter().map(|path| {
+            let name = self.short_path(&path);
+            (path, name)
+        });
         let files = Arc::new(named.collect());
         let finder = self.finder(cx);
         let palette = cx.new(|cx| Palette::new(mode, files, finder, window, cx));
@@ -570,6 +589,12 @@ impl Workbench {
                 PaletteEvent::Run(command) => this.run_command(*command, window, cx),
                 PaletteEvent::Open(path) => {
                     this.open_file(path, window, cx);
+                }
+                PaletteEvent::Compare(file, other) => {
+                    this.compare_files(file, other, window, cx);
+                }
+                PaletteEvent::CompareElsewhere(file) => {
+                    this.compare_elsewhere(file.clone(), window, cx);
                 }
                 PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {
@@ -602,6 +627,7 @@ impl Workbench {
                 window.focus(&self.explorer.focus_handle(cx), cx);
             }
             ExplorerEvent::NewCode(folder) => self.new_code(Some(folder.clone()), window, cx),
+            ExplorerEvent::Compare(path) => self.choose_other(path.clone(), window, cx),
             ExplorerEvent::Moved { from, to } => self.moved(from, to, window, cx),
             ExplorerEvent::Deleted(path) => self.deleted(path, window, cx),
         }

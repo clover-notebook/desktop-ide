@@ -44,6 +44,10 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(SaveAs),
                 Some(SaveAll),
                 None,
+                Some(CompareFile),
+                Some(CompareClipboard),
+                Some(CompareSaved),
+                None,
                 Some(ExportPage),
                 Some(Print),
                 None,
@@ -311,6 +315,9 @@ impl Workbench {
             Command::NewCode => self.new_code(None, window, cx),
             Command::NewNotebook => self.new_untitled("ccnb", "", window, cx),
             Command::NewCppNotebook => self.new_untitled("cppcnb", "", window, cx),
+            Command::CompareFile | Command::CompareClipboard | Command::CompareSaved => {
+                self.run_compare_command(command, window, cx);
+            }
             Command::NewProject => self.new_project(window, cx),
             Command::NewFolder if self.folder.is_some() => {
                 self.show_side(Side::Files, cx);

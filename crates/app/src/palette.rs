@@ -20,7 +20,7 @@ use crate::widgets::{column, file_icon, icon, row, text};
 /// How many files are drawn at most. More letters find the others.
 const SHOWN: usize = 200;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Mode {
     Everything,
     Files,
@@ -29,6 +29,8 @@ pub enum Mode {
     Names,
     ProjectNames,
     Themes,
+    /// The other file for a comparison with this one.
+    Compare(PathBuf),
 }
 
 /// Where to look for names.
@@ -48,6 +50,8 @@ enum Item {
     Line(u32, u32),
     Name(Symbol),
     Theme(&'static themes::Theme),
+    /// A file that isn't in the list.
+    Elsewhere,
 }
 
 /// The search closes with each of them.
@@ -57,6 +61,9 @@ pub enum PaletteEvent {
     Open(PathBuf),
     GoTo(u32, u32),
     Show(PathBuf, Position),
+    /// The file that was given, and the chosen one.
+    Compare(PathBuf, PathBuf),
+    CompareElsewhere(PathBuf),
 }
 
 pub struct Palette {
@@ -134,6 +141,7 @@ impl Palette {
             Mode::Files => "Go to file",
             Mode::Line => "Line, or line:column",
             Mode::Themes => "Choose a theme",
+            Mode::Compare(_) => "Compare with",
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let events = cx.subscribe_in(&input, window, |this, _, event, _, cx| match event {
@@ -164,7 +172,7 @@ impl Palette {
             _events: events,
         };
         this.find(cx);
-        if mode == Mode::Themes {
+        if this.mode == Mode::Themes {
             let now = &look(cx).palette;
             let at = this
                 .items
@@ -258,11 +266,12 @@ impl Palette {
                 .map(|(path, name)| Item::File(path.clone(), name.clone()))
         };
         let line = |query: &str| read_line(query).map(|(line, column)| Item::Line(line, column));
-        self.items = match self.mode {
+        self.items = match &self.mode {
             Mode::Line => line(&query).into_iter().collect(),
             Mode::Names => here(query.trim()).collect(),
             Mode::ProjectNames => in_project(query.trim(), SHOWN).collect(),
             Mode::Files => files(&query, SHOWN).collect(),
+            Mode::Compare(_) => files(&query, SHOWN).chain([Item::Elsewhere]).collect(),
             Mode::Themes => fuzzy::sort(&query, themes::all().iter(), |theme| &theme.name)
                 .into_iter()
                 .map(Item::Theme)
@@ -292,7 +301,15 @@ impl Palette {
             self.before = preferences::settings(cx).clone();
         }
         match item {
-            Item::File(path, _) => cx.emit(PaletteEvent::Open(path)),
+            Item::File(path, _) => cx.emit(match &self.mode {
+                Mode::Compare(file) => PaletteEvent::Compare(file.clone(), path),
+                _ => PaletteEvent::Open(path),
+            }),
+            Item::Elsewhere => {
+                if let Mode::Compare(file) = &self.mode {
+                    cx.emit(PaletteEvent::CompareElsewhere(file.clone()));
+                }
+            }
             Item::Command(command) => cx.emit(PaletteEvent::Run(command)),
             Item::Line(line, column) => cx.emit(PaletteEvent::GoTo(line, column)),
             Item::Name(symbol) => cx.emit(PaletteEvent::Show(symbol.path, symbol.place)),
@@ -365,6 +382,11 @@ impl Palette {
                 symbol.name.clone(),
                 Some(symbol.detail.clone()),
             ),
+            Item::Elsewhere => (
+                icon("folder-open", 14., look.muted).into_any_element(),
+                "Another file on this computer…".to_owned(),
+                None,
+            ),
             Item::Theme(theme) => {
                 let p = &theme.palette;
                 let colors = [p.bg, p.accent, p.keyword, p.string]
@@ -422,7 +444,7 @@ impl Render for Palette {
         .h(u(34. * count.min(11) as f32));
         let is_looking =
             self.asking.is_some() || (self.here.is_none() && self.looking_here.is_some());
-        let nothing = match (self.mode, self.input.read(cx).value().is_empty()) {
+        let nothing = match (&self.mode, self.input.read(cx).value().is_empty()) {
             (Mode::Line, _) => "Write the number of a line",
             _ if is_looking => "Looking",
             (Mode::ProjectNames, true) => "Write a part of the name",

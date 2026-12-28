@@ -109,6 +109,14 @@ They move with the code while you edit, with the cells of a notebook, and with a
 
 ![Bookmarks beside the code and in their list](../pictures/bookmarks.webp)
 
+## Compare
+
+**File > Compare with another file**, or a right click in the list of files, shows two files beside each other. The other one can come from the project or from anywhere on the computer. **Compare with what you copied** does the same with the clipboard, for the whole file or only for what is chosen in it, and **Compare with the saved file** shows what isn't saved yet.
+
+The view follows while either file changes. Notebooks are compared as readable text, cell by cell and without their outputs. That is also how they look in the history and in Git.
+
+![Two files beside each other](../pictures/compare.webp)
+
 ## Profiler
 
 **Build > Run with the profiler** shows where a program spends its time. The picture in the panel has each function below the one that called it, and the wider it is, the more time it took. A click goes nearer to a function and a double-click opens its code. The list beside it has the time of each function alone and with everything that it called, and in the code, each line that matters shows its share.

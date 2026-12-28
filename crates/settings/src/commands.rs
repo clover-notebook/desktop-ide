@@ -65,6 +65,9 @@ commands! {
     NewNotebook "file.new-notebook" File "New C notebook" ["", "", ""];
     NewCppNotebook "file.new-cpp-notebook" File "New C++ notebook" ["", "", ""];
     NewProject "file.new-project" File "New project…" ["", "", ""];
+    CompareFile "file.compare" File "Compare with another file…" ["", "", ""];
+    CompareClipboard "file.compare-clipboard" File "Compare with what you copied" ["", "", ""];
+    CompareSaved "file.compare-saved" File "Compare with the saved file" ["", "", ""];
     ExportPage "file.export-page" File "Export as a web page…" ["", "", ""];
     Print "file.print" File "Print or save as PDF…" ["", "", ""];
     NewFolder "file.new-folder" File "New folder" ["mod-shift-n", "", ""];

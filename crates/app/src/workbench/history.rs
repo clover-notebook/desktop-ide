@@ -64,11 +64,9 @@ impl Workbench {
     /// A file was opened, closed or got another name.
     pub(super) fn follow_in_comparisons(&self, file: &Path, cx: &mut Context<Self>) {
         for comparison in self.comparisons() {
-            if comparison.read(cx).file == file {
-                let document = self.document_at(file, cx);
-                comparison.update(cx, |comparison, cx| {
-                    comparison.follow(document.as_ref(), cx);
-                });
+            if comparison.read(cx).files().contains(&file) {
+                let documents = self.documents();
+                comparison.update(cx, |comparison, cx| comparison.follow(&documents, cx));
             }
         }
     }
@@ -106,6 +104,17 @@ impl Workbench {
                 self.open_file(file, window, cx);
             }
             ComparisonEvent::UndoAll(file) => self.undo_file(file, window, cx),
+            ComparisonEvent::Swap(file, other) => {
+                let Some(Tab::Comparison(comparison)) = self.active_tab() else {
+                    return;
+                };
+                let documents = self.documents();
+                comparison.clone().update(cx, |comparison, cx| {
+                    comparison.show(other.clone(), Before::Other(file.clone()));
+                    comparison.follow(&documents, cx);
+                    cx.notify();
+                });
+            }
         }
     }
 
@@ -131,7 +140,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let document = self.document_at(file, cx);
+        let documents = self.documents();
         for (pane, tabs) in self.panes.iter().enumerate() {
             for (tab, content) in tabs.tabs.iter().enumerate() {
                 let Tab::Comparison(comparison) = content else {
@@ -141,13 +150,16 @@ impl Workbench {
                 let fits = match (&other.before, &before) {
                     (Before::Committed { .. }, Before::Committed { .. })
                     | (Before::Commit { .. }, Before::Commit { .. }) => true,
-                    (Before::Version(_), Before::Version(_)) => other.file == file,
+                    (Before::Version(_), Before::Version(_))
+                    | (Before::Clipboard { .. }, Before::Clipboard { .. })
+                    | (Before::Saved, Before::Saved) => other.file == file,
+                    (Before::Other(one), Before::Other(new)) => other.file == file && one == new,
                     _ => false,
                 };
                 if fits {
                     comparison.update(cx, |comparison, cx| {
                         comparison.show(file.to_owned(), before);
-                        comparison.follow(document.as_ref(), cx);
+                        comparison.follow(&documents, cx);
                         cx.notify();
                     });
                     return self.activate(pane, tab, window, cx);
@@ -155,9 +167,7 @@ impl Workbench {
             }
         }
         let comparison = cx.new(|_| Comparison::new(file.to_owned(), before));
-        comparison.update(cx, |comparison, cx| {
-            comparison.follow(document.as_ref(), cx);
-        });
+        comparison.update(cx, |comparison, cx| comparison.follow(&documents, cx));
         cx.subscribe_in(&comparison, window, Self::on_comparison)
             .detach();
         self.add_tab(Tab::Comparison(comparison), window, cx);
@@ -217,9 +227,9 @@ impl Workbench {
             }
         }
         for comparison in self.comparisons() {
-            if let Some(new) = new_path(&comparison.read(cx).file, from, to) {
-                comparison.update(cx, |comparison, cx| comparison.moved(new, cx));
-            }
+            comparison.update(cx, |comparison, cx| {
+                comparison.moved(|file| new_path(file, from, to), cx);
+            });
         }
     }
 }

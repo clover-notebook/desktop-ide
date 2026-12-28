@@ -154,6 +154,9 @@ impl Workbench {
             Tab::Comparison(comparison) => {
                 let sign = match comparison.read(cx).before {
                     Before::Version(_) => "clock",
+                    Before::Other(_) => "arrow-left-right",
+                    Before::Clipboard { .. } => "clipboard",
+                    Before::Saved => "save",
                     _ => "git-commit-horizontal",
                 };
                 icon(sign, 14., look.muted).into_any_element()

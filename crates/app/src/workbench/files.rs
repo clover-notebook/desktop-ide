@@ -237,6 +237,7 @@ impl Workbench {
                         return;
                     }
                     this.files_changed(window, cx);
+                    this.look_again_at(&paths, cx);
                     this.builder
                         .update(cx, |builder, cx| builder.changed(&paths, cx));
                     this.code

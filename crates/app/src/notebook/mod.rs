@@ -565,6 +565,11 @@ impl NotebookView {
         cx.notify();
     }
 
+    /// Something else takes the keyboard before the cell is drawn.
+    pub fn leave_focus(&mut self) {
+        self.wants_focus = None;
+    }
+
     /// Goes to a cell, out of closed chapters.
     /// Chooses a cell and scrolls to it.
     pub fn go_to(&mut self, index: usize, cx: &mut Context<Self>) {

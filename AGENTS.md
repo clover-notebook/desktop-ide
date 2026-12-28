@@ -177,6 +177,8 @@ cargo test -p clover-tests --test real -- --ignored --nocapture
 
 **How the history of a file works:** `crates/workspace/src/history.rs` keeps a version for each save, at most one a minute. Before anything replaces a text that someone may want back, record it with `keep`, which no later version pushes out. `app/src/history_panel.rs` lists the versions, `comparison.rs` shows one beside the text now, and `workbench/history.rs` goes back to one as an edit that can be undone.
 
+**How texts are compared:** everything that a file can be compared with is one kind of `Before` in `app/src/comparison.rs`: a version of the history, a commit, another file, the clipboard or the saved file. `Question` there finds both texts in the background, first those of open files. Notebooks are turned into Markdown for it (`as_markdown` in `crates/cells`).
+
 **How the app learns of a new version:** `app/src/updates.rs` asks GitHub for the list of releases once a day, with nothing about the user, and `workbench/updates.rs` shows a newer one in the status bar. Its tag must be `v` and three numbers. Nothing is downloaded or installed.
 
 **How the setup window works:** `app/src/setup.rs` opens it after the first new program. Its examples and the warnings they get are in `toolchain/src/advice.rs`, and a test compiles them at every level, so change both together.

@@ -24,6 +24,8 @@ pub enum ExplorerEvent {
     Look(PathBuf),
     /// Someone wants a class or a header in this folder.
     NewCode(PathBuf),
+    /// Someone wants to compare this file with another one.
+    Compare(PathBuf),
     Moved {
         from: PathBuf,
         to: PathBuf,
@@ -472,32 +474,36 @@ impl Explorer {
                     this.new_folder(window, cx);
                 },
             ));
-        if entry.is_none() {
+        let Some(entry) = entry else {
             return menu;
-        }
+        };
         let shows = if cfg!(target_os = "macos") {
             "Show in Finder"
         } else {
             "Show in the file manager"
         };
-        menu.separator()
-            .item(item("Rename", place.clone(), |this, path, window, cx| {
-                this.name(Naming::Rename(path), window, cx);
+        let menu = menu.separator().when(!entry.is_folder, |menu| {
+            menu.item(item("Compare with…", place.clone(), |_, path, _, cx| {
+                cx.emit(ExplorerEvent::Compare(path));
             }))
-            .item(item(
-                "Duplicate",
-                place.clone(),
-                |this, path, window, cx| {
-                    this.duplicate(&path, window, cx);
-                },
-            ))
-            .item(item("Delete", place.clone(), Self::delete))
-            .separator()
-            .item(item("Copy path", place.clone(), |_, path, _, cx| {
-                let path = path.to_string_lossy().into_owned();
-                cx.write_to_clipboard(ClipboardItem::new_string(path));
-            }))
-            .item(item(shows, place, |_, path, _, cx| cx.reveal_path(&path)))
+        });
+        menu.item(item("Rename", place.clone(), |this, path, window, cx| {
+            this.name(Naming::Rename(path), window, cx);
+        }))
+        .item(item(
+            "Duplicate",
+            place.clone(),
+            |this, path, window, cx| {
+                this.duplicate(&path, window, cx);
+            },
+        ))
+        .item(item("Delete", place.clone(), Self::delete))
+        .separator()
+        .item(item("Copy path", place.clone(), |_, path, _, cx| {
+            let path = path.to_string_lossy().into_owned();
+            cx.write_to_clipboard(ClipboardItem::new_string(path));
+        }))
+        .item(item(shows, place, |_, path, _, cx| cx.reveal_path(&path)))
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
