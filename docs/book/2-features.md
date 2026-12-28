@@ -153,6 +153,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Bookmarks with notes. Done                                           | V C  |
 | Compare any two files, or a file with what you copied. Done          | V C  |
 | Snippets, also your own and those of VS Code. Done                   | V C  |
+| Find next without the bar, the cursor stays at the match. Done       | V C  |
 | Macros of keys                                                       | V C  |
 | Tasks you define, before or after a build                            | V C  |
 

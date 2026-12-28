@@ -297,6 +297,7 @@ impl Document {
             );
         // The position of the cursor is shown elsewhere in the window.
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
+        crate::workbench::finding::follow(&state, cx).detach();
         self.content = Content::Text(state);
     }
 

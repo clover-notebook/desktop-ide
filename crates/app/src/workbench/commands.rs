@@ -65,6 +65,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Redo),
                 None,
                 Some(Find),
+                Some(FindNext),
+                Some(FindPrevious),
                 Some(FindInFiles),
                 None,
                 Some(Complete),
@@ -402,6 +404,8 @@ impl Workbench {
                     });
                 }
             }
+            Command::FindNext => self.find_again(true, window, cx),
+            Command::FindPrevious => self.find_again(false, window, cx),
             Command::FindInFiles => {
                 let chosen = self.selected_text(cx);
                 self.show_side(Side::Search, cx);

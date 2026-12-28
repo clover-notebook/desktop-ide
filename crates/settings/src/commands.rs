@@ -85,6 +85,8 @@ commands! {
     Undo "edit.undo" Edit "Undo" ["", "", ""];
     Redo "edit.redo" Edit "Redo" ["", "", ""];
     Find "edit.find" Edit "Find" ["mod-f", "mod-f", "mod-f"];
+    FindNext "edit.find-next" Edit "Find next" ["f3", "f3", "f3"];
+    FindPrevious "edit.find-previous" Edit "Find previous" ["shift-f3", "shift-f3", "shift-f3"];
     FindInFiles "edit.find-in-files" Edit "Find in all files" ["mod-shift-f", "mod-shift-f", "mod-shift-f"];
     ToggleComment "edit.comment" Edit "Comment lines" ["mod-/", "mod-/", "mod-/"];
     DuplicateLine "edit.duplicate" Edit "Duplicate line" ["mod-d", "shift-alt-down", "mod-d"];

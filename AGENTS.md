@@ -134,6 +134,8 @@ scripts/safe-box.sh target/release/clover-box safe-box
 
 **How snippets work:** they have the form of VS Code, which `body.rs` in `crates/snippets` turns into a text and its places, and `session.rs` keeps these places right while someone writes. Ours are in `builtin.rs`, and a test compiles each in C90, C23, C++14 and C++23. `app/src/snippets.rs` offers them beside the names of clangd. The editor only tells which text was written, so a chosen snippet is known by its text. The same places in a snippet are several cursors of the editor. `workbench/snippets.rs` gets Tab and Escape before the editor does, and there Tab also takes a name from the suggestions.
 
+**How Find goes on without its bar:** the bar of the toolkit keeps the cursor where it was. `follow` in `workbench/finding.rs` sees it close and selects the match, and remembers the words for Find next. Notebooks have a finder of their own, in `notebook/finding.rs`.
+
 **How the keys of Vim work:** `crates/vim` gets a key, the text and the selection, and answers with changes, a cursor and at most one wish for the window, such as saving. `app/src/vim.rs` gives it each key before the shortcuts, applies the answer and draws the cursor, and `workbench/vim.rs` fulfils the wishes. Letters with Ctrl that the app needs stay with it (`LEFT_TO_APP`). While letters are commands, `vim.rs` also takes the place of the editor for composed ones, such as `^` on a French keyboard. The tests compare with what the real Vim did (`tests/cases.json`). With Vim installed, this compares thousands of new random commands. One to four in a hundred differ, mostly where Vim itself is odd:
 
 ```sh

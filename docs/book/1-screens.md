@@ -111,6 +111,10 @@ Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole 
 
 ![Your own snippets](../pictures/own-snippets.webp)
 
+## Find again
+
+After **Edit > Find**, Escape closes the bar and leaves the cursor at the match, so that you can change it at once. F3 then goes to the next one and Shift F3 to the one before, also in other files and in the cells of a notebook.
+
 ## Bookmarks
 
 **Go > Bookmark** (Ctrl Alt K) marks a line that you want to find again, in any file or in a cell with code. **Bookmark with a note** also keeps what you write about it. Alt Page Down and Alt Page Up go to the next one and to the one before, and **View > Bookmarks** lists all of them.

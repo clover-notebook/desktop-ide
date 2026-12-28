@@ -14,6 +14,7 @@ mod coverage;
 mod debug;
 mod export;
 mod files;
+pub mod finding;
 mod git;
 mod github;
 mod hierarchy;
