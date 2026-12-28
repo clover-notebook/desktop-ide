@@ -48,6 +48,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `make`      | Asks Make what a Makefile builds, and lets it build                                                | 0.1   |
 | `meson`     | Asks Meson what a project builds, and lets Ninja build it                                          | 0.1   |
 | `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1   |
+| `pdf`       | Draws PDF files and reads their text, links and chapters                                           | 0.7   |
 | `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1   |
 | `language`  | Talks to clangd                                                                                    | 0.1   |
 | `debug`     | Talks to LLDB: breakpoints, steps, values                                                          | 0.3   |

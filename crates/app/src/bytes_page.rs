@@ -164,6 +164,7 @@ pub enum Behind {
     Text,
     Notebook,
     Picture,
+    Pdf,
 }
 
 pub struct BytesPage {
@@ -705,6 +706,7 @@ impl BytesPage {
             Behind::Text => (Some("Show the text"), "pencil"),
             Behind::Notebook => (Some("Show the notebook"), "notebook-text"),
             Behind::Picture => (Some("Show the picture"), "image"),
+            Behind::Pdf => (Some("Show the pages"), "file-text"),
         };
         let words = match (&self.message, &self.search) {
             (Some(message), _) => message.clone(),

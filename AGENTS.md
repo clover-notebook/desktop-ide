@@ -47,6 +47,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/cells`     | Notebooks: their file, one program made of the cells, running it and what it needs for that   |
 | `crates/markdown`  | Formulas and diagrams of Markdown texts as SVG pictures, names of headings, notes and warnings |
 | `crates/formats`   | Reads JSON as a tree, CSV as a table, exactly as they are written, and any file as bytes      |
+| `crates/pdf`       | Draws the pages of PDF files, and reads their text, links and chapters                        |
 | `crates/page`      | Notebooks, Markdown and code as one web page with everything inside, also for printing        |
 | `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
 | `crates/snippets`  | Snippets: the ones we have, their form, their places to fill in, files of VS Code with them   |
@@ -157,6 +158,8 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 **How formulas and diagrams in notes work:** the toolkit reads Markdown and asks `markdown.rs` in the app about formulas and blocks of code. `crates/markdown` decides what is a formula, by the rules of GitHub that the web IDE follows too, and draws it with RaTeX, and Mermaid diagrams with Merman, in the colors of the window. Both give an SVG picture, which the app turns into pixels in the background for the exact size on the screen. A text can be anyone's, so keep the limits there.
 
 **How files are shown as something else than text:** `pages.rs` says which kinds of files have a page (`Kind`). A `Document` has a `page` only while it is seen, alone or beside the text (`Shown`), and the text in the editor stays the only copy. `tree_page.rs` shows JSON and `table_page.rs` CSV, which `crates/formats` reads in the background. `bytes_page.rs` shows the bytes of any file as they are on the disk, in parts and without keeping the file open, which could stop a compiler on Windows. It draws and scrolls by itself, because the lists of the toolkit become inexact in large files. `workbench/page.rs` has the commands.
+
+**How PDF files work:** `crates/pdf` reads and draws them with hayro, which is all Rust, so a file that is broken on purpose can't reach memory that isn't its own. Everything there goes through `careful`, because such a file may still make it panic. Its answers are in points from the upper left corner of a page, also for turned pages. `pdf_page/` in the app draws only what is near the screen, in bands and in the background, and `layout.rs` beside it knows where each page is at each size. A PDF is not a text, so its page is all the content of its `Document`. Links that would start a program are left out.
 
 **How the page of a Markdown file works:** `markdown_page.rs` follows the editor's text and scrolls with it. Commands of the Edit menu show the text first, because an editor that isn't drawn gets no keys. `Folders` in `markdown.rs` decides where a link or a picture leads. A text can be anyone's, so it never loads anything from the internet, never opens a file on another computer, which would tell its owner who reads, and only gives `http`, `https` and `mailto` to the system.
 

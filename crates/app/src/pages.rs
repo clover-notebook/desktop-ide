@@ -13,6 +13,7 @@ use crate::bytes_page::{Behind, BytesPage};
 use crate::look::{c, look, u};
 use crate::markdown::Folders;
 use crate::markdown_page::MarkdownPage;
+use crate::pdf_page::PdfPage;
 use crate::table_page::TablePage;
 use crate::tree_page::TreePage;
 use crate::widgets::row;
@@ -100,6 +101,7 @@ pub enum Page {
     Tree(Entity<TreePage>),
     Table(Entity<TablePage>),
     Bytes(Entity<BytesPage>),
+    Pdf(Entity<PdfPage>),
 }
 
 /// Calls `$do` with the page, whichever it is.
@@ -110,6 +112,7 @@ macro_rules! each {
             Page::Tree($it) => $do,
             Page::Table($it) => $do,
             Page::Bytes($it) => $do,
+            Page::Pdf($it) => $do,
         }
     };
 }
@@ -134,13 +137,17 @@ impl Page {
         Self::Bytes(cx.new(|cx| BytesPage::new(path, behind, window, cx)))
     }
 
-    /// Nothing for bytes, which every file has.
+    pub fn pdf(path: &Path, window: &mut Window, cx: &mut App) -> Self {
+        Self::Pdf(cx.new(|cx| PdfPage::new(path, window, cx)))
+    }
+
+    /// Nothing for bytes, which every file has, and for a PDF, which has no text.
     pub fn kind(&self) -> Option<Kind> {
         match self {
             Self::Markdown(_) => Some(Kind::Markdown),
             Self::Tree(_) => Some(Kind::Tree),
             Self::Table(_) => Some(Kind::Table),
-            Self::Bytes(_) => None,
+            Self::Bytes(_) | Self::Pdf(_) => None,
         }
     }
 
@@ -151,13 +158,16 @@ impl Page {
             Self::Tree(page) => page.update(cx, |page, cx| page.moved(path, cx)),
             Self::Table(_) => {}
             Self::Bytes(page) => page.update(cx, |page, cx| page.moved(path, cx)),
+            Self::Pdf(page) => page.update(cx, |page, _| page.moved(path)),
         }
     }
 
     /// The file on the disk may have changed.
     pub fn refresh(&self, cx: &mut App) {
-        if let Self::Bytes(page) = self {
-            page.update(cx, |page, cx| page.refresh(cx));
+        match self {
+            Self::Bytes(page) => page.update(cx, |page, cx| page.refresh(cx)),
+            Self::Pdf(page) => page.update(cx, |page, cx| page.refresh(cx)),
+            Self::Markdown(_) | Self::Tree(_) | Self::Table(_) => {}
         }
     }
 
@@ -206,6 +216,7 @@ impl Page {
             Self::Tree(page) => page.read(cx).field(),
             Self::Table(page) => page.read(cx).field(),
             Self::Bytes(page) => page.read(cx).finder(),
+            Self::Pdf(page) => page.read(cx).finder(),
         };
         focus(&field, window, cx);
         true
@@ -213,10 +224,11 @@ impl Page {
 
     /// Goes to the field for a place in the file. Returns false without one.
     pub fn find_place(&self, window: &mut Window, cx: &mut App) -> bool {
-        let Self::Bytes(page) = self else {
-            return false;
+        let field = match self {
+            Self::Bytes(page) => page.read(cx).goer(),
+            Self::Pdf(page) => page.read(cx).goer(),
+            Self::Markdown(_) | Self::Tree(_) | Self::Table(_) => return false,
         };
-        let field = page.read(cx).goer();
         focus(&field, window, cx);
         true
     }

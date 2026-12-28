@@ -24,6 +24,7 @@ clover-libraries = { path = "crates/libraries" }
 clover-make = { path = "crates/make" }
 clover-meson = { path = "crates/meson" }
 clover-markdown = { path = "crates/markdown" }
+clover-pdf = { path = "crates/pdf" }
 clover-page = { path = "crates/page" }
 clover-project = { path = "crates/project" }
 clover-run = { path = "crates/run" }
@@ -47,6 +48,8 @@ cpp_demangle = "0.5"
 embed-resource = "3.0.12"
 flate2 = "1"
 gpui-kit = { version = "=1.1.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake", "tree-sitter-markdown", "tree-sitter-bash", "tree-sitter-make", "tree-sitter-python", "tree-sitter-yaml", "tree-sitter-toml"] }
+hayro = "0.10.0"
+image = { version = "0.25", default-features = false }
 jiff = "1.1.1"
 lsp-types = "0.97"
 markdown = "1.0.0"

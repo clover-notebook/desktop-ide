@@ -261,6 +261,14 @@ The tree shows every value exactly as it is written, also large numbers and name
 
 ![A CSV file as a table beside a JSON file as a tree](../pictures/tree-and-table.webp)
 
+## PDF files
+
+A PDF opens as pages, for example the manual of a library or a drawing that your program made. The pages can be made larger with Ctrl and the wheel, and stay sharp. Chapters of the file are listed on the left. Text can be searched, selected and copied. Links lead to other pages or open in the browser, and an address is only opened if it starts with `http`, `https` or `mailto`.
+
+When a program writes the file again, the new version shows by itself, at the same place. A protected file asks for its password, which isn't kept. "Bytes of the file" works here too.
+
+![A PDF with its chapters and a word that was found](../pictures/pdf.webp)
+
 ## Any other file
 
 A file that isn't text, such as a program, shows its bytes with the text beside them. "Bytes of the file" in the View menu shows them for every other file too, for example to see how its lines end. A search looks for text or for bytes such as `7F 45`, "Go to line" goes to a place in the file, and the panel beside them says what a C program would read there, for each type. The selection can be copied as bytes, as text or as an array in C.

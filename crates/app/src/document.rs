@@ -25,6 +25,7 @@ use crate::edits::{self, Edit, Indentation};
 use crate::markdown::Folders;
 use crate::notebook::{NotebookEvent, NotebookView};
 use crate::pages::{Kind, Page, PageEvent, Shown};
+use crate::pdf_page::is_pdf;
 use crate::places;
 use crate::preferences::settings;
 
@@ -57,6 +58,8 @@ pub enum Content {
     Text(Entity<EditorState>),
     Notebook(Entity<NotebookView>),
     Image,
+    /// Its pages stay open behind its bytes.
+    Pdf(Page),
     /// Something else. Only its bytes can be seen.
     Other,
 }
@@ -184,7 +187,17 @@ pub fn language_name(path: &Path, source: &str) -> &'static str {
 
 impl Document {
     pub fn open(path: &Path, window: &mut Window, cx: &mut App) -> io::Result<Entity<Self>> {
-        let read = read(path)?;
+        let is_pdf = is_pdf(path);
+        let read = if is_pdf {
+            // Only its page reads all of it.
+            Read {
+                text: None,
+                is_too_large: false,
+                stamp: save::stamp(path)?,
+            }
+        } else {
+            read(path)?
+        };
         let recovered = cx.global::<Stores>().recovery.find(path);
         Ok(cx.new(|cx| {
             let disk = OnDisk {
@@ -199,6 +212,10 @@ impl Document {
                     if let Some(unsaved) = recovered {
                         this.recover(unsaved.text, window, cx);
                     }
+                }
+                None if is_pdf => {
+                    this.content = Content::Pdf(Page::pdf(path, window, cx));
+                    this.close_page(cx);
                 }
                 None if is_image(path) => this.content = Content::Image,
                 None => {
@@ -383,7 +400,10 @@ impl Document {
             return;
         }
         self.shown = shown;
-        let kept = self.page.take().filter(|page| page.kind() == kind);
+        let kept = self
+            .page
+            .take()
+            .filter(|page| page.kind() == kind && !matches!(page, Page::Pdf(_)));
         let page = kept.unwrap_or_else(|| {
             let folders = Folders {
                 here: self.folder(),
@@ -418,6 +438,7 @@ impl Document {
             Content::Text(_) => Behind::Text,
             Content::Notebook(_) => Behind::Notebook,
             Content::Image => Behind::Picture,
+            Content::Pdf(_) => Behind::Pdf,
             Content::Other => Behind::Nothing,
         }
     }
@@ -425,6 +446,11 @@ impl Document {
     fn close_page(&mut self, cx: &mut Context<Self>) {
         if self.behind() == Behind::Nothing {
             return;
+        }
+        if let Content::Pdf(page) = &self.content {
+            self.shown = Shown::Page;
+            self.page = Some(page.clone());
+            return cx.notify();
         }
         self.shown = Shown::Text;
         if let Some(page) = self.page.take() {

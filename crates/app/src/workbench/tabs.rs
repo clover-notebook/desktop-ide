@@ -401,8 +401,8 @@ impl Workbench {
                         .object_fit(ObjectFit::ScaleDown),
                 )
                 .into_any_element(),
-            // It always has its bytes above.
-            Content::Other => div().into_any_element(),
+            // These always have a page above.
+            Content::Pdf(_) | Content::Other => div().into_any_element(),
         };
         let where_ = if read.untitled {
             "Not saved yet".to_owned()
