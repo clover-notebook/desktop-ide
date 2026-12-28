@@ -6,7 +6,11 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::compiler::{Compiler, Family};
+use crate::headers;
 use crate::language::Language;
+
+/// Tells `plot.h`, `picture.h` and `sound.h` that the app shows what a program draws.
+pub const IN_APP: &str = "CLOVER_NOTEBOOK";
 
 macro_rules! choices {
     ($(#[$note:meta])* $name:ident { $($(#[$default:tt])? $variant:ident = $id:literal, $label:literal;)+ }) => {
@@ -226,7 +230,7 @@ impl Options {
         flags.push("-D_DEFAULT_SOURCE=".to_owned());
         flags.push("-D_USE_MATH_DEFINES=".to_owned());
         if self.drawings.is_some() {
-            flags.push("-DCLOVER_NOTEBOOK".to_owned());
+            flags.push(format!("-D{IN_APP}"));
         }
         flags.extend(self.defines.iter().map(|define| format!("-D{define}")));
         flags.extend(
@@ -260,6 +264,15 @@ impl Options {
             .collect();
         let parts = self.profiler.iter().chain(&self.drawings);
         flags.extend(parts.map(|it| it.display().to_string()));
+        let draws = self.drawings.is_some() || self.defines.iter().any(|it| it == IN_APP);
+        if let Some(headers) = &compiler.headers
+            && draws
+            && compiler.for_windows
+            && compiler.family == Family::Gcc
+        {
+            let names = headers.join(headers::NAMES);
+            flags.push(names.display().to_string());
+        }
         if let Some(heap) = &self.heap {
             flags.push(heap.display().to_string());
             // The linker of a Mac doesn't know this and doesn't need it.

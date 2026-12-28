@@ -178,3 +178,18 @@ fn a_program_can_have_its_own_plot() {
         assert_eq!((events, &*text), (vec![], "3"));
     }
 }
+
+/// The file that gives them their names with GCC on Windows is a list of its own.
+#[test]
+fn every_function_has_a_name_for_the_linker() {
+    let names = include_str!("../../toolchain/src/drawings.ld");
+    let functions: Vec<_> = alone::SOURCE.split("void OURS(").skip(1).collect();
+    assert_eq!(functions.len(), 8);
+    for function in functions {
+        let name = function.split(')').next().unwrap();
+        assert!(
+            names.contains(&format!("({name} = clover_{name});")),
+            "{name}"
+        );
+    }
+}

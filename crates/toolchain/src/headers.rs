@@ -5,6 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+/// No header, but it goes with them: what the linker of GCC for Windows needs for them.
+pub(crate) const NAMES: &str = "drawings.ld";
+
 const ALL: &[(&str, &str)] = &[
     ("plot.h", include_str!("../../../libraries/clover/plot.h")),
     (
@@ -18,6 +21,7 @@ const ALL: &[(&str, &str)] = &[
         "microui_raylib.h",
         include_str!("../../../libraries/clover/microui_raylib.h"),
     ),
+    (NAMES, include_str!("drawings.ld")),
 ];
 
 /// Puts them in a folder below `cache`, where the compiler finds them. Files that
