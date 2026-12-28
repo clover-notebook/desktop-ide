@@ -10,6 +10,7 @@ publish.workspace = true
 clover-cells.workspace = true
 clover-cmake.workspace = true
 clover-coverage.workspace = true
+clover-profile.workspace = true
 clover-debug.workspace = true
 clover-formats.workspace = true
 clover-git.workspace = true

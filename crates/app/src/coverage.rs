@@ -148,7 +148,7 @@ impl Covered {
         let look = look(cx).clone();
         let known = &self.files[index];
         let Known { ran, sum } = known;
-        let (name, folder) = self.name_of(&ran.path);
+        let (name, folder) = name_of(&self.root, &ran.path);
         let hover = c(look.hover);
         let is_missed = |line: &Line| line.state() == State::Missed;
         let is_partly = |line: &Line| line.state() == State::Partly;
@@ -193,19 +193,20 @@ impl Covered {
             }))
             .into_any_element()
     }
+}
 
-    /// The name to show, and what tells it from others with the same one.
-    fn name_of(&self, path: &Path) -> (String, String) {
-        let short = |path: &Path| {
-            let inside = path.strip_prefix(&self.root).unwrap_or(path);
-            inside.to_string_lossy().replace('\\', "/")
-        };
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let parent = path.parent().map(short).unwrap_or_default();
-        match cell_of(path).and(cell_number(&name)) {
-            Some(number) => (format!("Cell {number}"), parent),
-            None => (name.into_owned(), parent),
-        }
+/// The name to show for a file or a cell, and what tells it from others with the same one.
+/// `root` is the start of all paths, which nobody needs to read.
+pub fn name_of(root: &Path, path: &Path) -> (String, String) {
+    let short = |path: &Path| {
+        let inside = path.strip_prefix(root).unwrap_or(path);
+        inside.to_string_lossy().replace('\\', "/")
+    };
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let parent = path.parent().map(short).unwrap_or_default();
+    match cell_of(path).and(cell_number(&name)) {
+        Some(number) => (format!("Cell {number}"), parent),
+        None => (name.into_owned(), parent),
     }
 }
 
@@ -310,9 +311,11 @@ fn bar(sum: &Sum, look: &Look) -> Div {
         .child(text(format!("{percent}%"), 12.5, color).w(u(38.)))
 }
 
-fn moved(lines: &Lines, before: &str, now: &str) -> Lines {
+/// What is known about the lines of a text, after someone changed it. What was known about
+/// changed lines is gone.
+pub fn moved<T: Clone>(lines: &BTreeMap<u32, T>, before: &str, now: &str) -> BTreeMap<u32, T> {
     let parts = compare::parts(before, now);
-    let mut moved: BTreeMap<u32, Line> = Lines::new();
+    let mut moved = BTreeMap::new();
     let mut parts = parts.into_iter().peekable();
     let mut shift = 0;
     for (number, line) in lines {
@@ -404,8 +407,7 @@ pub fn share(covered: &Entity<Covered>, cx: &mut App) {
     cx.set_global(Shared(covered.clone()));
 }
 
-/// Puts an editor into this, so that it shows how often each line ran. It draws once
-/// the editor has, so that the words never lag behind while the code scrolls.
+/// Puts an editor into this, so that it shows how often each line ran.
 pub fn around(
     view: AnyElement,
     editor: &Entity<EditorState>,
@@ -421,18 +423,13 @@ pub fn around(
     if !covered.read(cx).has(&path) {
         return view;
     }
-    let editor = editor.clone();
-    let draw = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
-        let look = look(cx).clone();
-        let editor = editor.read(cx);
-        let rows = editor.visible_row_range().unwrap_or(0..0);
-        let read = covered.read(cx);
-        let Some(lines) = read.lines_of(&path) else {
-            return;
+    beside::around(view, editor, move |rows, cx| {
+        let look = look(cx);
+        let Some(lines) = covered.read(cx).lines_of(&path) else {
+            return Vec::new();
         };
         let shown = lines.range(rows.start as u32 + 1..rows.end as u32 + 1);
         let shown = shown.filter_map(|(number, line)| {
-            let end = beside::end_of(editor, *number as usize - 1)?;
             let is_missed = |line: &Line| line.state() == State::Missed;
             if is_missed(line) && lines.get(&(number - 1)).is_some_and(is_missed) {
                 // Once is enough for lines that belong together.
@@ -440,29 +437,12 @@ pub fn around(
             }
             let color = match line.state() {
                 State::Reached => look.hint,
-                state => state_color(state, &look),
+                state => state_color(state, look),
             };
-            Some((end, words_for(line), c(color)))
+            Some((*number as usize - 1, words_for(line), c(color)))
         });
-        for (end, words, color) in shown.collect::<Vec<_>>() {
-            beside::write(words, end, color, bounds, window, cx);
-        }
-    };
-    div()
-        .relative()
-        .size_full()
-        .child(view)
-        .child(
-            canvas(
-                |_, _, _| {},
-                move |bounds, (), window, cx| draw(bounds, window, cx),
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
-        )
-        .into_any_element()
+        shown.collect()
+    })
 }
 
 #[cfg(test)]

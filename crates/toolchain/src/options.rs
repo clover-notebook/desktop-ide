@@ -1,7 +1,7 @@
 //! What people choose about a build, in our words, and the compiler options
 //! that they stand for.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -124,6 +124,10 @@ pub struct Options {
     /// Count how often each line runs, for one run too. See `crates/coverage`.
     #[serde(skip)]
     pub coverage: bool,
+    /// Look which functions are running, for one run too. This is what `crates/profile`
+    /// links into the program for it.
+    #[serde(skip)]
+    pub profiler: Option<PathBuf>,
     /// Source files that belong to the program although nothing asks for them, such as
     /// tests that register themselves. Only a build tool knows them.
     #[serde(skip)]
@@ -158,6 +162,9 @@ impl Options {
         // In optimized code, lines run in another order and variables are gone.
         let optimization = if self.debugged || self.coverage {
             Optimization::None
+        } else if self.profiler.is_some() && self.optimization == Optimization::None {
+            // Where slow code spends its time says little about the fast one.
+            Optimization::Fast
         } else {
             self.optimization
         };
@@ -179,6 +186,9 @@ impl Options {
                 .iter()
                 .map(|&it| it.to_owned()),
         );
+        if self.profiler.is_some() {
+            flags.extend(FOR_PROFILER.iter().map(|&flag| flag.to_owned()));
+        }
         if self.checks {
             flags.push("-fno-omit-frame-pointer".to_owned());
             if needs_pdb(compiler) {
@@ -220,6 +230,7 @@ impl Options {
             .chain(self.coverage_flags(compiler).iter().copied())
             .map(str::to_owned)
             .collect();
+        flags.extend(self.profiler.iter().map(|it| it.display().to_string()));
         // The linker takes only what the program uses. Libraries of the system come
         // after all that could need them.
         let archives = self
@@ -274,6 +285,13 @@ impl Options {
         (flags.clone(), flags)
     }
 
+    /// The same for a build that is measured, see `Options::profiler`.
+    pub fn flags_of_profiler(profiler: &Path) -> (Vec<String>, Vec<String>) {
+        let mut compile: Vec<_> = FOR_PROFILER.iter().map(|&flag| flag.to_owned()).collect();
+        compile.push("-g".to_owned());
+        (compile, vec![profiler.display().to_string()])
+    }
+
     /// Variables that a program built with these options runs with.
     pub fn environment(&self, compiler: &Compiler) -> Vec<(&'static str, &'static str)> {
         if self.checks && needs_pdb(compiler) {
@@ -313,6 +331,9 @@ impl Options {
         }
     }
 }
+
+/// Every function stays findable while it waits for one that it called.
+const FOR_PROFILER: &[&str] = &["-fno-omit-frame-pointer", "-fno-optimize-sibling-calls"];
 
 /// On Windows the reports of the checks only name files and lines if those are in
 /// a PDB file beside the program.

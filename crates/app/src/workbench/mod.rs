@@ -22,6 +22,7 @@ mod notebook;
 mod own_libraries;
 mod page;
 mod problems;
+mod profiler;
 mod programs;
 mod run;
 mod tabs;
@@ -68,6 +69,7 @@ use crate::pages::Shown;
 use crate::palette::{Mode, Palette, PaletteEvent};
 use crate::places;
 use crate::preferences::{Do, Preferences};
+use crate::profiler::Measured;
 use crate::search_panel::{SearchEvent, SearchPanel};
 use crate::session::Session;
 use crate::settings_view::SettingsView;
@@ -148,6 +150,8 @@ enum Panel {
     Console,
     /// Which lines a program reached.
     Coverage,
+    /// Where it spent its time.
+    Profiler,
 }
 
 /// Where the cursor was, for going back.
@@ -198,6 +202,9 @@ pub struct Workbench {
     debugged: Option<debug::Debugged>,
     covered: Entity<Covered>,
     recorded: coverage::Recorded,
+    measured: Entity<Measured>,
+    /// What to read once the program in this terminal or notebook has ended.
+    measuring: Option<(EntityId, profiler::Measuring)>,
     /// The cells that ran last, if that was the last thing that ran.
     last_cells: Option<(WeakEntity<Document>, Which)>,
     /// To debug them once more when their program has ended.
@@ -250,6 +257,8 @@ impl Workbench {
         let debug_console = cx.new(|cx| DebugConsole::new(debugger.clone(), window, cx));
         let covered = cx.new(|_| Covered::default());
         crate::coverage::share(&covered, cx);
+        let measured = cx.new(|_| Measured::default());
+        crate::profiler::share(&measured, cx);
         let builder = cx.new(|_| Builder::new());
         let code = cx.new(|_| Code::new(debugger.clone()));
         let hints = cx.new(|_| Hints::new(code.clone()));
@@ -263,6 +272,8 @@ impl Workbench {
             cx.subscribe_in(&debug_panel, window, Self::on_debug_panel),
             cx.subscribe_in(&covered, window, Self::on_covered),
             cx.observe(&covered, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&measured, window, Self::on_measured),
+            cx.observe(&measured, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git, window, Self::on_git),
             cx.observe(&git, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git_panel, window, Self::on_git_panel),
@@ -368,6 +379,8 @@ impl Workbench {
             debugged: None,
             covered,
             recorded: coverage::Recorded::default(),
+            measured,
+            measuring: None,
             last_cells: None,
             debugs_again: false,
             git,
@@ -905,6 +918,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::DebugPanel => this.side == Some(Side::Debug),
         Command::Tests => this.side == Some(Side::Tests),
         Command::Coverage => this.panel == Some(Panel::Coverage),
+        Command::Profiler => this.panel == Some(Panel::Profiler),
         Command::DebugConsole => this.panel == Some(Panel::Console),
         Command::ToggleWrap => settings.editor.wrap,
         Command::ToggleVim => settings.editor.vim,

@@ -24,6 +24,7 @@ use crate::debugger::{Cells, Debugger, DebuggerEvent, State, has_text};
 use crate::document::Document;
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, file_of};
+use crate::profiler;
 use crate::widgets::{command_button, row};
 
 /// The program that the debugger is about to start.
@@ -294,6 +295,7 @@ impl Workbench {
         if let Some(editor) = editor.filter(|editor| self.marked.insert(editor.entity_id())) {
             let place = debug_marks::Place::of_file(document);
             coverage::follow(&self.covered, &editor, place.clone(), cx);
+            profiler::follow(&self.measured, &editor, place.clone(), cx);
             debug_marks::follow(&self.debugger, &editor, place, cx);
         }
         self.move_breakpoints(document, cx);
@@ -301,6 +303,7 @@ impl Workbench {
 
     pub(super) fn move_breakpoints(&self, document: &Entity<Document>, cx: &mut Context<Self>) {
         self.move_coverage(document, cx);
+        self.move_profile(document, cx);
         let document = document.read(cx);
         if let Some(view) = document.notebook() {
             let (path, view) = (document.path.clone(), view.clone());

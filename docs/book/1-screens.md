@@ -81,6 +81,14 @@ It also works for all tests at once, which shows what no test looks at, for the 
 
 ![The lines of a program that ran and those that didn't](../pictures/coverage.webp)
 
+## Profiler
+
+**Build > Run with the profiler** shows where a program spends its time. The picture in the panel has each function below the one that called it, and the wider it is, the more time it took. A click goes nearer to a function and a double-click opens its code. The list beside it has the time of each function alone and with everything that it called, and in the code, each line that matters shows its share.
+
+The program is built with optimization, because the slow places of a slow build are often others. It runs almost as fast as always, and nothing has to be installed. A program that crashed or was stopped shows its time too. It also works for notebooks and for projects made with CMake, Meson or a Makefile. **View > Forget what the profiler found** takes the marks away.
+
+![Where a program spends its time](../pictures/profiler.webp)
+
 ## Advice
 
 Besides the mistakes, the editor marks code that works but could be better, such as a loop that copies each element. It comes from Clang-Tidy, and is never counted as a mistake or a warning. **Ctrl+.** offers to correct it, to accept it on this line or to turn that rule off in the project. A click on the name of the rule opens its explanation.

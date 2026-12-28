@@ -16,6 +16,7 @@ use clover_cmake::presets::{self, Preset};
 use clover_cmake::project::{self, Choice, Outcome};
 use clover_cmake::tools::{self, Tools};
 use clover_make::list;
+use clover_profile::Profiler;
 use clover_toolchain::build::Turns;
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::Diagnostic;
@@ -452,7 +453,12 @@ impl Builder {
         if let Choice::Kind(kind) = &mut wanted.choice {
             // In optimized code, lines run in another order and variables are gone.
             let is_optimized = !matches!(kind.as_str(), "Debug" | "RelWithDebInfo");
-            if extra != Extra::Nothing && is_optimized {
+            if extra == Extra::Profiler {
+                // Where slow code spends its time says little about the fast one.
+                if kind == "Debug" {
+                    *kind = "RelWithDebInfo".to_owned();
+                }
+            } else if extra != Extra::Nothing && is_optimized {
                 *kind = "Debug".to_owned();
             }
         }
@@ -476,6 +482,7 @@ pub enum Extra {
     Debugger,
     Checks,
     Coverage,
+    Profiler,
 }
 
 /// Of a preset, nobody knows it before CMake has read the project.
@@ -496,10 +503,11 @@ fn make_setup(wanted: &Wanted) -> Option<clover_make::Setup> {
 
 fn meson_setup(wanted: &Wanted, extra: Extra) -> Option<clover_meson::Setup> {
     let tools = MESON.clone()?;
-    let (compile_flags, link_flags) = flags(wanted, extra);
+    let place = place(wanted, extra, "meson", (&tools.meson, &tools.version));
+    let (compile_flags, link_flags) = flags(wanted, extra, &place);
     Some(clover_meson::Setup {
         source: wanted.folder.clone(),
-        place: place(wanted, extra, "meson", (&tools.meson, &tools.version)),
+        place,
         tools,
         compiler: wanted.compiler.clone(),
         kind: kind_of(&wanted.choice).to_owned(),
@@ -509,10 +517,11 @@ fn meson_setup(wanted: &Wanted, extra: Extra) -> Option<clover_meson::Setup> {
 }
 
 fn setup(wanted: &Wanted, tools: Tools, extra: Extra) -> project::Setup {
-    let (compile_flags, link_flags) = flags(wanted, extra);
+    let place = place(wanted, extra, "cmake", (&tools.cmake, &tools.version));
+    let (compile_flags, link_flags) = flags(wanted, extra, &place);
     project::Setup {
         source: wanted.folder.clone(),
-        place: place(wanted, extra, "cmake", (&tools.cmake, &tools.version)),
+        place,
         tools,
         compiler: wanted.compiler.clone(),
         choice: wanted.choice.clone(),
@@ -522,7 +531,7 @@ fn setup(wanted: &Wanted, tools: Tools, extra: Extra) -> project::Setup {
 }
 
 /// For the compiler and for the linker, on top of those of the project.
-fn flags(wanted: &Wanted, extra: Extra) -> (Vec<String>, Vec<String>) {
+fn flags(wanted: &Wanted, extra: Extra, place: &Path) -> (Vec<String>, Vec<String>) {
     let (mut compile_flags, mut link_flags) = (Vec::new(), Vec::new());
     match extra {
         Extra::Checks => {
@@ -530,6 +539,10 @@ fn flags(wanted: &Wanted, extra: Extra) -> (Vec<String>, Vec<String>) {
         }
         Extra::Coverage => {
             (compile_flags, link_flags) = Options::flags_of_coverage(&wanted.compiler);
+        }
+        Extra::Profiler => {
+            let object = Profiler::object_in(place);
+            (compile_flags, link_flags) = Options::flags_of_profiler(&object);
         }
         Extra::Nothing | Extra::Debugger => {}
     }

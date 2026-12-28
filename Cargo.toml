@@ -14,6 +14,7 @@ publish = false
 clover-cells = { path = "crates/cells" }
 clover-cmake = { path = "crates/cmake" }
 clover-coverage = { path = "crates/coverage" }
+clover-profile = { path = "crates/profile" }
 clover-debug = { path = "crates/debug" }
 clover-formats = { path = "crates/formats" }
 clover-git = { path = "crates/git" }

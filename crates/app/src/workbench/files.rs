@@ -24,6 +24,7 @@ use crate::explorer::Explorer;
 use crate::notebook::{self, cell_of, file_of};
 use crate::places;
 use crate::preferences::{self, settings};
+use crate::profiler;
 use crate::setup;
 
 const C_START: &str =
@@ -434,6 +435,7 @@ impl Workbench {
                 if let Some(view) = document.read(cx).notebook() {
                     let place = debug_marks::Place::of_cell(view.downgrade(), *cell);
                     coverage::follow(&self.covered, editor, place.clone(), cx);
+                    profiler::follow(&self.measured, editor, place.clone(), cx);
                     debug_marks::follow(&self.debugger, editor, place, cx);
                 }
                 self.code.update(cx, |code, cx| {
@@ -618,6 +620,8 @@ impl Workbench {
                     });
                     this.covered
                         .update(cx, |covered, cx| covered.renamed(&before, &path, cx));
+                    this.measured
+                        .update(cx, |measured, cx| measured.renamed(&before, &path, cx));
                     if close {
                         this.remove_document(&document, window, cx);
                     }
@@ -784,6 +788,8 @@ impl Workbench {
             .update(cx, |debugger, cx| debugger.moved(from, to, cx));
         self.covered
             .update(cx, |covered, cx| covered.renamed(from, to, cx));
+        self.measured
+            .update(cx, |measured, cx| measured.renamed(from, to, cx));
         let stores = cx.global::<Stores>().clone();
         for document in self.documents() {
             document.update(cx, |document, cx| {

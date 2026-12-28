@@ -50,6 +50,7 @@ mod pages;
 mod palette;
 mod places;
 mod preferences;
+mod profiler;
 mod program_form;
 mod project_form;
 mod project_settings;

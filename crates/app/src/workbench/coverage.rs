@@ -10,6 +10,7 @@ use clover_workspace::text;
 use gpui_kit::component::input::Rope;
 use gpui_kit::{prelude::*, *};
 
+use super::profiler::texts_of;
 use super::run::Goal;
 use super::testing::is_of_others;
 use super::{Panel, Workbench};
@@ -206,12 +207,14 @@ impl Workbench {
 
     /// A program has ended in this terminal or notebook.
     pub(super) fn read_recording(&mut self, ran_in: EntityId, cx: &mut Context<Self>) {
-        let running = self.recorded.running.take();
-        let Some((_, recording)) = running.filter(|(place, _)| *place == ran_in) else {
+        // Another program can end first.
+        let running = &mut self.recorded.running;
+        let Some((_, recording)) = running.take_if(|(place, _)| *place == ran_in) else {
             return;
         };
         self.recorded.of_tests = false;
         self.forget_coverage(cx);
+        self.forget_profile(cx);
         let read = self.read_counted(recording, cx);
         let main = self.window;
         cx.spawn(async move |this, cx| {
@@ -287,27 +290,15 @@ impl Workbench {
         if self.covered.read(cx).is_empty() {
             return;
         }
-        let document = document.read(cx);
-        let path = document.path.clone();
-        if let Some(view) = document.notebook().cloned() {
-            let names = view.read(cx).names();
-            let texts = names.iter().enumerate().map(|(index, (_, name))| {
-                let text = view.read(cx).cell_text(index, cx);
-                text.map(|text| (path.join(name), text))
-            });
-            let texts: Vec<_> = texts.flatten().collect();
-            return self.covered.update(cx, |covered, cx| {
-                covered.follow_cells(&path, &names);
-                for (path, text) in texts {
-                    covered.follow(&path, &text, cx);
-                }
-            });
-        }
-        if let Some(editor) = document.editor() {
-            let text = editor.read(cx).text().clone();
-            self.covered
-                .update(cx, |covered, cx| covered.follow(&path, &text, cx));
-        }
+        let texts = texts_of(document, cx);
+        self.covered.update(cx, |covered, cx| {
+            if let Some((notebook, names)) = &texts.cells {
+                covered.follow_cells(notebook, names);
+            }
+            for (path, text) in &texts.texts {
+                covered.follow(path, text, cx);
+            }
+        });
     }
 
     pub(super) fn on_covered(

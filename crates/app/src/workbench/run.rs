@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime};
 use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
 use clover_coverage::Recorder;
+use clover_profile::Profiler;
 use clover_project::Program;
 use clover_run::blocked::StartError;
 use clover_run::terminal::Command;
@@ -25,6 +26,7 @@ use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
 use super::coverage::Recording;
+use super::profiler::Measuring;
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::libraries::{Including, Others};
@@ -57,6 +59,8 @@ pub enum Goal {
     RunChecked,
     /// To see which lines it reaches.
     RunCovered,
+    /// To see where it spends its time.
+    RunProfiled,
     /// Where no protection of the computer can block it.
     RunBoxed,
     /// Step by step.
@@ -162,6 +166,8 @@ pub(super) struct Plan {
     pub search: Vec<PathBuf>,
     /// The program counts its lines.
     pub recorder: Option<Recorder>,
+    /// The program is measured.
+    pub profiler: Option<Profiler>,
     /// When all files were saved for this build.
     pub saved: SystemTime,
 }
@@ -186,6 +192,7 @@ impl Plan {
             compiler,
             search: Vec::new(),
             recorder: None,
+            profiler: None,
             saved: SystemTime::now(),
         };
         if let Some(program) = program {
@@ -210,6 +217,16 @@ impl Plan {
         Ok(Some(recording))
     }
 
+    /// The same for a program that is measured.
+    pub fn measure(&mut self, root: &Path) -> Result<Option<Measuring>, String> {
+        let Some(profiler) = self.profiler.clone() else {
+            return Ok(None);
+        };
+        let (measuring, variables) = Measuring::start(profiler, &self.title, root, self.saved)?;
+        self.environment.extend(variables);
+        Ok(Some(measuring))
+    }
+
     /// Folders that a program needs in `PATH` to find its libraries.
     pub fn library_folders(&self) -> Vec<PathBuf> {
         let mut folders = self.compiler.library_folders();
@@ -223,9 +240,8 @@ impl Plan {
     }
 }
 
-/// A folder for the compiled files of a program, apart for builds with checks, for
-/// the debugger, for coverage and for the safe box, so that changing between them doesn't compile everything
-/// again.
+/// A folder for the compiled files of a program, another for each kind of build, so that
+/// changing between them doesn't compile everything again.
 pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> PathBuf {
     let mut hasher = DefaultHasher::new();
     main.hash(&mut hasher);
@@ -235,12 +251,27 @@ pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> Path
         (options.checks, "-checked"),
         (options.debugged, "-debug"),
         (options.coverage, "-coverage"),
+        (options.profiler.is_some(), "-profile"),
     ];
     let kinds = kinds.iter().filter(|(on, _)| *on);
     let kind: String = kinds.map(|(_, name)| *name).collect();
     places::cache()
         .join("build")
         .join(format!("{name}-{:016x}{kind}", hasher.finish()))
+}
+
+/// Adds what a build needs to be measured.
+pub(super) fn profiler_for(
+    main: &Path,
+    options: &mut Options,
+    compiler: &Compiler,
+) -> Result<Profiler, String> {
+    // Its place depends only on there being one.
+    options.profiler = Some(PathBuf::new());
+    let output = output_folder(main, options, compiler.boxed);
+    let profiler = Profiler::new(compiler, &output)?;
+    options.profiler = Some(profiler.object.clone());
+    Ok(profiler)
 }
 
 impl Workbench {
@@ -493,6 +524,12 @@ impl Workbench {
         options.checks |= goal == Goal::RunChecked;
         options.debugged = goal == Goal::Debug;
         options.coverage = self.counts_lines(goal);
+        if goal == Goal::RunProfiled {
+            match profiler_for(&plan.target.main, &mut options, &compiler) {
+                Ok(profiler) => plan.profiler = Some(profiler),
+                Err(why) => return failed(why, window, cx),
+            }
+        }
         for (name, value) in options.environment(&compiler) {
             plan.environment
                 .entry(name.to_owned())
@@ -843,8 +880,13 @@ impl Workbench {
             .folder
             .clone()
             .filter(|root| plan.folder.starts_with(root));
-        let recording = match plan.record(&program, &root.unwrap_or(plan.folder.clone())) {
+        let root = root.unwrap_or(plan.folder.clone());
+        let recording = match plan.record(&program, &root) {
             Ok(recording) => recording,
+            Err(problem) => return failed(problem, window, cx),
+        };
+        let measuring = match plan.measure(&root) {
+            Ok(measuring) => measuring,
             Err(problem) => return failed(problem, window, cx),
         };
         let search = plan.library_folders();
@@ -870,6 +912,9 @@ impl Workbench {
         }
         if let Some(recording) = recording {
             self.record(self.terminals[self.terminal].entity_id(), recording);
+        }
+        if let Some(measuring) = measuring {
+            self.measure(self.terminals[self.terminal].entity_id(), measuring);
         }
         self.reveal_terminal(window, cx);
     }
@@ -939,6 +984,7 @@ impl Workbench {
         let terminal = cx.new(|cx| TerminalView::new(title, is_program, cx));
         cx.subscribe(&terminal, |this, terminal, TerminalEvent::Ended, cx| {
             this.read_recording(terminal.entity_id(), cx);
+            this.read_measured(terminal.entity_id(), cx);
             cx.notify();
         })
         .detach();

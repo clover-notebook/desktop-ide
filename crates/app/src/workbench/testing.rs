@@ -312,6 +312,7 @@ impl Workbench {
         }
         if self.recorded.of_tests {
             self.forget_coverage(cx);
+            self.forget_profile(cx);
         }
         self.testing.problems.clear();
         self.testing.lacks = None;

@@ -42,6 +42,7 @@ fn stays(command: Command) -> bool {
         command,
         Run | RunChecked
             | RunCovered
+            | RunProfiled
             | RunBoxed
             | BuildOnly
             | CleanBuild

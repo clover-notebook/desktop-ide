@@ -94,6 +94,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(Coverage),
                 Some(ClearCoverage),
+                Some(Profiler),
+                Some(ClearProfile),
                 None,
                 Some(ShowPage),
                 Some(ShowBoth),
@@ -134,6 +136,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Run),
                 Some(RunChecked),
                 Some(RunCovered),
+                Some(RunProfiled),
                 Some(RunBoxed),
                 Some(Stop),
                 None,
@@ -435,6 +438,18 @@ impl Workbench {
                     self.focus_editor(window, cx);
                 }
             }
+            Command::Profiler if self.panel == Some(Panel::Profiler) => {
+                self.panel = None;
+                self.focus_editor(window, cx);
+            }
+            Command::Profiler => self.show_panel(Panel::Profiler, cx),
+            Command::ClearProfile => {
+                self.forget_profile(cx);
+                if self.panel == Some(Panel::Profiler) {
+                    self.panel = None;
+                    self.focus_editor(window, cx);
+                }
+            }
             Command::History if self.side == Some(Side::History) => {
                 self.side = None;
                 self.focus_editor(window, cx);
@@ -505,6 +520,7 @@ impl Workbench {
             Command::Run => self.run(Goal::Run, window, cx),
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
             Command::RunCovered => self.run(Goal::RunCovered, window, cx),
+            Command::RunProfiled => self.run(Goal::RunProfiled, window, cx),
             Command::RunBoxed => self.run(Goal::RunBoxed, window, cx),
             Command::BuildOnly => self.run(Goal::Build, window, cx),
             Command::Stop => self.stop(cx),

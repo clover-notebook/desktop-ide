@@ -18,6 +18,7 @@ use crate::line_authors;
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
+use crate::profiler;
 use crate::topics;
 use crate::vim;
 use crate::widgets::{carried, column, command_button, file_icon, icon, icon_button, row, text};
@@ -345,16 +346,18 @@ impl Workbench {
                 let path = read.path_of_code().map(ToOwned::to_owned);
                 let here = self.debugger.read(cx).here();
                 let is_debugged = here.is_some_and(|(file, _)| file == read.path);
-                let is_covered = self.covered.read(cx).has(&read.path);
+                let is_marked =
+                    self.covered.read(cx).has(&read.path) || self.measured.read(cx).has(&read.path);
                 let view = debug_marks::around(view.into_any_element(), editor, path.clone(), cx);
-                let view = coverage::around(view, editor, path, is_debugged, cx);
+                let view = coverage::around(view, editor, path.clone(), is_debugged, cx);
+                let view = profiler::around(view, editor, path, is_debugged, cx);
                 let view = vim::around(view, editor, cx);
                 let view = match self.changes.get(&document.entity_id()) {
                     Some(marks) => change_marks::around(view, marks),
                     None => view,
                 };
                 let view = match self.authors.get(&document.entity_id()) {
-                    Some(authors) => line_authors::around(view, authors, is_debugged || is_covered),
+                    Some(authors) => line_authors::around(view, authors, is_debugged || is_marked),
                     None => view,
                 };
                 // Two texts beside each other need the room.
@@ -542,6 +545,17 @@ impl Workbench {
                 }))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Coverage, cx)))
         });
+        let has_profile = !self.measured.read(cx).is_empty() || self.panel == Some(Panel::Profiler);
+        let profiler = has_profile.then(|| {
+            let active = self.panel == Some(Panel::Profiler);
+            self.panel_tab("profiler-tab".into(), active, cx)
+                .child(text(
+                    "Profiler",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Profiler, cx)))
+        });
         let hide = icon_button("hide-panel", "chevron-down", "Hide this panel", cx).on_click(
             cx.listener(|this, _, window, cx| {
                 this.panel = None;
@@ -572,6 +586,7 @@ impl Workbench {
                 .into_any_element(),
             (Some(Panel::Uses), _) => self.render_uses(cx),
             (Some(Panel::Coverage), _) => self.covered.clone().into_any_element(),
+            (Some(Panel::Profiler), _) => self.measured.clone().into_any_element(),
             (Some(Panel::Console), _) => self.debug_console.clone().into_any_element(),
             _ => self.render_problems(cx),
         };
@@ -592,6 +607,7 @@ impl Workbench {
                     .children(uses)
                     .children(console)
                     .children(coverage)
+                    .children(profiler)
                     .children(terminals)
                     .child(div().flex_1())
                     .children(apart)

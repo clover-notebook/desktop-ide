@@ -21,7 +21,7 @@ use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
-use super::run::{Goal, NOT_BOXED, Plan, State, output_folder};
+use super::run::{Goal, NOT_BOXED, Plan, State, output_folder, profiler_for};
 use crate::ask::{failed, tell};
 use crate::document::Document;
 use crate::libraries::{Including, Others};
@@ -232,6 +232,9 @@ impl Workbench {
             cells.for_debugger(&path);
             options.extra.insert(0, session::QUIET_LINE_0.to_owned());
         }
+        if goal == Goal::RunProfiled {
+            plan.profiler = Some(profiler_for(&path, &mut options, &compiler)?);
+        }
         let output = output_folder(&path, &options, compiler.boxed);
         if options.coverage {
             plan.recorder = Some(Recorder::new(&compiler, &output)?);
@@ -343,6 +346,17 @@ impl Workbench {
                     let recording = recording.with_cells(&notebook, main, cells.clone());
                     self.record(view.entity_id(), recording);
                 }
+                match plan.measure(&root) {
+                    Ok(None) => {}
+                    Ok(Some(measuring)) => {
+                        let measuring = measuring.with_cells(&notebook, cells.clone());
+                        self.measure(view.entity_id(), measuring);
+                    }
+                    Err(problem) => {
+                        view.update(cx, |view, cx| view.give_up(cx));
+                        return failed(problem, window, cx);
+                    }
+                }
                 let which = self.last_cells.as_ref().map(|(_, which)| *which);
                 let is_whole = which == Some(Which::All);
                 let started = Started {
@@ -431,6 +445,7 @@ impl Workbench {
             }
             let _ = this.update_in(cx, |this, window, cx| {
                 this.read_recording(id, cx);
+                this.read_measured(id, cx);
                 // Run takes the place of Stop again.
                 cx.notify();
                 if std::mem::take(&mut this.debugs_again) {

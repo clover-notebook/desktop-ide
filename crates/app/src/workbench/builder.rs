@@ -11,6 +11,7 @@ use clover_cmake::model::{Configuration, Kind, Standard};
 use clover_cmake::own;
 use clover_cmake::project::Outcome;
 use clover_coverage::Recorder;
+use clover_profile::Profiler;
 use clover_project::Project;
 use clover_settings::commands::Command;
 use clover_toolchain::build::Outcome as Built;
@@ -289,7 +290,7 @@ impl Workbench {
     }
 
     /// A Makefile has its options written down, so nobody can add the checks, the
-    /// counting of lines or what a debugger needs. The app builds the program itself then,
+    /// counting of lines or what the debugger and the profiler need. The app builds the program itself then,
     /// beside the one of Make.
     fn is_only_ours(&self, name: &str, goal: Goal, cx: &App) -> bool {
         let builder = self.builder.read(cx);
@@ -298,7 +299,7 @@ impl Workbench {
             Some(builder.model()?.helps_debuggers(&target.sources))
         };
         match goal {
-            Goal::RunBoxed | Goal::RunChecked => true,
+            Goal::RunBoxed | Goal::RunChecked | Goal::RunProfiled => true,
             goal if self.counts_lines(goal) => true,
             Goal::Debug => helps() == Some(false),
             _ => false,
@@ -566,6 +567,7 @@ impl Workbench {
         let setup = builder.setup(match goal {
             Goal::Debug => Extra::Debugger,
             Goal::RunChecked => Extra::Checks,
+            Goal::RunProfiled => Extra::Profiler,
             _ if counts_lines => Extra::Coverage,
             _ => Extra::Nothing,
         });
@@ -590,6 +592,12 @@ impl Workbench {
         if counts_lines {
             match Recorder::new(setup.compiler(), setup.place()) {
                 Ok(recorder) => plan.recorder = Some(recorder),
+                Err(why) => return failed(why, window, cx),
+            }
+        }
+        if goal == Goal::RunProfiled {
+            match Profiler::new(setup.compiler(), setup.place()) {
+                Ok(profiler) => plan.profiler = Some(profiler),
                 Err(why) => return failed(why, window, cx),
             }
         }

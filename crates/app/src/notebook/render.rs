@@ -17,6 +17,7 @@ use crate::debug_marks;
 use crate::look::{Look, c, look, u};
 use crate::markdown;
 use crate::preferences::settings;
+use crate::profiler;
 use crate::vim;
 use crate::widgets::{column, hint, hint_of, icon, icon_button, row, text};
 
@@ -267,7 +268,9 @@ impl NotebookView {
                 .into_any_element();
             let path = self.path_of_code(id);
             let view = debug_marks::around(view, &editor, path.clone(), cx);
-            let view = coverage::around(view, &editor, path, debug_marks::is_paused(cx), cx);
+            let is_quiet = debug_marks::is_paused(cx);
+            let view = coverage::around(view, &editor, path.clone(), is_quiet, cx);
+            let view = profiler::around(view, &editor, path, is_quiet, cx);
             vim::around(view, &editor, cx)
         };
         let is_plain = is_rendered && !is_active;

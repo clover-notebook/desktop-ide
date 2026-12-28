@@ -57,6 +57,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `cells`     | Notebooks: their file, the program made of the cells, running it, charts, pictures and sound       | 0.5   |
 | `tests`     | Finds tests in the code, runs them and reads the results                                           | 0.6   |
 | `coverage`  | Finds out which lines of a program ran, with the tools of Clang or GCC                             | 0.6   |
+| `profile`   | Measures where a program spends its time, and finds the functions and lines                        | 0.6   |
 | `libraries` | The list of libraries, downloading, checking and building them                                     | 0.1   |
 | `web`       | Downloads from the internet: GitHub, the libraries, CMake                                          | 0.1   |
 
