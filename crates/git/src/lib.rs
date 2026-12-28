@@ -13,3 +13,5 @@ pub mod log;
 pub mod program;
 pub mod pulls;
 pub mod status;
+pub mod submodules;
+pub mod worktrees;

@@ -250,6 +250,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Commits),
                 Some(Branches),
                 Some(NewBranch),
+                Some(NewBranchBeside),
                 None,
                 Some(NextChange),
                 Some(PreviousChange),
@@ -262,6 +263,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(UndoFile),
                 Some(PutAside),
                 Some(SolveConflicts),
+                Some(AddSubmodule),
                 None,
                 Some(PullRequests),
                 Some(Issues),
@@ -679,6 +681,8 @@ impl Workbench {
             | Command::ChooseChange
             | Command::UndoChange
             | Command::PutAside
+            | Command::NewBranchBeside
+            | Command::AddSubmodule
             | Command::SolveConflicts => self.run_git_command(command, window, cx),
             Command::RunCell
             | Command::RunCellAndNext

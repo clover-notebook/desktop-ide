@@ -15,6 +15,16 @@ pub struct Branch {
     pub when: i64,
 }
 
+impl Branch {
+    /// Its name on this computer, also for one of a server.
+    pub fn local_name(&self) -> &str {
+        match self.name.split_once('/') {
+            Some((_, name)) if self.is_remote => name,
+            _ => &self.name,
+        }
+    }
+}
+
 /// How to bring two lines of commits together that both went on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Join {
@@ -44,14 +54,17 @@ impl Repository {
         if !branch.is_remote {
             return self.run(&["switch", "-q", &branch.name]).map(|_| ());
         }
-        let local = branch.name.split_once('/').map(|(_, name)| name);
-        let local = local.unwrap_or(&branch.name);
-        let known = format!("refs/heads/{local}");
-        if self.run(&["show-ref", "--verify", "-q", &known]).is_ok() {
+        let local = branch.local_name();
+        if self.has_branch(local) {
             return self.run(&["switch", "-q", local]).map(|_| ());
         }
         self.run(&["switch", "-q", "--track", "-c", local, &branch.name])
             .map(|_| ())
+    }
+
+    pub(crate) fn has_branch(&self, name: &str) -> bool {
+        let known = format!("refs/heads/{name}");
+        self.run(&["show-ref", "--verify", "-q", &known]).is_ok()
     }
 
     /// Makes a branch at this place and goes to it, with all open changes.

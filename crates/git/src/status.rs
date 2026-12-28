@@ -50,6 +50,26 @@ pub struct Change {
     pub chosen: Option<Kind>,
     /// What is only in the folder so far.
     pub open: Option<Kind>,
+    /// It is another repository in a folder of this one.
+    pub submodule: Option<Inside>,
+}
+
+/// What happened inside a submodule.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Inside {
+    /// It is at another commit than the one that is noted.
+    pub has_moved: bool,
+    /// Its own files changed.
+    pub has_changes: bool,
+}
+
+/// Git writes `N...` for a file, and `SCMU` or less for a submodule.
+fn read_inside(word: &str) -> Option<Inside> {
+    let letters = word.strip_prefix('S')?;
+    Some(Inside {
+        has_moved: letters.contains('C'),
+        has_changes: letters.contains(['M', 'U']),
+    })
 }
 
 impl Change {
@@ -198,6 +218,7 @@ impl Repository {
             };
             let mut parts = rest.splitn(words + 1, ' ');
             let letters = if words > 0 { parts.next() } else { None };
+            let inside = if words > 0 { parts.next() } else { None };
             let Some(name) = parts.last() else { continue };
             let before = if is_renamed {
                 entries.next().map(str::to_owned)
@@ -217,6 +238,7 @@ impl Repository {
                 before,
                 chosen,
                 open,
+                submodule: inside.and_then(read_inside),
             });
         }
         status.changes.sort_by(|a, b| a.name.cmp(&b.name));

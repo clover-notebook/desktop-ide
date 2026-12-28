@@ -432,6 +432,12 @@ When two branches changed the same lines, a click on the file shows three column
 
 ![A conflict with my lines, the file and what comes in](../pictures/conflicts.webp)
 
+A second branch can be open at the same time, in a folder of its own beside the project. **New branch in a folder of its own** makes one, and a right click on a known branch gives it one. The list of branches then shows all folders. Removing one keeps its branch, and does nothing while the folder has work that would be lost.
+
+Repositories inside of the project, which Git calls submodules, have their own list. It says which ones still have to be downloaded and which are at another commit than the project noted, and brings them there. A click opens one as a project of its own.
+
+![Branches, the folders of a repository and the repositories inside of it](../pictures/folders.webp)
+
 Commits opens from the Git panel. Lines show where branches begin and meet. A right click on a commit has everything that can be done with it.
 
 ![The commits with their lines](../pictures/commits.webp)

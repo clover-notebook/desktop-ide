@@ -22,6 +22,7 @@ mod export;
 mod files;
 pub mod finding;
 mod git;
+mod git_places;
 mod github;
 mod hierarchy;
 mod history;

@@ -230,6 +230,7 @@ commands! {
     Commits "git.commits" Git "Commits" ["", "", "alt-9"];
     Branches "git.branches" Git "Branches" ["", "", "ctrl-shift-`"];
     NewBranch "git.new-branch" Git "New branch…" ["", "", ""];
+    NewBranchBeside "git.new-branch-beside" Git "New branch in a folder of its own…" ["", "", ""];
     CompareCommitted "git.compare" Git "Show what changed in this file" ["", "", ""];
     FileCommits "git.file-commits" Git "Commits of this file" ["", "", ""];
     LineAuthors "git.line-authors" Git "Who wrote each line" ["", "", ""];
@@ -239,6 +240,7 @@ commands! {
     ChooseChange "git.choose-change" Git "Put this change in the next commit" ["", "", ""];
     UndoChange "git.undo-change" Git "Undo this change" ["", "", ""];
     PutAside "git.put-aside" Git "Put all changes aside…" ["", "", ""];
+    AddSubmodule "git.add-submodule" Git "Add a repository inside this one…" ["", "", ""];
     SolveConflicts "git.solve-conflicts" Git "Solve conflicts" ["", "", ""];
 
     RunCell "notebook.run" Notebook "Run cell" ["mod-enter", "mod-enter", "mod-enter"];

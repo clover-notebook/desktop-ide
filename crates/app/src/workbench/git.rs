@@ -402,6 +402,8 @@ impl Workbench {
             Command::Branches => self.show_branches(window, cx),
             Command::Commits => self.show_commits(None, window, cx),
             Command::NewBranch => self.new_branch(window, cx),
+            Command::NewBranchBeside => self.new_branch_beside(window, cx),
+            Command::AddSubmodule => self.add_submodule(window, cx),
             Command::PutAside => self.put_aside(window, cx),
             Command::SolveConflicts => self.solve_conflicts(window, cx),
             Command::LineAuthors => self.toggle_line_authors(window, cx),
@@ -446,6 +448,9 @@ impl Workbench {
             GitPanelEvent::Compare(change) if change.is_conflict() => {
                 self.show_conflict(change, window, cx);
             }
+            GitPanelEvent::Compare(change) if change.submodule.is_some() => {
+                self.show_submodule(change, window, cx);
+            }
             GitPanelEvent::Compare(change) => {
                 if let Some(before) = self.committed(&change.path, cx) {
                     self.compare(&change.path, before, window, cx);
@@ -478,6 +483,15 @@ impl Workbench {
                 );
             }
             GitPanelEvent::DropAside(entry, name) => self.drop_aside(*entry, name, window, cx),
+            GitPanelEvent::OpenBeside(branch) => {
+                self.open_branch_beside(branch.clone(), window, cx);
+            }
+            GitPanelEvent::OpenFolder(folder) => self.open_same_repository(folder, window, cx),
+            GitPanelEvent::RemoveFolder(folder) => self.remove_folder(folder, window, cx),
+            GitPanelEvent::ForgetFolders => self.forget_folders(window, cx),
+            GitPanelEvent::BringSubmodules(names) => {
+                self.bring_submodules(names.clone(), window, cx);
+            }
             GitPanelEvent::Stop => self.git.update(cx, |git, cx| git.stop(cx)),
         }
     }
@@ -726,6 +740,16 @@ impl Workbench {
     }
 
     fn undo_changes(&mut self, changes: Vec<Change>, window: &mut Window, cx: &mut Context<Self>) {
+        // Another repository keeps its own work, so only a person who sees what is there
+        // brings it back.
+        let is_file = |change: &Change| change.submodule.is_none();
+        let (changes, inside): (Vec<_>, Vec<_>) = changes.into_iter().partition(is_file);
+        if changes.is_empty() {
+            if let Some(change) = inside.first() {
+                self.show_submodule(change, window, cx);
+            }
+            return;
+        }
         let new = changes
             .iter()
             .filter(|change| change.is_only_here())
