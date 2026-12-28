@@ -536,8 +536,10 @@ static DWORD WINAPI watch(void *unused) {
     (void)unused;
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     for (unsigned tick = 0; !atomic_load(&words[IS_FULL]); tick++) {
-        if (tick % 32 == 0) {
+        /* Some threads only live for a moment. */
+        if (tick % 4 == 0)
             find_threads();
+        if (tick % 32 == 0) {
             FILETIME start, end, inside, own;
             uint64_t all = 0, mine = 0;
             if (GetProcessTimes(GetCurrentProcess(), &start, &end, &inside, &own))

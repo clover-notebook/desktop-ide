@@ -150,7 +150,8 @@ impl Run {
         let mut before = Vec::new();
         loop {
             let Ok(event) = self.events.recv_timeout(PATIENCE) else {
-                panic!("nothing more came after {before:?}");
+                let told: Vec<_> = self.told.try_iter().collect();
+                panic!("nothing more came after {before:?}, and the program told {told:?}");
             };
             if let Event::Terminal {
                 number,
