@@ -65,7 +65,12 @@ fn shows_the_way_to_memory_that_was_freed() {
         let problem = found.iter().find(|it| it.line == 11);
         let problem = problem.unwrap_or_else(|| panic!("{found:?} by {}", compiler.name()));
         assert_eq!(problem.file, question.path);
-        assert!(problem.message.contains("free"), "{problem:?}");
+        // Newer versions of Clang say "after it is released".
+        let words = ["free", "released"];
+        assert!(
+            words.iter().any(|word| problem.message.contains(word)),
+            "{problem:?}"
+        );
         // Behind the é, which is two bytes.
         assert!((14..=24).contains(&problem.column), "{problem:?}");
         assert!(problem.option.is_some());
