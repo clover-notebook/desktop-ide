@@ -111,7 +111,7 @@ impl Workbench {
             1 => format!("“{name}”"),
             count => format!("{count} things"),
         };
-        let seen = seen(&found);
+        let seen = seen(&found, &doubt.name);
         let done = move |this: &mut Self, left, window: &mut Window, cx: &mut Context<Self>| {
             this.finish_moving(&found, &chosen, &what, (texts, left), window, cx);
         };
@@ -205,15 +205,22 @@ impl Workbench {
     }
 }
 
-/// Every place that was found, for the search after others.
-fn seen(found: &Found) -> WorkspaceEdit {
+/// Every place that was found, for the search after others. The file itself was read
+/// as a whole, so a comment there that has the word says nothing new.
+fn seen(found: &Found, name: &str) -> WorkspaceEdit {
+    let from = &found.moving.from;
     let mut edits: Vec<(_, Vec<TextEdit>)> = Vec::new();
     for (path, text) in &found.texts {
         let lines = convert::Lines::new(text);
         let uses = found.moving.uses.values().flatten();
-        let uses = uses.filter(|used| used.path == *path).map(|used| {
-            let place = |at| lines.position(at);
-            let range = Range::new(place(used.range.start), place(used.range.end));
+        let uses = uses.filter(|used| used.path == *path);
+        let mut uses: Vec<_> = uses.map(|used| used.range.clone()).collect();
+        if *path == from.path {
+            let words = text.match_indices(name);
+            uses.extend(words.map(|(at, word)| at..at + word.len()));
+        }
+        let uses = uses.into_iter().map(|used| {
+            let range = Range::new(lines.position(used.start), lines.position(used.end));
             TextEdit::new(range, String::new())
         });
         if let Some(uri) = clangd::uri(path) {
