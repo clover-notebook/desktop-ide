@@ -212,16 +212,19 @@ pub fn make(
 fn write_c_linkage(headers: &[String], folder: &Path) -> io::Result<()> {
     for header in headers {
         fs::create_dir_all(folder)?;
-        let text = format!(
-            "#pragma once\n\
-             #include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\
-             #ifdef __cplusplus\nextern \"C\" {{\n#endif\n\
-             #include_next <{header}>\n\
-             #ifdef __cplusplus\n}}\n#endif\n"
-        );
-        fs::write(folder.join(header), text)?;
+        fs::write(folder.join(header), c_linkage(header))?;
     }
     Ok(())
+}
+
+pub fn c_linkage(header: &str) -> String {
+    format!(
+        "#pragma once\n\
+         #include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\
+         #ifdef __cplusplus\nextern \"C\" {{\n#endif\n\
+         #include_next <{header}>\n\
+         #ifdef __cplusplus\n}}\n#endif\n"
+    )
 }
 
 fn sources(job: &Job, compiler: &Compiler, work: &Path) -> Result<Vec<PathBuf>, Problem> {

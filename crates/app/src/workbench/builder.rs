@@ -477,7 +477,7 @@ impl Workbench {
     }
 
     /// The one that ran before, or the only one there is.
-    fn likely_program(&self, configuration: &Configuration) -> Option<String> {
+    pub(super) fn likely_program(&self, configuration: &Configuration) -> Option<String> {
         let last = self.runner.last.as_ref();
         let last = last.and_then(|last| last.built_as.as_ref());
         let mut programs = configuration.programs().map(|program| &program.name);

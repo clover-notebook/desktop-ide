@@ -9,6 +9,7 @@ mod blocks;
 mod bookmarks;
 mod builder;
 mod checks;
+mod cmake_libraries;
 mod code;
 mod code_map;
 mod commands;

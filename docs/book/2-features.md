@@ -48,6 +48,7 @@ The base has to be excellent, because everything stands on it.
 | CMake projects: their programs, presets, Debug and Release, mistakes, and the options of each file in the editor            | V C   | done    |
 | CMake and Ninja with one button, for computers that don't have them                                                         | N     | done    |
 | Suggestions, explanations and jumps in CMake files                                                                          | V C   | done    |
+| The same libraries in CMake projects, written into their files                                                              | N     | done    |
 | Projects with a Makefile: their programs, options, builds and mistakes. Needs GNU Make                                      | C     | done    |
 | Meson projects: their programs, Debug and Release, builds and mistakes. Needs Meson and Ninja                               | C     | done    |
 | Projects of other build tools, through their list of commands (`compile_commands.json`)                                     | V C   | done    |

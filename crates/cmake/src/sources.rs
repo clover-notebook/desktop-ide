@@ -29,7 +29,7 @@ pub fn targets(source: &str) -> Vec<String> {
         .collect()
 }
 
-fn is_made(script: &Script, call: &Call) -> bool {
+pub(crate) fn is_made(script: &Script, call: &Call) -> bool {
     let name = script.name(call);
     let is_only_a_name = (1..call.arguments.len())
         .filter_map(|index| script.argument(call, index))
@@ -38,11 +38,11 @@ fn is_made(script: &Script, call: &Call) -> bool {
 }
 
 /// A list of files, and the argument after which a new one goes.
-struct List<'a> {
-    call: &'a Call,
-    last: usize,
-    prefix: &'static str,
-    has_headers: bool,
+pub(crate) struct List<'a> {
+    pub call: &'a Call,
+    pub last: usize,
+    pub prefix: &'static str,
+    pub has_headers: bool,
 }
 
 /// The files that a command names, if it names any.
@@ -174,7 +174,7 @@ pub fn add(source: &str, target: &str, files: &[String]) -> Added {
     }
 }
 
-fn insert(script: &Script, list: &List, files: &[String]) -> Added {
+pub(crate) fn insert(script: &Script, list: &List, files: &[String]) -> Added {
     let source = script.source;
     let arguments = &list.call.arguments;
     let whole = |index: usize| -> Range<usize> {

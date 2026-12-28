@@ -113,10 +113,13 @@ cargo test -p clover-templates -- --ignored
 
 **How libraries work:** each folder of `crates/libraries/catalog` is one library: `library.json` says where its official files are, how to build them and what they need, beside an example. `fetch.rs` downloads a fixed version and compares its fingerprint, and `make.rs` builds it with the compiler of the person. The result stays in the cache folder, once for each compiler. `clover-project.json` only has names and versions, and a name must be in our list, so a stranger's project can't bring a library of its own. `Ready` in `crates/toolchain` is what a build gets of a library. A program can use every one that is on the computer, noted or not: `prepare` in `own/mod.rs` finds them by the headers that it includes. In the app, `libraries.rs` knows what is there and what is being built, `library_page.rs` shows it, and `workbench/libraries.rs` changes the project and offers what a program lacks.
 
+**How libraries get into CMake projects:** `cmake.rs` in `crates/libraries` writes a CMake file from `library.json`, which downloads and builds the library like `make.rs` does, so change both together. `uses.rs` in `crates/cmake` includes it in the main file and links it to a target, or removes it, and changes nothing where the place isn't clear. `workbench/cmake_libraries.rs` in the app does both. It only replaces or deletes files in `cmake/` that start with our line.
+
 To add one, write its folder, let `cargo run -p clover-libraries --example note -- name` fill in the size and the fingerprint, and try it. `.github/workflows/libraries.yml` does the same on the three systems, with the slow checks:
 
 ```sh
 CLOVER_LIBRARIES=name cargo test -p clover-libraries --test every_library -- --ignored --nocapture
+CLOVER_LIBRARIES=name cargo test -p clover-libraries --test cmake -- --ignored --nocapture
 ```
 
 **Where downloads are:** in `places::downloads()`, which is the cache folder until someone chooses another one. Anything new that is large and downloaded goes there too. `move_downloads` in `app/src/libraries.rs` moves it: `relocate.rs` in `crates/workspace` copies everything, then the app switches and saves the setting, and only then the old files go. It takes only folders that `Shelf::versions` and `own::kept` know as ours. Ask for the folder each time instead of keeping it.
