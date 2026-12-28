@@ -78,6 +78,7 @@ mod table_page;
 mod task_form;
 mod terminal_view;
 mod tests_panel;
+mod todo_panel;
 mod topics;
 mod tour;
 mod tree_page;

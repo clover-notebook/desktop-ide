@@ -19,6 +19,7 @@ use clover_cells::plan::{Step, Which};
 use clover_cells::reading::Reading;
 use clover_cells::session::Session;
 use clover_page::Part;
+use clover_project::todos::Comments;
 use clover_toolchain::diagnostics::Diagnostic;
 use gpui_kit::component::input::{
     EditorState, InputEvent, InputState, RangeDecorationCollection, Rope,
@@ -27,6 +28,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::document;
 use crate::preferences::settings;
+use crate::todo_panel::color_tags;
 use chart_view::ChartView;
 use finding::Finder;
 use media_view::{PictureView, SoundView};
@@ -386,6 +388,9 @@ impl NotebookView {
                 .tab_size(tabs)
                 .default_value(text)
         });
+        if kind != Kind::Markdown {
+            color_tags(&editor, Comments::C, cx);
+        }
         let changes = cx.subscribe_in(&editor, window, move |this, _, event, _, cx| match event {
             InputEvent::Change => this.typed(id, cx),
             InputEvent::Focus => this.choose(id, cx),

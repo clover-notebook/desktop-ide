@@ -111,6 +111,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(ToggleSidebar),
                 Some(History),
                 Some(Outline),
+                Some(Todo),
                 Some(Tests),
                 Some(Libraries),
                 Some(AddLibrary),
@@ -526,6 +527,11 @@ impl Workbench {
                 self.focus_editor(window, cx);
             }
             Command::Outline => self.show_side(Side::Outline, cx),
+            Command::Todo if self.side == Some(Side::Todo) => {
+                self.side = None;
+                self.focus_editor(window, cx);
+            }
+            Command::Todo => self.show_side(Side::Todo, cx),
             Command::History if self.side == Some(Side::History) => {
                 self.side = None;
                 self.focus_editor(window, cx);

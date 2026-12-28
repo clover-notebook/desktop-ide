@@ -101,6 +101,12 @@ It also works for all tests at once, which shows what no test looks at, for the 
 
 ![The outline of a header](../pictures/outline.webp)
 
+## To do
+
+**View > To do** lists the comments of the project that start with `TODO`, `FIXME` or `BUG`, by file, also in the cells of notebooks and in CMake files, Makefiles and scripts. It follows what someone types, before the file is saved. A click goes to the comment. The field filters by words or by the name of a file, and the three buttons show only one kind. In small letters, a word only counts with a colon behind it, so that "a bug in the driver" isn't on the list. The editor shows the three words in the same colors.
+
+![The comments of a project that say what is left to do](../pictures/todo.webp)
+
 ## Hierarchies
 
 Three commands of the **Go** menu show how the parts of a project belong together, as a tree in the lower panel:

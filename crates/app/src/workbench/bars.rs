@@ -226,6 +226,7 @@ impl Workbench {
         let git = side("git-commit-horizontal", "Git", Side::Git, cx);
         let github = side("folder-git-2", "GitHub", Side::GitHub, cx);
         let outline = side("list-tree", "Outline", Side::Outline, cx);
+        let todo = side("list-todo", "To do", Side::Todo, cx);
         let history = side("clock", "History of the file", Side::History, cx);
         let debug = side("bug", "Debug", Side::Debug, cx);
         let tests = side("flask-conical", "Tests", Side::Tests, cx);
@@ -267,6 +268,7 @@ impl Workbench {
             .child(debug)
             .child(tests)
             .child(outline)
+            .child(todo)
             .child(history.children(mark(Spot::History, cx)))
             .child(libraries.children(mark(Spot::Libraries, cx)))
             .child(problems)

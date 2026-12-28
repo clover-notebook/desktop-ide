@@ -41,6 +41,7 @@ mod snippets;
 mod tabs;
 pub mod tasks;
 mod testing;
+mod todos;
 mod topics;
 mod tour;
 mod type_layout;
@@ -48,6 +49,7 @@ mod updates;
 mod vim;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -96,6 +98,7 @@ use crate::settings_view::SettingsView;
 use crate::start_page::{StartEvent, StartPage};
 use crate::terminal_view::TerminalView;
 use crate::tests_panel::TestsPanel;
+use crate::todo_panel::TodoPanel;
 use crate::topics::Topics;
 use crate::topics::page::TopicPage;
 use crate::tour::{Spot, mark};
@@ -157,6 +160,7 @@ enum Side {
     Git,
     GitHub,
     Outline,
+    Todo,
     History,
     Debug,
     Tests,
@@ -213,6 +217,8 @@ pub struct Workbench {
     search: Entity<SearchPanel>,
     outline: Entity<OutlinePanel>,
     outlined: outline::Outlined,
+    todo_panel: Entity<TodoPanel>,
+    todos: todos::Todos,
     history: Entity<HistoryPanel>,
     tests: Entity<TestsPanel>,
     testing: testing::Testing,
@@ -286,6 +292,7 @@ impl Workbench {
         let hierarchy = cx.new(|_| Hierarchy::default());
         let type_layout = cx.new(|_| TypeLayout::default());
         let outline = cx.new(|cx| OutlinePanel::new(window, cx));
+        let todo_panel = cx.new(|cx| TodoPanel::new(window, cx));
         let history = cx.new(|_| HistoryPanel::default());
         let tests = cx.new(|_| TestsPanel::default());
         let start_page = cx.new(StartPage::new);
@@ -349,10 +356,12 @@ impl Workbench {
             cx.subscribe_in(&bookmarks, window, Self::on_bookmarks),
             cx.observe(&bookmarks, |_, _, cx| cx.notify()),
             cx.subscribe_in(&outline, window, Self::on_outline),
+            cx.subscribe_in(&todo_panel, window, Self::on_todos),
             cx.observe_self(|this, cx| {
                 this.follow_tests(cx);
                 this.follow_history(cx);
                 this.follow_outline(cx);
+                this.follow_todos(cx);
                 this.follow_libraries(cx);
                 if let Some(document) = this.active_document() {
                     this.last_document = Some(document.downgrade());
@@ -425,6 +434,8 @@ impl Workbench {
             explorer,
             search,
             outline,
+            todo_panel,
+            todos: Default::default(),
             hierarchy,
             type_layout,
             asking_layout: None,
@@ -689,6 +700,52 @@ impl Workbench {
         }
     }
 
+    /// The files of the project and those that are open, and the texts of the open ones.
+    fn files_and_texts(&self, cx: &App) -> (Vec<PathBuf>, HashMap<PathBuf, String>) {
+        let open = self.open_texts(cx);
+        let mut files = self.files.to_vec();
+        let others: BTreeSet<_> = open.keys().map(|path| file_of(path)).collect();
+        let others = others
+            .into_iter()
+            .filter(|path| !files.iter().any(|it| it == path));
+        let others: Vec<_> = others.map(Path::to_path_buf).collect();
+        files.extend(others);
+        (files, open)
+    }
+
+    /// Selects a part of a file or of a cell.
+    fn open_range(
+        &mut self,
+        path: &Path,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.remember_place(cx);
+        if let Some((notebook, cell)) = cell_of(path) {
+            let document = self.open_file(notebook, window, cx);
+            if let Some(document) = &document {
+                document.update(cx, |document, cx| document.show_text(cx));
+            }
+            let view = document.and_then(|document| document.read(cx).notebook().cloned());
+            if let Some(view) = view {
+                view.update(cx, |view, cx| view.select(cell, range, window, cx));
+            }
+            return;
+        }
+        if let Some(document) = self.open_file(path, window, cx)
+            && let Some(editor) = document.read(cx).editor().cloned()
+        {
+            document.update(cx, |document, cx| document.show_text(cx));
+            editor.update(cx, |editor, cx| {
+                let text = editor.text().clone();
+                let start = range.start.min(text.len());
+                let end = range.end.min(text.len());
+                editor.set_selected_range(start..end, cx);
+            });
+        }
+    }
+
     fn on_search(
         &mut self,
         search: &Entity<SearchPanel>,
@@ -698,14 +755,7 @@ impl Workbench {
     ) {
         match event {
             SearchEvent::Prepare => {
-                let open = self.open_texts(cx);
-                let mut files = self.files.to_vec();
-                let others: BTreeSet<_> = open.keys().map(|path| file_of(path)).collect();
-                let others = others
-                    .into_iter()
-                    .filter(|path| !files.iter().any(|it| it == path));
-                let others: Vec<_> = others.map(Path::to_path_buf).collect();
-                files.extend(others);
+                let (files, open) = self.files_and_texts(cx);
                 let root = self.folder.clone();
                 search.update(cx, |search, _| {
                     search.files = Arc::new(files);
@@ -713,33 +763,7 @@ impl Workbench {
                     search.root = root;
                 });
             }
-            SearchEvent::Open(path, range) => {
-                self.remember_place(cx);
-                if let Some((notebook, cell)) = cell_of(path) {
-                    let document = self.open_file(notebook, window, cx);
-                    if let Some(document) = &document {
-                        document.update(cx, |document, cx| document.show_text(cx));
-                    }
-                    let view = document.and_then(|document| document.read(cx).notebook().cloned());
-                    if let Some(view) = view {
-                        view.update(cx, |view, cx| {
-                            view.select(cell, range.clone(), window, cx);
-                        });
-                    }
-                    return;
-                }
-                if let Some(document) = self.open_file(path, window, cx)
-                    && let Some(editor) = document.read(cx).editor().cloned()
-                {
-                    document.update(cx, |document, cx| document.show_text(cx));
-                    editor.update(cx, |editor, cx| {
-                        let text = editor.text().clone();
-                        let start = range.start.min(text.len());
-                        let end = range.end.min(text.len());
-                        editor.set_selected_range(start..end, cx);
-                    });
-                }
-            }
+            SearchEvent::Open(path, range) => self.open_range(path, range.clone(), window, cx),
             SearchEvent::Replace {
                 query,
                 replacement,
@@ -893,6 +917,7 @@ impl Render for Workbench {
             Side::Git => self.git_panel.clone().into_any_element(),
             Side::GitHub => self.github_panel.clone().into_any_element(),
             Side::Outline => self.outline.clone().into_any_element(),
+            Side::Todo => self.todo_panel.clone().into_any_element(),
             Side::History => self.history.clone().into_any_element(),
             Side::Debug => self.debug_panel.clone().into_any_element(),
             Side::Tests => self.tests.clone().into_any_element(),
@@ -1042,6 +1067,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::GitHubPanel => this.side == Some(Side::GitHub),
         Command::DebugPanel => this.side == Some(Side::Debug),
         Command::Outline => this.side == Some(Side::Outline),
+        Command::Todo => this.side == Some(Side::Todo),
         Command::Tests => this.side == Some(Side::Tests),
         Command::Coverage => this.panel == Some(Panel::Coverage),
         Command::Profiler => this.panel == Some(Panel::Profiler),

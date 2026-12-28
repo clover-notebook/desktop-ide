@@ -17,6 +17,7 @@ mod arguments;
 pub mod builds;
 pub mod includes;
 pub mod tasks;
+pub mod todos;
 pub use arguments::{join as join_arguments, split as split_arguments};
 
 pub const FILE_NAME: &str = "clover-project.json";

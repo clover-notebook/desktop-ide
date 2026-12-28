@@ -120,6 +120,7 @@ commands! {
     ToggleTerminal "view.terminal" View "Terminal panel" ["ctrl-`", "ctrl-`", "alt-f12"];
     History "view.history" View "History of the file" ["", "", ""];
     Outline "view.outline" View "Outline" ["", "", "alt-7"];
+    Todo "view.todo" View "To do" ["", "", ""];
     Tests "view.tests" View "Tests" ["", "", ""];
     Libraries "view.libraries" View "Libraries" ["", "", ""];
     AddLibrary "libraries.add-own" View "Add your own library…" ["", "", ""];
