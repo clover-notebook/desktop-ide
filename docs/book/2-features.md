@@ -17,7 +17,7 @@ The base has to be excellent, because everything stands on it.
 | Editor: very long files, many cursors, folding, bracket pairs, indentation, find and replace with patterns    | W V C | done    |
 | Block selection                                                                                               | V C   | open    |
 | Colors for C, C++, CMake, Make, JSON, Markdown and other common files                                         | W V   | done    |
-| Tabs, side-by-side editors, breadcrumbs, minimap, focus view, zoom, back and forward, from source to header   | W V C | done    |
+| Tabs, side-by-side editors, breadcrumbs, minimap (notebooks too), focus view, zoom, back and forward, from source to header | W V C | done    |
 | Files panel: folders, drag and drop, changes made outside the app                                             | W V   | done    |
 | Moving or renaming a file also changes the `#include` lines and the project file that name it                 | W C   | done    |
 | The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                  | W C N | in part |
