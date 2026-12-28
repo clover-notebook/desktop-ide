@@ -9,6 +9,8 @@ use std::time::Duration;
 #[cfg(unix)]
 use std::time::Instant;
 
+use clover_toolchain::words;
+
 /// How often to look whether someone wants to stop.
 const PAUSE: Duration = Duration::from_millis(50);
 /// How long everything gets to end by itself.
@@ -73,7 +75,7 @@ fn read_lines(pipe: impl Read + Send + 'static, send: Sender<String>) {
             .read_until(b'\n', &mut bytes)
             .is_ok_and(|count| count > 0)
         {
-            let line = String::from_utf8_lossy(&bytes);
+            let line = words::read(&bytes);
             if send.send(line.trim_end().to_owned()).is_err() {
                 break;
             }

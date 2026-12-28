@@ -15,5 +15,9 @@ object.workspace = true
 serde.workspace = true
 wasmparser.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+encoding_rs.workspace = true
+windows-registry.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true

@@ -96,6 +96,13 @@ pub enum Standard {
     Usual,
 }
 
+/// Meson puts each option in quotes on Windows.
+fn words(command: &str) -> impl DoubleEndedIterator<Item = &str> {
+    command
+        .split_whitespace()
+        .map(|word| word.trim_matches('"'))
+}
+
 impl Model {
     /// How a file is compiled. Nothing for one that CMake doesn't compile.
     fn command_of(&self, file: &Path) -> Option<&str> {
@@ -111,7 +118,7 @@ impl Model {
         let mut commands = sources.iter().filter_map(|file| self.command_of(file));
         // The last such option counts, and `-g0` takes the others back.
         commands.all(|command| {
-            let options = command.split_whitespace().rev();
+            let options = words(command).rev();
             let mut options = options.filter(|word| word.starts_with("-g"));
             options.next().is_some_and(|option| option != "-g0")
         })
@@ -120,7 +127,7 @@ impl Model {
     pub fn standard_of(&self, file: &Path) -> Option<Standard> {
         let command = self.command_of(file)?;
         // The last one counts, as for the compiler.
-        let named = command.split_whitespace().rev();
+        let named = words(command).rev();
         let mut named = named.filter_map(|word| word.strip_prefix("-std="));
         Some(match named.next() {
             // Compilers that don't know a new standard yet have a working name for it.
