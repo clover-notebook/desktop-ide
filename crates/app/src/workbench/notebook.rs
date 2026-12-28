@@ -20,7 +20,7 @@ use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
-use super::run::{Goal, Plan, State, output_folder};
+use super::run::{Goal, NOT_BOXED, Plan, State, output_folder};
 use crate::ask::{failed, tell};
 use crate::document::Document;
 use crate::notebook::{NotebookView, messages, set_options};
@@ -39,6 +39,33 @@ struct Work {
     /// The files of the open folder, if the notebook is in it.
     listed: Option<Arc<Vec<PathBuf>>>,
     output: PathBuf,
+}
+
+/// A notebook whose program is built.
+pub(super) struct Started {
+    pub view: Entity<NotebookView>,
+    pub cells: Cells,
+    pub plan: Plan,
+    /// The step and the line where the debugger can stop first.
+    pub first: Option<(usize, u32)>,
+}
+
+impl Started {
+    /// How its program runs, without the program itself.
+    pub fn launch(&self, cx: &App) -> Launch {
+        let (input, _) = self.view.read(cx).past(&self.cells);
+        Launch {
+            program: PathBuf::new(),
+            arguments: Vec::new(),
+            folder: self.plan.place.clone(),
+            environment: self.plan.environment.clone().into_iter().collect(),
+            search: self.plan.compiler.library_folders(),
+            replayed: self.cells.replayed,
+            steps: self.cells.steps.len(),
+            quiet_end: self.cells.quiet_end,
+            input,
+        }
+    }
 }
 
 impl Work {
@@ -91,6 +118,7 @@ impl Workbench {
             Command::RunCell => view.run_chosen(false, window, cx),
             Command::RunCellAndNext => view.run_chosen(true, window, cx),
             Command::RunThrough => view.run_through(cx),
+            Command::DebugCell => view.debug_chosen(cx),
             Command::AddCodeCell => view.add(Kind::Code, cx),
             Command::AddMarkdownCell => view.add(Kind::Markdown, cx),
             Command::DuplicateCell => view.duplicate(cx),
@@ -119,13 +147,6 @@ impl Workbench {
         if self.runner.is_building() || view.read(cx).is_busy() {
             return;
         }
-        if goal == Goal::Debug {
-            return tell(
-                "The debugger can't stop in notebooks yet. Copy the code to a source file to debug it.",
-                window,
-                cx,
-            );
-        }
         let path = read.path.clone();
         if !read.untitled && !self.session.is_trusted(&path) {
             let folder = self.project_folder(&path);
@@ -141,6 +162,7 @@ impl Workbench {
             Err(problem) => return tell(problem, window, cx),
         };
         view.update(cx, |view, cx| view.begin(&cells.0, cx));
+        self.last_cells = Some((document.downgrade(), which));
         let saved = self.save_all(cx);
         let document = document.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -162,12 +184,21 @@ impl Workbench {
         .detach();
     }
 
+    pub(super) fn debug_last_cells(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((document, which)) = self.last_cells.clone() else {
+            return;
+        };
+        if let Some(document) = document.upgrade() {
+            self.run_cells(&document, which, Goal::Debug, window, cx);
+        }
+    }
+
     /// An error without words was already explained.
     fn build_cells(
         &mut self,
         document: &Entity<Document>,
         view: &Entity<NotebookView>,
-        (cells, support): (Cells, String),
+        (mut cells, support): (Cells, String),
         goal: Goal,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -182,10 +213,18 @@ impl Workbench {
             self.explain_missing_compiler(path.into(), goal, window, cx);
             return Err(String::new());
         };
+        if goal == Goal::Debug && compiler.boxed {
+            return Err(NOT_BOXED.into());
+        }
         let mut plan = self.plan(path.clone().into(), compiler.clone())?;
         let project = clover_project::load(&plan.folder)?;
         let mut options = project.options(&plan.folder, &settings(cx).build.options);
         options.checks |= goal == Goal::RunChecked;
+        options.debugged = goal == Goal::Debug;
+        if options.debugged {
+            cells.for_debugger(&path);
+            options.extra.insert(0, session::QUIET_LINE_0.to_owned());
+        }
         let output = output_folder(&path, &options, compiler.boxed);
         options.defines.extend(session::definitions(compiler.boxed));
         set_options(&mut options, &path, &plan.folder);
@@ -205,6 +244,7 @@ impl Workbench {
             output,
         };
         self.runner.last = Some(path.clone().into());
+
         self.runner.state = State::Building;
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, turns) = (stop.clone(), self.runner.turns.clone());
@@ -271,7 +311,19 @@ impl Workbench {
                 if goal == Goal::Build {
                     return view.update(cx, |view, cx| view.give_up(cx));
                 }
-                self.start_cells(view, &program, cells, plan, window, cx);
+                let which = self.last_cells.as_ref().map(|(_, which)| *which);
+                let is_whole = which == Some(Which::All);
+                let started = Started {
+                    view: view.clone(),
+                    first: cells.first_line(is_whole),
+                    cells,
+                    plan,
+                };
+                if goal == Goal::Debug {
+                    self.debug_cells(program, started, window, cx);
+                } else {
+                    self.start_cells(&program, &started, window, cx);
+                }
             }
             Ok(Outcome::Failed { problems, details }) => {
                 self.runner.state = bad();
@@ -295,49 +347,44 @@ impl Workbench {
 
     fn start_cells(
         &mut self,
-        view: &Entity<NotebookView>,
         program: &Path,
-        cells: Cells,
-        plan: Plan,
+        started: &Started,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let search = plan.compiler.library_folders();
+        let plan = &started.plan;
         let (program, mut arguments) = plan.compiler.launch(program, &plan.environment);
         arguments.extend(plan.arguments.iter().map(Into::into));
-        let (input, times) = view.read(cx).past(&cells);
         let launch = Launch {
             program: program.clone(),
             arguments,
-            folder: plan.place.clone(),
-            environment: plan.environment.clone().into_iter().collect(),
-            search,
-            replayed: cells.replayed,
-            steps: cells.steps.len(),
-            quiet_end: cells.quiet_end,
-            input,
+            ..started.launch(cx)
         };
+        if let Err(error) = self.launch_cells(started, launch, window, cx) {
+            started.view.update(cx, |view, cx| view.give_up(cx));
+            let error = StartError::of(&error, &program);
+            let is_boxed = plan.compiler.boxed;
+            self.explain_start(error, plan.main().to_owned().into(), is_boxed, window, cx);
+        }
+    }
+
+    /// Starts the program, whose output goes to the cells from now on.
+    pub(super) fn launch_cells(
+        &mut self,
+        started: &Started,
+        launch: Launch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> io::Result<()> {
+        let (_, times) = started.view.read(cx).past(&started.cells);
         let (send, events) = async_channel::unbounded();
         let running = Running::start(launch, times, move |event| {
             let _ = send.try_send(event);
-        });
-        match running {
-            Ok(running) => view.update(cx, |view, cx| view.launched(running, cx)),
-            Err(error) => {
-                view.update(cx, |view, cx| view.give_up(cx));
-                let error = StartError::of(&error, &program);
-                let is_boxed = plan.compiler.boxed;
-                return self.explain_start(
-                    error,
-                    plan.main().to_owned().into(),
-                    is_boxed,
-                    window,
-                    cx,
-                );
-            }
-        }
+        })?;
+        let view = &started.view;
+        view.update(cx, |view, cx| view.launched(running, cx));
         let view = view.downgrade();
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             while let Ok(event) = events.recv().await {
                 let mut together = vec![event];
                 while let Ok(event) = events.try_recv() {
@@ -350,10 +397,16 @@ impl Workbench {
                 }
                 cx.background_executor().timer(SHOW_AFTER).await;
             }
-            // Run takes the place of Stop again.
-            let _ = this.update(cx, |_, cx| cx.notify());
+            let _ = this.update_in(cx, |this, window, cx| {
+                // Run takes the place of Stop again.
+                cx.notify();
+                if std::mem::take(&mut this.debugs_again) {
+                    this.debug_last_cells(window, cx);
+                }
+            });
         })
         .detach();
+        Ok(())
     }
 }
 

@@ -31,7 +31,8 @@
 #include <sys/syscall.h>
 #endif
 
-static int step = -1;
+/* The debugger reads it too (`Plan::for_debugger`). */
+int clover_step = -1;
 static int used;
 static int recorded;
 
@@ -61,15 +62,19 @@ __attribute__((constructor)) static void clover_start(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
 }
 
+/* Steps of the debugger go past it. */
+#if defined(__clang__)
+__attribute__((nodebug))
+#endif
 void clover_cell(int index) {
-    step = index;
+    clover_step = index;
     report('c', index);
 }
 
 /* The past gets what the clock said then. The rest is written down for later. */
 static long long at(long long now) {
-    if (step < clover_replayed && used < clover_past_count) return clover_past[used++];
-    if (step >= clover_replayed && recorded < 10000) {
+    if (clover_step < clover_replayed && used < clover_past_count) return clover_past[used++];
+    if (clover_step >= clover_replayed && recorded < 10000) {
         recorded++;
         fflush(stdout);
         report('t', now);

@@ -75,6 +75,7 @@ pub enum DocumentEvent {
     KeepFailed(String),
     /// Someone wants cells of this notebook to run.
     Run(Which),
+    Debug(Which),
     /// A message for the user.
     Say(String),
     /// A cell with code has an editor now.
@@ -290,6 +291,7 @@ impl Document {
             }
             NotebookEvent::Left => {}
             NotebookEvent::Run(which) => cx.emit(DocumentEvent::Run(*which)),
+            NotebookEvent::Debug(which) => cx.emit(DocumentEvent::Debug(*which)),
             NotebookEvent::Say(words) => cx.emit(DocumentEvent::Say(words.clone())),
             NotebookEvent::Editor(cell, editor) => {
                 cx.emit(DocumentEvent::CellEditor(*cell, editor.clone()));
@@ -346,6 +348,11 @@ impl Document {
             Content::Notebook(view) => view.read(cx).editor(cx),
             _ => self.editor().cloned(),
         }
+    }
+
+    /// Where it is, if it is a file in C or C++.
+    pub fn path_of_code(&self) -> Option<&Path> {
+        matches!(self.language, "c" | "cpp").then_some(&self.path)
     }
 
     /// Whether it has text that can be saved.
@@ -648,7 +655,8 @@ impl Document {
                 (Some(view), Ok(notebook)) => {
                     view.update(cx, |view, cx| view.load(notebook, cx));
                     self.saved = Rope::from(view.read(cx).text(cx).as_str());
-                    return;
+                    // clangd and the breakpoints follow the new cells.
+                    return cx.emit(DocumentEvent::Changed);
                 }
                 // Only one of both is a notebook that can be read.
                 (Some(_), Err(_)) | (None, Ok(_)) => return self.set_up(source, window, cx),

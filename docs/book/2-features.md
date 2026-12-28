@@ -116,7 +116,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Charts, pictures and sound from a cell                           | W    | done  |
 | Charts, pictures and sound from any other program                | W    | open  |
 | Completion, Rename and Go to definition in cells                 | W V  | done  |
-| Debug a cell                                                     | V    | open  |
+| Debug a cell                                                     | V    | done  |
 | Export to PDF, web page or source file                           | W V  | done  |
 | The notebook tutorial                                            | W    | done  |
 

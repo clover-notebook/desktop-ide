@@ -70,6 +70,7 @@ impl Scope {
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 struct Declaration {
+    path: Option<PathBuf>,
     line: Option<u32>,
 }
 
@@ -109,6 +110,12 @@ impl Variable {
         }
     }
 
+    /// The name in the code. LLDB adds the place when a name is there twice, as in
+    /// `i @ main.c:5`.
+    pub fn plain_name(&self) -> &str {
+        self.name.split(" @ ").next().unwrap_or_default()
+    }
+
     pub fn has_parts(&self) -> bool {
         self.variables_reference > 0
     }
@@ -135,6 +142,11 @@ impl Variable {
     /// Where it was declared, if the debugger says so.
     pub fn declared_at(&self) -> Option<u32> {
         self.extensions.declaration.as_ref()?.line
+    }
+
+    /// The file of that line.
+    pub fn declared_in(&self) -> Option<&Path> {
+        self.extensions.declaration.as_ref()?.path.as_deref()
     }
 
     /// The value as people want to read it.

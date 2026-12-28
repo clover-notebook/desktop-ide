@@ -5,8 +5,12 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
+use std::path::{Path, PathBuf};
 
 use crate::file::{Kind, Mode};
+
+/// The file of the lines around the cells, for the compiler and the debugger.
+pub const OUTSIDE_OF_CELLS: &str = "clover-notebook";
 
 /// Executions that a session can remember, and the bytes of all their code.
 const MOST_STEPS: usize = 512;
@@ -40,6 +44,7 @@ pub struct Plan {
     pub quiet_end: bool,
     /// The names in the messages of the compiler, one for each step.
     names: Vec<String>,
+    is_cpp: bool,
     pub source: String,
 }
 
@@ -91,14 +96,76 @@ impl Plan {
             )
             .collect();
         let quiet_end = mode == Mode::Free;
-        let source = write(&steps, &names, is_cpp, quiet_end);
+        let source = write(&steps, &names, is_cpp, quiet_end, "#line 1");
         Ok(Self {
             steps,
             replayed,
             quiet_end,
             names,
+            is_cpp,
             source,
         })
+    }
+
+    /// Gives the cells their whole paths, such as `/project/notes.ccnb/cell-3.c`, so
+    /// that a debugger finds them.
+    pub fn for_debugger(&mut self, notebook: &Path) {
+        let names = self.names.iter();
+        let names: Vec<_> = names
+            .map(|name| {
+                let path = notebook.join(name).to_string_lossy().into_owned();
+                path.replace('\\', "\\\\").replace('"', "\\\"")
+            })
+            .collect();
+        // Line 0 is what the compiler made up, and debuggers step over it.
+        self.source = write(&self.steps, &names, self.is_cpp, self.quiet_end, "#line 0");
+    }
+
+    /// What must be true for a breakpoint to count: nobody wants to stop in cells
+    /// that only run again for this one.
+    pub fn gate(&self) -> Option<String> {
+        (self.replayed > 0).then(|| format!("clover_step >= {}", self.replayed))
+    }
+
+    /// The first line that does something, in the first cell with code or in the last
+    /// one: its step, and the line counted from 1.
+    pub fn first_line(&self, of_first: bool) -> Option<(usize, u32)> {
+        let is_code = |index: &usize| self.steps[*index].kind == Kind::Code;
+        let mut codes = (self.replayed..self.steps.len()).filter(is_code);
+        let index = if of_first {
+            codes.next()
+        } else {
+            codes.next_back()
+        }?;
+        let mut in_comment = false;
+        for (text, line) in self.steps[index].source.lines().zip(1..) {
+            let mut text = text.trim();
+            loop {
+                if in_comment {
+                    let Some((_, rest)) = text.split_once("*/") else {
+                        text = "";
+                        break;
+                    };
+                    in_comment = false;
+                    text = rest.trim_start();
+                }
+                let Some(rest) = text.strip_prefix("/*") else {
+                    break;
+                };
+                in_comment = true;
+                text = rest;
+            }
+            if !text.is_empty() && !text.starts_with("//") && !text.starts_with('#') {
+                return Some((index, line));
+            }
+        }
+        None
+    }
+
+    /// The paths of the steps, in the order in which they run.
+    pub fn paths(&self, notebook: &Path) -> Vec<PathBuf> {
+        let names = self.names.iter();
+        names.map(|name| notebook.join(name)).collect()
     }
 
     /// Finds the step that a message of the compiler is about. A cell can have run
@@ -125,8 +192,9 @@ pub(crate) fn opening(is_cpp: bool) -> &'static str {
 }
 
 /// In Free mode, objects of C++ live on for the next cell (`lives_on`). So the last
-/// step ends before they are destroyed, and nothing of that is shown.
-fn write(steps: &[Step], names: &[String], is_cpp: bool, lives_on: bool) -> String {
+/// step ends before they are destroyed, and nothing of that is shown. `ours` stands
+/// before each line that isn't from a cell.
+fn write(steps: &[Step], names: &[String], is_cpp: bool, lives_on: bool, ours: &str) -> String {
     let mut before = String::new();
     let mut inside = String::new();
     before.push_str(opening(is_cpp));
@@ -150,6 +218,10 @@ fn write(steps: &[Step], names: &[String], is_cpp: bool, lives_on: bool) -> Stri
     let mut written = HashSet::new();
     let mut open = 0;
     for (index, step) in steps.iter().enumerate() {
+        if index > 0 && ours != "#line 1" {
+            // The line after a cell would look like one of its own.
+            let _ = writeln!(inside, "{ours} \"{OUTSIDE_OF_CELLS}\"");
+        }
         inside.push_str(&mark(index));
         if step.kind == Kind::Declarations {
             if written.insert(step.cell) {
@@ -179,8 +251,9 @@ fn write(steps: &[Step], names: &[String], is_cpp: bool, lives_on: bool) -> Stri
     } else {
         close + &end
     };
+    // Without a line of its own, `main` would have none at all.
     format!(
-        "{before}#line 1 \"clover-notebook\"\nint main(int argc, char **argv) {{\n(void)argc; (void)argv;\n{inside}#line 1 \"clover-notebook\"\n{end}return 0;\n}}\n"
+        "{before}#line 1 \"{OUTSIDE_OF_CELLS}\"\nint main(int argc, char **argv) {{\n(void)argc; (void)argv;\n{inside}{ours} \"{OUTSIDE_OF_CELLS}\"\n{end}return 0;\n}}\n"
     )
 }
 
@@ -217,6 +290,27 @@ mod tests {
         assert!(include < plan.source.find("int main").unwrap());
         // It keeps its line, so that messages name the right one.
         assert!(plan.source.contains("#line 1 \"cell-3.c\"\n\nint x = 3;"));
+    }
+
+    #[test]
+    fn a_debugger_finds_the_cells() {
+        let mut cells = cells();
+        cells[3].source = "/* Shows\n it */ // now\n\n  puts(\"a\");".into();
+        let past = [cells[1].clone(), cells[2].clone()];
+        let mut plan = Plan::new(&cells, Which::One(3), Mode::Free, &past, false).unwrap();
+        let notebook = Path::new("/my \"notes\"/a.ccnb");
+        plan.for_debugger(notebook);
+        // In a text of C, a backslash is written twice.
+        let between = if cfg!(windows) { r"\\" } else { "/" };
+        let line = format!(r#"#line 1 "/my \"notes\"/a.ccnb{between}cell-4.c""#);
+        assert!(plan.source.contains(&line), "{}", plan.source);
+        assert_eq!(plan.gate().unwrap(), "clover_step >= 2");
+        assert_eq!(plan.paths(notebook)[2], notebook.join("cell-4.c"));
+        assert_eq!(plan.first_line(true), Some((2, 4)));
+        let whole = Plan::new(&cells, Which::All, Mode::Free, &past, false).unwrap();
+        assert_eq!(whole.gate(), None);
+        assert_eq!(whole.first_line(true), Some((1, 2)));
+        assert_eq!(whole.first_line(false), Some((2, 4)));
     }
 
     #[test]

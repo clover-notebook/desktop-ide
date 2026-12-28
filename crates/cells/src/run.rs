@@ -167,6 +167,8 @@ impl Running {
                 match child.try_wait() {
                     Ok(None) => {}
                     Ok(Some(status)) => break Ok(status),
+                    // On a Mac, a debugger takes the program over as if it had started it.
+                    Err(_) if exists(child.id()) => {}
                     Err(error) => break Err(error),
                 }
             };
@@ -178,7 +180,9 @@ impl Running {
             let status = status.ok();
             let ending = Ending {
                 is_complete: listener.step == Some(steps)
-                    && status.is_some_and(|status| status.success())
+                    // A debugger can keep it for itself. After the last cell nothing
+                    // is left that can fail.
+                    && status.is_none_or(|status| status.success())
                     && listener.refused.is_none(),
                 refused: listener.refused.take(),
                 stopped: stop.load(Ordering::Acquire),
@@ -210,6 +214,18 @@ impl Running {
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Release);
     }
+}
+
+#[cfg(unix)]
+fn exists(process: u32) -> bool {
+    use rustix::process::{Pid, test_kill_process};
+    let pid = i32::try_from(process).ok().and_then(Pid::from_raw);
+    pid.is_some_and(|pid| test_kill_process(pid).is_ok())
+}
+
+#[cfg(not(unix))]
+fn exists(_: u32) -> bool {
+    false
 }
 
 #[cfg(unix)]

@@ -79,6 +79,10 @@ Notes can have formulas and Mermaid diagrams, as on GitHub. They follow the colo
 
 ![A note with formulas and a diagram](../pictures/notebook-formulas.webp)
 
+Breakpoints and steps work in cells too. Debug takes the whole notebook, and "Debug cell" only the chosen cell, with the variables of those that ran before. Without a breakpoint, it stops at the first line. The output stays below its cell.
+
+![A notebook stopped in a loop, with its values beside the code](../pictures/debug-cell.webp)
+
 ## Export and print
 
 A notebook, a Markdown file or code becomes one web page with everything inside, in the colors of the window. "Print or save as PDF" opens a light version in the browser, which asks for a printer or makes a PDF. "Save as a source file" turns a notebook into a C or C++ program that any compiler takes.

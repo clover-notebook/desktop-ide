@@ -10,6 +10,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::debugger::Debugger;
 use crate::look::{look, u, zoom};
+use crate::notebook::place_name;
 use crate::widgets::{column, main_button, paragraph, quiet_button, row, text};
 
 struct Form {
@@ -21,8 +22,11 @@ struct Form {
 }
 
 pub fn open(debugger: Entity<Debugger>, breakpoint: Breakpoint, window: &mut Window, cx: &mut App) {
-    let name = breakpoint.file.file_name().unwrap_or_default();
-    let title = format!("Stop at {}:{}", name.to_string_lossy(), breakpoint.line);
+    let title = format!(
+        "Stop at {}:{}",
+        place_name(&breakpoint.file),
+        breakpoint.line
+    );
     let mut field = |value: &str, example: &'static str| {
         let value = value.to_owned();
         cx.new(|cx| {

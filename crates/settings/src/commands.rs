@@ -166,6 +166,7 @@ commands! {
     RunCell "notebook.run" Notebook "Run cell" ["mod-enter", "mod-enter", "mod-enter"];
     RunCellAndNext "notebook.run-next" Notebook "Run cell and go to the next" ["shift-enter", "shift-enter", "shift-enter"];
     RunThrough "notebook.run-through" Notebook "Run all to this cell" ["", "", ""];
+    DebugCell "notebook.debug" Notebook "Debug cell" ["", "", ""];
     AddCodeCell "notebook.add-code" Notebook "Add code below" ["", "", ""];
     AddMarkdownCell "notebook.add-markdown" Notebook "Add Markdown below" ["", "", ""];
     DuplicateCell "notebook.duplicate" Notebook "Duplicate cell" ["", "", ""];

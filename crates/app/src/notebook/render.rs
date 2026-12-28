@@ -12,6 +12,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::map::map;
 use super::{Cell, Drawings, NotebookView, OUTSIDE};
+use crate::debug_marks;
 use crate::look::{Look, c, look, u};
 use crate::markdown;
 use crate::preferences::settings;
@@ -263,6 +264,7 @@ impl NotebookView {
                 .render_editor(&editor, usize::MAX, window, cx)
                 .aria_label(name)
                 .into_any_element();
+            let view = debug_marks::around(view, &editor, self.path_of_code(id), cx);
             vim::around(view, &editor, cx)
         };
         let is_plain = is_rendered && !is_active;
@@ -494,6 +496,10 @@ impl NotebookView {
                 .separator()
                 .item(
                     item("Run all to this cell", |this, _, cx| this.run_through(cx))
+                        .disabled(read.is_busy()),
+                )
+                .item(
+                    item("Debug cell", |this, _, cx| this.debug_chosen(cx))
                         .disabled(read.is_busy()),
                 )
                 .item(item(fold, |this, _, cx| this.fold(this.active, cx)))
@@ -734,7 +740,7 @@ impl NotebookView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if self.asks_in() != Some(id) {
+        if self.asks_in(cx) != Some(id) {
             return None;
         }
         if std::mem::take(&mut self.wants_input) {
@@ -838,7 +844,7 @@ impl NotebookView {
 
 impl Render for NotebookView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.asks_in().is_none() && self.input.focus_handle(cx).is_focused(window) {
+        if self.asks_in(cx).is_none() && self.input.focus_handle(cx).is_focused(window) {
             // The field is gone, and the keys must go somewhere.
             cx.defer_in(window, |this, window, cx| window.focus(&this.focus, cx));
         }

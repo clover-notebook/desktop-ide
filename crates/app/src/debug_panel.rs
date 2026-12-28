@@ -13,8 +13,10 @@ use gpui_kit::{prelude::*, *};
 
 use crate::ask::ask_words;
 use crate::debug_marks::sign;
+use crate::debugger::has_text;
 use crate::debugger::{Content, Debugger, Line, State};
 use crate::look::{c, look, u};
+use crate::notebook::{cell_of, place_name};
 use crate::preferences::Do;
 use crate::widgets::{
     column, command_button, heading, hint, icon, icon_button, main_button, paragraph, row, text,
@@ -177,16 +179,17 @@ impl DebugPanel {
                 .child(self.forget_button(expression, cx))
                 .into_any_element(),
             Content::Variable {
-                variable,
+                label,
                 is_later: true,
                 open: false,
                 ..
             } => frame
                 .tooltip(hint("The program hasn't reached this variable yet."))
                 .child(arrow(None))
-                .child(text(variable.name, 12.5, look.hint).flex_none())
+                .child(text(label, 12.5, look.hint).flex_none())
                 .into_any_element(),
             Content::Variable {
+                label,
                 variable,
                 parent,
                 open,
@@ -208,7 +211,7 @@ impl DebugPanel {
                     .tooltip(hint(about))
                     .child(arrow(parts))
                     .child(
-                        text(variable.name.clone(), 12.5, look.fg)
+                        text(label, 12.5, look.fg)
                             .flex_none()
                             .max_w(relative(0.6))
                             .truncate(),
@@ -334,10 +337,14 @@ impl DebugPanel {
         }
         for (index, frame) in picture.frames.iter().enumerate() {
             let place = frame.place().map(|(path, line)| {
-                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                let name = match cell_of(path) {
+                    // The notebook is the same for all of them.
+                    Some((_, cell)) => format!("cell {}", cell + 1),
+                    None => place_name(path),
+                };
                 format!("{name}:{line}")
             });
-            let has_code = frame.place().is_some_and(|(path, _)| path.is_file());
+            let has_code = frame.place().is_some_and(|(path, _)| has_text(path));
             let color = if has_code { look.fg } else { look.hint };
             lines.push(
                 line(("frame", index).into(), index == picture.frame)
@@ -373,8 +380,7 @@ impl DebugPanel {
             true => look.muted,
             false => look.bad,
         };
-        let name = breakpoint.file.file_name().unwrap_or_default();
-        let name = format!("{}:{}", name.to_string_lossy(), breakpoint.line);
+        let name = format!("{}:{}", place_name(&breakpoint.file), breakpoint.line);
         let detail = breakpoint.detail();
         let mut about = breakpoint.file.to_string_lossy().into_owned();
         for more in [trouble.unwrap_or_default(), &detail] {

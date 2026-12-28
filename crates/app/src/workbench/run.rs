@@ -58,6 +58,8 @@ pub enum Goal {
     Build,
 }
 
+pub(super) const NOT_BOXED: &str = "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.";
+
 /// What to run: a file, or a program that the project describes.
 #[derive(Clone, PartialEq)]
 pub struct Target {
@@ -383,8 +385,7 @@ impl Workbench {
             return self.explain_missing_compiler(target, goal, window, cx);
         };
         if goal == Goal::Debug && compiler.boxed {
-            let words = "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.";
-            return failed(words, window, cx);
+            return failed(NOT_BOXED, window, cx);
         }
         let mut plan = match self.plan(target, compiler.clone()) {
             Ok(plan) => plan,
@@ -406,6 +407,7 @@ impl Workbench {
         let is_untitled = plan.target.main.starts_with(places::data());
         let listed = self.files.clone();
         self.runner.last = Some(plan.target.clone());
+        self.last_cells = None;
         self.runner.state = State::Building;
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, turns) = (stop.clone(), self.runner.turns.clone());

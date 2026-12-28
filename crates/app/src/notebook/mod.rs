@@ -32,7 +32,7 @@ use finding::Finder;
 use media_view::{PictureView, SoundView};
 use running::Run;
 pub use running::{cell_name, cell_number, cell_of, messages, set_options};
-pub use texts::{change, file_of, text_name, with_cells};
+pub use texts::{change, file_of, place_name, text_name, with_cells};
 
 /// What is drawn beyond the visible part, so that scrolling is smooth.
 const BEYOND: Pixels = px(600.);
@@ -43,6 +43,7 @@ pub enum NotebookEvent {
     /// The keyboard went elsewhere.
     Left,
     Run(Which),
+    Debug(Which),
     Say(String),
     /// This cell with code has an editor now.
     Editor(u64, Entity<EditorState>),
@@ -243,6 +244,7 @@ impl NotebookView {
             });
         }
         self.cells = cells;
+        self.is_code_changed = true;
         self.file = file;
         self.is_cpp = self.file.is_cpp(&self.path);
         let place = self.index_of(self.active).or(place).unwrap_or(0);
@@ -433,6 +435,36 @@ impl NotebookView {
         };
         let cells: Vec<_> = self.cells.iter().map(step).collect();
         Reading::new(&cells, &self.session.steps, self.mode(), self.is_cpp)
+    }
+
+    /// The name of a cell with code, as if it was a file in the notebook.
+    pub fn path_of_code(&self, id: u64) -> Option<PathBuf> {
+        let index = self.index_of(id)?;
+        let runs = self.cells[index].kind.runs();
+        runs.then(|| self.path.join(cell_name(index, self.is_cpp)))
+    }
+
+    pub fn path_of_chosen(&self) -> Option<PathBuf> {
+        self.path_of_code(self.active)
+    }
+
+    /// The number of each cell, which it keeps, and its name.
+    pub fn names(&self) -> Vec<(u64, String)> {
+        let cells = self.cells.iter().enumerate();
+        let named = cells.map(|(index, cell)| {
+            let name = text_name(index, cell.kind, self.is_cpp);
+            (cell.id, name)
+        });
+        named.collect()
+    }
+
+    /// The text of a cell.
+    pub fn cell_text(&self, index: usize, cx: &App) -> Option<Rope> {
+        let cell = self.cells.get(index)?;
+        Some(match &cell.editor {
+            Some(editor) => editor.read(cx).text().clone(),
+            None => Rope::from(cell.text.as_str()),
+        })
     }
 
     /// The place of the chosen cell, if it has code.
@@ -901,6 +933,22 @@ impl NotebookView {
             None => self.insert(at + 1, Kind::Code, String::new(), cx),
             // A page has no cursor, but it can still be the chosen cell.
             Some(_) => self.go_to(at + 1, cx),
+        }
+    }
+
+    /// Runs the chosen cell step by step.
+    pub fn debug_chosen(&mut self, cx: &mut Context<Self>) {
+        let at = self.at();
+        let is_code = self
+            .cells
+            .get(at)
+            .is_some_and(|cell| cell.kind == Kind::Code);
+        if !is_code {
+            // Functions and types alone do nothing.
+            let words = "Choose a cell with code that runs, then debug it.".to_owned();
+            cx.emit(NotebookEvent::Say(words));
+        } else if !self.is_busy() {
+            cx.emit(NotebookEvent::Debug(Which::One(at)));
         }
     }
 

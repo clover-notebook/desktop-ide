@@ -1230,8 +1230,10 @@ name = "clover-cells"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "clover-debug",
  "clover-toolchain",
  "png",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

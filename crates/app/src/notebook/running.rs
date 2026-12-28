@@ -17,6 +17,8 @@ use clover_toolchain::options::Options;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
+use crate::debug_marks;
+
 use super::chart_view::ChartView;
 use super::media_view::{PictureView, SoundView};
 use super::{Cell, Drawings, NotebookView};
@@ -83,7 +85,6 @@ fn reads_input(source: &str) -> bool {
         .any(|word| NAMES.contains(&word))
 }
 
-/// The number of a cell in such a name.
 /// The notebook and the place of the cell that such a path names.
 pub fn cell_of(path: &Path) -> Option<(&Path, usize)> {
     let notebook = path.parent().filter(|path| is_notebook(path))?;
@@ -91,6 +92,7 @@ pub fn cell_of(path: &Path) -> Option<(&Path, usize)> {
     Some((notebook, number.checked_sub(1)?))
 }
 
+/// The number of a cell in such a name.
 pub fn cell_number(name: &str) -> Option<usize> {
     let number = name.strip_prefix("cell-")?;
     let (number, extension) = number.split_once('.')?;
@@ -409,10 +411,20 @@ impl NotebookView {
         })
     }
 
+    /// The debugger let the program go on, which can ask for input now. Until then the
+    /// keyboard was where the program stood.
+    pub fn goes_on(&mut self, cx: &mut Context<Self>) {
+        if let Some(run) = &mut self.run {
+            run.asked = None;
+            run.is_busy_elsewhere = false;
+        }
+        self.ask(cx);
+    }
+
     /// Shows the cell that probably waits for input and gives it the keyboard, unless
     /// someone is typing elsewhere.
     fn ask(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.asks_in() else { return };
+        let Some(id) = self.asks_in(cx) else { return };
         let Some(run) = &mut self.run else { return };
         let reads = run.steps.iter().any(|step| {
             let counts = step.cell == id || step.kind == Kind::Declarations;
@@ -429,7 +441,10 @@ impl NotebookView {
     }
 
     /// The cell that runs now, if the program may be waiting for someone to type.
-    pub(super) fn asks_in(&self) -> Option<u64> {
+    pub(super) fn asks_in(&self, cx: &App) -> Option<u64> {
+        if debug_marks::is_paused(cx) {
+            return None;
+        }
         let run = self.run.as_ref().filter(|run| run.takes_input)?;
         run.cell()
     }
@@ -441,7 +456,7 @@ impl NotebookView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Entity<EditorState>> {
-        let runs = self.asks_in() == Some(self.cells[index].id);
+        let runs = self.asks_in(cx) == Some(self.cells[index].id);
         let cell = &mut self.cells[index];
         let output = cell.output.as_ref()?;
         let text = clover_cells::shown::shown(&output.text);

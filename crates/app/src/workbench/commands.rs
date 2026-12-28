@@ -187,6 +187,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(RunCell),
                 Some(RunCellAndNext),
                 Some(RunThrough),
+                Some(DebugCell),
                 None,
                 Some(AddCodeCell),
                 Some(AddMarkdownCell),
@@ -491,6 +492,7 @@ impl Workbench {
             Command::RunCell
             | Command::RunCellAndNext
             | Command::RunThrough
+            | Command::DebugCell
             | Command::AddCodeCell
             | Command::AddMarkdownCell
             | Command::DuplicateCell

@@ -8,7 +8,6 @@ use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::{prelude::*, *};
 
 use super::{Panel, Tab, Workbench};
-use crate::breakpoint_form;
 use crate::change_marks;
 use crate::comparison::Before;
 use crate::debug_marks;
@@ -325,12 +324,8 @@ impl Workbench {
                         let is_code = matches!(read.language, "c" | "cpp");
                         move |menu, _, _| editor_menu(menu, is_code)
                     });
-                let debugger = self.debugger.clone();
-                let options = move |breakpoint, window: &mut Window, cx: &mut App| {
-                    breakpoint_form::open(debugger.clone(), breakpoint, window, cx);
-                };
-                let view = view.into_any_element();
-                let view = debug_marks::around(view, document, &self.debugger, options, cx);
+                let path = read.path_of_code().map(ToOwned::to_owned);
+                let view = debug_marks::around(view.into_any_element(), editor, path, cx);
                 let view = vim::around(view, editor, cx);
                 let view = match self.changes.get(&document.entity_id()) {
                     Some(marks) => change_marks::around(view, marks),

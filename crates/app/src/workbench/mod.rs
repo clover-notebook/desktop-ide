@@ -36,6 +36,7 @@ use crate::code::Code;
 use crate::commits::Commits;
 use crate::comparison::Comparison;
 use crate::debug_console::DebugConsole;
+use crate::debug_marks;
 use crate::debug_panel::DebugPanel;
 use crate::debugger::Debugger;
 use crate::document::Document;
@@ -61,6 +62,7 @@ use crate::start_page::{StartEvent, StartPage};
 use crate::terminal_view::TerminalView;
 use crate::vim::VimKeys;
 use crate::widgets::{column, row};
+use clover_cells::plan::Which;
 
 pub use commands::system_menus;
 use run::Runner;
@@ -163,6 +165,10 @@ pub struct Workbench {
     debug_panel: Entity<DebugPanel>,
     debug_console: Entity<DebugConsole>,
     debugged: Option<debug::Debugged>,
+    /// The cells that ran last, if that was the last thing that ran.
+    last_cells: Option<(WeakEntity<Document>, Which)>,
+    /// To debug them once more when their program has ended.
+    debugs_again: bool,
     git: Entity<Git>,
     git_panel: Entity<GitPanel>,
     github: Entity<GitHub>,
@@ -203,6 +209,7 @@ impl Workbench {
                 session.stops_at_exceptions,
             )
         });
+        debug_marks::share(&debugger, cx);
         let debug_panel = cx.new(|cx| DebugPanel::new(debugger.clone(), window, cx));
         let debug_console = cx.new(|cx| DebugConsole::new(debugger.clone(), window, cx));
         let code = cx.new(|_| Code::new(debugger.clone()));
@@ -306,6 +313,8 @@ impl Workbench {
             debug_panel,
             debug_console,
             debugged: None,
+            last_cells: None,
+            debugs_again: false,
             git,
             git_panel,
             github,

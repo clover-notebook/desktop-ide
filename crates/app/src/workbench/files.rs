@@ -17,6 +17,7 @@ use super::git::is_of_git;
 use super::run::Goal;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
+use crate::debug_marks;
 use crate::document::{Document, DocumentEvent, SaveError, Stores, same_place};
 use crate::explorer::Explorer;
 use crate::notebook::{self, cell_of, file_of};
@@ -420,7 +421,16 @@ impl Workbench {
             DocumentEvent::Run(which) => {
                 self.run_cells(document, *which, Goal::Run, window, cx);
             }
+            DocumentEvent::Debug(which) => {
+                self.debugger
+                    .update(cx, |debugger, _| debugger.forget_cursor());
+                self.run_cells(document, *which, Goal::Debug, window, cx);
+            }
             DocumentEvent::CellEditor(cell, editor) => {
+                if let Some(view) = document.read(cx).notebook() {
+                    let place = debug_marks::Place::of_cell(view.downgrade(), *cell);
+                    debug_marks::follow(&self.debugger, editor, place, cx);
+                }
                 self.code.update(cx, |code, cx| {
                     code.help(editor, document, Some(*cell), true, cx);
                 });

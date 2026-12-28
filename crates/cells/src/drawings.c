@@ -54,7 +54,7 @@ static void clover_add_text(clover_message *out, const char *text) {
 /* Cells that ran before draw nothing again. */
 static int clover_begin(clover_message *out, char what) {
     char start[] = "\033]clover;?;";
-    if (step < clover_replayed) return 0;
+    if (clover_step < clover_replayed) return 0;
     fflush(stdout);
     out->length = out->count = 0;
     start[9] = what;
