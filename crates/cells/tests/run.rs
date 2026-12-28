@@ -40,7 +40,7 @@ fn places(is_cpp: bool, cells: &[(Kind, &str)]) -> Vec<Place> {
     assert!(!found.is_empty(), "this test needs a compiler");
     let make = |compiler| {
         let holder = tempfile::tempdir().unwrap();
-        let folder = holder.path().canonicalize().unwrap().join("mes données");
+        let folder = holder.path().join("mes données");
         fs::create_dir(&folder).unwrap();
         let cells = cells.iter().enumerate();
         Place {
