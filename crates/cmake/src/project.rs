@@ -9,7 +9,7 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::thread;
 
-use clover_toolchain::compiler::Compiler;
+use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::{self, Diagnostic, Severity};
 use clover_toolchain::process;
 
@@ -115,6 +115,13 @@ impl Setup {
         env::join_paths(folders).ok()
     }
 
+    /// From C++20 on, CMake has the compiler look for modules in every file. GCC stops
+    /// there at each header whose path has a letter like é, also without any modules.
+    fn cannot_scan(&self) -> bool {
+        let is_plain = |path: &Path| path.to_string_lossy().is_ascii();
+        self.compiler.family == Family::Gcc && !(is_plain(&self.source) && is_plain(&self.place))
+    }
+
     /// Whether CMake was here before and finished.
     pub fn is_read(&self) -> bool {
         model::has_answer(&self.place)
@@ -138,6 +145,11 @@ impl Setup {
         // After the preset, whose own folder would be in the project.
         command.arg("-B").arg(&self.place);
         command.arg("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
+        if self.cannot_scan() {
+            command.arg("-DCMAKE_CXX_SCAN_FOR_MODULES=OFF");
+            // A project in C doesn't ask for it.
+            command.arg("--no-warn-unused-cli");
+        }
         let Some(finished) = run(command, stop, |_| {})? else {
             return Ok(Outcome::Stopped);
         };

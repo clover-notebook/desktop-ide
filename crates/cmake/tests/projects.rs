@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use clover_cmake::model::{Kind, Model, Standard};
 use clover_cmake::project::{Choice, Outcome, Setup};
 use clover_cmake::{presets, tools};
-use clover_toolchain::compiler;
+use clover_toolchain::compiler::{self, Family};
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::options::Options;
 use tempfile::TempDir;
@@ -373,4 +373,35 @@ add_subdirectory(deep)
         .output()
         .unwrap();
     assert!(ctest.status.success(), "{ctest:?}");
+}
+
+/// CMake looks for modules in such files, which GCC 14 and newer can't in such a folder.
+#[test]
+fn builds_modern_cpp_in_a_folder_with_accents() {
+    let Some(mut place) = place(&[
+        (
+            "CMakeLists.txt",
+            "cmake_minimum_required(VERSION 3.28)\nproject(modern CXX)\n\
+             set(CMAKE_CXX_STANDARD 20)\nadd_executable(app main.cpp)\n",
+        ),
+        ("size.h", "inline int size() { return 3; }\n"),
+        (
+            "main.cpp",
+            "#include \"size.h\"\nint main() { return size() - 3; }\n",
+        ),
+    ]) else {
+        return;
+    };
+    let nowhere = Path::new("/nowhere");
+    let mut compilers = compiler::find_all(nowhere, nowhere);
+    compilers.extend(compiler::find_others(&compilers, &[]));
+    compilers.retain(|compiler| compiler.family == Family::Gcc);
+    for (index, compiler) in compilers.into_iter().enumerate() {
+        println!("{} {}", compiler.cpp.display(), compiler.version);
+        place.setup.compiler = compiler;
+        place.setup.place = place.folder.path().join(format!("made {index}"));
+        let (_, warnings) = done(place.setup.read(&go()));
+        assert_eq!(warnings, []);
+        done(place.setup.build("", Some("app"), &go(), |_| {}));
+    }
 }

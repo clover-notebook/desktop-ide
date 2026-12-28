@@ -76,6 +76,8 @@ fn attempt(recipe: &'static Recipe) -> Result<(), String> {
     let built = folder.join("built");
     let mut configure = command("cmake");
     configure.arg("-S").arg(folder).arg("-B").arg(&built);
+    // The app does this for GCC, which can't look for modules in a folder with accents.
+    configure.args(["-DCMAKE_CXX_SCAN_FOR_MODULES=OFF", "--no-warn-unused-cli"]);
     run(configure.args(["-G", "Ninja", "-Werror=dev"]))?;
     run(command("cmake").arg("--build").arg(&built))?;
     if recipe.opens_window {
