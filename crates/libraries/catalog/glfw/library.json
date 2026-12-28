@@ -76,6 +76,9 @@
       "flags": [
         "-D_GLFW_COCOA"
       ],
+      "defines": [
+        "GL_SILENCE_DEPRECATION"
+      ],
       "links": [
         "-framework",
         "Cocoa",
