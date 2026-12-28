@@ -12,6 +12,7 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
+use crate::notebook::{cell_of, file_of, with_cells};
 use crate::widgets::{column, file_icon, heading, hint, icon, quiet_button, row, text};
 
 /// More results help nobody, and drawing the count of them is honest.
@@ -124,9 +125,11 @@ impl SearchPanel {
             else {
                 return;
             };
-            let work = cx
-                .background_executor()
-                .spawn(async move { find_in_files(&expression, &files, &open, MOST, &stopped) });
+            let work = cx.background_executor().spawn(async move {
+                let mut open = open;
+                let files = with_cells(&files, &mut open);
+                find_in_files(&expression, &files, &open, MOST, &stopped)
+            });
             let found = work.await;
             let _ = this.update(cx, |this, cx| {
                 this.found = found;
@@ -196,12 +199,17 @@ impl SearchPanel {
             Line::File(at) => {
                 let file = &self.found[at];
                 let path = file.path.clone();
-                let name = path
+                let on_disk = file_of(&path);
+                let name = on_disk
                     .file_name()
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned();
-                let folder = path
+                let shown = match cell_of(&path) {
+                    Some((_, cell)) => format!("{name}, cell {}", cell + 1),
+                    None => name.clone(),
+                };
+                let folder = on_disk
                     .parent()
                     .and_then(|folder| folder.strip_prefix(self.root.as_ref()?).ok())
                     .map(|folder| folder.to_string_lossy().into_owned())
@@ -213,7 +221,7 @@ impl SearchPanel {
                 };
                 base.child(icon(arrow, 13., look.hint))
                     .child(file_icon(&name, 14., cx))
-                    .child(text(name, 13., look.fg))
+                    .child(text(shown, 13., look.fg))
                     .child(text(folder, 12., look.hint).flex_1().min_w_0().truncate())
                     .child(text(file.matches.len().to_string(), 11.5, look.muted))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -327,7 +335,13 @@ impl Render for SearchPanel {
             (_, _, 0) => "Nothing found".into(),
             (_, _, 1) => "1 result".into(),
             (_, _, MOST..) => format!("The first {total} results"),
-            _ => format!("{total} results in {} files", self.found.len()),
+            _ => {
+                let files = self.found.iter().map(|file| file_of(&file.path));
+                match files.collect::<HashSet<_>>().len() {
+                    1 => format!("{total} results in 1 file"),
+                    files => format!("{total} results in {files} files"),
+                }
+            }
         };
         let color = if self.problem.is_some() {
             look.bad

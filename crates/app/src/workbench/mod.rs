@@ -18,7 +18,7 @@ mod run;
 mod tabs;
 mod updates;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,6 +45,7 @@ use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
 use crate::line_authors::LineAuthors;
 use crate::look::{c, look, zoom};
+use crate::notebook::{cell_of, file_of};
 use crate::palette::{Mode, Palette, PaletteEvent};
 use crate::places;
 use crate::preferences::{Do, Preferences};
@@ -462,18 +463,14 @@ impl Workbench {
     ) {
         match event {
             SearchEvent::Prepare => {
-                let open = self.documents().into_iter().filter_map(|document| {
-                    let document = document.read(cx);
-                    document.editor()?;
-                    Some((document.path.clone(), document.source(cx)))
-                });
-                let open: std::collections::HashMap<_, _> = open.collect();
+                let open = self.open_texts(cx);
                 let mut files = self.files.to_vec();
-                files.extend(
-                    open.keys()
-                        .filter(|path| !self.files.contains(path))
-                        .cloned(),
-                );
+                let others: BTreeSet<_> = open.keys().map(|path| file_of(path)).collect();
+                let others = others
+                    .into_iter()
+                    .filter(|path| !files.iter().any(|it| it == path));
+                let others: Vec<_> = others.map(Path::to_path_buf).collect();
+                files.extend(others);
                 let root = self.folder.clone();
                 search.update(cx, |search, _| {
                     search.files = Arc::new(files);
@@ -483,6 +480,16 @@ impl Workbench {
             }
             SearchEvent::Open(path, range) => {
                 self.remember_place(cx);
+                if let Some((notebook, cell)) = cell_of(path) {
+                    let document = self.open_file(notebook, window, cx);
+                    let view = document.and_then(|document| document.read(cx).notebook().cloned());
+                    if let Some(view) = view {
+                        view.update(cx, |view, cx| {
+                            view.select(cell, range.clone(), window, cx);
+                        });
+                    }
+                    return;
+                }
                 if let Some(document) = self.open_file(path, window, cx)
                     && let Some(editor) = document.read(cx).editor().cloned()
                 {

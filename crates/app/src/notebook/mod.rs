@@ -6,8 +6,10 @@ mod finding;
 mod media_view;
 mod render;
 mod running;
+mod texts;
 
 use std::collections::VecDeque;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use clover_cells::chapters;
@@ -28,6 +30,7 @@ use finding::Finder;
 use media_view::{PictureView, SoundView};
 use running::Run;
 pub use running::{cell_name, cell_number, cell_of, messages, set_options};
+pub use texts::{change, file_of, text_name, with_cells};
 
 /// What is drawn beyond the visible part, so that scrolling is smooth.
 const BEYOND: Pixels = px(600.);
@@ -406,17 +409,40 @@ impl NotebookView {
         self.cells[index].kind.runs().then_some(index)
     }
 
-    /// The code of every cell, by its place.
-    pub fn code(&self, cx: &App) -> Vec<(usize, String)> {
+    /// The text of every cell, with the name that says which one it is.
+    pub fn texts(&self, cx: &App) -> Vec<(String, String)> {
         let cells = self.cells.iter().enumerate();
-        let cells = cells.filter(|(_, cell)| cell.kind.runs());
-        cells
-            .map(|(index, cell)| (index, cell.source(cx)))
-            .collect()
+        let named = cells.map(|(index, cell)| {
+            let name = text_name(index, cell.kind, self.is_cpp);
+            (name, cell.source(cx))
+        });
+        named.collect()
     }
 
-    /// Puts other code into a cell, as an edit that can be undone.
-    pub fn set_code(
+    /// Goes to a part of a cell and selects it.
+    pub fn select(
+        &mut self,
+        index: usize,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(cell) = self.cells.get_mut(index) else {
+            return;
+        };
+        let id = cell.id;
+        cell.is_edited |= cell.kind == Kind::Markdown;
+        self.go_to(index, cx);
+        let editor = self.make_editor(index, window, cx);
+        editor.update(cx, |editor, cx| {
+            let most = editor.text().len();
+            editor.set_selected_range(range.start.min(most)..range.end.min(most), cx);
+        });
+        self.show_cursor(id, window, cx);
+    }
+
+    /// Puts another text into a cell, as an edit that can be undone.
+    pub fn set_text(
         &mut self,
         index: usize,
         text: String,
@@ -551,6 +577,7 @@ impl NotebookView {
         self.go_to(index, cx);
         let editor = self.make_editor(index, window, cx);
         document::put_cursor(&editor, line, column, window, cx);
+        self.show_cursor(self.active, window, cx);
         cx.notify();
     }
 

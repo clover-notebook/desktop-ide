@@ -1,5 +1,6 @@
 //! Opening, saving and closing files.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,7 +18,7 @@ use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
 use crate::document::{Document, DocumentEvent, SaveError, Stores, same_place};
 use crate::explorer::Explorer;
-use crate::notebook::cell_of;
+use crate::notebook::{self, cell_of, file_of};
 use crate::places;
 use crate::preferences::{self, settings};
 use crate::setup;
@@ -849,7 +850,12 @@ impl Workbench {
         let Ok(expression) = query.compile() else {
             return;
         };
-        let count = paths.len();
+        let files: BTreeSet<_> = paths.iter().map(|path| file_of(path)).collect();
+        let files = match files.len() {
+            1 => "1 file".to_owned(),
+            count => format!("{count} files"),
+        };
+        let title = format!("Replace in {files}?");
         let (query, replacement) = (query.clone(), replacement.to_owned());
         let this = cx.entity();
         let act = move |window: &mut Window, cx: &mut App| {
@@ -864,7 +870,7 @@ impl Workbench {
                 };
                 let failures = this.change_files(&paths, new, window, cx);
                 if failures.is_empty() {
-                    tell(format!("Replaced in {count} files"), window, cx);
+                    tell(format!("Replaced in {files}"), window, cx);
                 } else {
                     failed(
                         format!("These files didn't change. {}", failures.join(", ")),
@@ -874,11 +880,6 @@ impl Workbench {
                 }
                 this.search.update(cx, |search, cx| search.search(cx));
             });
-        };
-        let title = if count == 1 {
-            "Replace in 1 file?".to_owned()
-        } else {
-            format!("Replace in {count} files?")
         };
         ask(
             title,
@@ -904,19 +905,20 @@ impl Workbench {
     ) -> Vec<String> {
         let stores = cx.global::<Stores>().clone();
         let (mut failures, mut closed) = (Vec::new(), Vec::new());
+        let mut notebooks: BTreeMap<&Path, Vec<PathBuf>> = BTreeMap::new();
         for path in paths {
             if let Some((notebook, cell)) = cell_of(path) {
                 let document = self.document_at(notebook, cx);
                 let view = document.and_then(|document| document.read(cx).notebook().cloned());
                 let Some(view) = view else {
-                    failures.push(format!("{}: it isn't open", self.short_path(notebook)));
+                    let cells: &mut Vec<PathBuf> = notebooks.entry(notebook).or_default();
+                    cells.push(path.clone());
                     continue;
                 };
                 view.update(cx, |view, cx| {
-                    let mut codes = view.code(cx).into_iter();
-                    let code = codes.find(|(index, _)| *index == cell);
-                    if let Some(text) = code.and_then(|(_, code)| new(path, &code)) {
-                        view.set_code(cell, text, same_place, window, cx);
+                    let text = view.texts(cx).into_iter().nth(cell);
+                    if let Some(text) = text.and_then(|(_, text)| new(path, &text)) {
+                        view.set_text(cell, text, same_place, window, cx);
                     }
                 });
                 continue;
@@ -929,21 +931,14 @@ impl Workbench {
                 });
                 continue;
             }
-            let change = || -> std::io::Result<()> {
-                let bytes = std::fs::read(path)?;
-                let Some(read) = text::decode(&bytes) else {
-                    return Ok(());
-                };
-                let Some(text) = new(path, &read.source) else {
-                    return Ok(());
-                };
-                stores.history.keep(path, &bytes)?;
-                let after = text::encode(&text, &read.format);
-                save::write(path, &after)?;
-                stores.history.record(path, &after)
-            };
             closed.push(path.clone());
-            if let Err(error) = change() {
+            if let Err(error) = change_on_disk(&stores, path, |text| Ok(new(path, text))) {
+                failures.push(format!("{}: {error}", self.short_path(path)));
+            }
+        }
+        for (path, cells) in notebooks {
+            let new = |text: &str| notebook::change(path, text, &cells, &new);
+            if let Err(error) = change_on_disk(&stores, path, new) {
                 failures.push(format!("{}: {error}", self.short_path(path)));
             }
         }
@@ -951,4 +946,23 @@ impl Workbench {
             .update(cx, |code, cx| code.changed_on_disk(closed, cx));
         failures
     }
+}
+
+/// Gives a closed file new text, with the one before in its history.
+fn change_on_disk(
+    stores: &Stores,
+    path: &Path,
+    new: impl Fn(&str) -> Result<Option<String>, String>,
+) -> std::io::Result<()> {
+    let bytes = std::fs::read(path)?;
+    let Some(read) = text::decode(&bytes) else {
+        return Ok(());
+    };
+    let Some(text) = new(&read.source).map_err(std::io::Error::other)? else {
+        return Ok(());
+    };
+    stores.history.keep(path, &bytes)?;
+    let after = text::encode(&text, &read.format);
+    save::write(path, &after)?;
+    stores.history.record(path, &after)
 }

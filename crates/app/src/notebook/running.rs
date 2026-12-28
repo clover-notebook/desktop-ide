@@ -94,7 +94,7 @@ pub fn cell_of(path: &Path) -> Option<(&Path, usize)> {
 pub fn cell_number(name: &str) -> Option<usize> {
     let number = name.strip_prefix("cell-")?;
     let (number, extension) = number.split_once('.')?;
-    matches!(extension, "c" | "cpp").then_some(())?;
+    matches!(extension, "c" | "cpp" | "md").then_some(())?;
     number.parse().ok()
 }
 
