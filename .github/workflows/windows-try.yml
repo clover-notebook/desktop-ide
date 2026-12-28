@@ -1,5 +1,6 @@
-# Only for a while: the tests that failed on Windows, without waiting for all others.
-name: Windows try
+# Only for a while: the tests that failed on Windows and macOS, without waiting for all
+# others.
+name: Try
 on:
   push:
     branches: [claude/project-thread-4xog78]
@@ -9,7 +10,7 @@ concurrency:
   group: windows-try
   cancel-in-progress: true
 jobs:
-  try:
+  windows:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -19,11 +20,28 @@ jobs:
         run: |
           ./scripts/toolchain.sh toolchain
           echo "CLOVER_TOOLCHAIN=$(cygpath -w "$PWD/toolchain")" >> "$GITHUB_ENV"
-          which -a make gmake mingw32-make gcc meson || true
-          make --version || true
       - run: |
           pipx install meson==1.13.1
           pipx install ninja==1.13.2
-      - run: cargo test --locked --no-fail-fast -p clover-make -p clover-meson -p clover-coverage -p clover-cmake -p clover-language -p clover-profile -p clover-pdf
-      - if: always()
-        run: cargo test --locked -p clover-cells --test debug -- --nocapture --test-threads 1
+      - run: cargo test --locked --no-fail-fast -p clover-make -p clover-meson -p clover-toolchain -p clover-cmake
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: See how the checks treat global variables
+        run: |
+          mkdir try && cd try
+          printf 'int table[4];\nint main(int count, char **names) {\n  int *volatile first = table;\n  return first[count + 3];\n}\n' > main.c
+          sed 's/int table\[4\];/int table[4] = {1};/' main.c > filled.c
+          for file in main filled; do
+            for options in "-O0" "-O0 -fno-common" "-O0 -g" "-O0 -Wl,-no_dead_strip_inits_and_terms"; do
+              echo "== $file $options"
+              cc -fsanitize=address,undefined -fno-sanitize-recover=all $options $file.c -o program || true
+              ./program 2>&1 | head -12 || true
+              nm program | grep -i "table\|asan_glob\|register" || true
+              otool -l program | grep -A3 "sectname __asan" || true
+            done
+          done
+      - run: cargo test --locked --no-fail-fast -p clover-make -p clover-run -p clover-toolchain -p clover-cmake

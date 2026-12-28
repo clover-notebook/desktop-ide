@@ -245,6 +245,13 @@ fn uses_presets_without_writing_into_the_project() {
     if !setup.tools.knows_presets() {
         return;
     }
+    // People have projects behind links too.
+    #[cfg(unix)]
+    {
+        let real = setup.source.with_file_name("real");
+        fs::rename(&setup.source, &real).unwrap();
+        std::os::unix::fs::symlink(&real, &setup.source).unwrap();
+    }
     let found = presets::list(&setup.tools, &setup.source).unwrap().unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(

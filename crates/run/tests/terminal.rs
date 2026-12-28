@@ -327,7 +327,7 @@ fn runs_a_line_as_a_shell_does() {
     let line = if cfg!(windows) {
         "echo [%CLOVER_NOTEBOOK_NOTHING%] %OS%"
     } else {
-        "echo [$CLOVER_NOTEBOOK_NOTHING] $((40 + 2))"
+        "echo \"[$CLOVER_NOTEBOOK_NOTHING]\" $((40 + 2))"
     };
     let running = Running::start(&Command::line(line, folder.path().to_owned()));
     assert!(running.ending().is_success());

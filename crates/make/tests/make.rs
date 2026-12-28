@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
+use std::time::{Duration, SystemTime};
 
 use clover_cmake::model::{Kind, Model};
 use clover_cmake::project::Outcome;
@@ -138,6 +139,11 @@ fn builds_and_runs_what_it_reads() {
     assert!(!setup.folder.join("tests").exists());
 
     fs::write(&main, "int main(void) { return x; }\n").unwrap();
+    // The Make of macOS only knows whole seconds, and this file is hardly older.
+    let later = SystemTime::now() + Duration::from_secs(5);
+    let file = fs::File::options().write(true).open(&main).unwrap();
+    file.set_modified(later).unwrap();
+    drop(file);
     let outcome = setup.build(&game.goal, &AtomicBool::new(false)).unwrap();
     let Outcome::Failed { problems, .. } = outcome else {
         panic!("{outcome:#?}")

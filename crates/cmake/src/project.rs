@@ -125,9 +125,10 @@ impl Setup {
     pub fn read(&self, stop: &AtomicBool) -> io::Result<Outcome<Model>> {
         model::ask(&self.place)?;
         let mut command = self.command();
+        // Without it, CMake follows links and names the files in another way than we do.
+        command.arg("-S").arg(&self.source);
         match &self.choice {
             Choice::Kind(kind) => {
-                command.arg("-S").arg(&self.source);
                 command.arg(format!("-DCMAKE_BUILD_TYPE={kind}"));
             }
             Choice::Preset(name) => {
