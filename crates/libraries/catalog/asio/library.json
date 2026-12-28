@@ -33,7 +33,8 @@
     ],
     "windows": {
       "defines": [
-        "_WIN32_WINNT=0x0A00"
+        "_WIN32_WINNT=0x0A00",
+        "ASIO_HAS_THREADS=1"
       ],
       "links": [
         "-lws2_32",
