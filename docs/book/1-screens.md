@@ -125,6 +125,20 @@ Each line opens further, for as long as there is more to show. A function that c
 
 ![Who calls a function](../pictures/hierarchy.webp)
 
+## Code map
+
+**Code map** in the Go menu, or with a right click in the code, draws how the functions of a project belong together. It reads the text, so it is also there for code that can't be compiled yet, and it follows while someone types.
+
+- A solid arrow leads from a function to one that it calls, a dashed one to something that it uses, such as a global variable or the variable of another cell. **×2** means two places in the code. A small loop means that a function calls itself.
+- The blocks show parameters (IN), variables (VAR) and what comes back (OUT). From far away they only show their names.
+- A click on a block or on a line in it shows the details beside it: who calls it, what it calls, and which parameter gets which value. **Steps** lists its statements. A double click opens the code.
+- Above the picture are the choices: this file with what is connected to it, only what is around the selected block, or all files. Library functions are hidden at first. A large map begins with what is around the cursor.
+- Drag the background to move, turn the wheel to zoom, and drag blocks where they should be. The download button saves the whole map as an SVG picture.
+
+The map never guesses. Where several functions have a name and the text doesn't tell which is meant, or where a pointer holds the function, it says so.
+
+![Functions of three files with arrows between them](../pictures/code-map.webp)
+
 ## Type layout
 
 **Type layout** in the Go menu shows how the structure, class or union at the cursor lies in the memory. The cursor can also be on a variable.

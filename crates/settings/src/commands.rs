@@ -152,6 +152,7 @@ commands! {
     FindReferences "go.references" Go "Find references" ["shift-f12", "shift-f12", "alt-f7"];
     CallHierarchy "go.calls" Go "Call hierarchy" ["ctrl-alt-h", "shift-alt-h", "ctrl-alt-h"];
     TypeHierarchy "go.types" Go "Type hierarchy" ["", "", "ctrl-h"];
+    CodeMap "go.map" Go "Code map" ["", "", ""];
     TypeLayout "go.layout" Go "Type layout" ["", "", ""];
     IncludeHierarchy "go.includes" Go "Include hierarchy" ["", "", ""];
     SwitchHeader "go.header" Go "Switch between source and header" ["f4", "alt-o", "f10"];

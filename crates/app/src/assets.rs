@@ -30,7 +30,7 @@ pictures! {
     "graduation-cap" "hammer" "image" "info" "keyboard" "lightbulb" "list-checks" "list-todo" "list-tree" "lock" "log-out" "map" "maximize-2" "message-square" "minus" "music" "notebook-text" "package" "palette" "panel-bottom"
     "pause" "pencil" "picture-in-picture-2" "play" "plus" "redo-dot" "refresh-cw" "reply" "rotate-ccw" "rows-2" "save" "save-all" "scroll-text" "search" "settings"
     "shield-alert" "shield-check" "sigma" "sparkles" "square" "square-terminal" "step-forward" "sun-moon" "tag" "trash" "triangle-alert"
-    "type" "undo-2" "x" "zoom-in"
+    "type" "undo-2" "workflow" "x" "zoom-in"
 }
 
 pub struct Assets;

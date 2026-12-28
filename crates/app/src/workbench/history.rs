@@ -45,6 +45,7 @@ impl Workbench {
                 | Tab::Commits(_)
                 | Tab::Libraries(_)
                 | Tab::Topics(_)
+                | Tab::CodeMap(_)
                 | Tab::Topic(_),
             )
             | None => Subject::default(),

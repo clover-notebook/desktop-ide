@@ -17,6 +17,7 @@ mod bytes_page;
 mod change_marks;
 mod code;
 mod code_form;
+mod code_map;
 mod color_settings;
 mod commits;
 mod comparison;

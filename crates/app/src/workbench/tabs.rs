@@ -64,6 +64,7 @@ impl Workbench {
             Some(Tab::Settings(view)) => view.clone().into_any_element(),
             Some(Tab::Libraries(view)) => view.clone().into_any_element(),
             Some(Tab::Comparison(view)) => view.clone().into_any_element(),
+            Some(Tab::CodeMap(view)) => view.clone().into_any_element(),
             Some(Tab::Topics(view)) => view.clone().into_any_element(),
             Some(Tab::Topic(view)) => view.clone().into_any_element(),
             Some(Tab::Commits(view)) => view.clone().into_any_element(),
@@ -97,6 +98,7 @@ impl Workbench {
                 Tab::Commits(commits) => (commits.read(cx).name(), false),
                 Tab::Topics(topics) => (topics.read(cx).name().to_owned(), false),
                 Tab::Topic(page) => (page.read(cx).name(), page.read(cx).has_words(cx)),
+                Tab::CodeMap(_) => ("Code map".to_owned(), false),
                 Tab::Libraries(_) => ("Libraries".to_owned(), false),
                 Tab::Settings(_) => ("Settings".to_owned(), false),
             };
@@ -172,6 +174,7 @@ impl Workbench {
                 let page = page.read(cx);
                 topics::sign(page.kind, page.state(), 14., &look).into_any_element()
             }
+            Tab::CodeMap(_) => icon("workflow", 14., look.muted).into_any_element(),
             Tab::Libraries(_) => icon("boxes", 14., look.muted).into_any_element(),
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
             _ => file_icon(&name, 15., cx),
@@ -739,6 +742,7 @@ fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
                 Command::CallHierarchy,
                 Command::TypeHierarchy,
                 Command::TypeLayout,
+                Command::CodeMap,
                 Command::Rename,
                 Command::ShowFixes,
                 Command::Format,

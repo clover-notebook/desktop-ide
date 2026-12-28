@@ -1393,6 +1393,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-map"
+version = "0.1.0"
+dependencies = [
+ "tree-sitter",
+ "tree-sitter-c",
+ "tree-sitter-cpp",
+]
+
+[[package]]
 name = "clover-markdown"
 version = "0.1.0"
 dependencies = [
@@ -1432,6 +1441,7 @@ dependencies = [
  "clover-language",
  "clover-libraries",
  "clover-make",
+ "clover-map",
  "clover-markdown",
  "clover-meson",
  "clover-page",
