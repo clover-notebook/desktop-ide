@@ -65,6 +65,7 @@ mod session;
 mod settings_view;
 
 mod setup;
+mod signature_form;
 mod snippet_form;
 mod snippet_settings;
 mod snippets;

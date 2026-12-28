@@ -143,7 +143,7 @@ impl Code {
 
     /// clangd only explains the words of files that it was shown. Says whether this one
     /// is only there for now.
-    fn show_for_now(&mut self, uri: &Uri) -> bool {
+    pub(super) fn show_for_now(&mut self, uri: &Uri) -> bool {
         let Some(path) = clangd::path(uri) else {
             return false;
         };

@@ -10,6 +10,7 @@ mod create;
 mod extract;
 mod inline;
 pub mod known;
+pub mod signature;
 mod tree;
 mod types;
 mod variable;

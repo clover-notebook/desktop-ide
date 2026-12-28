@@ -4,6 +4,7 @@
 pub mod build_files;
 mod cells;
 pub mod hierarchy;
+pub mod signature;
 mod survey;
 
 use std::cell::Cell;

@@ -201,6 +201,10 @@ The program does the same afterwards. Where that isn't certain, nothing changes 
 
 ![Selected lines, about to become a function](../pictures/refactor.webp)
 
+**Edit > Change the parameters…** adds, removes, reorders and renames the parameters of a function. Its definition, its declarations and every call in the project follow. For a new parameter you write what the calls that exist should give. When a removed parameter is still used, or something other than a call uses the function, nothing changes and a message says where.
+
+![The parameters of a function, with a new one](../pictures/parameters.webp)
+
 ## Advice
 
 Besides the mistakes, the editor marks code that works but could be better, such as a loop that copies each element. It comes from Clang-Tidy, and is never counted as a mistake or a warning. **Ctrl+.** offers to correct it, to accept it on this line or to turn that rule off in the project. A click on the name of the rule opens its explanation.

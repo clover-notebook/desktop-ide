@@ -481,15 +481,36 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let question = Doubt {
+            title: format!("Rename “{old}” without all of its uses?"),
+            anyway: "Rename anyway",
+            name: old.clone(),
+        };
+        let seen = edit.clone();
+        let done = move |this: &mut Self, left, window: &mut Window, cx: &mut Context<Self>| {
+            this.finish_rename((&old, &new), edit.clone(), texts, left, window, cx);
+        };
+        self.look_for_more(question, seen, done, window, cx);
+    }
+
+    /// Goes on with `done` and the number of files that still have the word, once it is
+    /// clear that `seen` has all uses or someone doesn't mind.
+    pub(super) fn look_for_more(
+        &mut self,
+        doubt: Doubt,
+        seen: WorkspaceEdit,
+        done: impl Fn(&mut Self, usize, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let query = Query {
-            text: old.clone(),
+            text: doubt.name.clone(),
             match_case: true,
             whole_word: true,
             pattern: false,
         };
-        let (Ok(expression), Some(changes)) = (query.compile(), convert::changes(edit.clone()))
-        else {
-            self.finish_rename((&old, &new), edit, texts, 0, window, cx);
+        let (Ok(expression), Some(changes)) = (query.compile(), convert::changes(seen)) else {
+            done(self, 0, window, cx);
             return;
         };
         let open = self.open_texts(cx);
@@ -527,7 +548,7 @@ impl Workbench {
                 let broken: Vec<_> = left.iter().filter(is_broken).collect();
                 let left = left.len();
                 if broken.is_empty() && closed.is_empty() {
-                    this.finish_rename((&old, &new), edit, texts, left, window, cx);
+                    done(this, left, window, cx);
                     return;
                 }
                 let names = |paths: Vec<&PathBuf>| {
@@ -537,8 +558,9 @@ impl Workbench {
                 let mut detail = Vec::new();
                 if !broken.is_empty() {
                     detail.push(format!(
-                        "There are mistakes in {}, so uses of “{old}” there may be missed. It is safer to correct them first.",
-                        names(broken)
+                        "There are mistakes in {}, so uses of “{}” there may be missed. It is safer to correct them first.",
+                        names(broken),
+                        doubt.name
                     ));
                 }
                 if !closed.is_empty() {
@@ -549,14 +571,10 @@ impl Workbench {
                 }
                 let detail = detail.join("\n\n");
                 let this = cx.entity();
-                let title = format!("Rename “{old}” without all of its uses?");
-                let anyway = Answer::new("Rename anyway", move |window, cx| {
-                    this.update(cx, |this, cx| {
-                        let names = (old.as_str(), new.as_str());
-                        this.finish_rename(names, edit.clone(), texts, left, window, cx);
-                    });
+                let anyway = Answer::new(doubt.anyway, move |window, cx| {
+                    this.update(cx, |this, cx| done(this, left, window, cx));
                 });
-                ask(title, detail, vec![anyway, Answer::close("Cancel").main()], window, cx);
+                ask(doubt.title, detail, vec![anyway, Answer::close("Cancel").main()], window, cx);
             });
         })
         .detach();
@@ -576,23 +594,16 @@ impl Workbench {
             return;
         };
         self.forget_uses();
-        let files = |count| match count {
-            1 => "1 file".to_owned(),
-            _ => format!("{count} files"),
-        };
         let mut words = format!("“{old}” is “{new}” now, in {}.", files(count));
         // A name inside one function says nothing about the same word elsewhere.
-        if count > 1 && left > 0 {
-            words += &format!(
-                " The word is still in {}. That is right if it means something else there.",
-                files(left)
-            );
+        if count > 1 {
+            words += &still_there(left);
         }
         tell(words, window, cx);
     }
 
     /// The list shows lines as they were, which are different now.
-    fn forget_uses(&mut self) {
+    pub(super) fn forget_uses(&mut self) {
         self.uses = None;
         if self.panel == Some(Panel::Uses) {
             self.panel = None;
@@ -871,6 +882,31 @@ impl Workbench {
             cx,
         );
     }
+}
+
+/// What to ask when uses of a name may be missing.
+pub(super) struct Doubt {
+    pub name: String,
+    pub title: String,
+    pub anyway: &'static str,
+}
+
+pub(super) fn files(count: usize) -> String {
+    match count {
+        1 => "1 file".to_owned(),
+        _ => format!("{count} files"),
+    }
+}
+
+/// Says that `left` files still have the word.
+pub(super) fn still_there(left: usize) -> String {
+    if left == 0 {
+        return String::new();
+    }
+    format!(
+        " The word is still in {}. That is right if it means something else there.",
+        files(left)
+    )
 }
 
 /// Files where the word is also in places that the changes leave alone.

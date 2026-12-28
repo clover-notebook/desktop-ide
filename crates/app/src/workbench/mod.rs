@@ -35,6 +35,7 @@ mod profiler;
 mod programs;
 mod refactoring;
 mod run;
+mod signature;
 mod snippets;
 mod tabs;
 pub mod tasks;

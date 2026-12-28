@@ -12,6 +12,7 @@ use std::task::{Context, Poll, Waker};
 use clover_language::convert::{self, Lines, apply};
 use clover_language::lsp_types::notification::DidOpenTextDocument;
 use clover_language::lsp_types::*;
+use clover_language::refactor::signature::{self, Kind, Parameter, Site};
 use clover_language::refactor::{self, Changed, Place, ReadTree, ReadTreeParams, Refusal};
 use clover_language::server::Server;
 use clover_language::{clangd, database, hierarchy, outline};
@@ -489,4 +490,121 @@ fn writes_the_start_of_a_missing_function() {
         new.contains("static bool is_known(const std::string &name, double value) {\n    return {};\n}\n\nint main"),
         "{new}"
     );
+}
+
+/// Gives the function at `[[` other parameters, everywhere in the file.
+fn with_parameters(
+    bench: &Bench,
+    file: &str,
+    marked: &str,
+    new: &[(&str, Option<usize>, &str)],
+) -> Result<String, String> {
+    let at = marked.find("[[").expect("a place");
+    let text = marked.replacen("[[", "", 1);
+    let path = bench.folder.join(file);
+    let uri = clangd::uri(&path).unwrap();
+    let is_cpp = file.ends_with(".cpp");
+    let language = if is_cpp { "cpp" } else { "c" };
+    let document = TextDocumentItem::new(uri.clone(), language.into(), 1, text.clone());
+    let opened = DidOpenTextDocumentParams {
+        text_document: document,
+    };
+    bench.server.notify::<DidOpenTextDocument>(opened);
+    let lines = Lines::new(&text);
+    let document = TextDocumentIdentifier::new(uri);
+    let place = TextDocumentPositionParams::new(document.clone(), lines.position(at));
+    let found = bench
+        .server
+        .request::<request::References>(ReferenceParams {
+            text_document_position: place,
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+            context: ReferenceContext {
+                include_declaration: true,
+            },
+        });
+    let mut sites = Vec::new();
+    for place in found.wait().unwrap().unwrap() {
+        let tree = bench.server.request::<ReadTree>(ReadTreeParams {
+            text_document: document.clone(),
+            range: place.range,
+        });
+        let name = lines.offset(place.range.start)..lines.offset(place.range.end);
+        sites.push(signature::site(
+            &text,
+            name,
+            &tree.wait().unwrap().unwrap(),
+        )?);
+    }
+    let read = |site: &Site| signature::read(&text, site.name.end).unwrap();
+    let of = |kind: Kind| sites.iter().filter(move |site| site.kind == kind).map(read);
+    let mut old = of(Kind::Definition).next().expect("a definition");
+    if let Some(declared) = of(Kind::Declaration).next() {
+        old.defaults = declared.defaults;
+    }
+    let new = new.iter().map(|(text, from, value)| Parameter {
+        text: (*text).into(),
+        from: *from,
+        value: (*value).into(),
+    });
+    let new: Vec<_> = new.collect();
+    let after = signature::change(&text, &sites, &old, &new, is_cpp)?;
+    assert_eq!(
+        bench.output(file, &text),
+        bench.output(file, &after),
+        "{after}"
+    );
+    Ok(after)
+}
+
+#[test]
+fn changes_the_parameters_of_a_function() {
+    let Some(bench) = bench() else { return };
+    let c = "#include <stdio.h>\n\nstatic int [[mix(int a, const char *, int);\n\nstatic int mix(int a, const char *text, int b)\n{\n    int sum = a * 10 + b;\n    if (b > 0)\n        return mix(sum, text, b - 1);\n    puts(text);\n    return sum;\n}\n\nint main(void)\n{\n    printf(\"%d\\n\", mix(mix(1, \"in, side\", 0), \"out\", 2));\n    return 0;\n}\n";
+    let new = [
+        ("const char *text", Some(1), ""),
+        ("int rest", Some(2), ""),
+        ("int a", Some(0), ""),
+        ("double scale", None, "1.5"),
+    ];
+    let after = with_parameters(&bench, "mix.c", c, &new).unwrap();
+    for words in [
+        "mix(const char *, int, int a, double scale);",
+        "mix(const char *text, int rest, int a, double scale)\n{\n    int sum = a * 10 + rest;\n    if (rest > 0)",
+        "mix(text, rest - 1, sum, 1.5);",
+        "mix(\"out\", 2, mix(\"in, side\", 0, 1, 1.5), 1.5)",
+    ] {
+        assert!(after.contains(words), "{words:?} is missing in\n{after}");
+    }
+    let gone = with_parameters(&bench, "mix.c", c, &new[..1]).unwrap_err();
+    assert!(gone.contains("still used"), "{gone}");
+
+    let cpp = "#include <iostream>\n#include <map>\n#include <string>\n\nnamespace sea {\nclass Boat {\n    int speed = 2;\n\n  public:\n    int go(int hours, std::map<int, int> stops = {}, int wind = 1) const;\n};\n} // namespace sea\n\nint sea::Boat::go(int hours, std::map<int, int> stops, int wind) const {\n    auto slower = [&](int hours) { return hours - wind; };\n    return slower(speed * hours) - static_cast<int>(stops.size());\n}\n\nint main() {\n    sea::Boat boat;\n    const auto *same = &boat;\n    std::cout << boat.[[go(3) << same->go(4, {{1, 2}}) << boat.go(5, {}, 3) << '\\n';\n}\n";
+    let new = [
+        ("int time", Some(0), ""),
+        ("int wind", Some(2), ""),
+        ("std::map<int, int> stops", Some(1), ""),
+    ];
+    let after = with_parameters(&bench, "boat.cpp", cpp, &new).unwrap();
+    for words in [
+        "go(int time, int wind = 1, std::map<int, int> stops = {}) const;",
+        "[&](int hours) { return hours - wind; };\n    return slower(speed * time)",
+        "boat.go(3) << same->go(4, 1, {{1, 2}}) << boat.go(5, 3, {})",
+    ] {
+        assert!(after.contains(words), "{words:?} is missing in\n{after}");
+    }
+    for (text, words) in [
+        (
+            "static int [[one(int a) { return a; }\nint main(void) { int (*f)(int) = one; return f(1); }\n",
+            "without calling",
+        ),
+        (
+            "#define ONE one(1)\nstatic int [[one(int a) { return a; }\nint main(void) { return ONE; }\n",
+            "",
+        ),
+    ] {
+        let why = with_parameters(&bench, "bad.c", text, &[("int b", Some(0), "")]);
+        println!("{why:?} {words}");
+        assert!(why.unwrap_err().contains(words));
+    }
 }
