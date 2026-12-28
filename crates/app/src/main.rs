@@ -5,10 +5,12 @@
 // Without this, Windows opens a console behind the window.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod anchors;
 mod art;
 mod ask;
 mod assets;
 mod beside;
+mod bookmarks;
 mod breakpoint_form;
 mod builder;
 mod bytes_page;

@@ -16,6 +16,7 @@ use super::notebook::Started;
 use super::run::{Goal, Plan};
 use super::{Panel, Side, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
+use crate::bookmarks;
 use crate::breakpoint_form;
 use crate::coverage;
 use crate::debug_marks;
@@ -297,6 +298,8 @@ impl Workbench {
             coverage::follow(&self.covered, &editor, place.clone(), cx);
             profiler::follow(&self.measured, &editor, place.clone(), cx);
             debug_marks::follow(&self.debugger, &editor, place, cx);
+            let place = debug_marks::Place::of_text(document);
+            bookmarks::follow(&self.bookmarks, &editor, place, cx);
         }
         self.move_breakpoints(document, cx);
     }
@@ -304,6 +307,7 @@ impl Workbench {
     pub(super) fn move_breakpoints(&self, document: &Entity<Document>, cx: &mut Context<Self>) {
         self.move_coverage(document, cx);
         self.move_profile(document, cx);
+        self.move_bookmarks(document, cx);
         let document = document.read(cx);
         if let Some(view) = document.notebook() {
             let (path, view) = (document.path.clone(), view.clone());

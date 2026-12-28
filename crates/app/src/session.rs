@@ -9,6 +9,7 @@ use clover_debug::breakpoints::Breakpoint;
 use clover_github::repositories::Account;
 use serde::{Deserialize, Serialize};
 
+use crate::bookmarks::Bookmark;
 use crate::builder::Chosen;
 use crate::pages::LastShown;
 use crate::updates::Version;
@@ -54,6 +55,7 @@ pub struct Session {
     /// What was chosen for the CMake project of each folder.
     pub cmake: BTreeMap<PathBuf, Chosen>,
     pub breakpoints: Vec<Breakpoint>,
+    pub bookmarks: Vec<Bookmark>,
     /// Expressions that the debugger shows at every stop.
     pub watches: Vec<String>,
     pub stops_at_exceptions: bool,

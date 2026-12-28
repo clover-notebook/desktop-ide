@@ -101,6 +101,14 @@ Each line opens further, for as long as there is more to show. A function that c
 
 ![Who calls a function](../pictures/hierarchy.webp)
 
+## Bookmarks
+
+**Go > Bookmark** (Ctrl Alt K) marks a line that you want to find again, in any file or in a cell with code. **Bookmark with a note** also keeps what you write about it. Alt Page Down and Alt Page Up go to the next one and to the one before, and **View > Bookmarks** lists all of them.
+
+They move with the code while you edit, with the cells of a notebook, and with a file that gets another name. If a file changed while the app was closed, the line is found again by its text.
+
+![Bookmarks beside the code and in their list](../pictures/bookmarks.webp)
+
 ## Profiler
 
 **Build > Run with the profiler** shows where a program spends its time. The picture in the panel has each function below the one that called it, and the wider it is, the more time it took. A click goes nearer to a function and a double-click opens its code. The list beside it has the time of each function alone and with everything that it called, and in the code, each line that matters shows its share.

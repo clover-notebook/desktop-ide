@@ -7,14 +7,14 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use clover_cells::plan::OUTSIDE_OF_CELLS;
-use clover_debug::breakpoints::{self, Breakpoint};
+use clover_debug::breakpoints::Breakpoint;
 use clover_debug::inline::{self, Known};
 use clover_debug::session::{Ask, Event, Go, Launch, Placed, Session, Stop};
 use clover_debug::values::{Frame, Scope, Thread, Variable, without_name};
-use clover_workspace::files::new_path;
-use gpui_kit::component::input::{Rope, RopeExt};
+use gpui_kit::component::input::Rope;
 use gpui_kit::{prelude::*, *};
 
+use crate::anchors::{Anchors, Moved};
 use crate::notebook::cell_of;
 
 /// Functions of a thread that are listed. A program that calls itself without
@@ -151,10 +151,8 @@ pub struct Debugger {
     run: Option<Run>,
     /// The cells that are being debugged, if it is a notebook.
     cells: Cells,
-    /// Which cells each open notebook has, to move breakpoints with them.
-    orders: HashMap<PathBuf, Order>,
-    /// The texts of files with breakpoints, to move them with their lines.
-    texts: HashMap<PathBuf, Rope>,
+    /// Moves the breakpoints with the code.
+    anchors: Anchors,
     /// What is open in the list of variables, and how many of its parts show.
     open: HashMap<String, usize>,
     pub console: Vec<Said>,
@@ -180,13 +178,6 @@ impl Default for Cells {
             order: Rc::new([]),
         }
     }
-}
-
-/// The cells of an open notebook, with their names.
-struct Order {
-    /// The same notebook gives its cells other numbers when it is opened again.
-    view: EntityId,
-    cells: Vec<(u64, String)>,
 }
 
 impl Debugger {
@@ -774,22 +765,13 @@ impl Debugger {
 
     /// Moves the breakpoints of an open file with its lines.
     pub fn follow(&mut self, file: &Path, text: &Rope, cx: &mut Context<Self>) {
-        let has_any = |known: &Breakpoint| known.file == file;
-        if !self.breakpoints.iter().any(has_any) {
-            self.texts.remove(file);
-            return;
-        }
-        let Some(before) = self.texts.insert(file.to_owned(), text.clone()) else {
-            return;
-        };
-        // Most edits stay within a line.
-        if before.lines_len() == text.lines_len() {
-            return;
-        }
-        let (before, after) = (before.to_string(), text.to_string());
-        if breakpoints::follow(&mut self.breakpoints, file, &before, &after) {
-            cx.emit(DebuggerEvent::Remember);
-            cx.notify();
+        match self.anchors.follow(&mut self.breakpoints, file, text) {
+            Moved::Nothing => return,
+            Moved::Lines => {}
+            Moved::Marks => {
+                cx.emit(DebuggerEvent::Remember);
+                cx.notify();
+            }
         }
         let picture = self.run.as_mut().and_then(|run| run.picture.as_mut());
         if let Some(picture) = picture {
@@ -797,8 +779,7 @@ impl Debugger {
         }
     }
 
-    /// Moves breakpoints with the cells of an open notebook. `cells` has the number of
-    /// each, which it keeps, and its name, which says where it is.
+    /// Moves breakpoints with the cells of an open notebook, see `Anchors`.
     pub fn follow_cells(
         &mut self,
         notebook: &Path,
@@ -806,33 +787,9 @@ impl Debugger {
         cells: Vec<(u64, String)>,
         cx: &mut Context<Self>,
     ) {
-        let now = Order { view, cells };
-        let before = self.orders.insert(notebook.to_owned(), now);
-        let now = &self.orders[notebook].cells;
-        let Some(before) = before.filter(|before| before.view == view && before.cells != *now)
-        else {
-            return;
-        };
-        let count = self.breakpoints.len();
-        let mut any = false;
-        self.breakpoints.retain_mut(|breakpoint| {
-            let name = breakpoint.file.strip_prefix(notebook).ok();
-            let Some(name) = name.and_then(Path::to_str) else {
-                return true;
-            };
-            let Some(new) = new_name(name, &before.cells, now) else {
-                return false;
-            };
-            if new != name {
-                breakpoint.file = notebook.join(new);
-                any = true;
-            }
-            true
-        });
-        self.texts.retain(|file, _| !file.starts_with(notebook));
-        if any || self.breakpoints.len() != count {
-            self.breakpoints
-                .sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
+        let all = &mut self.breakpoints;
+        if self.anchors.follow_cells(all, notebook, view, cells) {
+            all.sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
             cx.emit(DebuggerEvent::Remember);
             cx.notify();
         }
@@ -845,19 +802,7 @@ impl Debugger {
 
     /// A file or a folder has another place now.
     pub fn moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
-        let mut any = false;
-        let orders = std::mem::take(&mut self.orders).into_iter();
-        self.orders = orders
-            .map(|(path, order)| (new_path(&path, from, to).unwrap_or(path), order))
-            .collect();
-        for breakpoint in &mut self.breakpoints {
-            if let Some(path) = new_path(&breakpoint.file, from, to) {
-                breakpoint.file = path;
-                any = true;
-            }
-        }
-        if any {
-            self.texts.clear();
+        if self.anchors.moved(&mut self.breakpoints, from, to) {
             cx.emit(DebuggerEvent::Remember);
             cx.notify();
         }
@@ -1004,16 +949,6 @@ fn both(gate: &str, condition: &str) -> String {
     } else {
         format!("({gate}) && ({condition})")
     }
-}
-
-/// The name of a cell after others were added, removed or moved, or `None` if it is
-/// gone. A cell that was read again from the disk has a new number, but its place.
-fn new_name<'a>(name: &str, before: &[(u64, String)], now: &'a [(u64, String)]) -> Option<&'a str> {
-    let id = before.iter().find(|(_, known)| known == name)?.0;
-    let same = now.iter().find(|(known, _)| *known == id);
-    let is_new = |id: u64| !before.iter().any(|(known, _)| *known == id);
-    let instead = || now.iter().find(|(id, known)| known == name && is_new(*id));
-    same.or_else(instead).map(|(_, name)| name.as_str())
 }
 
 /// The function to show first. After a crash inside of the C library that is the
@@ -1244,24 +1179,6 @@ mod tests {
         // A step into such a function was asked for.
         assert_eq!(interesting(&frames[1..], &own, true), 0);
         assert_eq!(interesting(&frames[..1], &own, false), 0);
-    }
-
-    #[test]
-    fn breakpoints_know_where_their_cell_went() {
-        let list = |ids: &[u64]| {
-            let ids = ids.iter().zip(1..);
-            ids.map(|(id, place)| (*id, format!("cell-{place}.c")))
-                .collect::<Vec<_>>()
-        };
-        let before = list(&[5, 6, 7]);
-        let find = |now: &[u64], name| {
-            let now = list(now);
-            new_name(name, &before, &now).map(str::to_owned)
-        };
-        assert_eq!(find(&[5, 9, 6, 7], "cell-2.c").unwrap(), "cell-3.c");
-        assert_eq!(find(&[6, 5, 7], "cell-1.c").unwrap(), "cell-2.c");
-        assert_eq!(find(&[5, 7], "cell-2.c"), None);
-        assert_eq!(find(&[5, 9, 7], "cell-2.c").unwrap(), "cell-2.c");
     }
 
     #[test]

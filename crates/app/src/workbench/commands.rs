@@ -90,6 +90,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(AddLibrary),
                 Some(ToggleTerminal),
                 Some(Problems),
+                Some(Bookmarks),
                 Some(NewTerminal),
                 Some(TerminalWindow),
                 None,
@@ -128,6 +129,11 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(IncludeHierarchy),
                 Some(SwitchHeader),
                 Some(NextProblem),
+                None,
+                Some(ToggleBookmark),
+                Some(NoteBookmark),
+                Some(NextBookmark),
+                Some(PreviousBookmark),
                 None,
                 Some(Back),
                 Some(Forward),
@@ -528,6 +534,11 @@ impl Workbench {
                     self.activate(self.pane, (pane.active + step) % count, window, cx);
                 }
             }
+            Command::Bookmarks
+            | Command::ToggleBookmark
+            | Command::NoteBookmark
+            | Command::NextBookmark
+            | Command::PreviousBookmark => self.run_bookmark_command(command, window, cx),
             Command::NextProblem => self.next_problem(false, window, cx),
 
             Command::Run => self.run(Goal::Run, window, cx),

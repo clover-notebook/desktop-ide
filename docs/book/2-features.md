@@ -150,7 +150,8 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | ZIP import and export, links that open code                          | W    |
 | The interface in the 11 languages of the web IDE, also right to left | W    |
 | Spelling in comments, Doxygen comments and preview                   | V C  |
-| Compare any two files, bookmarks, snippets, macros of keys           | V C  |
+| Bookmarks with notes. Done                                           | V C  |
+| Compare any two files, snippets, macros of keys                      | V C  |
 | Tasks you define, before or after a build                            | V C  |
 
 ## 0.8 and 0.9 Make it solid

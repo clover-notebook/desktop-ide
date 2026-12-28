@@ -2,7 +2,7 @@
 //! line where it is, and values beside the lines.
 
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use clover_debug::breakpoints::Breakpoint;
@@ -40,6 +40,14 @@ impl Place {
         }))
     }
 
+    /// Also for a file without code.
+    pub fn of_text(document: &Entity<Document>) -> Self {
+        let document = document.downgrade();
+        Self(Rc::new(move |cx| {
+            Some(document.upgrade()?.read(cx).path.clone())
+        }))
+    }
+
     pub fn path(&self, cx: &App) -> Option<PathBuf> {
         (self.0)(cx)
     }
@@ -64,6 +72,15 @@ pub fn share(debugger: &Entity<Debugger>, cx: &mut App) {
 pub fn is_paused(cx: &App) -> bool {
     let shared = cx.try_global::<Shared>();
     shared.is_some_and(|Shared(debugger)| debugger.read(cx).picture().is_some())
+}
+
+/// Whether a line has a sign of the debugger.
+pub fn has_sign(path: &Path, line: u32, cx: &App) -> bool {
+    let shared = cx.try_global::<Shared>();
+    shared.is_some_and(|Shared(debugger)| {
+        let debugger = debugger.read(cx);
+        debugger.breakpoint(path, line).is_some() || debugger.here() == Some((path, line))
+    })
 }
 
 /// Shows the marks in this editor from now on.

@@ -17,6 +17,7 @@ use super::git::is_of_git;
 use super::run::Goal;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
+use crate::bookmarks;
 use crate::coverage;
 use crate::debug_marks;
 use crate::document::{Document, DocumentEvent, SaveError, Stores, same_place};
@@ -128,6 +129,7 @@ impl Workbench {
         self.folder = Some(path.to_owned());
         (self.files, self.files_read) = (Arc::default(), 0);
         self.forget_answers(cx);
+        self.show_bookmarks_of_folder(cx);
         self.set_up_code(cx);
         self.session.opened_folder(path);
         self.explorer.update(cx, |explorer, cx| {
@@ -152,6 +154,7 @@ impl Workbench {
         (self.watch, self.watching) = (None, None);
         (self.files, self.files_read) = (Arc::default(), 0);
         self.forget_answers(cx);
+        self.show_bookmarks_of_folder(cx);
         self.set_up_code(cx);
         self.explorer
             .update(cx, |explorer, cx| explorer.set_root(None, cx));
@@ -440,7 +443,8 @@ impl Workbench {
                     let place = debug_marks::Place::of_cell(view.downgrade(), *cell);
                     coverage::follow(&self.covered, editor, place.clone(), cx);
                     profiler::follow(&self.measured, editor, place.clone(), cx);
-                    debug_marks::follow(&self.debugger, editor, place, cx);
+                    debug_marks::follow(&self.debugger, editor, place.clone(), cx);
+                    bookmarks::follow(&self.bookmarks, editor, place, cx);
                 }
                 self.code.update(cx, |code, cx| {
                     code.help(editor, document, Some(*cell), true, cx);
@@ -622,6 +626,9 @@ impl Workbench {
                     this.debugger.update(cx, |debugger, cx| {
                         debugger.moved(&before, &path, cx);
                     });
+                    this.bookmarks.update(cx, |bookmarks, cx| {
+                        bookmarks.moved(&before, &path, cx);
+                    });
                     this.covered
                         .update(cx, |covered, cx| covered.renamed(&before, &path, cx));
                     this.measured
@@ -790,6 +797,8 @@ impl Workbench {
         self.repair_names(from, to, window, cx);
         self.debugger
             .update(cx, |debugger, cx| debugger.moved(from, to, cx));
+        self.bookmarks
+            .update(cx, |bookmarks, cx| bookmarks.moved(from, to, cx));
         self.covered
             .update(cx, |covered, cx| covered.renamed(from, to, cx));
         self.measured
@@ -819,6 +828,8 @@ impl Workbench {
         }
         self.debugger
             .update(cx, |debugger, cx| debugger.deleted(path, cx));
+        self.bookmarks
+            .update(cx, |bookmarks, cx| bookmarks.deleted(path, cx));
         self.list_files(cx);
     }
 

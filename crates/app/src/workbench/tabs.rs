@@ -512,6 +512,18 @@ impl Workbench {
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Uses, cx)))
         });
+        let has_bookmarks = self.panel == Some(Panel::Bookmarks);
+        let has_bookmarks = has_bookmarks || self.bookmarks.read(cx).has_listed();
+        let bookmarks = has_bookmarks.then(|| {
+            let active = self.panel == Some(Panel::Bookmarks);
+            self.panel_tab("bookmarks-tab".into(), active, cx)
+                .child(text(
+                    "Bookmarks",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Bookmarks, cx)))
+        });
         let has_hierarchy = !self.hierarchy.read(cx).is_empty();
         let hierarchy = has_hierarchy.then(|| {
             let active = self.panel == Some(Panel::Hierarchy);
@@ -596,6 +608,7 @@ impl Workbench {
                 ))
                 .into_any_element(),
             (Some(Panel::Uses), _) => self.render_uses(cx),
+            (Some(Panel::Bookmarks), _) => self.bookmarks.clone().into_any_element(),
             (Some(Panel::Hierarchy), _) => self.hierarchy.clone().into_any_element(),
             (Some(Panel::Coverage), _) => self.covered.clone().into_any_element(),
             (Some(Panel::Profiler), _) => self.measured.clone().into_any_element(),
@@ -617,6 +630,7 @@ impl Workbench {
                     .border_color(c(look.edge))
                     .child(problems)
                     .children(uses)
+                    .children(bookmarks)
                     .children(hierarchy)
                     .children(console)
                     .children(coverage)

@@ -4,6 +4,7 @@
 mod advice;
 mod apart;
 mod bars;
+mod bookmarks;
 mod builder;
 mod code;
 mod commands;
@@ -44,6 +45,7 @@ use clover_settings::commands::Command;
 use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
 
+use crate::bookmarks::Bookmarks;
 use crate::builder::Builder;
 use crate::change_marks::ChangeMarks;
 use crate::code::Code;
@@ -151,6 +153,8 @@ enum Panel {
     Problems,
     /// Where a name is used.
     Uses,
+    /// The lines that someone wants to find again.
+    Bookmarks,
     /// Who calls it, or what a type or file comes from.
     Hierarchy,
     /// What the debugger says.
@@ -235,6 +239,7 @@ pub struct Workbench {
     authors: HashMap<EntityId, Entity<LineAuthors>>,
     uses: Option<code::Uses>,
     hierarchy: Entity<Hierarchy>,
+    bookmarks: Entity<Bookmarks>,
     closed: Vec<PathBuf>,
     back: Vec<Place>,
     forward: Vec<Place>,
@@ -269,6 +274,7 @@ impl Workbench {
             )
         });
         debug_marks::share(&debugger, cx);
+        let bookmarks = cx.new(|_| Bookmarks::new(session.bookmarks.clone()));
         let debug_panel = cx.new(|cx| DebugPanel::new(debugger.clone(), window, cx));
         let debug_console = cx.new(|cx| DebugConsole::new(debugger.clone(), window, cx));
         let covered = cx.new(|_| Covered::default());
@@ -304,6 +310,8 @@ impl Workbench {
             cx.subscribe_in(&history, window, Self::on_history),
             cx.subscribe_in(&tests, window, Self::on_tests),
             cx.subscribe_in(&hierarchy, window, Self::on_hierarchy),
+            cx.subscribe_in(&bookmarks, window, Self::on_bookmarks),
+            cx.observe(&bookmarks, |_, _, cx| cx.notify()),
             cx.subscribe_in(&outline, window, Self::on_outline),
             cx.observe_self(|this, cx| {
                 this.follow_tests(cx);
@@ -377,6 +385,7 @@ impl Workbench {
             search,
             outline,
             hierarchy,
+            bookmarks,
             outlined: Default::default(),
             history,
             tests,

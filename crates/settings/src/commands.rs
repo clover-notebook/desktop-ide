@@ -105,6 +105,7 @@ commands! {
     NewTerminal "view.new-terminal" View "New terminal" ["ctrl-shift-`", "ctrl-shift-`", ""];
     TerminalWindow "view.terminal-window" View "Terminal in its own window" ["", "", ""];
     Problems "view.problems" View "Problems" ["mod-shift-m", "mod-shift-m", "alt-6"];
+    Bookmarks "view.bookmarks" View "Bookmarks" ["", "", "shift-f11"];
     Coverage "view.coverage" View "Coverage" ["", "", ""];
     ClearCoverage "view.clear-coverage" View "Forget the coverage" ["", "", ""];
     Profiler "view.profiler" View "Profiler" ["", "", ""];
@@ -135,6 +136,10 @@ commands! {
     Forward "go.forward" Go "Forward" ["alt-right", "alt-right", "mod-alt-right"];
     NextTab "go.next-tab" Go "Next tab" ["ctrl-tab", "ctrl-tab", "ctrl-tab"];
     PreviousTab "go.previous-tab" Go "Previous tab" ["ctrl-shift-tab", "ctrl-shift-tab", "ctrl-shift-tab"];
+    ToggleBookmark "go.bookmark" Go "Bookmark" ["mod-alt-k", "mod-alt-k", "f11"];
+    NoteBookmark "go.bookmark-note" Go "Bookmark with a note…" ["", "", "mod-f11"];
+    NextBookmark "go.next-bookmark" Go "Next bookmark" ["alt-pagedown", "alt-pagedown", ""];
+    PreviousBookmark "go.previous-bookmark" Go "Previous bookmark" ["alt-pageup", "alt-pageup", ""];
     NextProblem "go.next-problem" Go "Next problem" ["alt-f8", "f8", "f2"];
 
     Run "build.run" Build "Run" ["ctrl-f5 f8", "ctrl-f5", "shift-f10"];
