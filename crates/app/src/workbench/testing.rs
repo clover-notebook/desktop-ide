@@ -31,6 +31,7 @@ use crate::tests_panel::{TestsEvent, TestsPanel};
 /// Folders with the code of others, whose tests are their own business.
 const OF_OTHERS: &[&str] = &[
     "_deps",
+    "boost",
     "build",
     "catch2",
     "deps",

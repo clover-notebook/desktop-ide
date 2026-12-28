@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use clover_run::ending::Ending;
 
+use crate::boost::{self, Line};
 use crate::xml::{self, Piece};
 use crate::{Failure, Framework, Report, State};
 
@@ -20,7 +21,7 @@ const MOST_OUTPUT: usize = 100_000;
 pub struct Reader {
     form: Form,
     current: Option<Report>,
-    /// GoogleTest is still explaining the last failure.
+    /// GoogleTest or Boost is still explaining the last failure.
     explains: bool,
     events: Vec<Event>,
     /// What belongs to no test.
@@ -30,6 +31,15 @@ pub struct Reader {
 enum Form {
     Lines(Framework),
     Xml(Box<Xml>),
+    Boost(Boost),
+}
+
+#[derive(Default)]
+struct Boost {
+    /// Those that are open, from the outermost.
+    suites: Vec<String>,
+    /// Where the test is that runs.
+    file: String,
 }
 
 #[derive(Default)]
@@ -49,6 +59,7 @@ impl Reader {
         Self {
             form: match framework {
                 Framework::Catch2 | Framework::Doctest => Form::Xml(Box::default()),
+                Framework::Boost => Form::Boost(Boost::default()),
                 lines => Form::Lines(lines),
             },
             current: None,
@@ -66,6 +77,7 @@ impl Reader {
                 Framework::Unity => self.read_unity(line),
                 _ => self.write(line),
             },
+            Form::Boost(_) => self.read_boost(line),
             Form::Xml(xml) => {
                 for piece in xml.reader.read(line) {
                     self.read_piece(piece);
@@ -196,6 +208,55 @@ impl Reader {
             }
         } else {
             self.write(line);
+        }
+    }
+
+    fn read_boost(&mut self, line: &str) {
+        let Form::Boost(state) = &mut self.form else {
+            return;
+        };
+        let is_running = self.current.is_some();
+        match boost::read(line, is_running.then_some(state.file.as_str())) {
+            Line::Suite(name) => state.suites.push(name.to_owned()),
+            Line::SuiteEnds => {
+                state.suites.pop();
+            }
+            Line::Test { file, name } => {
+                state.file = file.to_owned();
+                let suites = state.suites.iter().map(String::as_str);
+                let name = suites.chain([name]).collect::<Vec<_>>().join("/");
+                self.explains = false;
+                self.start(&name);
+            }
+            Line::TestEnds(before, time) => {
+                self.write(before);
+                let report = self.current.as_ref();
+                let is_fine = report.is_some_and(|report| report.failures.is_empty());
+                let state = if is_fine {
+                    State::Passed
+                } else {
+                    State::Failed
+                };
+                self.end(state, time);
+            }
+            Line::Fails(before, failure) => {
+                self.write(before);
+                self.explains = true;
+                if let Some(report) = &mut self.current {
+                    report.failures.push(failure);
+                }
+            }
+            Line::Other => {}
+            Line::Text => {
+                let report = self.current.as_mut().filter(|_| self.explains);
+                match report.and_then(|report| report.failures.last_mut()) {
+                    // Boost doesn't say where its explanation ends.
+                    Some(failure) if failure.message.len() < MOST_OUTPUT => {
+                        add_line(&mut failure.message, line.trim_end());
+                    }
+                    _ => self.write(line),
+                }
+            }
         }
     }
 
@@ -452,6 +513,49 @@ mod tests {
             signal: Some("Segmentation fault".into()),
             ..Ending::default()
         }
+    }
+
+    #[test]
+    fn reads_what_boost_writes() {
+        let text = "Running 5 test cases...\nEntering test module \"all\"\n\
+            t.cpp(8): Entering test case \"grows\"\nno endt.cpp(8): Leaving test case \"grows\"; testing time: 34us\n\
+            t.cpp(9): Entering test suite \"list\"\nt.cpp(10): Entering test case \"ends\"\na message\n\
+            xt.cpp(14): error: in \"list/ends\": check size == 3 has failed [2 != 3]\n\
+            Failure occurred in a following context:\n    a note\n\
+            unknown location(0): fatal error: in \"list/ends\": std::runtime_error: broken\n\
+            t.cpp(15): last checkpoint\nt.cpp(10): Leaving test case \"ends\"; testing time: 157us\n\
+            t.cpp(18): Test case \"list/waits\" is skipped because disabled\n\
+            t.cpp(9): Leaving test suite \"list\"; testing time: 237us\n\
+            t.cpp:26: Entering test suite \"values\"\nt.cpp:26: Entering test case \"_0\"\n\
+            t.cpp:26: error: in \"values/_0\": no\n";
+        let (reports, _) = read(Framework::Boost, text, &crash());
+        let names: Vec<_> = reports
+            .iter()
+            .map(|it| (it.name.as_str(), it.state))
+            .collect();
+        let expected = [
+            ("grows", State::Passed),
+            ("list/ends", State::Failed),
+            ("values/_0", State::Failed),
+        ];
+        assert_eq!(names, expected);
+        assert_eq!(reports[0].output, "no end");
+        assert_eq!(reports[0].time, Some(Duration::from_micros(34)));
+        assert_eq!(reports[1].output, "a message\nx");
+        let [first, second] = &reports[1].failures[..] else {
+            panic!("{reports:?}")
+        };
+        assert_eq!((first.file.as_str(), first.line), ("t.cpp", 14));
+        assert!(
+            first
+                .message
+                .starts_with("check size == 3 has failed [2 != 3]\n")
+        );
+        assert!(first.message.ends_with("a note"));
+        assert_eq!((second.file.as_str(), second.line), ("", 0));
+        assert_eq!(second.message, "std::runtime_error: broken");
+        assert_eq!(reports[2].failures[0].line, 26);
+        assert_eq!(reports[2].failures.len(), 2, "the crash counts too");
     }
 
     #[test]

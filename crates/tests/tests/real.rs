@@ -89,6 +89,29 @@ int main(void) {
 }
 "#;
 
+/// Boost is too large to download for this. On Linux it comes from `libboost-test-dev`.
+#[cfg(target_os = "linux")]
+const BOOST: &str = r#"#define BOOST_TEST_MODULE all of them
+#include <boost/test/included/unit_test.hpp>
+#include <boost/test/data/test_case.hpp>
+#include <boost/mpl/list.hpp>
+#include <iostream>
+#include <stdexcept>
+BOOST_AUTO_TEST_SUITE(list)
+BOOST_AUTO_TEST_CASE(grows) { BOOST_TEST(1 + 1 == 2); std::cout << "no end"; }
+BOOST_AUTO_TEST_CASE(ends) {
+    int size = 2;
+    BOOST_TEST_INFO("a note");
+    BOOST_TEST(size == 3);
+    throw std::runtime_error("broken");
+}
+BOOST_AUTO_TEST_SUITE_END()
+typedef boost::mpl::list<int, char> kinds;
+BOOST_AUTO_TEST_CASE_TEMPLATE(hold, T, kinds) { BOOST_TEST(T(1) == 1); }
+BOOST_DATA_TEST_CASE(fit, boost::unit_test::data::make({1, 2}), x) { BOOST_TEST(x < 3); }
+BOOST_AUTO_TEST_CASE(last) { abort(); }
+"#;
+
 struct Made {
     _folder: tempfile::TempDir,
     main: PathBuf,
@@ -98,7 +121,12 @@ struct Made {
 
 /// Nothing where the framework can't work, such as in the safe box.
 fn make(name: &str, library: &str, code: &str, compiler: &Compiler, shelf: &Shelf) -> Option<Made> {
-    let ready = match shelf.prepare(&[library], compiler, &Watch::default()) {
+    let wanted = if library.is_empty() {
+        vec![]
+    } else {
+        vec![library]
+    };
+    let ready = match shelf.prepare(&wanted, compiler, &Watch::default()) {
         Err(Problem::Boxed) => return None,
         ready => ready.unwrap(),
     };
@@ -253,5 +281,24 @@ fn understands_the_real_frameworks() {
         check(&made, compiler, &passes, "lists end", "");
         let made = make("list_test.c", "unity", UNITY, compiler, &shelf).unwrap();
         check(&made, compiler, &["list_grows"], "list_ends", "list_waits");
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs libboost-test-dev"]
+fn understands_the_real_boost() {
+    let temporary = tempfile::tempdir().unwrap();
+    let shelf = Shelf::new(temporary.path().to_owned());
+    for compiler in &find_all(Path::new(""), Path::new("")) {
+        println!("== {}", compiler.name());
+        let made = make("list_test.cpp", "", BOOST, compiler, &shelf).unwrap();
+        check(
+            &made,
+            compiler,
+            &["list/grows", "hold", "fit"],
+            "list/ends",
+            "",
+        );
     }
 }

@@ -79,7 +79,11 @@ fn is_named_test(path: &Path) -> bool {
 
 fn framework_of(header: &str) -> Option<Framework> {
     let name = header.rsplit('/').next().unwrap_or(header);
-    if name.starts_with("gtest") || name.starts_with("gmock") {
+    if header.starts_with("boost/") {
+        header
+            .starts_with("boost/test/")
+            .then_some(Framework::Boost)
+    } else if name.starts_with("gtest") || name.starts_with("gmock") {
         Some(Framework::GoogleTest)
     } else if header.starts_with("catch2/") || name.starts_with("catch") {
         Some(Framework::Catch2)
@@ -106,6 +110,8 @@ fn read_code(code: &str) -> Read {
     // Where the functions are that Unity runs by their names.
     let mut functions = HashMap::new();
     let mut called = Vec::new();
+    // Those of Boost that are open here, from the outermost.
+    let mut suites = Vec::new();
     for (at, (word, line)) in words.iter().enumerate() {
         let name = match word {
             Word::Order(order) => {
@@ -114,7 +120,9 @@ fn read_code(code: &str) -> Read {
                 }
                 let makes_main = |name: &str| order.contains(name);
                 found.has_main |= makes_main("CATCH_CONFIG_MAIN")
-                    || makes_main("DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN");
+                    || makes_main("DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN")
+                    || makes_main("BOOST_TEST_MODULE")
+                    || makes_main("BOOST_TEST_MAIN");
                 continue;
             }
             Word::Sign('{') => {
@@ -144,6 +152,28 @@ fn read_code(code: &str) -> Read {
         if name == "RUN_TEST" {
             if let Some([Word::Name(test)]) = values.first().map(Vec::as_slice) {
                 called.push((test.clone(), *line));
+            }
+            continue;
+        }
+        if let Some(name) = name.strip_prefix("BOOST_") {
+            match (name, name_in(&values, 0)) {
+                ("AUTO_TEST_SUITE" | "FIXTURE_TEST_SUITE", Some(suite)) => suites.push(suite),
+                ("AUTO_TEST_SUITE_END", _) => {
+                    suites.pop();
+                }
+                _ => {
+                    let Some((name, kind)) = boost_test_of(name, &values) else {
+                        continue;
+                    };
+                    found.framework.get_or_insert(Framework::Boost);
+                    let path = suites.iter().chain([&name]);
+                    found.tests.push(Test {
+                        suite: None,
+                        name: path.cloned().collect::<Vec<_>>().join("/"),
+                        kind,
+                        line: *line,
+                    });
+                }
             }
             continue;
         }
@@ -208,16 +238,32 @@ fn values_of(words: &[(Word, u32)], open: usize) -> (Vec<Vec<&Word>>, usize) {
     (values, words.len())
 }
 
+fn name_in(values: &[Vec<&Word>], at: usize) -> Option<String> {
+    match values.get(at)?.as_slice() {
+        [Word::Name(name)] => Some(name.clone()),
+        _ => None,
+    }
+}
+
+/// The name and kind of a test of Boost, without the start that all of its macros have.
+fn boost_test_of(macro_name: &str, values: &[Vec<&Word>]) -> Option<(String, Kind)> {
+    let (at, kind) = match macro_name {
+        "AUTO_TEST_CASE" | "FIXTURE_TEST_CASE" => (0, Kind::Single),
+        "AUTO_TEST_CASE_TEMPLATE" | "FIXTURE_TEST_CASE_TEMPLATE" => (0, Kind::Types),
+        "DATA_TEST_CASE" => (0, Kind::Values),
+        "DATA_TEST_CASE_F" => (1, Kind::Values),
+        _ => return None,
+    };
+    Some((name_in(values, at)?, kind))
+}
+
 /// The suite, name and kind of a test that a macro with these values makes.
 fn test_of(
     macro_name: &str,
     values: &[Vec<&Word>],
     framework: Option<Framework>,
 ) -> Option<(Option<String>, String, Kind)> {
-    let name = |at: usize| match values.get(at)?.as_slice() {
-        [Word::Name(name)] => Some(name.clone()),
-        _ => None,
-    };
+    let name = |at: usize| name_in(values, at);
     // What follows it, such as `* doctest::skip()`, isn't a part of its name.
     let text = |at: usize| match values.get(at)?.first()? {
         Word::Text(text) => Some(text.clone()),
@@ -335,6 +381,41 @@ TEST_CASE(R"(raw "name")") {}
         assert_eq!(filter.unwrap(), r#"-tc=one\, "two" and three,sizes<*"#);
         let filter = Framework::Catch2.filter(&[&read.tests[0]]);
         assert_eq!(filter.unwrap(), r#""one\, \"two\" and three""#);
+    }
+
+    #[test]
+    fn finds_tests_of_boost() {
+        let code = r#"#define BOOST_TEST_MODULE lists
+#include <boost/test/included/unit_test.hpp>
+BOOST_AUTO_TEST_CASE(grows, *utf::timeout(2)) {}
+BOOST_AUTO_TEST_SUITE(list, *utf::label("a"))
+BOOST_FIXTURE_TEST_SUITE(deep, Base)
+BOOST_FIXTURE_TEST_CASE(fits, Base) {}
+BOOST_AUTO_TEST_SUITE_END()
+BOOST_AUTO_TEST_CASE_TEMPLATE(holds, T, kinds) {}
+BOOST_AUTO_TEST_SUITE_END()
+BOOST_DATA_TEST_CASE(values, data::make({1, 2}), x) {}
+BOOST_DATA_TEST_CASE_F(Base, more, data::make({1, 2}), x) {}
+"#;
+        let expected = [
+            ("grows", 3),
+            ("list/deep/fits", 6),
+            ("list/holds", 8),
+            ("values", 10),
+            ("more", 11),
+        ];
+        assert_eq!(names(code), named(&expected));
+        let read = read_code(code);
+        assert_eq!(read.framework, Some(Framework::Boost));
+        assert!(read.has_main);
+        let of = |at: usize, name: &str| read.tests[at].is_called(name);
+        assert!(of(2, "list/holds<int>") && !of(2, "list/holds"));
+        assert!(of(3, "values/_12") && !of(3, "values"));
+        let all: Vec<_> = read.tests.iter().skip(1).collect();
+        assert_eq!(
+            Framework::Boost.filter(&all).unwrap(),
+            "--run_test=list/deep/fits:list/holds<*:values:more"
+        );
     }
 
     #[test]

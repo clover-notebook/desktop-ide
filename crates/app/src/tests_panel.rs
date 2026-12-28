@@ -625,7 +625,7 @@ impl Render for TestsPanel {
             let words = match self.has_looked {
                 false => return page,
                 true => {
-                    "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0."
+                    "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0."
                 }
             };
             let libraries = quiet_button("libraries", "boxes", "Open Libraries", cx).on_click(
