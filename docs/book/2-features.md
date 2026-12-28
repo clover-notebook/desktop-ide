@@ -137,7 +137,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | The slow Clang-Tidy checks, which follow every way through a program       | V C   |       |
 | Extract a function or a variable, inline one, create missing functions     | V C   | done  |
 | Change the parameters of a function everywhere it is used                  | V C   | done  |
-| Move code between files                                                    | V C   |       |
+| Move code between files                                                    | V C   | done  |
 | Outline of a file, going to any name in it or in the project               | W V C | done  |
 | Call and type hierarchies, includes of a file                              | W V C | done  |
 | To do panel, code map and visual editor, once they are finished on the web | W C   |       |

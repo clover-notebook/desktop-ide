@@ -61,6 +61,20 @@ impl Workbench {
             None if matches!(document.language, "c" | "cpp") => document.path.clone(),
             None => return tell("Only files with C and C++ include others.", window, cx),
         };
+        let folders = self.include_folders(cx);
+        let graph = self.includes(folders, cx);
+        cx.spawn(async move |this, cx| {
+            let graph = graph.await;
+            let _ = this.update(cx, |this, cx| {
+                let found = file(path, 0);
+                this.show_hierarchy(Subject::Includes, found, Some(graph), cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Where the options of the project look for headers.
+    pub(super) fn include_folders(&self, cx: &App) -> Vec<PathBuf> {
         let user = &settings(cx).build.options;
         let options = match &self.folder {
             Some(folder) => {
@@ -69,7 +83,11 @@ impl Workbench {
             }
             None => user.clone(),
         };
-        let folders: Vec<PathBuf> = options.include_folders.iter().map(Into::into).collect();
+        options.include_folders.iter().map(Into::into).collect()
+    }
+
+    /// Which files of the project include which others, as they are in the editors.
+    pub(super) fn includes(&self, folders: Vec<PathBuf>, cx: &App) -> Task<Graph> {
         let mut open = self.open_texts(cx);
         let mut files = self.files.to_vec();
         // A file from elsewhere can be open too.
@@ -79,7 +97,7 @@ impl Workbench {
         }));
         files.sort();
         files.dedup();
-        let graph = cx.background_executor().spawn(async move {
+        cx.background_executor().spawn(async move {
             let files = with_cells(&files, &mut open);
             let texts = files.into_iter().filter_map(|path| {
                 let is_code = clover_toolchain::language::of_source(&path).is_some()
@@ -95,15 +113,7 @@ impl Workbench {
                 Some((path, text))
             });
             Graph::new(&texts.collect::<Vec<_>>(), &folders, is_notebook)
-        });
-        cx.spawn(async move |this, cx| {
-            let graph = graph.await;
-            let _ = this.update(cx, |this, cx| {
-                let found = file(path, 0);
-                this.show_hierarchy(Subject::Includes, found, Some(graph), cx);
-            });
         })
-        .detach();
     }
 
     fn show_hierarchy(

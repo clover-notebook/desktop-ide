@@ -24,6 +24,7 @@ mod history;
 mod libraries;
 mod links;
 pub mod macros;
+mod moving;
 mod new_code;
 mod new_project;
 mod notebook;

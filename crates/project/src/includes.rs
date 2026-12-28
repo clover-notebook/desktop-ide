@@ -160,8 +160,9 @@ impl Graph {
     }
 }
 
-/// Where a new `#include` line goes: after the others, or at the start. `None` if the
-/// text has this one already. The new text has its line breaks.
+/// Where a new `#include` line goes: after the others that always count, or at the start,
+/// below what keeps a header from being read twice. `None` if the text has this one
+/// already. The new text has its line breaks.
 pub fn insertion(source: &str, line: &str) -> Option<(usize, String)> {
     let new = included(line).next()?;
     let known = names(source);
@@ -173,13 +174,55 @@ pub fn insertion(source: &str, line: &str) -> Option<(usize, String)> {
     } else {
         "\n"
     };
-    let Some(last) = known.last() else {
-        return Some((0, format!("{line}{ending}{ending}")));
+    let (guard, conditional) = conditions(source);
+    let is_usual = |name: &&Range<usize>| !conditional.iter().any(|it| it.contains(&name.start));
+    let Some(last) = known.iter().rfind(is_usual) else {
+        let before = if guard > 0 { ending } else { "" };
+        let after = match source[guard..].starts_with(ending) {
+            true => "",
+            false => ending,
+        };
+        return Some((guard, format!("{before}{line}{ending}{after}")));
     };
     Some(match source[last.end..].find('\n') {
         Some(end) => (last.end + end + 1, format!("{line}{ending}")),
         None => (source.len(), format!("{ending}{line}{ending}")),
     })
+}
+
+/// Where the lines end that keep a header from being read twice, and the parts of a text
+/// that only count sometimes.
+fn conditions(source: &str) -> (usize, Vec<Range<usize>>) {
+    let mut directives = Vec::new();
+    let mut start = 0;
+    for line in source.split_inclusive('\n') {
+        if let Some(words) = line.trim_start().strip_prefix('#') {
+            directives.push((start, start + line.len(), words.trim()));
+        }
+        start += line.len();
+    }
+    let guard = match directives.as_slice() {
+        [(_, end, "pragma once"), ..] => Some(*end),
+        [(_, _, first), (_, end, second), ..] => {
+            let name = first.strip_prefix("ifndef").map(str::trim);
+            let defined = second.strip_prefix("define").map(str::trim);
+            (name.is_some() && name == defined).then_some(*end)
+        }
+        _ => None,
+    };
+    let is_open = guard.is_some() && !directives[0].2.starts_with("pragma");
+    let mut open = Vec::new();
+    let mut parts = Vec::new();
+    for (start, end, words) in directives.into_iter().skip(usize::from(is_open)) {
+        if words.starts_with("if") {
+            open.push(start);
+        } else if words.starts_with("endif")
+            && let Some(first) = open.pop()
+        {
+            parts.push(first..end);
+        }
+    }
+    (guard.unwrap_or(0), parts)
 }
 
 fn folders<'a>(own: Option<&'a Path>, others: &'a [PathBuf]) -> Vec<&'a Path> {

@@ -16,13 +16,13 @@ use crate::code_form::{self, Around, Made, Target};
 use crate::preferences::settings;
 
 /// How many headers show the style of a project.
-const HEADERS: usize = 40;
+pub(super) const HEADERS: usize = 40;
 
-fn read(path: &Path) -> Option<String> {
+pub(super) fn read(path: &Path) -> Option<String> {
     Some(text::decode(&fs::read(path).ok()?)?.source)
 }
 
-fn targets(files: &[PathBuf]) -> Vec<Target> {
+pub(super) fn targets(files: &[PathBuf]) -> Vec<Target> {
     let mut found = Vec::new();
     let is_cmake = |path: &&PathBuf| {
         path.file_name()
@@ -134,7 +134,7 @@ impl Workbench {
         }
     }
 
-    fn add_to_target(
+    pub(super) fn add_to_target(
         &mut self,
         target: &Target,
         paths: &[PathBuf],

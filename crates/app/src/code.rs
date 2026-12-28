@@ -4,6 +4,7 @@
 pub mod build_files;
 mod cells;
 pub mod hierarchy;
+pub mod moving;
 pub mod signature;
 mod survey;
 
@@ -188,6 +189,8 @@ pub struct Code {
     open: HashMap<PathBuf, Open>,
     kept: HashMap<PathBuf, Kept>,
     signs: Signs,
+    /// The same for moving code.
+    outer_signs: clover_language::refactor::moving::Signs,
     survey: Option<survey::Running>,
     /// Files to check once clangd is there.
     to_check: Vec<PathBuf>,
@@ -215,6 +218,7 @@ impl Code {
             open: HashMap::new(),
             kept: HashMap::new(),
             signs: Signs::default(),
+            outer_signs: clover_language::refactor::moving::Signs::default(),
             survey: None,
             to_check: Vec::new(),
             checked: HashMap::new(),
@@ -379,7 +383,10 @@ impl Code {
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
-            Event::Ready(capabilities) => self.signs = Signs::of(&capabilities),
+            Event::Ready(capabilities) => {
+                self.signs = Signs::of(&capabilities);
+                self.outer_signs = clover_language::refactor::moving::Signs::of(&capabilities);
+            }
             Event::Diagnostics(found) => self.on_mistakes(found, cx),
             Event::Progress(progress) => {
                 let ProgressParamsValue::WorkDone(progress) = progress.value;

@@ -205,6 +205,10 @@ The program does the same afterwards. Where that isn't certain, nothing changes 
 
 ![The parameters of a function, with a new one](../pictures/parameters.webp)
 
+**Edit > Move to another file…** moves the function, type or macro at the cursor, or all that are selected, with the comments above. Helpers that nothing else uses come along. Each file gets the `#include` lines that it needs. When code that stays behind calls a moved function, its declaration goes into the header with the name of the new file, or stays where the function was. The other file can be a new one, which CMake then builds too. When something would be missing afterwards, nothing changes and the window says what is in the way.
+
+![A function about to move, with the macro and the function that only it uses](../pictures/move-code.webp)
+
 ## Advice
 
 Besides the mistakes, the editor marks code that works but could be better, such as a loop that copies each element. It comes from Clang-Tidy, and is never counted as a mistake or a warning. **Ctrl+.** offers to correct it, to accept it on this line or to turn that rule off in the project. A click on the name of the rule opens its explanation.

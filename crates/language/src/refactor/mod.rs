@@ -10,6 +10,7 @@ mod create;
 mod extract;
 mod inline;
 pub mod known;
+pub mod moving;
 pub mod signature;
 mod tree;
 mod types;
@@ -124,6 +125,11 @@ fn line_start(text: &str, at: usize) -> usize {
     text[..at].rfind('\n').map_or(0, |end| end + 1)
 }
 
+/// Where the next line starts.
+fn line_end(text: &str, at: usize) -> usize {
+    text[at..].find('\n').map_or(text.len(), |end| at + end + 1)
+}
+
 /// How far the code of a function is moved to the right.
 fn unit<'a>(text: &'a str, tree: &Tree) -> &'a str {
     let outer = tree
@@ -160,15 +166,34 @@ fn whole_function(place: &Place, tree: &Tree, head: &str, body: &str) -> Edit {
     )
 }
 
-/// Where the comments and the other lines that belong to a function start.
+/// A line without its comments.
+fn code_of(line: &str) -> &str {
+    let line = line.split("//").next().unwrap_or("").trim();
+    let line = match (line.rfind("/*"), line.ends_with("*/")) {
+        (Some(start), true) => &line[..start],
+        _ => line,
+    };
+    line.trim()
+}
+
+/// Where the comments, attributes and `template` lines right above something start.
 fn above(text: &str, mut at: usize) -> usize {
     while at > 0 {
         let start = line_start(text, at - 1);
         let line = text[start..at].trim();
-        let is_comment = line.starts_with("//") || line.starts_with('*') || line.ends_with("*/");
-        let is_other =
-            line.is_empty() || line.starts_with('#') || line.ends_with([';', '}', '{', ':']);
-        if is_other && !is_comment {
+        if line.ends_with("*/") {
+            let open = text[..at].rfind("/*").unwrap_or(start);
+            if !text[line_start(text, open)..open].trim().is_empty() {
+                break;
+            }
+            at = line_start(text, open);
+            continue;
+        }
+        let code = code_of(line);
+        let is_comment = line.starts_with("//");
+        if !is_comment
+            && (code.is_empty() || code.starts_with('#') || code.ends_with([';', '}', '{', ':']))
+        {
             break;
         }
         at = start;

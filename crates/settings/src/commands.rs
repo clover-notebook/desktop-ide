@@ -112,6 +112,7 @@ commands! {
     InlineVariable "edit.inline-variable" Edit "Inline the variable" ["", "", "mod-alt-n"];
     CreateFunction "edit.create-function" Edit "Create the missing function" ["", "", ""];
     ChangeParameters "edit.change-parameters" Edit "Change the parameters…" ["", "", "mod-f6"];
+    MoveCode "edit.move-code" Edit "Move to another file…" ["", "", "f6"];
     ToggleVim "edit.vim" Edit "Vim keys" ["", "", ""];
 
     Palette "view.palette" View "Search everything" ["mod-k mod-shift-p", "mod-shift-p f1", "mod-shift-a"];

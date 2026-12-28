@@ -69,12 +69,12 @@ fn words(kind: Kind) -> &'static str {
 }
 
 /// How the window shows a folder of the project.
-fn short(root: &Path, folder: &Path) -> String {
+pub fn short(root: &Path, folder: &Path) -> String {
     clover_project::within(root, folder).unwrap_or_default()
 }
 
 /// The folder that someone wrote, which has to be in the project.
-fn folder_of(root: &Path, written: &str) -> Result<PathBuf, String> {
+pub fn folder_of(root: &Path, written: &str) -> Result<PathBuf, String> {
     let written = written.trim().replace('\\', "/");
     let mut folder = root.to_owned();
     let parts = Path::new(written.trim_end_matches('/')).components();
@@ -95,7 +95,7 @@ fn folder_of(root: &Path, written: &str) -> Result<PathBuf, String> {
 
 /// What a new file in this folder most likely belongs to. Nothing if several could be
 /// meant.
-fn likely(targets: &[Target], folder: &Path, language: Language) -> Option<usize> {
+pub fn likely(targets: &[Target], folder: &Path, language: Language) -> Option<usize> {
     let having = |is_wanted: &dyn Fn(&Path) -> bool| -> Vec<usize> {
         let targets = targets.iter().enumerate();
         targets

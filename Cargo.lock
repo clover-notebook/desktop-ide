@@ -1352,6 +1352,7 @@ name = "clover-language"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "clover-project",
  "clover-toolchain",
  "clover-wire",
  "clover-workspace",

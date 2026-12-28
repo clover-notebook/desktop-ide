@@ -47,6 +47,7 @@ mod look;
 mod markdown;
 mod markdown_page;
 mod minimap;
+mod moving_form;
 mod notebook;
 mod outline;
 mod own_library_form;
