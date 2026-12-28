@@ -10,6 +10,16 @@ pub struct Ending {
 }
 
 impl Ending {
+    /// From the numbers that a system gives.
+    pub fn of(code: Option<i32>, signal: Option<i32>) -> Self {
+        Self {
+            // Windows has codes from 0xC0000000 for crashes.
+            code: code.unwrap_or_default().cast_unsigned(),
+            signal: signal.map(signal_name),
+            stopped: false,
+        }
+    }
+
     pub fn is_success(&self) -> bool {
         self.code == 0 && self.signal.is_none() && !self.stopped
     }
@@ -73,6 +83,23 @@ impl Ending {
             _ => None,
         }
     }
+}
+
+/// As the terminal calls them.
+fn signal_name(number: i32) -> String {
+    let bus = if cfg!(target_os = "macos") { 10 } else { 7 };
+    let name = match number {
+        4 => "Illegal instruction",
+        5 => "Trace/breakpoint trap",
+        6 => "Aborted",
+        8 => "Floating point exception",
+        9 => "Killed",
+        11 => "Segmentation fault",
+        15 => "Terminated",
+        number if number == bus => "Bus error",
+        number => return number.to_string(),
+    };
+    name.to_owned()
 }
 
 #[cfg(test)]

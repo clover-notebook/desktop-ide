@@ -227,6 +227,7 @@ impl Workbench {
         let github = side("folder-git-2", "GitHub", Side::GitHub, cx);
         let history = side("clock", "History of the file", Side::History, cx);
         let debug = side("bug", "Debug", Side::Debug, cx);
+        let tests = side("flask-conical", "Tests", Side::Tests, cx);
         let in_front = matches!(self.active_tab(), Some(super::Tab::Libraries(_)));
         let libraries =
             rail_button("boxes", "Libraries", in_front, cx).on_click(send(Command::Libraries));
@@ -263,6 +264,7 @@ impl Workbench {
             .child(git.children(mark(Spot::Git, cx)))
             .child(github.children(mark(Spot::GitHub, cx)))
             .child(debug)
+            .child(tests)
             .child(history.children(mark(Spot::History, cx)))
             .child(libraries.children(mark(Spot::Libraries, cx)))
             .child(problems)

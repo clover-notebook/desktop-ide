@@ -76,6 +76,7 @@ impl Workbench {
             let path = document.read(cx).path.clone();
             self.mark_problems(&path, cx);
         }
+        self.tests_after_reading(window, cx);
         let builder = self.builder.read(cx);
         let is_known = builder.model().is_some();
         if !is_known && builder.state == Reading::Reading {
@@ -586,7 +587,7 @@ impl Workbench {
                 plan.environment.entry(name.to_owned()).or_insert(value);
             }
         }
-        if goal != Goal::Build {
+        if !matches!(goal, Goal::Build | Goal::Test) {
             self.runner.last = Some(plan.target.clone());
             self.last_cells = None;
         }

@@ -138,6 +138,8 @@ impl Workbench {
                 }
                 this.set_up_code(cx);
                 match then {
+                    // Other tests often lack the same library.
+                    Some((_, Goal::Test)) => this.run_failed_tests(window, cx),
                     Some((target, goal)) => this.run_target(target, goal, window, cx),
                     None if is_same => {
                         let name = &library.name;

@@ -51,6 +51,7 @@ GitHub runs all of these on the three systems for every pull request. On Windows
 | `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
 | `crates/vim`       | What each key of Vim does with a text, without an editor                                      |
 | `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line        |
+| `crates/tests`     | Finds the tests in the code, runs their programs and reads the results                        |
 | `crates/git`       | Runs the Git of the computer: what changed, commits, branches, servers                        |
 | `crates/github`    | Talks to GitHub: signing in, the account, repositories, pull requests, issues                 |
 | `crates/libraries` | The libraries that people add with one button: the list, downloading and building them        |
@@ -139,6 +140,12 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 **How the debugger works:** LLDB runs as a program of its own, `lldb-dap`, and speaks the protocol of VS Code. `crates/debug` starts it and asks it. The program runs in a terminal of ours, which LLDB asks for, so that input and colors work. `app/src/debugger.rs` keeps the breakpoints, also while no program runs, and moves them with the text. After each stop it asks for everything at once and shows it only when it is complete, so that the panel never flickers. `debug_marks.rs` draws the signs beside the line numbers and the values after the code. Every start gets its own build without optimization, in a folder apart. Values are only read: showing them must never run code of the program. On Windows LLDB brings Python, which it can't start without.
 
 **How the debugger works in notebooks:** a build for it names the cells by their whole path, such as `/project/notes.ccnb/cell-3.c`, and gives the lines around them the number 0, which debuggers step over (`Plan::for_debugger`). Breakpoints have the same paths, and `follow_cells` renames them when cells move. The program gets pipes instead of a terminal, so that its output goes to the cells as always. In Free mode, breakpoints only count from the new cell on, because the others just run again (`Plan::gate`). `crates/cells/tests/debug.rs` tries this with a real LLDB.
+
+**How tests work:** `find.rs` in `crates/tests` reads the code without building it: which framework a file uses, its tests and their lines. `run.rs` starts the built program with the options of its framework and `read.rs` turns what it prints into results, one after the other. A program without a framework is one test if its name says so. `workbench/testing.rs` in the app decides which programs hold the chosen tests and builds them one after the other with `Goal::Test`, like Run does, and `tests_panel.rs` shows them. A failed build counts as a failed test. After a change there, try the real frameworks, which GitHub also does on the three systems:
+
+```sh
+cargo test -p clover-tests --test real -- --ignored --nocapture
+```
 
 **How Git works:** `crates/git` runs the Git of the computer, so hooks, keys and every kind of repository work as in a terminal. A repository can name programs for Git to start, so nothing runs before its folder is trusted. Files go to Git through its input and never as patterns. `app/src/git.rs` does one thing after the other and takes a new picture of the repository after each and after changes on the disk. `workbench/git.rs` saves all files first and has the questions and messages. Before anything replaces a text, it goes to the history with `keep_versions`. Never force a push.
 

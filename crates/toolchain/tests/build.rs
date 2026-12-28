@@ -286,10 +286,19 @@ fn offers_the_programs_that_use_a_file_without_main() {
 
 #[test]
 fn uses_libraries_and_the_main_of_one() {
-    let project = Project::new(&[(
-        "checks.c",
-        "#include <answers.h>\nint check(void) { return answer(LEVEL); }\n",
-    )]);
+    let project = Project::new(&[
+        (
+            "checks.c",
+            "#include <answers.h>\nint check(void) { return answer(LEVEL); }\n",
+        ),
+        // The program that is tested has a main of its own.
+        ("app.c", "int main(void) { return 0; }\n"),
+        ("helper.c", "int help(void) { return 0; }\n"),
+        (
+            "helped.c",
+            "int help(void);\nint main(void) { return help(); }\n",
+        ),
+    ]);
     let library = project.folder.path().join("library");
     fs::create_dir_all(library.join("include")).unwrap();
     let header = "static int unused;\nint answer(int level);\n";
@@ -317,6 +326,8 @@ fn uses_libraries_and_the_main_of_one() {
         assert_eq!(output(&compiler, &outcome), "42\n");
         // Its header has a mistake that only its makers can correct.
         assert!(matches!(outcome, Outcome::Built { warnings, .. } if warnings.is_empty()));
+        let outcome = project.build(&compiler, "helper.c", &options);
+        assert!(matches!(outcome, Outcome::NoMain { .. }));
 
         options.ready[0].has_main = false;
         let outcome = project.build(&compiler, "checks.c", &options);

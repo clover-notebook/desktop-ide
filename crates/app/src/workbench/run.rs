@@ -57,6 +57,8 @@ pub enum Goal {
     RunBoxed,
     /// Step by step.
     Debug,
+    /// Its tests, without a terminal.
+    Test,
     Build,
 }
 
@@ -320,6 +322,7 @@ impl Workbench {
     }
 
     pub(super) fn run(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
+        self.take_debugged_test();
         let target = match self.chosen_program() {
             Ok(chosen) => chosen.or_else(|| self.open_program(cx)),
             Err(problem) => return failed(problem, window, cx),
@@ -384,6 +387,9 @@ impl Workbench {
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.start_build(target, goal, window, cx)
                 });
+            }
+            if goal == Goal::Test {
+                let _ = this.update(cx, |this, cx| this.give_up_unbuilt_tests(cx));
             }
         })
         .detach();
@@ -471,8 +477,10 @@ impl Workbench {
         let known = self.folder.as_ref() == Some(&plan.folder);
         let is_untitled = plan.target.main.starts_with(places::data());
         let listed = self.files.clone();
-        self.runner.last = Some(plan.target.clone());
-        self.last_cells = None;
+        if goal != Goal::Test {
+            self.runner.last = Some(plan.target.clone());
+            self.last_cells = None;
+        }
         self.runner.state = State::Building;
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, turns) = (stop.clone(), self.runner.turns.clone());
@@ -548,7 +556,7 @@ impl Workbench {
     pub(super) fn built(
         &mut self,
         outcome: std::io::Result<Outcome>,
-        plan: Plan,
+        mut plan: Plan,
         goal: Goal,
         time: String,
         window: &mut Window,
@@ -585,13 +593,25 @@ impl Workbench {
         };
         self.runner.state = state;
         self.runner.details = details;
+        let problems = match goal {
+            Goal::Test => self.all_test_problems(&problems),
+            _ => problems,
+        };
         self.show_problems(problems, cx);
         match outcome {
             Ok(Outcome::Built { program, .. }) => match goal {
                 Goal::Build => {}
-                Goal::Debug => self.start_debugging(program, plan, window, cx),
+                Goal::Debug => {
+                    plan.arguments.extend(self.take_debugged_test());
+                    self.start_debugging(program, plan, window, cx);
+                }
+                Goal::Test => self.tests_built(program, plan, window, cx),
                 _ => self.start_program(program, plan, window, cx),
             },
+            Ok(Outcome::Failed { problems, .. }) if goal == Goal::Test => {
+                let words = "These tests can't be built.";
+                self.tests_not_built(&plan.target, problems, words, window, cx);
+            }
             Ok(Outcome::Failed { problems, .. }) => {
                 self.show_panel(Panel::Problems, cx);
                 // A project of CMake gets its libraries through CMake.
@@ -601,12 +621,24 @@ impl Workbench {
                     self.offer_library(&problems, plan.target, goal, window, cx);
                 }
             }
+            Ok(Outcome::Stopped) if goal == Goal::Test => self.stop_tests(cx),
             Ok(Outcome::Stopped) => {}
+            Ok(Outcome::NoMain { .. }) if goal == Goal::Test => {
+                let words = "Nothing here starts these tests: no file that belongs to them has main, and no library of the project brings one.";
+                self.tests_not_built(&plan.target, Vec::new(), words, window, cx);
+            }
             Ok(Outcome::NoMain { programs }) => {
                 self.choose_program(&plan, programs, goal, window, cx)
             }
-            Err(error) => failed(format!("The compiler can't start: {error}"), window, cx),
+            Err(error) => {
+                if goal == Goal::Test {
+                    self.stop_tests(cx);
+                }
+                failed(format!("The compiler can't start: {error}"), window, cx);
+            }
         }
+        // They wait for every build.
+        self.next_tests(window, cx);
     }
 
     /// Puts what the compiler said into the open files.
@@ -930,12 +962,15 @@ impl Workbench {
 
     /// Whether there is something that Stop would end.
     pub(super) fn is_running(&self, cx: &App) -> bool {
-        self.running_program(cx).is_some() || self.running_notebook(cx).is_some()
+        self.running_program(cx).is_some()
+            || self.running_notebook(cx).is_some()
+            || self.testing.is_running()
     }
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
         self.runner.stop();
         self.runner.waiting_for_tool = None;
+        self.stop_tests(cx);
         if let Some(notebook) = self.running_notebook(cx) {
             notebook.update(cx, |notebook, _| notebook.stop());
         }

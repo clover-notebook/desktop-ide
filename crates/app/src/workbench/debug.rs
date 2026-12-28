@@ -323,7 +323,7 @@ impl Workbench {
     }
 
     /// The breakpoint at the cursor, or a new one for it.
-    fn breakpoint_here(&self, cx: &App) -> Option<Breakpoint> {
+    pub(super) fn breakpoint_here(&self, cx: &App) -> Option<Breakpoint> {
         let document = self.active_document()?;
         let document = document.read(cx);
         let path = match document.notebook() {

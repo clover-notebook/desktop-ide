@@ -1,0 +1,187 @@
+//! Tests of a project: where they are, how to run some of them, and what they say.
+//! Nothing here builds a program. See `workbench/testing.rs` in the app.
+
+use std::time::Duration;
+
+pub mod find;
+pub mod read;
+pub mod run;
+mod words;
+mod xml;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Framework {
+    GoogleTest,
+    Catch2,
+    Doctest,
+    Unity,
+    /// A program that ends with 0 if everything was as expected.
+    Plain,
+}
+
+impl Framework {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::GoogleTest => "GoogleTest",
+            Self::Catch2 => "Catch2",
+            Self::Doctest => "doctest",
+            Self::Unity => "Unity",
+            Self::Plain => "Program",
+        }
+    }
+
+    /// Its programs can run only some of their tests.
+    pub fn can_choose(self) -> bool {
+        !matches!(self, Self::Unity | Self::Plain)
+    }
+
+    /// What makes a program write its results so that `read` understands them.
+    /// Without `chosen`, all tests run.
+    pub fn arguments(self, chosen: Option<&[&Test]>) -> Vec<String> {
+        let mut arguments: Vec<String> = match self {
+            Self::GoogleTest => vec!["--gtest_color=no".into()],
+            // As in the file, not in another order each time.
+            Self::Catch2 => ["-r", "xml", "-d", "yes", "--order", "decl"]
+                .map(String::from)
+                .into(),
+            Self::Doctest => vec!["-r=xml".into(), "-d=true".into()],
+            Self::Unity | Self::Plain => return Vec::new(),
+        };
+        arguments.extend(chosen.and_then(|chosen| self.filter(chosen)));
+        arguments
+    }
+
+    /// The argument for a program that someone looks at, such as in the debugger.
+    pub fn filter(self, chosen: &[&Test]) -> Option<String> {
+        let names: Vec<_> = chosen.iter().map(|test| test.pattern(self)).collect();
+        let filter = match self {
+            Self::GoogleTest => format!("--gtest_filter={}", names.join(":")),
+            Self::Catch2 => names.join(","),
+            Self::Doctest => format!("-tc={}", names.join(",")),
+            Self::Unity | Self::Plain => return None,
+        };
+        // Windows takes at most 32,767 letters. Then all of them run.
+        (filter.len() < 30_000).then_some(filter)
+    }
+}
+
+/// How the names that a program reports come from the one in the code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Single,
+    /// Once for each value.
+    Values,
+    /// Once for each type.
+    Types,
+}
+
+/// A test as it is written in the code.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Test {
+    pub suite: Option<String>,
+    pub name: String,
+    pub kind: Kind,
+    /// Counted from 1.
+    pub line: u32,
+}
+
+impl Test {
+    /// With its suite, as its program says it.
+    pub fn full_name(&self) -> String {
+        match &self.suite {
+            Some(suite) => format!("{suite}.{}", self.name),
+            None => self.name.clone(),
+        }
+    }
+
+    /// Whether a program means this test, or one that it made of it.
+    pub fn is_called(&self, reported: &str) -> bool {
+        let reported = reported.trim();
+        let Some(suite) = &self.suite else {
+            let rest = reported.strip_prefix(self.name.as_str());
+            return match self.kind {
+                Kind::Single => rest == Some(""),
+                // Catch2 writes "name - int" and doctest "name<int>".
+                _ => rest.is_some_and(|rest| rest.starts_with(" - ") || rest.starts_with('<')),
+            };
+        };
+        match self.kind {
+            Kind::Single => reported == self.full_name(),
+            Kind::Values => {
+                let name = self.full_name() + "/";
+                reported.starts_with(&name) || reported.contains(&format!("/{name}"))
+            }
+            Kind::Types => reported.split_once('.').is_some_and(|(place, name)| {
+                let start = format!("{suite}/");
+                name == self.name
+                    && (place.starts_with(&start) || place.contains(&format!("/{start}")))
+            }),
+        }
+    }
+
+    fn pattern(&self, framework: Framework) -> String {
+        let escaped = |special: &[char]| {
+            let mut name = String::new();
+            for letter in self.name.chars() {
+                if special.contains(&letter) {
+                    name.push('\\');
+                }
+                name.push(letter);
+            }
+            name
+        };
+        let suite = self.suite.as_deref().unwrap_or_default();
+        match (framework, self.kind) {
+            (Framework::Catch2, kind) => {
+                let name = escaped(&['\\', '"', ',', '[', ']', '*']);
+                match kind {
+                    Kind::Single => format!("\"{name}\""),
+                    _ => format!("\"{name} - *\""),
+                }
+            }
+            (Framework::Doctest, kind) => {
+                let name = escaped(&['\\', ',']);
+                // It puts spaces before the names of scenarios.
+                let start = if name.starts_with("Scenario") {
+                    "*"
+                } else {
+                    ""
+                };
+                match kind {
+                    Kind::Single => format!("{start}{name}"),
+                    _ => format!("{name}<*"),
+                }
+            }
+            (_, Kind::Single) => self.full_name(),
+            (_, Kind::Values) => format!("*{}/*", self.full_name()),
+            (_, Kind::Types) => format!("*{suite}/*.{}", self.name),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Passed,
+    Failed,
+    Skipped,
+}
+
+/// Something that wasn't as expected.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Failure {
+    /// As the compiler was given it, so it can be a part of a path. Empty if nobody knows.
+    pub file: String,
+    pub line: u32,
+    pub message: String,
+}
+
+/// How a test went.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Report {
+    pub name: String,
+    pub state: State,
+    pub time: Option<Duration>,
+    pub failures: Vec<Failure>,
+    /// What the code itself wrote meanwhile.
+    pub output: String,
+}

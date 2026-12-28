@@ -126,17 +126,18 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 
 ## 0.6 Tests and quality
 
-| Feature                                                                    | From  |
-| -------------------------------------------------------------------------- | ----- |
-| Tests panel: GoogleTest, Catch2, doctest, Boost.Test, CTest, Unity         | W V C |
-| Coverage in the editor                                                     | W V C |
-| Profiler, with flame graph                                                 | W C   |
-| Memory mistakes, races and undefined behavior, shown at the right line     | C     |
-| Clang-Tidy checks with quick fixes                                         | V C   |
-| Extract, inline, move, change a signature, create missing functions        | V C   |
-| Call and type hierarchies, outline, includes of a file                     | W V C |
-| To do panel, code map and visual editor, once they are finished on the web | W C   |
-| Result of macros and `constexpr`, step by step                             | C     |
+| Feature                                                                    | From  | State |
+| -------------------------------------------------------------------------- | ----- | ----- |
+| Tests panel: GoogleTest, Catch2, doctest, Unity and plain test programs    | W V C | done  |
+| Tests of Boost.Test and CTest, and signs beside the code of each test      | V C   |       |
+| Coverage in the editor                                                     | W V C |       |
+| Profiler, with flame graph                                                 | W C   |       |
+| Memory mistakes, races and undefined behavior, shown at the right line     | C     |       |
+| Clang-Tidy checks with quick fixes                                         | V C   |       |
+| Extract, inline, move, change a signature, create missing functions        | V C   |       |
+| Call and type hierarchies, outline, includes of a file                     | W V C |       |
+| To do panel, code map and visual editor, once they are finished on the web | W C   |       |
+| Result of macros and `constexpr`, step by step                             | C     |       |
 
 ## 0.7 Every file and every language
 

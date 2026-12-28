@@ -84,6 +84,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(ToggleSidebar),
                 Some(History),
+                Some(Tests),
                 Some(Libraries),
                 Some(AddLibrary),
                 Some(ToggleTerminal),
@@ -138,6 +139,10 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(BuildAll),
                 Some(ReadCMake),
                 None,
+                Some(RunTests),
+                Some(RunFailedTests),
+                Some(RunTestHere),
+                None,
                 Some(ProgramOptions),
                 Some(ProjectSettings),
             ],
@@ -154,6 +159,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(StepInto),
                 Some(StepOut),
                 Some(RunToCursor),
+                Some(DebugTestHere),
                 None,
                 Some(ToggleBreakpoint),
                 Some(BreakpointOptions),
@@ -501,6 +507,11 @@ impl Workbench {
             | Command::RemoveBreakpoints
             | Command::DebugPanel
             | Command::DebugConsole => self.run_debug_command(command, window, cx),
+            Command::Tests
+            | Command::RunTests
+            | Command::RunFailedTests
+            | Command::RunTestHere
+            | Command::DebugTestHere => self.run_test_command(command, window, cx),
             Command::PullRequests
             | Command::Issues
             | Command::NewPullRequest

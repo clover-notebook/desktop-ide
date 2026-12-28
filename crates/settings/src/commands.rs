@@ -98,6 +98,7 @@ commands! {
     ToggleSidebar "view.sidebar" View "Side panel" ["mod-b", "mod-b", "alt-1"];
     ToggleTerminal "view.terminal" View "Terminal panel" ["ctrl-`", "ctrl-`", "alt-f12"];
     History "view.history" View "History of the file" ["", "", ""];
+    Tests "view.tests" View "Tests" ["", "", ""];
     Libraries "view.libraries" View "Libraries" ["", "", ""];
     AddLibrary "libraries.add-own" View "Add your own library…" ["", "", ""];
     NewTerminal "view.new-terminal" View "New terminal" ["ctrl-shift-`", "ctrl-shift-`", ""];
@@ -134,6 +135,9 @@ commands! {
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
     BuildAll "build.all" Build "Build the whole project" ["", "", ""];
     ReadCMake "build.cmake" Build "Read the project again" ["", "", ""];
+    RunTests "tests.run-all" Build "Run all tests" ["", "", ""];
+    RunFailedTests "tests.run-failed" Build "Run the failed tests again" ["", "", ""];
+    RunTestHere "tests.run-here" Build "Run the test at the cursor" ["", "", "ctrl-shift-f10"];
     ProjectSettings "project.settings" Build "Settings of this project…" ["", "", ""];
     ProgramOptions "build.options" Build "Arguments and options…" ["", "", ""];
 
@@ -145,6 +149,7 @@ commands! {
     StepInto "debug.into" Debug "Step into" ["f11", "f11", "f7"];
     StepOut "debug.out" Debug "Step out" ["shift-f11", "shift-f11", "shift-f8"];
     RunToCursor "debug.to-cursor" Debug "Run to the cursor" ["ctrl-f10", "ctrl-f10", "alt-f9"];
+    DebugTestHere "tests.debug-here" Debug "Debug the test at the cursor" ["", "", ""];
     ToggleBreakpoint "debug.breakpoint" Debug "Breakpoint" ["f9", "f9", "mod-f8"];
     BreakpointOptions "debug.breakpoint-options" Debug "Breakpoint with a condition…" ["shift-f9", "shift-f9", "mod-shift-f8"];
     RemoveBreakpoints "debug.remove-breakpoints" Debug "Remove all breakpoints" ["", "mod-shift-f9", ""];

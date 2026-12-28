@@ -90,8 +90,9 @@ pub fn build(request: &Request) -> io::Result<Outcome> {
         let programs = programs_using(request, request.main);
         // Tests can leave it to their library. But a file that other programs use is
         // no test.
-        let ready = &request.options.ready;
-        if !programs.is_empty() || !ready.iter().any(|library| library.has_main) {
+        let is_test = request.options.ready.iter().any(|library| library.has_main)
+            && !programs.iter().any(|program| uses(program, &main));
+        if !is_test {
             return Ok(Outcome::NoMain { programs });
         }
     }
@@ -262,6 +263,22 @@ fn programs_using(request: &Request, file: &Path) -> Vec<PathBuf> {
         .collect();
     found.sort();
     found.into_iter().map(|(_, path)| path).collect()
+}
+
+/// Whether a program names something that only this file defines.
+fn uses(program: &Path, object: &Object) -> bool {
+    let Ok(text) = fs::read(program) else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&text);
+    let words: HashSet<&str> = text
+        .split(|char: char| !char.is_alphanumeric() && char != '_')
+        .collect();
+    // All names of a symbol, because tests can be in the namespace of the program.
+    object.symbols.defined.iter().any(|symbol| {
+        let names = objects::written_names(symbol);
+        !names.is_empty() && names.iter().all(|name| words.contains(name))
+    })
 }
 
 /// Compiles several files at once. `None` means that the user stopped it.

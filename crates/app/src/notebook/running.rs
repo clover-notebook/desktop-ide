@@ -568,34 +568,12 @@ fn explain(ending: &run::Ending, mode: Mode) -> String {
     if ending.stopped {
         return format!("Stopped.{after}");
     }
-    let ended = Ending {
-        // Windows has codes from 0xC0000000 for crashes.
-        code: ending.code.unwrap_or_default().cast_unsigned(),
-        signal: ending.signal.map(signal_name),
-        stopped: false,
-    };
+    let ended = Ending::of(ending.code, ending.signal);
     if ended.is_success() {
         return format!("The program ended before the end of the cell.{after}");
     }
     let reason = ended.reason().map(|reason| format!(" {reason}"));
     format!("{}.{}{after}", ended.title(), reason.unwrap_or_default())
-}
-
-/// As the terminal calls them.
-fn signal_name(number: i32) -> String {
-    let bus = if cfg!(target_os = "macos") { 10 } else { 7 };
-    let name = match number {
-        4 => "Illegal instruction",
-        5 => "Trace/breakpoint trap",
-        6 => "Aborted",
-        8 => "Floating point exception",
-        9 => "Killed",
-        11 => "Segmentation fault",
-        15 => "Terminated",
-        number if number == bus => "Bus error",
-        number => return number.to_string(),
-    };
-    name.to_owned()
 }
 
 /// Turns the messages of the compiler into ones about the cells. Those about cells

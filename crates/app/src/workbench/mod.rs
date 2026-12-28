@@ -23,6 +23,7 @@ mod problems;
 mod programs;
 mod run;
 mod tabs;
+mod testing;
 mod topics;
 mod tour;
 mod updates;
@@ -69,6 +70,7 @@ use crate::session::Session;
 use crate::settings_view::SettingsView;
 use crate::start_page::{StartEvent, StartPage};
 use crate::terminal_view::TerminalView;
+use crate::tests_panel::TestsPanel;
 use crate::topics::Topics;
 use crate::topics::page::TopicPage;
 use crate::tour::{Spot, mark};
@@ -130,6 +132,7 @@ enum Side {
     GitHub,
     History,
     Debug,
+    Tests,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -164,6 +167,8 @@ pub struct Workbench {
     explorer: Entity<Explorer>,
     search: Entity<SearchPanel>,
     history: Entity<HistoryPanel>,
+    tests: Entity<TestsPanel>,
+    testing: testing::Testing,
     start_page: Entity<StartPage>,
     settings_view: Entity<SettingsView>,
     libraries: Entity<Libraries>,
@@ -217,6 +222,7 @@ impl Workbench {
         let explorer = cx.new(|cx| Explorer::new(git.clone(), cx));
         let search = cx.new(|cx| SearchPanel::new(window, cx));
         let history = cx.new(|_| HistoryPanel::default());
+        let tests = cx.new(|_| TestsPanel::default());
         let start_page = cx.new(StartPage::new);
         let settings_view = cx.new(|cx| SettingsView::new(window, cx));
         let libraries = cx.new(Libraries::new);
@@ -258,7 +264,9 @@ impl Workbench {
             cx.subscribe_in(&explorer, window, Self::on_explorer),
             cx.subscribe_in(&search, window, Self::on_search),
             cx.subscribe_in(&history, window, Self::on_history),
+            cx.subscribe_in(&tests, window, Self::on_tests),
             cx.observe_self(|this, cx| {
+                this.follow_tests(cx);
                 this.follow_history(cx);
                 this.follow_libraries(cx);
                 if let Some(document) = this.active_document() {
@@ -325,6 +333,8 @@ impl Workbench {
             explorer,
             search,
             history,
+            tests,
+            testing: testing::Testing::default(),
             start_page,
             settings_view,
             libraries,
@@ -407,6 +417,7 @@ impl Workbench {
             terminal.read(cx).stop();
         }
         self.runner.stop();
+        self.stop_tests(cx);
         self.builder.update(cx, |builder, _| builder.stop());
         self.debugger.update(cx, |debugger, cx| debugger.stop(cx));
         self.dock_terminals(cx);
@@ -733,6 +744,7 @@ impl Render for Workbench {
             Side::GitHub => self.github_panel.clone().into_any_element(),
             Side::History => self.history.clone().into_any_element(),
             Side::Debug => self.debug_panel.clone().into_any_element(),
+            Side::Tests => self.tests.clone().into_any_element(),
             Side::Files => self.explorer.clone().into_any_element(),
         });
         let middle = row()
@@ -878,6 +890,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::GitPanel => this.side == Some(Side::Git),
         Command::GitHubPanel => this.side == Some(Side::GitHub),
         Command::DebugPanel => this.side == Some(Side::Debug),
+        Command::Tests => this.side == Some(Side::Tests),
         Command::DebugConsole => this.panel == Some(Panel::Console),
         Command::ToggleWrap => settings.editor.wrap,
         Command::ToggleVim => settings.editor.vim,

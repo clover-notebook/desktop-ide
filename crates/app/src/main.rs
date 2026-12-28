@@ -63,6 +63,7 @@ mod sound;
 mod start_page;
 mod table_page;
 mod terminal_view;
+mod tests_panel;
 mod topics;
 mod tour;
 mod tree_page;

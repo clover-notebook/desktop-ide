@@ -65,6 +65,14 @@ The values show beside the code, and under the pointer. The panel has the variab
 
 ![Debugger stopped at a breakpoint](../pictures/debugger.webp)
 
+## Tests
+
+The panel finds the tests in your files, also before anything was built, and runs all of them, one file or a single one. A failed test shows what it expected, what it got and what it printed, and a click leads to the line. The debugger can start with one test. Under **Build** are also the failed tests again and the test at the cursor. If GoogleTest or another library is missing, the app offers to add it.
+
+A program with a name such as `list_test.c` that uses no test library counts too: it passes when it ends with 0.
+
+![Tests, two of which failed](../pictures/tests.webp)
+
 ## Libraries
 
 One button per library. It downloads and builds it, notes it in the project and adds the include. When a program includes one that is missing, Run offers the same button.
@@ -213,4 +221,4 @@ See [chapter 4](4-windows-blocking.md) for what is behind it.
 
 ## Still to draw
 
-Tests panel, search results, performance view, a merge conflict, the first-use setup, and narrow windows.
+Search results, performance view, a merge conflict, the first-use setup, and narrow windows.
