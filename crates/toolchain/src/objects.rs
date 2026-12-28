@@ -36,7 +36,10 @@ pub fn read(path: &Path) -> Option<Symbols> {
         } else {
             name
         };
-        if symbol.is_undefined() {
+        // Linkers join common symbols, such as a mark that the checks of Clang leave.
+        if symbol.is_common() {
+            symbols.shared.insert(name.to_owned());
+        } else if symbol.is_undefined() {
             symbols.needed.insert(name.to_owned());
         } else if symbol.is_weak() || is_shared(&file, &symbol) {
             symbols.shared.insert(name.to_owned());

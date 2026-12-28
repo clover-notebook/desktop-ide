@@ -1,23 +1,50 @@
 //! The window: which files are open, which panels show, and how the parts work
 //! together. The parts themselves know nothing about each other.
 
+mod advice;
 mod apart;
+mod archive;
 mod bars;
+mod bookmarks;
+mod builder;
+mod checks;
 mod code;
 mod commands;
 mod commits;
+mod compare;
+mod coverage;
 mod debug;
+mod export;
 mod files;
+pub mod finding;
 mod git;
 mod github;
+mod hierarchy;
 mod history;
 mod libraries;
+mod links;
+pub mod macros;
+mod moving;
+mod new_code;
+mod new_project;
 mod notebook;
+mod outline;
+mod own_libraries;
+mod page;
 mod problems;
+mod profiler;
 mod programs;
+mod refactoring;
 mod run;
+mod signature;
+mod snippets;
 mod tabs;
+pub mod tasks;
+mod testing;
+mod topics;
+mod tour;
 mod updates;
+mod vim;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -29,11 +56,15 @@ use clover_settings::commands::Command;
 use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
 
+use crate::bookmarks::Bookmarks;
+use crate::builder::Builder;
 use crate::change_marks::ChangeMarks;
 use crate::code::Code;
 use crate::commits::Commits;
 use crate::comparison::Comparison;
+use crate::coverage::Covered;
 use crate::debug_console::DebugConsole;
+use crate::debug_marks;
 use crate::debug_panel::DebugPanel;
 use crate::debugger::Debugger;
 use crate::document::Document;
@@ -42,22 +73,32 @@ use crate::git::Git;
 use crate::git_panel::GitPanel;
 use crate::github::GitHub;
 use crate::github_panel::GitHubPanel;
+use crate::hierarchy::Hierarchy;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
-use crate::libraries::Libraries;
+use crate::libraries::{Libraries, OwnChanged};
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
 use crate::look::{c, look, zoom};
 use crate::notebook::{cell_of, file_of};
+use crate::outline::Outline as OutlinePanel;
+use crate::pages::Shown;
 use crate::palette::{Mode, Palette, PaletteEvent};
 use crate::places;
 use crate::preferences::{Do, Preferences};
+use crate::profiler::Measured;
 use crate::search_panel::{SearchEvent, SearchPanel};
 use crate::session::Session;
 use crate::settings_view::SettingsView;
 use crate::start_page::{StartEvent, StartPage};
 use crate::terminal_view::TerminalView;
+use crate::tests_panel::TestsPanel;
+use crate::topics::Topics;
+use crate::topics::page::TopicPage;
+use crate::tour::{Spot, mark};
+use crate::vim::VimKeys;
 use crate::widgets::{column, row};
+use clover_cells::plan::Which;
 
 pub use commands::system_menus;
 use run::Runner;
@@ -79,13 +120,20 @@ pub enum Tab {
     Commits(Entity<Commits>),
     Settings(Entity<SettingsView>),
     Libraries(Entity<LibraryPage>),
+    Topics(Entity<Topics>),
+    Topic(Entity<TopicPage>),
 }
 
 impl Tab {
     fn document(&self) -> Option<&Entity<Document>> {
         match self {
             Self::Document(document) => Some(document),
-            Self::Comparison(_) | Self::Commits(_) | Self::Settings(_) | Self::Libraries(_) => None,
+            Self::Comparison(_)
+            | Self::Commits(_)
+            | Self::Settings(_)
+            | Self::Libraries(_)
+            | Self::Topics(_)
+            | Self::Topic(_) => None,
         }
     }
 }
@@ -104,8 +152,10 @@ enum Side {
     Search,
     Git,
     GitHub,
+    Outline,
     History,
     Debug,
+    Tests,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -114,8 +164,16 @@ enum Panel {
     Problems,
     /// Where a name is used.
     Uses,
+    /// The lines that someone wants to find again.
+    Bookmarks,
+    /// Who calls it, or what a type or file comes from.
+    Hierarchy,
     /// What the debugger says.
     Console,
+    /// Which lines a program reached.
+    Coverage,
+    /// Where it spent its time.
+    Profiler,
 }
 
 /// Where the cursor was, for going back.
@@ -132,6 +190,10 @@ pub struct Workbench {
     folder: Option<PathBuf>,
     /// Every file of the folder.
     files: Arc<Vec<PathBuf>>,
+    /// How often the files of a folder were looked for.
+    files_asked: u64,
+    /// Which of these answers `files` has, 0 before the first for this folder.
+    files_read: u64,
     panes: Vec<Pane>,
     pane: usize,
     side: Option<Side>,
@@ -139,7 +201,11 @@ pub struct Workbench {
     focus_mode: bool,
     explorer: Entity<Explorer>,
     search: Entity<SearchPanel>,
+    outline: Entity<OutlinePanel>,
+    outlined: outline::Outlined,
     history: Entity<HistoryPanel>,
+    tests: Entity<TestsPanel>,
+    testing: testing::Testing,
     start_page: Entity<StartPage>,
     settings_view: Entity<SettingsView>,
     libraries: Entity<Libraries>,
@@ -147,28 +213,46 @@ pub struct Workbench {
     /// The file that someone worked in last, also while a page is in front.
     last_document: Option<WeakEntity<Document>>,
     palette: Option<(Entity<Palette>, Subscription)>,
+    guided: Option<tour::Guided>,
     terminals: Vec<Entity<TerminalView>>,
     terminal: usize,
     terminal_place: apart::Place,
     /// The main window itself.
     window: AnyWindowHandle,
     runner: Runner,
+    builder: Entity<Builder>,
     code: Entity<Code>,
     hints: Entity<Hints>,
+    vim: Entity<VimKeys>,
     debugger: Entity<Debugger>,
     debug_panel: Entity<DebugPanel>,
     debug_console: Entity<DebugConsole>,
     debugged: Option<debug::Debugged>,
+    covered: Entity<Covered>,
+    recorded: coverage::Recorded,
+    measured: Entity<Measured>,
+    /// What to read once the program in this terminal or notebook has ended.
+    measuring: Option<(EntityId, profiler::Measuring)>,
+    checking: Option<(EntityId, checks::Checking)>,
+    /// The cells that ran last, if that was the last thing that ran.
+    last_task: Option<tasks::Which>,
+    last_cells: Option<(WeakEntity<Document>, Which)>,
+    /// To debug them once more when their program has ended.
+    debugs_again: bool,
     git: Entity<Git>,
     git_panel: Entity<GitPanel>,
     github: Entity<GitHub>,
     github_panel: Entity<GitHubPanel>,
+    /// Pages of pull requests and issues that are open or have words nobody sent.
+    topic_pages: Vec<Entity<TopicPage>>,
     /// Editors that show breakpoints.
     marked: HashSet<EntityId>,
     /// What changed since the last commit, for each open document.
     changes: HashMap<EntityId, Entity<ChangeMarks>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
     uses: Option<code::Uses>,
+    hierarchy: Entity<Hierarchy>,
+    bookmarks: Entity<Bookmarks>,
     closed: Vec<PathBuf>,
     back: Vec<Place>,
     forward: Vec<Place>,
@@ -183,15 +267,18 @@ impl Workbench {
         let git_panel = cx.new(|cx| GitPanel::new(git.clone(), window, cx));
         let explorer = cx.new(|cx| Explorer::new(git.clone(), cx));
         let search = cx.new(|cx| SearchPanel::new(window, cx));
+        let hierarchy = cx.new(|_| Hierarchy::default());
+        let outline = cx.new(|cx| OutlinePanel::new(window, cx));
         let history = cx.new(|_| HistoryPanel::default());
+        let tests = cx.new(|_| TestsPanel::default());
         let start_page = cx.new(StartPage::new);
         let settings_view = cx.new(|cx| SettingsView::new(window, cx));
-        let libraries = cx.new(|_| Libraries::new());
+        let libraries = cx.new(Libraries::new);
         let library_page = cx.new(|cx| LibraryPage::new(libraries.clone(), window, cx));
         let session = Session::load(&Self::session_path());
         let (account, copies) = (session.github.clone(), session.copies.clone());
         let github = cx.new(|cx| GitHub::new(git.clone(), account, copies, cx));
-        let github_panel = cx.new(|cx| GitHubPanel::new(github.clone(), window, cx));
+        let github_panel = cx.new(|cx| GitHubPanel::new(github.clone(), git.clone(), window, cx));
         let debugger = cx.new(|_| {
             Debugger::new(
                 session.breakpoints.clone(),
@@ -199,26 +286,52 @@ impl Workbench {
                 session.stops_at_exceptions,
             )
         });
+        debug_marks::share(&debugger, cx);
+        let bookmarks = cx.new(|_| Bookmarks::new(session.bookmarks.clone()));
         let debug_panel = cx.new(|cx| DebugPanel::new(debugger.clone(), window, cx));
         let debug_console = cx.new(|cx| DebugConsole::new(debugger.clone(), window, cx));
+        let covered = cx.new(|_| Covered::default());
+        crate::coverage::share(&covered, cx);
+        let measured = cx.new(|_| Measured::default());
+        crate::profiler::share(&measured, cx);
+        let builder = cx.new(|_| Builder::new());
         let code = cx.new(|_| Code::new(debugger.clone()));
         let hints = cx.new(|_| Hints::new(code.clone()));
+        let vim = VimKeys::new(cx);
         let subscriptions = vec![
+            macros::listen(cx),
+            snippets::listen(cx),
+            vim::listen(cx),
+            cx.observe(&vim, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&vim, window, Self::on_composed),
             cx.subscribe_in(&debugger, window, Self::on_debugger),
             cx.observe(&debugger, |_, _, cx| cx.notify()),
             cx.subscribe_in(&debug_panel, window, Self::on_debug_panel),
+            cx.subscribe_in(&covered, window, Self::on_covered),
+            cx.observe(&covered, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&measured, window, Self::on_measured),
+            cx.observe(&measured, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git, window, Self::on_git),
             cx.observe(&git, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git_panel, window, Self::on_git_panel),
             cx.subscribe_in(&github, window, Self::on_github),
             cx.subscribe_in(&github_panel, window, Self::on_github_panel),
+            cx.subscribe_in(&builder, window, Self::on_builder),
+            cx.observe(&builder, |_, _, cx| cx.notify()),
             cx.subscribe_in(&code, window, Self::on_code),
             cx.observe(&code, |_, _, cx| cx.notify()),
             cx.subscribe_in(&explorer, window, Self::on_explorer),
             cx.subscribe_in(&search, window, Self::on_search),
             cx.subscribe_in(&history, window, Self::on_history),
+            cx.subscribe_in(&tests, window, Self::on_tests),
+            cx.subscribe_in(&hierarchy, window, Self::on_hierarchy),
+            cx.subscribe_in(&bookmarks, window, Self::on_bookmarks),
+            cx.observe(&bookmarks, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&outline, window, Self::on_outline),
             cx.observe_self(|this, cx| {
+                this.follow_tests(cx);
                 this.follow_history(cx);
+                this.follow_outline(cx);
                 this.follow_libraries(cx);
                 if let Some(document) = this.active_document() {
                     this.last_document = Some(document.downgrade());
@@ -227,6 +340,9 @@ impl Workbench {
             }),
             cx.subscribe_in(&library_page, window, Self::on_library_page),
             cx.observe(&libraries, |_, _, cx| cx.notify()),
+            cx.subscribe(&libraries, |this, _, _: &OwnChanged, cx| {
+                this.set_up_code(cx)
+            }),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
                 for document in this.documents() {
@@ -234,6 +350,7 @@ impl Workbench {
                     let path = document.read(cx).path.clone();
                     this.mark_problems(&path, cx);
                 }
+                this.follow_own_compilers(cx);
                 this.set_up_code(cx);
                 this.follow_all_changes(window, cx);
                 if cx.global::<Preferences>().unsaved.is_some() {
@@ -272,6 +389,8 @@ impl Workbench {
             session,
             folder: None,
             files: Arc::default(),
+            files_asked: 0,
+            files_read: 0,
             panes: vec![Pane::default()],
             pane: 0,
             side: Some(Side::Files),
@@ -279,28 +398,46 @@ impl Workbench {
             focus_mode: false,
             explorer,
             search,
+            outline,
+            hierarchy,
+            bookmarks,
+            outlined: Default::default(),
             history,
+            tests,
+            testing: testing::Testing::default(),
             start_page,
             settings_view,
             libraries,
             library_page,
             last_document: None,
             palette: None,
+            guided: None,
             terminals: Vec::new(),
             terminal: 0,
             terminal_place: apart::Place::default(),
             window: window.window_handle(),
             runner: Runner::default(),
+            builder,
             code,
             hints,
+            vim,
             debugger,
             debug_panel,
             debug_console,
             debugged: None,
+            covered,
+            recorded: coverage::Recorded::default(),
+            measured,
+            measuring: None,
+            checking: None,
+            last_task: None,
+            last_cells: None,
+            debugs_again: false,
             git,
             git_panel,
             github,
             github_panel,
+            topic_pages: Vec::new(),
             marked: HashSet::new(),
             changes: HashMap::new(),
             authors: HashMap::new(),
@@ -356,6 +493,8 @@ impl Workbench {
             terminal.read(cx).stop();
         }
         self.runner.stop();
+        self.stop_tests(cx);
+        self.builder.update(cx, |builder, _| builder.stop());
         self.debugger.update(cx, |debugger, cx| debugger.stop(cx));
         self.dock_terminals(cx);
     }
@@ -380,14 +519,23 @@ impl Workbench {
         let notebook = document
             .as_ref()
             .and_then(|document| document.read(cx).notebook().cloned());
-        if let Some(notebook) = notebook {
+        let page = document.as_ref().and_then(|document| {
+            let document = document.read(cx);
+            let is_alone = document.shown().hides_text();
+            document.page().filter(|_| is_alone).cloned()
+        });
+        if let (Some(notebook), None) = (notebook, &page) {
             return notebook.update(cx, |notebook, cx| notebook.focus(window, cx));
         }
         let editor = document.and_then(|document| document.read(cx).editor().cloned());
         if let Some(Tab::Commits(commits)) = self.active_tab() {
             return window.focus(&commits.focus_handle(cx), cx);
         }
+        if let Some(Tab::Topics(topics)) = self.active_tab() {
+            return window.focus(&topics.focus_handle(cx), cx);
+        }
         match editor {
+            _ if let Some(page) = page => window.focus(&page.focus_handle(cx), cx),
             Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
             None => window.focus(&self.focus, cx),
         }
@@ -424,10 +572,29 @@ impl Workbench {
         let recent = self.session.recent_files.iter();
         let recent: Vec<_> = recent.filter(|path| self.files.contains(path)).collect();
         let others = self.files.iter().filter(|path| !recent.contains(path));
-        let named = recent.iter().copied().chain(others);
-        let named = named.map(|path| (path.clone(), self.short_path(path)));
+        let mut named: Vec<_> = recent.iter().copied().chain(others).cloned().collect();
+        if let Mode::Compare(file) = &mode {
+            // Open files can be from other folders, or not saved yet.
+            let open = self.documents().into_iter();
+            let open = open.map(|document| document.read(cx).path.clone());
+            let elsewhere: Vec<_> = open.filter(|path| !named.contains(path)).collect();
+            named.splice(0..0, elsewhere);
+            named.retain(|path| path != file);
+        }
+        // The last search may have given the keyboard back to a cell a moment ago.
+        let notebook = self
+            .active_document()
+            .and_then(|document| document.read(cx).notebook().cloned());
+        if let Some(notebook) = notebook {
+            notebook.update(cx, |notebook, _| notebook.leave_focus());
+        }
+        let named = named.into_iter().map(|path| {
+            let name = self.short_path(&path);
+            (path, name)
+        });
         let files = Arc::new(named.collect());
-        let palette = cx.new(|cx| Palette::new(mode, files, window, cx));
+        let finder = self.finder(cx);
+        let palette = cx.new(|cx| Palette::new(mode, files, finder, window, cx));
         let events = cx.subscribe_in(&palette, window, |this, _, event, window, cx| {
             // The event may open another search, so this one goes first.
             this.palette = None;
@@ -439,6 +606,19 @@ impl Workbench {
                 PaletteEvent::Open(path) => {
                     this.open_file(path, window, cx);
                 }
+                PaletteEvent::Compare(file, other) => {
+                    this.compare_files(file, other, window, cx);
+                }
+                PaletteEvent::CompareElsewhere(file) => {
+                    this.compare_elsewhere(file.clone(), window, cx);
+                }
+                PaletteEvent::Insert(snippet, is_around) => {
+                    this.use_snippet(snippet, *is_around, window, cx);
+                }
+                PaletteEvent::Task(which, is_change) => {
+                    this.use_task(which, *is_change, window, cx);
+                }
+                PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {
                     if let Some(document) = this.active_document() {
                         this.remember_place(cx);
@@ -449,6 +629,7 @@ impl Workbench {
                 }
             }
         });
+        self.leave_out_of_macro(cx);
         self.palette = Some((palette, events));
         cx.notify();
     }
@@ -468,6 +649,9 @@ impl Workbench {
                 self.open_file(path, window, cx);
                 window.focus(&self.explorer.focus_handle(cx), cx);
             }
+            ExplorerEvent::NewCode(folder) => self.new_code(Some(folder.clone()), window, cx),
+            ExplorerEvent::Compare(path) => self.choose_other(path.clone(), window, cx),
+            ExplorerEvent::Link(path) => self.copy_link(path.clone(), window, cx),
             ExplorerEvent::Moved { from, to } => self.moved(from, to, window, cx),
             ExplorerEvent::Deleted(path) => self.deleted(path, window, cx),
         }
@@ -501,6 +685,9 @@ impl Workbench {
                 self.remember_place(cx);
                 if let Some((notebook, cell)) = cell_of(path) {
                     let document = self.open_file(notebook, window, cx);
+                    if let Some(document) = &document {
+                        document.update(cx, |document, cx| document.show_text(cx));
+                    }
                     let view = document.and_then(|document| document.read(cx).notebook().cloned());
                     if let Some(view) = view {
                         view.update(cx, |view, cx| {
@@ -512,6 +699,7 @@ impl Workbench {
                 if let Some(document) = self.open_file(path, window, cx)
                     && let Some(editor) = document.read(cx).editor().cloned()
                 {
+                    document.update(cx, |document, cx| document.show_text(cx));
                     editor.update(cx, |editor, cx| {
                         let text = editor.text().clone();
                         let start = range.start.min(text.len());
@@ -537,7 +725,6 @@ impl Workbench {
     ) {
         match event {
             StartEvent::NewProgram { cpp } => self.new_program(*cpp, window, cx),
-            StartEvent::Tutorial => self.open_tutorial(window, cx),
             StartEvent::OpenFolder(path) => self.open_folder(path, window, cx),
             StartEvent::OpenFile(path) => {
                 self.open_file(path, window, cx);
@@ -625,6 +812,13 @@ impl Render for Workbench {
         let zoom = zoom(cx);
         let side = self.side.filter(|_| !self.focus_mode);
         let panel = self.panel.filter(|_| !self.focus_mode);
+        // A hidden terminal gets no keys, and then no shortcut works.
+        let is_hidden = panel != Some(Panel::Terminal);
+        let has_focus =
+            |terminal: &Entity<TerminalView>| terminal.focus_handle(cx).is_focused(window);
+        if is_hidden && self.terminals.iter().any(has_focus) {
+            cx.defer_in(window, |this, window, cx| this.focus_editor(window, cx));
+        }
         let side_width = self.session.sidebar_width.unwrap_or(248.) * zoom;
         let panel_height = self.session.panel_height.unwrap_or(240.) * zoom;
 
@@ -649,6 +843,7 @@ impl Render for Workbench {
                         // The code above always keeps some room, also in a small window.
                         .max_h(relative(0.8))
                         .child(self.render_panel(cx))
+                        .children(mark(Spot::LowerPanel, cx))
                         .child(self.render_edge(Edge::Panel, cx)),
                 )
             })
@@ -665,8 +860,10 @@ impl Render for Workbench {
             Side::Search => self.search.clone().into_any_element(),
             Side::Git => self.git_panel.clone().into_any_element(),
             Side::GitHub => self.github_panel.clone().into_any_element(),
+            Side::Outline => self.outline.clone().into_any_element(),
             Side::History => self.history.clone().into_any_element(),
             Side::Debug => self.debug_panel.clone().into_any_element(),
+            Side::Tests => self.tests.clone().into_any_element(),
             Side::Files => self.explorer.clone().into_any_element(),
         });
         let middle = row()
@@ -682,6 +879,7 @@ impl Render for Workbench {
                         .max_w(relative(0.6))
                         .bg(c(look.side))
                         .child(view)
+                        .children(mark(Spot::SidePanel, cx))
                         .child(self.render_edge(Edge::Side, cx)),
                 )
             })
@@ -730,8 +928,14 @@ impl Render for Workbench {
             .when(!self.focus_mode, |window| {
                 window.child(self.render_status_bar(cx))
             })
+            .when(self.focus_mode, |window| {
+                window.children(self.render_vim_line(cx))
+            })
             .child(self.hints.clone())
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
+            .children(self.render_invitation(cx))
+            // Last, because it looks where the other parts are.
+            .children(self.guided.as_ref().map(|guided| guided.view.clone()))
     }
 }
 
@@ -805,9 +1009,18 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::GitPanel => this.side == Some(Side::Git),
         Command::GitHubPanel => this.side == Some(Side::GitHub),
         Command::DebugPanel => this.side == Some(Side::Debug),
+        Command::Outline => this.side == Some(Side::Outline),
+        Command::Tests => this.side == Some(Side::Tests),
+        Command::Coverage => this.panel == Some(Panel::Coverage),
+        Command::Profiler => this.panel == Some(Panel::Profiler),
         Command::DebugConsole => this.panel == Some(Panel::Console),
         Command::ToggleWrap => settings.editor.wrap,
+        Command::ToggleVim => settings.editor.vim,
+        Command::RecordMacro => Workbench::is_recording_macro(cx),
         Command::ToggleMinimap => settings.editor.minimap,
+        Command::ShowPage => this.shows(Shown::Page, cx),
+        Command::ShowBoth => this.shows(Shown::Both, cx),
+        Command::ShowBytes => this.shows(Shown::Bytes, cx),
         Command::FocusMode => this.focus_mode,
         _ => false,
     }

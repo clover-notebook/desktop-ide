@@ -58,6 +58,18 @@ pub fn file_of(path: &Path) -> &Path {
     cell_of(path).map_or(path, |(notebook, _)| notebook)
 }
 
+/// The name of a file, or such as "notes.ccnb, cell 3".
+pub fn place_name(path: &Path) -> String {
+    let name = |path: &Path| {
+        let name = path.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    };
+    match cell_of(path) {
+        Some((notebook, cell)) => format!("{}, cell {}", name(notebook), cell + 1),
+        None => name(path),
+    }
+}
+
 /// The text of a notebook that isn't open after changes of its cells, or `None` when
 /// they stay the same. `new` gets the path and the text of each cell in `cells`.
 pub fn change(

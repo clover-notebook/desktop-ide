@@ -11,11 +11,11 @@ use crate::art::view::ArtView;
 use crate::look::{c, look, u};
 use crate::places;
 use crate::preferences::{Do, shortcut};
+use crate::tour::{Spot, blue, mark};
 use crate::widgets::{column, heading, icon, logo, paragraph, row, text};
 
 pub enum StartEvent {
     NewProgram { cpp: bool },
-    Tutorial,
     OpenFolder(PathBuf),
     OpenFile(PathBuf),
 }
@@ -136,7 +136,7 @@ impl Render for StartPage {
         let look = look(cx).clone();
         let run = shortcut(Command::Run, cx).unwrap_or_default();
         let keys = |command| shortcut(command, cx).unwrap_or_default();
-        let blue = Color(if look.dark { 0x6cb6_ffff } else { 0x0b69_c7ff });
+        let blue = blue(&look);
         let green = look.accent;
         let command = |command: Command| {
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
@@ -155,53 +155,92 @@ impl Render for StartPage {
                 self.card(
                     "tutorial",
                     "graduation-cap",
-                    "Tutorial",
+                    "Source file tutorial",
                     format!("A small program, run it with {run}"),
                     blue,
                     cx,
                 )
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(StartEvent::Tutorial))),
+                .on_click(command(Command::Tutorial)),
             )
-            .child(pair(
+            .child(
                 self.card(
-                    "new-c",
-                    "file-plus-corner",
-                    "C program",
-                    "One file",
+                    "notebook-tutorial",
+                    "graduation-cap",
+                    "Notebook tutorial",
+                    "Notes, code and results on one page",
+                    blue,
+                    cx,
+                )
+                .on_click(command(Command::NotebookTutorial)),
+            )
+            .child(
+                self.card(
+                    "tour",
+                    "map",
+                    "Guided tour",
+                    "Where everything is, in a minute",
                     green,
                     cx,
                 )
-                .on_click(new(false)),
+                .on_click(command(Command::Tour)),
+            )
+            .child(
+                column()
+                    .relative()
+                    .gap(u(9.))
+                    .child(pair(
+                        self.card(
+                            "new-c",
+                            "file-plus-corner",
+                            "C program",
+                            "One file",
+                            green,
+                            cx,
+                        )
+                        .on_click(new(false)),
+                        self.card(
+                            "new-cpp",
+                            "file-plus-corner",
+                            "C++ program",
+                            "One file",
+                            green,
+                            cx,
+                        )
+                        .on_click(new(true)),
+                    ))
+                    .child(pair(
+                        self.card(
+                            "new-c-notebook",
+                            "notebook-text",
+                            "C notebook",
+                            "Code, text, results",
+                            green,
+                            cx,
+                        )
+                        .on_click(command(Command::NewNotebook)),
+                        self.card(
+                            "new-cpp-notebook",
+                            "notebook-text",
+                            "C++ notebook",
+                            "Code, text, results",
+                            green,
+                            cx,
+                        )
+                        .on_click(command(Command::NewCppNotebook)),
+                    ))
+                    .children(mark(Spot::NewFiles, cx)),
+            )
+            .child(
                 self.card(
-                    "new-cpp",
-                    "file-plus-corner",
-                    "C++ program",
-                    "One file",
+                    "new-project",
+                    "folder-plus",
+                    "New project",
+                    "Program, game, app with buttons, library or notebook",
                     green,
                     cx,
                 )
-                .on_click(new(true)),
-            ))
-            .child(pair(
-                self.card(
-                    "new-c-notebook",
-                    "notebook-text",
-                    "C notebook",
-                    "Code, text, results",
-                    green,
-                    cx,
-                )
-                .on_click(command(Command::NewNotebook)),
-                self.card(
-                    "new-cpp-notebook",
-                    "notebook-text",
-                    "C++ notebook",
-                    "Code, text, results",
-                    green,
-                    cx,
-                )
-                .on_click(command(Command::NewCppNotebook)),
-            ))
+                .on_click(command(Command::NewProject)),
+            )
             .child(pair(
                 self.card(
                     "open-folder",

@@ -1,16 +1,23 @@
 //! What Markdown leaves to others: formulas and diagrams. Both become SVG pictures
-//! that need no fonts of the system for formulas and no browser for diagrams.
+//! that need no fonts of the system for formulas and no browser for diagrams. Also the
+//! names of headings, which links use, and the quotes that are notes or warnings.
 //!
 //! A text can be anyone's, so nothing here loads anything, and a drawing that fails
 //! never takes the app with it.
 
+mod alert;
 mod diagram;
+mod drawn;
 mod formula;
+mod headings;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+pub use alert::Alert;
 pub use diagram::draw_diagram;
+pub use drawn::Drawn;
 pub use formula::{Formula, draw_formula, only_formulas};
+pub use headings::{Heading, HeadingNames, find_heading, headings, text_of};
 
 /// The colors of the window, as `0xRRGGBB`.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]

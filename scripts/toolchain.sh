@@ -34,7 +34,7 @@ fi
 from=$unpacked/$name
 rm -rf "$folder"
 mkdir -p "$folder/bin" "$folder/lib/clang"
-programs=(clang clang++ clang-23 clangd ld.lld llvm-ar llvm-symbolizer lldb-dap lldb-server)
+programs=(clang clang++ clang-23 clangd ld.lld llvm-ar llvm-cov llvm-profdata llvm-symbolizer lldb-dap lldb-server)
 libraries=(liblldb libpython3.14 libLLVM-23 libclang-cpp libc++ libunwind libwinpthread-1 libomp libclang_rt.asan_dynamic-x86_64)
 for program in "${programs[@]}"; do mv "$from/bin/$program.exe" "$folder/bin/"; done
 for library in "${libraries[@]}"; do mv "$from/bin/$library.dll" "$folder/bin/"; done

@@ -1,5 +1,6 @@
 //! The list of what the compiler said.
 
+use clover_language::advice::page;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use gpui_kit::{prelude::*, *};
 
@@ -11,7 +12,11 @@ impl Workbench {
     pub(super) fn render_problems(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let problems = self.problems(cx);
-        if problems.is_empty() && self.runner.details.is_empty() {
+        let details = match self.runner.details.is_empty() {
+            true => self.builder.read(cx).details.clone(),
+            false => self.runner.details.clone(),
+        };
+        if problems.is_empty() && details.is_empty() {
             return row()
                 .size_full()
                 .justify_center()
@@ -32,9 +37,9 @@ impl Workbench {
         for (index, problem) in problems.iter().enumerate() {
             list = list.child(self.render_problem(index, problem, cx));
         }
-        if !self.runner.details.is_empty() {
+        if !details.is_empty() {
             list = list.child(
-                paragraph(self.runner.details.clone(), 12., look.muted)
+                paragraph(details, 12., look.muted)
                     .font(look.code_font.clone())
                     .px(u(40.))
                     .py(u(8.)),
@@ -66,6 +71,20 @@ impl Workbench {
                 .flex_1()
                 .min_w_0()
                 .child(paragraph(problem.message.clone(), 13., look.fg));
+        // A rule of Clang-Tidy, and not an option of the compiler.
+        let rule = problem.option.clone();
+        if let Some((rule, page)) = rule.and_then(|rule| Some((rule.clone(), page(&rule)?))) {
+            let words = text(rule, 12., look.accent)
+                .id(("rule", index))
+                .cursor_pointer();
+            let words = words
+                .hover(|style| style.underline())
+                .on_click(move |_, _, cx| {
+                    cx.stop_propagation();
+                    cx.open_url(&page);
+                });
+            lines = lines.child(row().child(words));
+        }
         for note in &problem.notes {
             let place = self.problem_place(&note.file, note.line) + "  ";
             let place = if note.line > 0 { place } else { String::new() };

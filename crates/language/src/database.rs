@@ -2,8 +2,10 @@
 //! `compile_commands.json`, which is kept with the app's own files, so nothing is
 //! added to the project. What clangd learns about the project stays beside it.
 
+use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::language::{self, Language};
@@ -16,16 +18,58 @@ use crate::server::Server;
 
 const FILE_NAME: &str = "compile_commands.json";
 
-/// Whether the list was different before.
+/// Lists are written in the background, where an older one can take longer than a newer
+/// one. If it stayed, a rename would miss the files that it doesn't have.
+#[derive(Default)]
+pub struct Order {
+    given: u64,
+    written: Arc<Mutex<u64>>,
+}
+
+pub struct Turn {
+    number: u64,
+    written: Arc<Mutex<u64>>,
+}
+
+impl Order {
+    /// Take it at the moment when the content of the list is decided.
+    pub fn turn(&mut self) -> Turn {
+        self.given += 1;
+        Turn {
+            number: self.given,
+            written: self.written.clone(),
+        }
+    }
+}
+
+impl Turn {
+    /// Does nothing if a newer list was written before.
+    pub fn write<T: Default>(self, write: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        let mut written = self.written.lock().unwrap_or_else(PoisonError::into_inner);
+        if *written > self.number {
+            return Ok(T::default());
+        }
+        let done = write()?;
+        *written = self.number;
+        Ok(done)
+    }
+}
+
+/// Whether the list was different before. `known` are entries that a build tool made,
+/// which knows its files better than we do.
 pub fn write(
     place: &Path,
     compiler: &Compiler,
     options: &Options,
     folder: &Path,
     files: &[PathBuf],
+    known: &[Value],
 ) -> io::Result<bool> {
-    let entries: Vec<Value> = files
+    let names = known.iter().filter_map(|entry| entry["file"].as_str());
+    let names: HashSet<&Path> = names.map(Path::new).collect();
+    let own = files
         .iter()
+        .filter(|file| !names.contains(file.as_path()))
         .filter_map(|file| {
             let language = language::of_source(file)?;
             Some(json!({
@@ -33,8 +77,8 @@ pub fn write(
                 "arguments": command(compiler, options, language, file),
                 "file": file,
             }))
-        })
-        .collect();
+        });
+    let entries: Vec<Value> = known.iter().cloned().chain(own).collect();
     let text = serde_json::to_string(&entries)?;
     let list = place.join(FILE_NAME);
     if std::fs::read_to_string(&list).is_ok_and(|before| before == text) {
@@ -67,4 +111,32 @@ fn command(compiler: &Compiler, options: &Options, language: Language, file: &Pa
     command.extend(options.compile_flags(compiler, language));
     command.extend(["-c".to_owned(), file.display().to_string()]);
     command
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_list_never_replaces_a_newer_one() {
+        let mut order = Order::default();
+        let mut list = "none";
+        let (first, second, third) = (order.turn(), order.turn(), order.turn());
+        let mut write = |turn: Turn, text| {
+            turn.write(|| {
+                list = text;
+                Ok(true)
+            })
+            .unwrap()
+        };
+        assert!(write(second, "all files"));
+        assert!(!write(first, "only the open ones"));
+        // One that failed doesn't keep others away.
+        assert!(
+            third
+                .write(|| Err::<bool, _>(io::Error::other("full")))
+                .is_err()
+        );
+        assert_eq!(list, "all files");
+    }
 }

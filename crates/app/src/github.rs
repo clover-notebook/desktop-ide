@@ -11,7 +11,8 @@ use clover_git::program::{self, Access, Door};
 use clover_github::keeper::{Keeper, now};
 use clover_github::repositories::{Account, Repository};
 use clover_github::sign_in::{Answer, CLIENT, Code, Keys};
-use clover_github::web::{Problem, Server};
+use clover_github::topics::repository_of;
+use clover_github::web::{Key, Problem, Server};
 use gpui_kit::{prelude::*, *};
 
 use crate::git::Git;
@@ -353,6 +354,32 @@ impl GitHub {
             let _ = this.update(cx, |this, cx| this.save_new_keys(cx));
             answer
         })
+    }
+
+    /// The same for what everybody may see, also without signing in.
+    pub fn look<T: Send + 'static>(
+        &mut self,
+        question: impl FnOnce(&Server, Option<&Key>) -> Result<T, Problem> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<T, Problem>> {
+        let is_in = self.state == State::SignedIn;
+        self.ask(
+            move |keeper| {
+                let key = if is_in { Some(keeper.key()?) } else { None };
+                question(&keeper.server, key.as_ref())
+            },
+            cx,
+        )
+    }
+
+    /// The repository at GitHub that an address belongs to.
+    pub fn repository_at(&self, address: &str) -> Option<String> {
+        repository_of(address, self.keeper.server.site())
+    }
+
+    /// The page of a repository or of something in it.
+    pub fn page_of(&self, path: &str) -> String {
+        format!("{}/{path}", self.keeper.server.site())
     }
 
     /// Reads the list of repositories.

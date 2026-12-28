@@ -65,6 +65,12 @@ impl Workbench {
     }
 
     /// Marks the file in front in the panel. Runs after every change here.
+    pub(super) fn trust(&mut self, root: &Path, cx: &mut Context<Self>) {
+        self.session.trust(root);
+        self.set_up_code(cx);
+        self.save_session(cx);
+    }
+
     pub(super) fn follow_git(&mut self, cx: &mut Context<Self>) {
         let compared = match self.active_tab() {
             Some(Tab::Comparison(comparison)) => {
@@ -423,9 +429,7 @@ impl Workbench {
     ) {
         match event {
             GitPanelEvent::Trust(root) => {
-                self.session.trust(root);
-                self.set_up_code(cx);
-                self.save_session(cx);
+                self.trust(root, cx);
             }
             GitPanelEvent::Create => self.create_repository(window, cx),
             GitPanelEvent::LookAgain => {
@@ -574,7 +578,7 @@ impl Workbench {
         failed(format!("{trouble}: {words}"), window, cx);
     }
 
-    fn create_repository(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn create_repository(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // It is new, so nobody else wrote its settings.
         if let Some(folder) = self.folder.clone() {
             self.session.trust(&folder);
@@ -1007,7 +1011,7 @@ impl Workbench {
         );
     }
 
-    fn new_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn new_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity();
         let place = self.git.read(cx).picture().status.place();
         ask_words(

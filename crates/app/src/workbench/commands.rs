@@ -8,11 +8,13 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::input;
 use gpui_kit::{prelude::*, *};
 
+use super::refactoring::Change;
 use super::run::Goal;
 use super::{Panel, Side, Tab, Workbench};
 use crate::ask::{self, tell};
 use crate::edits;
 use crate::look::{look, u, zoom};
+use crate::pages::Shown;
 use crate::palette::Mode;
 use crate::places;
 use crate::preferences::{Do, change, settings};
@@ -29,17 +31,30 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             Group::File,
             &[
                 Some(NewFile),
+                Some(NewCode),
                 Some(NewNotebook),
                 Some(NewCppNotebook),
                 Some(NewFolder),
+                Some(NewProject),
                 None,
                 Some(OpenFile),
                 Some(OpenFolder),
+                Some(OpenZip),
+                Some(OpenLink),
                 Some(CloseFolder),
                 None,
                 Some(Save),
                 Some(SaveAs),
                 Some(SaveAll),
+                None,
+                Some(CompareFile),
+                Some(CompareClipboard),
+                Some(CompareSaved),
+                None,
+                Some(CopyLink),
+                Some(SaveZip),
+                Some(ExportPage),
+                Some(Print),
                 None,
                 Some(CloseTab),
                 Some(ReopenTab),
@@ -55,6 +70,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Redo),
                 None,
                 Some(Find),
+                Some(FindNext),
+                Some(FindPrevious),
                 Some(FindInFiles),
                 None,
                 Some(Complete),
@@ -63,10 +80,27 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(ShowFixes),
                 Some(Format),
                 None,
+                Some(ExtractFunction),
+                Some(ExtractVariable),
+                Some(InlineVariable),
+                Some(CreateFunction),
+                Some(ChangeParameters),
+                Some(MoveCode),
+                None,
                 Some(ToggleComment),
                 Some(DuplicateLine),
                 Some(MoveLineUp),
                 Some(MoveLineDown),
+                None,
+                Some(InsertSnippet),
+                Some(Surround),
+                Some(NewSnippet),
+                None,
+                Some(RecordMacro),
+                Some(PlayMacro),
+                Some(PlayMacroOften),
+                None,
+                Some(ToggleVim),
             ],
         ),
         menu(
@@ -76,11 +110,24 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(ToggleSidebar),
                 Some(History),
+                Some(Outline),
+                Some(Tests),
                 Some(Libraries),
+                Some(AddLibrary),
                 Some(ToggleTerminal),
                 Some(Problems),
+                Some(Bookmarks),
                 Some(NewTerminal),
                 Some(TerminalWindow),
+                None,
+                Some(Coverage),
+                Some(ClearCoverage),
+                Some(Profiler),
+                Some(ClearProfile),
+                None,
+                Some(ShowPage),
+                Some(ShowBoth),
+                Some(ShowBytes),
                 None,
                 Some(SplitEditor),
                 Some(FocusMode),
@@ -98,11 +145,21 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             &[
                 Some(GoToFile),
                 Some(GoToLine),
+                Some(GoToName),
+                Some(GoToNameInProject),
                 None,
                 Some(GoToDefinition),
                 Some(FindReferences),
+                Some(CallHierarchy),
+                Some(TypeHierarchy),
+                Some(IncludeHierarchy),
                 Some(SwitchHeader),
                 Some(NextProblem),
+                None,
+                Some(ToggleBookmark),
+                Some(NoteBookmark),
+                Some(NextBookmark),
+                Some(PreviousBookmark),
                 None,
                 Some(Back),
                 Some(Forward),
@@ -116,13 +173,30 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
             &[
                 Some(Run),
                 Some(RunChecked),
+                Some(RunRaces),
+                Some(RunCovered),
+                Some(RunProfiled),
                 Some(RunBoxed),
                 Some(Stop),
                 None,
                 Some(BuildOnly),
                 Some(CleanBuild),
                 None,
+                Some(BuildAll),
+                Some(CheckProject),
+                Some(ReadCMake),
+                None,
+                Some(RunTask),
+                Some(RepeatTask),
+                Some(ChangeTask),
+                None,
+                Some(RunTests),
+                Some(RunTestsCovered),
+                Some(RunFailedTests),
+                Some(RunTestHere),
+                None,
                 Some(ProgramOptions),
+                Some(ProjectSettings),
             ],
         ),
         menu(
@@ -137,6 +211,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(StepInto),
                 Some(StepOut),
                 Some(RunToCursor),
+                Some(DebugTestHere),
                 None,
                 Some(ToggleBreakpoint),
                 Some(BreakpointOptions),
@@ -173,6 +248,11 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(UndoFile),
                 Some(PutAside),
                 None,
+                Some(PullRequests),
+                Some(Issues),
+                Some(NewPullRequest),
+                Some(NewIssue),
+                Some(CopyPage),
                 Some(Publish),
             ],
         ),
@@ -182,6 +262,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(RunCell),
                 Some(RunCellAndNext),
                 Some(RunThrough),
+                Some(DebugCell),
                 None,
                 Some(AddCodeCell),
                 Some(AddMarkdownCell),
@@ -195,12 +276,16 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(ClearOutputs),
                 Some(RestartNotebook),
+                None,
+                Some(SaveAsSource),
             ],
         ),
         menu(
             Group::Help,
             &[
                 Some(Tutorial),
+                Some(NotebookTutorial),
+                Some(Tour),
                 Some(Setup),
                 Some(Shortcuts),
                 None,
@@ -240,8 +325,12 @@ impl Workbench {
             crate::ask::come_forward(window, cx);
             return;
         }
+        self.leave_tour_for(command, window, cx);
         if self.run_apart(command, window, cx) {
             cx.notify();
+            return;
+        }
+        if self.leave_page_for(command, window, cx) {
             return;
         }
         match command {
@@ -251,8 +340,25 @@ impl Workbench {
                     .update(cx, |explorer, cx| explorer.new_file(window, cx));
             }
             Command::NewFile => self.new_program(false, window, cx),
+            Command::NewCode => self.new_code(None, window, cx),
             Command::NewNotebook => self.new_untitled("ccnb", "", window, cx),
             Command::NewCppNotebook => self.new_untitled("cppcnb", "", window, cx),
+            Command::CompareFile | Command::CompareClipboard | Command::CompareSaved => {
+                self.run_compare_command(command, window, cx);
+            }
+            Command::InsertSnippet | Command::Surround | Command::NewSnippet => {
+                self.run_snippet_command(command, window, cx);
+            }
+            Command::RunTask | Command::RepeatTask | Command::ChangeTask => {
+                self.run_task_command(command, window, cx);
+            }
+            Command::RecordMacro | Command::PlayMacro | Command::PlayMacroOften => {
+                self.run_macro_command(command, window, cx);
+            }
+            Command::OpenLink => self.ask_link(window, cx),
+            Command::CopyLink | Command::CopyPage => self.run_link_command(command, window, cx),
+            Command::OpenZip | Command::SaveZip => self.run_zip_command(command, window, cx),
+            Command::NewProject => self.new_project(window, cx),
             Command::NewFolder if self.folder.is_some() => {
                 self.show_side(Side::Files, cx);
                 self.explorer
@@ -290,7 +396,9 @@ impl Workbench {
                 self.explorer
                     .update(cx, |explorer, cx| explorer.rename_selected(window, cx));
             }
+            Command::Tour => self.start_tour(window, cx),
             Command::Tutorial => self.open_tutorial(window, cx),
+            Command::NotebookTutorial => self.open_notebook_tutorial(window, cx),
             Command::Setup => {
                 let language = self
                     .active_document()
@@ -327,6 +435,8 @@ impl Workbench {
                     });
                 }
             }
+            Command::FindNext => self.find_again(true, window, cx),
+            Command::FindPrevious => self.find_again(false, window, cx),
             Command::FindInFiles => {
                 let chosen = self.selected_text(cx);
                 self.show_side(Side::Search, cx);
@@ -335,10 +445,7 @@ impl Workbench {
             }
             Command::ToggleComment => {
                 if let Some(document) = self.active_document() {
-                    let sign = match document.read(cx).language {
-                        "cmake" | "make" | "bash" | "python" | "yaml" | "toml" => "#",
-                        _ => "//",
-                    };
+                    let sign = document.read(cx).comment_sign();
                     self.edit(window, cx, |text, at| {
                         Some(edits::toggle_comment(text, at, sign))
                     });
@@ -356,6 +463,8 @@ impl Workbench {
 
             Command::Palette => self.open_palette(Mode::Everything, window, cx),
             Command::GoToFile => self.open_palette(Mode::Files, window, cx),
+            Command::GoToName => self.open_palette(Mode::Names, window, cx),
+            Command::GoToNameInProject => self.open_palette(Mode::ProjectNames, window, cx),
             Command::GoToLine => self.open_palette(Mode::Line, window, cx),
             Command::ChooseTheme => self.open_palette(Mode::Themes, window, cx),
             Command::ToggleSidebar => {
@@ -380,16 +489,50 @@ impl Workbench {
                 self.focus_editor(window, cx);
             }
             Command::Problems => self.show_panel(Panel::Problems, cx),
+            Command::Coverage if self.panel == Some(Panel::Coverage) => {
+                self.panel = None;
+                self.focus_editor(window, cx);
+            }
+            Command::Coverage => self.show_panel(Panel::Coverage, cx),
+            Command::ClearCoverage => {
+                self.forget_coverage(cx);
+                if self.panel == Some(Panel::Coverage) {
+                    self.panel = None;
+                    self.focus_editor(window, cx);
+                }
+            }
+            Command::Profiler if self.panel == Some(Panel::Profiler) => {
+                self.panel = None;
+                self.focus_editor(window, cx);
+            }
+            Command::Profiler => self.show_panel(Panel::Profiler, cx),
+            Command::ClearProfile => {
+                self.forget_profile(cx);
+                if self.panel == Some(Panel::Profiler) {
+                    self.panel = None;
+                    self.focus_editor(window, cx);
+                }
+            }
+            Command::Outline if self.side == Some(Side::Outline) => {
+                self.side = None;
+                self.focus_editor(window, cx);
+            }
+            Command::Outline => self.show_side(Side::Outline, cx),
             Command::History if self.side == Some(Side::History) => {
                 self.side = None;
                 self.focus_editor(window, cx);
             }
             Command::History => self.show_side(Side::History, cx),
             Command::Libraries => self.open_libraries(None, window, cx),
+            Command::AddLibrary => self.ask_for_own_library(window, cx),
             Command::NewTerminal => self.new_terminal(window, cx),
             Command::TerminalWindow => self.move_terminals(window, cx),
+            Command::ShowPage => self.toggle_page(Shown::Page, window, cx),
+            Command::ShowBoth => self.toggle_page(Shown::Both, window, cx),
+            Command::ShowBytes => self.toggle_bytes(window, cx),
             Command::SplitEditor => self.split(window, cx),
             Command::ToggleWrap => change(cx, |values| values.editor.wrap ^= true),
+            Command::ToggleVim => change(cx, |values| values.editor.vim ^= true),
             Command::ToggleMinimap => change(cx, |values| values.editor.minimap ^= true),
             Command::ZoomIn | Command::ZoomOut | Command::ZoomReset => {
                 let steps = match command {
@@ -440,15 +583,27 @@ impl Workbench {
                     self.activate(self.pane, (pane.active + step) % count, window, cx);
                 }
             }
-            Command::NextProblem => self.next_problem(window, cx),
+            Command::Bookmarks
+            | Command::ToggleBookmark
+            | Command::NoteBookmark
+            | Command::NextBookmark
+            | Command::PreviousBookmark => self.run_bookmark_command(command, window, cx),
+            Command::NextProblem => self.next_problem(false, window, cx),
 
             Command::Run => self.run(Goal::Run, window, cx),
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
+            Command::RunRaces => self.run(Goal::RunRaces, window, cx),
+            Command::RunCovered => self.run(Goal::RunCovered, window, cx),
+            Command::RunProfiled => self.run(Goal::RunProfiled, window, cx),
             Command::RunBoxed => self.run(Goal::RunBoxed, window, cx),
             Command::BuildOnly => self.run(Goal::Build, window, cx),
             Command::Stop => self.stop(cx),
             Command::CleanBuild => self.clean_build(window, cx),
+            Command::BuildAll => self.build_all(window, cx),
+            Command::CheckProject => self.check_project(window, cx),
+            Command::ReadCMake => self.read_project(window, cx),
             Command::ProgramOptions => self.program_options(window, cx),
+            Command::ProjectSettings => self.project_settings(window, cx),
             Command::Debug
             | Command::Continue
             | Command::PauseProgram
@@ -462,6 +617,16 @@ impl Workbench {
             | Command::RemoveBreakpoints
             | Command::DebugPanel
             | Command::DebugConsole => self.run_debug_command(command, window, cx),
+            Command::Tests
+            | Command::RunTests
+            | Command::RunTestsCovered
+            | Command::RunFailedTests
+            | Command::RunTestHere
+            | Command::DebugTestHere => self.run_test_command(command, window, cx),
+            Command::PullRequests
+            | Command::Issues
+            | Command::NewPullRequest
+            | Command::NewIssue => self.run_topic_command(command, window, cx),
             Command::GitHubPanel | Command::Publish => self.run_github_command(command, window, cx),
             Command::GitPanel
             | Command::Commit
@@ -484,6 +649,7 @@ impl Workbench {
             Command::RunCell
             | Command::RunCellAndNext
             | Command::RunThrough
+            | Command::DebugCell
             | Command::AddCodeCell
             | Command::AddMarkdownCell
             | Command::DuplicateCell
@@ -493,6 +659,9 @@ impl Workbench {
             | Command::RestoreCell
             | Command::ClearOutputs
             | Command::RestartNotebook => self.run_notebook_command(command, window, cx),
+            Command::ExportPage | Command::Print | Command::SaveAsSource => {
+                self.run_export_command(command, window, cx);
+            }
             Command::LookForUpdates => self.look_now(window, cx),
             Command::Licenses => match places::licenses() {
                 Some(page) => cx.open_with_system(&page),
@@ -512,8 +681,17 @@ impl Workbench {
                 window.dispatch_action(Box::new(input::ToggleCodeActions), cx);
             }
             Command::Rename => self.rename(window, cx),
+            Command::ExtractFunction => self.refactor(Change::Function, window, cx),
+            Command::ExtractVariable => self.refactor(Change::Variable, window, cx),
+            Command::InlineVariable => self.refactor(Change::Inline, window, cx),
+            Command::ChangeParameters => self.change_parameters(window, cx),
+            Command::MoveCode => self.move_code(window, cx),
+            Command::CreateFunction => self.refactor(Change::Create, window, cx),
             Command::GoToDefinition => self.go_to_definition(window, cx),
             Command::FindReferences => self.find_uses(window, cx),
+            Command::CallHierarchy => self.show_calls(window, cx),
+            Command::TypeHierarchy => self.show_types(window, cx),
+            Command::IncludeHierarchy => self.show_includes(window, cx),
             Command::ShowParameters => {
                 self.focus_editor(window, cx);
                 if let Some(document) = self.active_document() {
@@ -538,7 +716,12 @@ impl Workbench {
     }
 
     /// Undo and the like belong to the field with the keyboard, or to the file.
-    fn pass_to_editor(&self, action: Box<dyn Action>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn pass_to_editor(
+        &self,
+        action: Box<dyn Action>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !window.has_focused_input(cx) {
             self.focus_editor(window, cx);
         }
@@ -556,7 +739,12 @@ impl Workbench {
         Some(text).filter(|text| !text.is_empty() && !text.contains('\n'))
     }
 
-    fn open_settings(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_settings(
+        &mut self,
+        page: Page,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.settings_view
             .update(cx, |view, cx| view.show(page, cx));
         for (pane, tabs) in self.panes.iter().enumerate() {
@@ -588,7 +776,7 @@ impl Workbench {
                 }
                 Ok(Ok(Some(paths))) => {
                     for path in paths {
-                        this.open_file(&path, window, cx);
+                        this.open_path(&path, window, cx);
                     }
                 }
                 Ok(Err(error)) => {

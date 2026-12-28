@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use clover_git::program;
+use clover_github::links::Place;
 use clover_github::repositories::{Repository, Wish};
 use clover_settings::commands::Command;
 use gpui_kit::{prelude::*, *};
@@ -11,7 +12,7 @@ use super::{Side, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::github::{GitHub, GitHubEvent, State};
 use crate::github_panel::{GitHubPanel, GitHubPanelEvent};
-use crate::{places, repository_form};
+use crate::repository_form::{self, Question};
 
 impl Workbench {
     pub(super) fn on_github(
@@ -51,8 +52,12 @@ impl Workbench {
                     failed(words, window, cx);
                 }
             }
-            GitHubPanelEvent::Get(repository) => self.get_repository(repository, window, cx),
-            GitHubPanelEvent::Find(name) => self.find_repository(name.clone(), window, cx),
+            GitHubPanelEvent::Get(repository) => {
+                self.get_repository(repository, Place::default(), window, cx);
+            }
+            GitHubPanelEvent::Find(name) => {
+                self.find_repository(name.clone(), Place::default(), window, cx);
+            }
             GitHubPanelEvent::Forget(name) => self.github.update(cx, |github, cx| {
                 github.copies.remove(name);
                 cx.emit(GitHubEvent::Changed);
@@ -83,21 +88,28 @@ impl Workbench {
     }
 
     /// Asks where the copy should be, downloads it and opens it.
-    fn get_repository(
+    pub(super) fn get_repository(
         &mut self,
         repository: &Repository,
+        place: Place,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let usual = || places::home().join("Clover Notebook");
-        let parent = self.session.copies_folder.clone().unwrap_or_else(usual);
+        let parent = self.projects_folder();
         let (this, repository) = (cx.entity(), repository.clone());
+        let full_name = &repository.name;
+        let question = Question {
+            title: format!("Download {full_name}"),
+            name: full_name.rsplit('/').next().unwrap_or(full_name).to_owned(),
+            detail: None,
+            act: "Download",
+        };
         repository_form::place(
-            &repository.name.clone(),
+            question,
             &parent,
             move |folder, window, cx| {
                 this.update(cx, |this, cx| {
-                    this.download(&repository, folder, window, cx);
+                    this.download(&repository, folder, place.clone(), window, cx);
                 });
             },
             window,
@@ -109,22 +121,23 @@ impl Workbench {
         &mut self,
         repository: &Repository,
         folder: PathBuf,
+        place: Place,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.session.copies_folder = folder.parent().map(PathBuf::from);
         self.show_side(Side::GitHub, cx);
-        let place = folder.clone();
+        let target = folder.clone();
         let work = self
             .github
-            .update(cx, |github, cx| github.download(repository, place, cx));
+            .update(cx, |github, cx| github.download(repository, target, cx));
         cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
                 Ok(()) => {
                     this.github_panel
                         .update(cx, |panel, cx| panel.show_all(window, cx));
-                    this.open_folder(&folder, window, cx);
+                    this.open_copy(folder, true, place, window, cx);
                 }
                 Err(program::Problem::Stopped) => tell("The download was stopped.", window, cx),
                 Err(problem) => {
@@ -136,7 +149,13 @@ impl Workbench {
         .detach();
     }
 
-    fn find_repository(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn find_repository(
+        &mut self,
+        name: String,
+        place: Place,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let is_in = self.is_signed_in(cx);
         let work = self.github.update(cx, |github, cx| {
             github.ask(
@@ -150,7 +169,7 @@ impl Workbench {
         cx.spawn_in(window, async move |this, cx| {
             let found = work.await;
             let _ = this.update_in(cx, |this, window, cx| match found {
-                Ok(repository) => this.get_repository(&repository, window, cx),
+                Ok(repository) => this.get_repository(&repository, place, window, cx),
                 Err(problem) => failed(problem.to_string(), window, cx),
             });
         })
@@ -202,7 +221,7 @@ impl Workbench {
                     this.make_repository(
                         wish,
                         |this, repository, window, cx| {
-                            this.get_repository(&repository, window, cx);
+                            this.get_repository(&repository, Place::default(), window, cx);
                         },
                         window,
                         cx,

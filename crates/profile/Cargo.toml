@@ -1,0 +1,19 @@
+[package]
+name = "clover-profile"
+description = "Finds out where a program spends its time"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+addr2line = "0.27.1"
+clover-toolchain.workspace = true
+object.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

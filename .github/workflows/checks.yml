@@ -44,7 +44,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Get what the window needs
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev clangd lldb
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev mesa-vulkan-drivers clangd lldb
       - name: Get the compiler that the app includes
         if: runner.os == 'Windows'
         shell: bash
@@ -63,5 +63,11 @@ jobs:
             ./scripts/safe-box.sh target/debug/clover-box safe-box
           fi
           echo "CLOVER_SAFE_BOX=$folder" >> "$GITHUB_ENV"
+      - name: Get Meson, for the tests of its projects
+        run: |
+          pipx install meson==1.13.1
+          pipx install ninja==1.13.2
       - run: cargo clippy --workspace --all-targets --locked
       - run: cargo test --workspace --locked --no-fail-fast
+      # CMake and Ninja from the internet, which the app offers to download.
+      - run: cargo test --locked -p clover-cmake --lib -- --ignored

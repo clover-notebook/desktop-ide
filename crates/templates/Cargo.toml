@@ -1,0 +1,23 @@
+[package]
+name = "clover-templates"
+description = "The files that a new project starts with"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clover-cells.workspace = true
+clover-libraries.workspace = true
+clover-project.workspace = true
+clover-toolchain.workspace = true
+clover-workspace.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+clover-cmake.workspace = true
+tempfile.workspace = true

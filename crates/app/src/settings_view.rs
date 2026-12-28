@@ -15,22 +15,26 @@ use gpui_kit::component::setting::{
 use gpui_kit::{prelude::*, *};
 
 use crate::color_settings::ColorSettings;
+use crate::compiler_settings::CompilerSettings;
 use crate::fonts::{self, CODE_FONTS};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{self, change, settings};
+use crate::snippet_settings::SnippetSettings;
 use crate::widgets::{column, heading, quiet_button, row, text};
 
 /// The pages, in the order of the list.
 #[derive(Clone, Copy)]
 pub enum Page {
     Appearance,
-    Shortcuts = 5,
+    Building = 4,
+    Shortcuts = 6,
 }
 
 pub struct SettingsView {
     state: Entity<SettingsState>,
     colors: Entity<ColorSettings>,
-    pub compilers: Vec<Compiler>,
+    compilers: Entity<CompilerSettings>,
+    snippets: Entity<SnippetSettings>,
 }
 
 fn switch(
@@ -205,8 +209,8 @@ fn appearance(colors: Entity<ColorSettings>) -> SettingPage {
             |values, zoom| values.appearance.zoom = zoom,
         ))
         .item(switch(
-            "Glass look",
-            "Menus let a little of what is behind them through.",
+            "Liquid glass",
+            "Menus and other floating windows bend and soften what is behind them.",
             |values| values.appearance.liquid_glass,
             |values, on| values.appearance.liquid_glass = on,
         ))
@@ -413,8 +417,34 @@ fn editor() -> SettingPage {
             "Before you build. When this is off, they appear after a build.",
             |values| values.editor.live_problems,
             |values, on| values.editor.live_problems = on,
+        ))
+        .item(switch(
+            "Give advice",
+            "What could be better in code without mistakes, by Clang-Tidy. A project chooses more or less of it in its settings.",
+            |values| values.editor.advice,
+            |values, on| values.editor.advice = on,
         ));
-    SettingPage::new("Editor").groups([font, text, indentation, help, around])
+    let vim = SettingGroup::new()
+        .title("Vim")
+        .item(switch(
+            "Vim keys",
+            "Modes, motions, registers, macros and the line after a colon, in files and in the cells of notebooks.",
+            |values| values.editor.vim,
+            |values, on| values.editor.vim = on,
+        ))
+        .item(switch(
+            "Ctrl keys of Vim",
+            "Ctrl D, U, F, B, O, R, V, W and a few more do what they do in Vim. When this is off, they belong to the app.",
+            |values| values.editor.vim_ctrl,
+            |values, on| values.editor.vim_ctrl = on,
+        ))
+        .item(switch(
+            "Share the clipboard",
+            "What y and d take is also for other programs, and p takes what they copied. Without this, use the register +.",
+            |values| values.editor.vim_clipboard,
+            |values, on| values.editor.vim_clipboard = on,
+        ));
+    SettingPage::new("Editor").groups([font, text, indentation, help, around, vim])
 }
 
 fn files() -> SettingPage {
@@ -466,26 +496,13 @@ fn files() -> SettingPage {
     SettingPage::new("Files").groups([saving, start])
 }
 
-fn build(compilers: &[Compiler]) -> SettingPage {
-    let mut options: Vec<(SharedString, SharedString)> = vec![(
-        "".into(),
-        match compilers.first() {
-            Some(best) => format!("The best one: {}", best.name()).into(),
-            None => "The best one".into(),
-        },
-    )];
-    options.extend(compilers.iter().map(|compiler| {
-        let path = compiler.c.to_string_lossy().into_owned();
-        (path.into(), compiler.name().into())
-    }));
-    let compiler = SettingField::scrollable_dropdown(
-        options,
-        |cx| settings(cx).build.compiler.clone().into(),
-        |path: SharedString, cx| change(cx, |values| values.build.compiler = path.to_string()),
+fn build(compilers: Entity<CompilerSettings>) -> SettingPage {
+    let compiler = SettingGroup::new().title("Compiler").item(
+        SettingItem::render(move |_, _, _| compilers.clone())
+            .keywords(["compiler", "gcc", "clang"]),
     );
     let language = SettingGroup::new()
         .title("Language")
-        .item(item("Compiler", "", compiler.default_value("")))
         .item(choice(
             "Standard of C",
             "",
@@ -541,7 +558,18 @@ fn build(compilers: &[Compiler]) -> SettingPage {
         .item(list("Other compiler options", "", |values| {
             &mut values.build.options.extra
         }));
-    SettingPage::new("Building").groups([language, programs, more])
+    SettingPage::new("Building").groups([compiler, language, programs, more])
+}
+
+fn snippets(own: Entity<SnippetSettings>) -> SettingPage {
+    let list = SettingGroup::new().title("Your snippets").item(
+        SettingItem::render(move |_, _, _| own.clone()).keywords([
+            "snippet",
+            "template",
+            "abbreviation",
+        ]),
+    );
+    SettingPage::new("Snippets").group(list)
 }
 
 fn terminal() -> SettingPage {
@@ -632,8 +660,16 @@ impl SettingsView {
         Self {
             state: cx.new(|cx| SettingsState::new(window, cx)),
             colors: cx.new(|cx| ColorSettings::new(window, cx)),
-            compilers: Vec::new(),
+            compilers: cx.new(|cx| CompilerSettings::new(window, cx)),
+            snippets: cx.new(SnippetSettings::new),
         }
+    }
+
+    pub fn set_compilers(&mut self, found: Vec<Compiler>, cx: &mut Context<Self>) {
+        self.compilers.update(cx, |list, cx| {
+            list.found = found;
+            cx.notify();
+        });
     }
 
     pub fn show(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -670,8 +706,9 @@ impl Render for SettingsView {
                     .pages([
                         appearance(self.colors.clone()),
                         editor(),
+                        snippets(self.snippets.clone()),
                         files(),
-                        build(&self.compilers),
+                        build(self.compilers.clone()),
                         terminal(),
                         shortcuts(),
                     ]),

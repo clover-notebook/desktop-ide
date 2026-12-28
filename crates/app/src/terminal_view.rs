@@ -4,6 +4,7 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use clover_run::blocked::StartError;
+use clover_run::ending::Ending;
 use clover_run::keys::Modifiers as Pressed;
 use clover_run::screen::{self, CursorKind, Screen, Style};
 use clover_run::terminal::{Command, Event, Size as Cells, Terminal};
@@ -26,10 +27,14 @@ pub struct Note {
     pub good: bool,
     pub title: String,
     pub detail: Option<String>,
+    /// The list of problems has more about it.
+    pub has_problems: bool,
 }
 
 pub enum TerminalEvent {
     Ended,
+    /// Someone wants to see the problems.
+    Problems,
 }
 
 impl EventEmitter<TerminalEvent> for TerminalView {}
@@ -42,6 +47,8 @@ pub struct TerminalView {
     terminal: Option<Terminal>,
     focus: FocusHandle,
     started: Instant,
+    /// Who wants to know how it ends.
+    waiting: Option<async_channel::Sender<Ending>>,
     /// The size of one character, and where the first one is.
     cell: Size<Pixels>,
     origin: Point<Pixels>,
@@ -63,6 +70,7 @@ impl TerminalView {
             terminal: None,
             focus: cx.focus_handle(),
             started: Instant::now(),
+            waiting: None,
             cell: size(px(8.), px(18.)),
             origin: Point::default(),
             cells: Cells::default(),
@@ -81,6 +89,7 @@ impl TerminalView {
         })?;
         self.terminal = Some(terminal);
         self.note = None;
+        self.waiting = None;
         self.started = Instant::now();
         cx.spawn(async move |this, cx| {
             while let Ok(event) = receiver.recv().await {
@@ -103,6 +112,34 @@ impl TerminalView {
         Ok(())
     }
 
+    /// Everything that the program wrote, also what is scrolled away.
+    pub fn all_text(&self) -> String {
+        let terminal = self.terminal.as_ref();
+        terminal.map(Terminal::all_text).unwrap_or_default()
+    }
+
+    /// Says why the program ended, now that this is known better.
+    pub fn explain(&mut self, words: Option<String>, cx: &mut Context<Self>) {
+        // It may run again already.
+        if self.is_running() {
+            return;
+        }
+        if let Some(note) = &mut self.note {
+            match words {
+                Some(words) => {
+                    note.good = false;
+                    note.detail = Some(words);
+                    note.has_problems = true;
+                }
+                None if note.good => {
+                    note.detail = Some("The checks found no mistake.".to_owned());
+                }
+                None => {}
+            }
+        }
+        cx.notify();
+    }
+
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
             Event::Title(title) if !self.is_program && !title.trim().is_empty() => {
@@ -110,11 +147,15 @@ impl TerminalView {
             }
             Event::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             Event::Ended(ending) => {
+                if let Some(waiting) = self.waiting.take() {
+                    let _ = waiting.try_send(ending.clone());
+                }
                 let took = took(self.started.elapsed());
                 self.note = Some(Note {
                     good: ending.is_success() || ending.stopped,
                     title: format!("{} after {took}", ending.title()),
                     detail: ending.reason().map(str::to_owned),
+                    has_problems: false,
                 });
                 cx.emit(TerminalEvent::Ended);
             }
@@ -124,6 +165,14 @@ impl TerminalView {
 
     pub fn is_running(&self) -> bool {
         self.terminal.as_ref().is_some_and(Terminal::is_running)
+    }
+
+    /// Gets how the program ends. Closes without an answer if another one takes its
+    /// place before.
+    pub fn wait(&mut self) -> async_channel::Receiver<Ending> {
+        let (sender, receiver) = async_channel::bounded(1);
+        self.waiting = Some(sender);
+        receiver
     }
 
     pub fn stop(&self) {
@@ -413,8 +462,8 @@ impl TerminalView {
         window.paint_quad(fill(bar, c(look.hint).opacity(0.4)).corner_radii(px(3.)));
     }
 
-    fn render_note(&self, note: &Note, cx: &App) -> Div {
-        let look = look(cx);
+    fn render_note(&self, note: &Note, cx: &mut Context<Self>) -> Div {
+        let look = look(cx).clone();
         let color = if note.good { look.accent } else { look.bad };
         let sign = if note.good {
             "circle-check"
@@ -441,6 +490,17 @@ impl TerminalView {
                             .map(|detail| paragraph(detail, 12.5, look.soft)),
                     ),
             )
+            .when(note.has_problems, |line| {
+                line.child(
+                    text("Show the problem", 12.5, look.accent)
+                        .id("problem")
+                        .role(Role::Button)
+                        .flex_none()
+                        .cursor_pointer()
+                        .hover(|style| style.underline())
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(TerminalEvent::Problems))),
+                )
+            })
     }
 }
 
@@ -621,7 +681,13 @@ impl Render for TerminalView {
         );
         column()
             .id("terminal")
-            .key_context("Terminal")
+            // Nothing reads the keys anymore once the program has ended, so all shortcuts
+            // belong to the window again.
+            .key_context(if self.is_running() {
+                "Terminal"
+            } else {
+                "Ended"
+            })
             .role(Role::Terminal)
             .aria_label(self.title.clone())
             .track_focus(&self.focus)

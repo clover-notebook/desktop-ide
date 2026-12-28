@@ -23,6 +23,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, ask_words, failed, tell};
+use crate::code::build_files::Question;
 use crate::code::{Asked, Code, CodeEvent, Setup, Status, ask_definition, definitions};
 use crate::document::{Document, language_name, replace_text, tabs};
 use crate::look::{c, look, u};
@@ -75,13 +76,17 @@ impl Workbench {
         };
         // All of this computer, because files outside of the project can use every one.
         options.ready = self.libraries.read(cx).ready(&compiler);
+        self.follow_builder(&compiler, cx);
         let setup = Setup {
             compiler,
             options,
             folder,
             trusted: is_trusted,
+            advice: settings(cx).editor.advice,
+            commands: self.known_commands(cx),
         };
-        let files = self.files.clone();
+        let is_listed = self.folder.is_none() || self.files_read > 0;
+        let files = is_listed.then(|| self.files.clone());
         self.code
             .update(cx, |code, cx| code.set_up(setup, files, cx));
     }
@@ -96,6 +101,7 @@ impl Workbench {
         match event {
             CodeEvent::Mistakes(path) => {
                 self.mark_problems(path, cx);
+                self.outline_changed(path, cx);
                 cx.notify();
             }
             CodeEvent::Show(path, range) => {
@@ -103,6 +109,19 @@ impl Workbench {
                 // The editor that was clicked is still busy with the click.
                 cx.defer_in(window, move |this, window, cx| {
                     this.show_place(&path, start, window, cx);
+                });
+            }
+            CodeEvent::Checked(files) => self.project_checked(*files, window, cx),
+            CodeEvent::TurnOff(rule, code) => {
+                let (rule, code) = (rule.clone(), code.clone());
+                cx.defer_in(window, move |this, window, cx| {
+                    this.turn_off_rule(&rule, &code, window, cx);
+                });
+            }
+            CodeEvent::Do(command) => {
+                let command = *command;
+                cx.defer_in(window, move |this, window, cx| {
+                    this.run_command(command, window, cx)
                 });
             }
             CodeEvent::Change(edit, texts) => {
@@ -118,6 +137,12 @@ impl Workbench {
     /// and the build knows the files that aren't open and what the linker said.
     pub(super) fn problems(&self, cx: &App) -> Vec<Problem> {
         let mut all = self.runner.problems.clone();
+        // What CMake said when it read the project. A build repeats some of it.
+        for problem in &self.builder.read(cx).problems {
+            if !all.contains(problem) {
+                all.push(problem.clone());
+            }
+        }
         for problem in self.code.read(cx).all_problems(cx) {
             let same = |other: &Problem| {
                 other.file == problem.file
@@ -195,7 +220,7 @@ impl Workbench {
         }
     }
 
-    fn show_place(
+    pub(super) fn show_place(
         &mut self,
         path: &Path,
         place: lsp_types::Position,
@@ -232,7 +257,7 @@ impl Workbench {
     }
 
     /// The question about the name at the cursor, or a message why there is none.
-    fn at_cursor(
+    pub(super) fn at_cursor(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -277,7 +302,47 @@ impl Workbench {
         }
     }
 
+    /// What the name at the cursor is, in the status bar.
+    pub(super) fn explain_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((asked, name)) = self.at_cursor(window, cx) else {
+            return;
+        };
+        let answer = asked.server.request::<request::HoverRequest>(HoverParams {
+            text_document_position_params: asked.place(),
+            work_done_progress_params: Default::default(),
+        });
+        cx.spawn(async move |this, cx| {
+            let explained = answer.get().await.ok().flatten();
+            let words = explained.and_then(|hover| match hover.contents {
+                HoverContents::Markup(text) => code_in(&text.value),
+                _ => None,
+            });
+            let words = words.unwrap_or_else(|| format!("Nothing is known about {name}"));
+            let _ = this.update(cx, |this, cx| this.vim_say(words, cx));
+        })
+        .detach();
+    }
+
     pub(super) fn go_to_definition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(question) = self.about_build(cx) {
+            let answer = cx
+                .background_executor()
+                .spawn(async move { question.definition() });
+            cx.spawn_in(window, async move |this, cx| {
+                let place = answer.await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    let place = place.and_then(|place| {
+                        Some((clangd::path(&place.target_uri)?, place.target_range.start))
+                    });
+                    match place {
+                        Some((path, start)) => this.show_place(&path, start, window, cx),
+                        None => tell("This comes from nowhere in this project.", window, cx),
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
         let Some((asked, name)) = self.at_cursor(window, cx) else {
             return;
         };
@@ -303,6 +368,16 @@ impl Workbench {
             });
         })
         .detach();
+    }
+
+    /// The cursor in a CMake file, which clangd doesn't know.
+    fn about_build(&self, cx: &App) -> Option<Question> {
+        let document = self.active_document()?.read(cx);
+        let editor = document.editor()?.read(cx);
+        (document.language == "cmake").then(|| {
+            let code = self.code.read(cx);
+            Question::new(code, document.path.clone(), editor.text(), editor.cursor())
+        })
     }
 
     pub(super) fn find_uses(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -406,15 +481,36 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let question = Doubt {
+            title: format!("Rename “{old}” without all of its uses?"),
+            anyway: "Rename anyway",
+            name: old.clone(),
+        };
+        let seen = edit.clone();
+        let done = move |this: &mut Self, left, window: &mut Window, cx: &mut Context<Self>| {
+            this.finish_rename((&old, &new), edit.clone(), texts, left, window, cx);
+        };
+        self.look_for_more(question, seen, done, window, cx);
+    }
+
+    /// Goes on with `done` and the number of files that still have the word, once it is
+    /// clear that `seen` has all uses or someone doesn't mind.
+    pub(super) fn look_for_more(
+        &mut self,
+        doubt: Doubt,
+        seen: WorkspaceEdit,
+        done: impl Fn(&mut Self, usize, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let query = Query {
-            text: old.clone(),
+            text: doubt.name.clone(),
             match_case: true,
             whole_word: true,
             pattern: false,
         };
-        let (Ok(expression), Some(changes)) = (query.compile(), convert::changes(edit.clone()))
-        else {
-            self.finish_rename((&old, &new), edit, texts, 0, window, cx);
+        let (Ok(expression), Some(changes)) = (query.compile(), convert::changes(seen)) else {
+            done(self, 0, window, cx);
             return;
         };
         let open = self.open_texts(cx);
@@ -452,7 +548,7 @@ impl Workbench {
                 let broken: Vec<_> = left.iter().filter(is_broken).collect();
                 let left = left.len();
                 if broken.is_empty() && closed.is_empty() {
-                    this.finish_rename((&old, &new), edit, texts, left, window, cx);
+                    done(this, left, window, cx);
                     return;
                 }
                 let names = |paths: Vec<&PathBuf>| {
@@ -462,8 +558,9 @@ impl Workbench {
                 let mut detail = Vec::new();
                 if !broken.is_empty() {
                     detail.push(format!(
-                        "There are mistakes in {}, so uses of “{old}” there may be missed. It is safer to correct them first.",
-                        names(broken)
+                        "There are mistakes in {}, so uses of “{}” there may be missed. It is safer to correct them first.",
+                        names(broken),
+                        doubt.name
                     ));
                 }
                 if !closed.is_empty() {
@@ -474,14 +571,10 @@ impl Workbench {
                 }
                 let detail = detail.join("\n\n");
                 let this = cx.entity();
-                let title = format!("Rename “{old}” without all of its uses?");
-                let anyway = Answer::new("Rename anyway", move |window, cx| {
-                    this.update(cx, |this, cx| {
-                        let names = (old.as_str(), new.as_str());
-                        this.finish_rename(names, edit.clone(), texts, left, window, cx);
-                    });
+                let anyway = Answer::new(doubt.anyway, move |window, cx| {
+                    this.update(cx, |this, cx| done(this, left, window, cx));
                 });
-                ask(title, detail, vec![anyway, Answer::close("Cancel").main()], window, cx);
+                ask(doubt.title, detail, vec![anyway, Answer::close("Cancel").main()], window, cx);
             });
         })
         .detach();
@@ -501,23 +594,16 @@ impl Workbench {
             return;
         };
         self.forget_uses();
-        let files = |count| match count {
-            1 => "1 file".to_owned(),
-            _ => format!("{count} files"),
-        };
         let mut words = format!("“{old}” is “{new}” now, in {}.", files(count));
         // A name inside one function says nothing about the same word elsewhere.
-        if count > 1 && left > 0 {
-            words += &format!(
-                " The word is still in {}. That is right if it means something else there.",
-                files(left)
-            );
+        if count > 1 {
+            words += &still_there(left);
         }
         tell(words, window, cx);
     }
 
     /// The list shows lines as they were, which are different now.
-    fn forget_uses(&mut self) {
+    pub(super) fn forget_uses(&mut self) {
         self.uses = None;
         if self.panel == Some(Panel::Uses) {
             self.panel = None;
@@ -526,7 +612,7 @@ impl Workbench {
 
     /// Changes files as clangd says. The answer is how many, or `None` if not all
     /// could be changed.
-    fn apply_edit(
+    pub(super) fn apply_edit(
         &mut self,
         edit: WorkspaceEdit,
         texts: u64,
@@ -749,7 +835,11 @@ impl Workbench {
 
     /// What the status bar says about clangd, if there is something to say.
     pub(super) fn code_status(&self, cx: &App) -> Option<String> {
-        match self.code.read(cx).status {
+        let code = self.code.read(cx);
+        if let Some(survey) = code.survey() {
+            return Some(format!("Checking {} of {}", survey.done, survey.total));
+        }
+        match code.status {
             Status::Idle | Status::Ready => None,
             Status::Reading(percent) => Some(format!("Reading the project, {percent} %")),
             Status::Missing => Some("No completion".to_owned()),
@@ -758,6 +848,24 @@ impl Workbench {
     }
 
     pub(super) fn explain_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.code.read(cx).survey().is_some() {
+            let stop = cx.weak_entity();
+            let stop = Answer::new("Stop the check", move |window, cx| {
+                let _ = stop.update(cx, |this, cx| {
+                    // It can be over by now.
+                    if this.code.read(cx).survey().is_some() {
+                        this.check_project(window, cx);
+                    }
+                });
+            });
+            return ask(
+                "All files of the project are being checked",
+                "You can work meanwhile. What is found goes to the list of problems.",
+                vec![Answer::close("Go on").main(), stop],
+                window,
+                cx,
+            );
+        }
         let status = self.code.read(cx).status.clone();
         if !matches!(status, Status::Missing | Status::Stopped) {
             return tell(explain(&status), window, cx);
@@ -774,6 +882,31 @@ impl Workbench {
             cx,
         );
     }
+}
+
+/// What to ask when uses of a name may be missing.
+pub(super) struct Doubt {
+    pub name: String,
+    pub title: String,
+    pub anyway: &'static str,
+}
+
+pub(super) fn files(count: usize) -> String {
+    match count {
+        1 => "1 file".to_owned(),
+        _ => format!("{count} files"),
+    }
+}
+
+/// Says that `left` files still have the word.
+pub(super) fn still_there(left: usize) -> String {
+    if left == 0 {
+        return String::new();
+    }
+    format!(
+        " The word is still in {}. That is right if it means something else there.",
+        files(left)
+    )
 }
 
 /// Files where the word is also in places that the changes leave alone.
@@ -813,6 +946,14 @@ fn may_use(notebook: &Path, has_word: impl Fn(&str) -> bool) -> bool {
         && code.iter().any(|code| has_word(code))
 }
 
+/// The last block of code in an explanation, on one line.
+fn code_in(words: &str) -> Option<String> {
+    let (_, code) = words.rsplit_once("```cpp\n")?;
+    let lines = code.lines().take_while(|line| !line.starts_with("```"));
+    let lines = lines.map(str::trim).filter(|line| !line.starts_with("//"));
+    Some(lines.collect::<Vec<_>>().join(" ")).filter(|words| !words.is_empty())
+}
+
 fn is_namespace(explained: Hover) -> bool {
     matches!(explained.contents, HoverContents::Markup(text) if text.value.starts_with("### namespace"))
 }
@@ -841,7 +982,7 @@ fn why_not_renamed(reason: &str) -> String {
     known.map_or_else(|| reason.to_owned(), |(_, ours)| (*ours).to_owned())
 }
 
-fn explain(status: &Status) -> &'static str {
+pub(super) fn explain(status: &Status) -> &'static str {
     match status {
         Status::Missing if cfg!(target_os = "linux") => {
             "Completion, renaming, formatting and mistakes while you type need clangd. Install it with the package manager of your system, for example with “sudo apt install clangd”."

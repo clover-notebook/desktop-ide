@@ -7,10 +7,13 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
+use clover_coverage::Recorder;
+use clover_profile::Profiler;
+use clover_project::Program;
 use clover_run::blocked::StartError;
 use clover_run::terminal::Command;
 use clover_toolchain::build::{Outcome, Request, Turns, build};
@@ -19,11 +22,16 @@ use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::headers;
 use clover_toolchain::language;
 use clover_toolchain::options::Options;
+use clover_toolchain::reports::Reporter;
 use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
+use super::checks::Checking;
+use super::coverage::Recording;
+use super::profiler::Measuring;
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
+use crate::libraries::{Including, Others};
 use crate::places;
 use crate::preferences::settings;
 use crate::terminal_view::{TerminalEvent, TerminalView, took};
@@ -51,12 +59,22 @@ pub enum State {
 pub enum Goal {
     Run,
     RunChecked,
+    /// To find threads that get in each other's way.
+    RunRaces,
+    /// To see which lines it reaches.
+    RunCovered,
+    /// To see where it spends its time.
+    RunProfiled,
     /// Where no protection of the computer can block it.
     RunBoxed,
     /// Step by step.
     Debug,
+    /// Its tests, without a terminal.
+    Test,
     Build,
 }
+
+pub(super) const NOT_BOXED: &str = "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.";
 
 /// What to run: a file, or a program that the project describes.
 #[derive(Clone, PartialEq)]
@@ -64,6 +82,19 @@ pub struct Target {
     pub main: PathBuf,
     /// Several programs can start in the same file, with other arguments.
     pub program: Option<String>,
+    /// The name that CMake or Make has for it, if one of them builds it.
+    pub built_as: Option<String>,
+}
+
+impl Target {
+    /// It has no file of its own, so the one that describes it stands for it.
+    pub fn of_tool(folder: &Path, name: &str) -> Self {
+        Self {
+            main: folder.join(clover_cmake::FILE_NAME),
+            program: None,
+            built_as: Some(name.to_owned()),
+        }
+    }
 }
 
 impl From<PathBuf> for Target {
@@ -71,6 +102,7 @@ impl From<PathBuf> for Target {
         Self {
             main,
             program: None,
+            built_as: None,
         }
     }
 }
@@ -79,17 +111,25 @@ impl From<PathBuf> for Target {
 pub struct Runner {
     /// `None` while they are looked for.
     pub compilers: Option<Vec<Compiler>>,
+    /// The places from the settings that were looked at last.
+    own_compilers: Vec<String>,
     pub state: State,
+    /// How far a build is, if anyone knows.
+    pub progress: Option<String>,
     pub problems: Vec<Diagnostic>,
     /// A file with problems was changed after they were found.
     pub outdated: bool,
     pub details: String,
     pub(super) turns: Turns,
     pub(super) building: Option<(Arc<AtomicBool>, Task<()>)>,
+    /// The task that runs as a part of it.
+    pub(super) task: Option<WeakEntity<TerminalView>>,
     /// The program of the last run, for "Run" in a header or another file.
     pub(super) last: Option<Target>,
     /// What to do once Apple's compiler is installed.
     waiting_for_apple: Option<(Target, Goal)>,
+    /// What to do once CMake has read the project.
+    pub(super) waiting_for_tool: Option<(Target, Goal)>,
 }
 
 impl Runner {
@@ -119,7 +159,7 @@ impl Runner {
 
 /// Everything about a program that is decided before it is built.
 pub(super) struct Plan {
-    target: Target,
+    pub target: Target,
     pub title: String,
     pub folder: PathBuf,
     pub arguments: Vec<String>,
@@ -128,18 +168,105 @@ pub(super) struct Plan {
     pub environment: BTreeMap<String, String>,
     pub input: Option<PathBuf>,
     pub compiler: Compiler,
+    /// Folders with libraries of the project, for `PATH` on Windows.
+    pub search: Vec<PathBuf>,
+    /// The program counts its lines.
+    pub recorder: Option<Recorder>,
+    /// The program is measured.
+    pub profiler: Option<Profiler>,
+    /// The program writes down its mistakes.
+    pub reporter: Option<Reporter>,
+    /// When all files were saved for this build.
+    pub saved: SystemTime,
 }
 
 impl Plan {
+    /// `program` has what the project says about how to start it.
+    pub fn new(
+        target: Target,
+        title: String,
+        folder: &Path,
+        program: Option<&Program>,
+        compiler: Compiler,
+    ) -> Result<Self, String> {
+        let mut plan = Self {
+            target,
+            title,
+            place: folder.to_owned(),
+            folder: folder.to_owned(),
+            arguments: Vec::new(),
+            environment: BTreeMap::new(),
+            input: None,
+            compiler,
+            search: Vec::new(),
+            recorder: None,
+            profiler: None,
+            reporter: None,
+            saved: SystemTime::now(),
+        };
+        if let Some(program) = program {
+            let launch = program.launch(folder)?;
+            plan.arguments = launch.arguments;
+            plan.place = launch.folder;
+            plan.environment = launch.environment;
+            plan.input = launch.input;
+        }
+        Ok(plan)
+    }
+
+    /// Makes the program ready to count its lines, if it was built for that. Adds the
+    /// variables that it needs.
+    pub fn record(&mut self, program: &Path, root: &Path) -> Result<Option<Recording>, String> {
+        let Some(recorder) = self.recorder.clone() else {
+            return Ok(None);
+        };
+        let (recording, variables) =
+            Recording::start(recorder, program, &self.title, root, self.saved)?;
+        self.environment.extend(variables);
+        Ok(Some(recording))
+    }
+
+    /// The same for a program that is measured.
+    pub fn measure(&mut self, root: &Path) -> Result<Option<Measuring>, String> {
+        let Some(profiler) = self.profiler.clone() else {
+            return Ok(None);
+        };
+        let (measuring, variables) = Measuring::start(profiler, &self.title, root, self.saved)?;
+        self.environment.extend(variables);
+        Ok(Some(measuring))
+    }
+
+    /// The same for a program with checks.
+    pub fn check(
+        &mut self,
+        root: &Path,
+        files: Arc<Vec<PathBuf>>,
+    ) -> Result<Option<Checking>, String> {
+        let Some(reporter) = self.reporter.clone() else {
+            return Ok(None);
+        };
+        let variables = reporter
+            .start(|name| self.environment.get(name).cloned())
+            .map_err(|error| format!("The last reports of the checks can't be removed: {error}"))?;
+        self.environment.extend(variables);
+        Ok(Some(Checking::new(reporter, root, files)))
+    }
+
+    /// Folders that a program needs in `PATH` to find its libraries.
+    pub fn library_folders(&self) -> Vec<PathBuf> {
+        let mut folders = self.compiler.library_folders();
+        folders.extend(self.search.iter().cloned());
+        folders
+    }
+
     /// The file that was asked for.
     pub fn main(&self) -> &Path {
         &self.target.main
     }
 }
 
-/// A folder for the compiled files of a program, apart for builds with checks, for
-/// the debugger and for the safe box, so that changing between them doesn't compile everything
-/// again.
+/// A folder for the compiled files of a program, another for each kind of build, so that
+/// changing between them doesn't compile everything again.
 pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> PathBuf {
     let mut hasher = DefaultHasher::new();
     main.hash(&mut hasher);
@@ -147,7 +274,10 @@ pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> Path
     let kinds = [
         (boxed, "-boxed"),
         (options.checks, "-checked"),
+        (options.races, "-threads"),
         (options.debugged, "-debug"),
+        (options.coverage, "-coverage"),
+        (options.profiler.is_some(), "-profile"),
     ];
     let kinds = kinds.iter().filter(|(on, _)| *on);
     let kind: String = kinds.map(|(_, name)| *name).collect();
@@ -156,10 +286,33 @@ pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> Path
         .join(format!("{name}-{:016x}{kind}", hasher.finish()))
 }
 
+/// Adds what a build needs to be measured.
+pub(super) fn profiler_for(
+    main: &Path,
+    options: &mut Options,
+    compiler: &Compiler,
+) -> Result<Profiler, String> {
+    // Its place depends only on there being one.
+    options.profiler = Some(PathBuf::new());
+    let output = output_folder(main, options, compiler.boxed);
+    let profiler = Profiler::new(compiler, &output)?;
+    options.profiler = Some(profiler.object.clone());
+    Ok(profiler)
+}
+
 impl Workbench {
     pub(super) fn find_compilers(&mut self, cx: &mut Context<Self>) {
-        let work = cx.background_executor().spawn(async {
+        let own = settings(cx).build.own_compilers.clone();
+        self.runner.own_compilers.clone_from(&own);
+        let places_of_own = own.clone();
+        let work = cx.background_executor().spawn(async move {
             let mut found = compiler::find_all(&places::toolchain(), &places::safe_box());
+            let own: Vec<_> = places_of_own.into_iter().map(PathBuf::from).collect();
+            // The safe box stays the last.
+            let place = found.iter().position(|compiler| compiler.boxed);
+            let others = compiler::find_others(&found, &own);
+            let place = place.unwrap_or(found.len());
+            found.splice(place..place, others);
             // Without them, only programs that include one don't build.
             let headers = headers::unpack(&places::cache()).ok();
             for compiler in &mut found {
@@ -169,19 +322,30 @@ impl Workbench {
         });
         cx.spawn(async move |this, cx| {
             let found = work.await;
-            let _ = this.update(cx, |this, cx| this.use_compilers(found, cx));
+            let _ = this.update(cx, |this, cx| {
+                // Another search already started.
+                if this.runner.own_compilers == own {
+                    this.use_compilers(found, cx);
+                }
+            });
         })
         .detach();
     }
 
     fn use_compilers(&mut self, found: Vec<Compiler>, cx: &mut Context<Self>) {
         self.settings_view.update(cx, |view, cx| {
-            view.compilers = found.clone();
-            cx.notify();
+            view.set_compilers(found.clone(), cx);
         });
         self.runner.compilers = Some(found);
         self.set_up_code(cx);
         cx.notify();
+    }
+
+    /// Looks again after someone added or removed a place.
+    pub(super) fn follow_own_compilers(&mut self, cx: &mut Context<Self>) {
+        if self.runner.own_compilers != settings(cx).build.own_compilers {
+            self.find_compilers(cx);
+        }
     }
 
     pub(super) fn compiler(&self, cx: &App) -> Option<&Compiler> {
@@ -234,37 +398,19 @@ impl Workbench {
                 name.to_string_lossy().into_owned()
             }
         };
-        let launch = program.map(|program| program.launch(&folder));
-        Ok(match launch.transpose()? {
-            Some(launch) => Plan {
-                target,
-                title,
-                folder,
-                arguments: launch.arguments,
-                place: launch.folder,
-                environment: launch.environment,
-                input: launch.input,
-                compiler,
-            },
-            None => Plan {
-                target,
-                title,
-                place: folder.clone(),
-                folder,
-                arguments: Vec::new(),
-                environment: BTreeMap::new(),
-                input: None,
-                compiler,
-            },
-        })
+        Plan::new(target, title, &folder, program, compiler)
     }
 
     pub(super) fn run(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
+        self.take_debugged_test();
         let target = match self.chosen_program() {
             Ok(chosen) => chosen.or_else(|| self.open_program(cx)),
             Err(problem) => return failed(problem, window, cx),
         };
         let Some(target) = target else {
+            if self.run_some_target(goal, window, cx) {
+                return;
+            }
             return tell(
                 "Open the C or C++ file that has main, then run it.",
                 window,
@@ -278,6 +424,28 @@ impl Workbench {
         &mut self,
         target: Target,
         goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.save_and_build(target, goal, false, window, cx);
+    }
+
+    /// The same for one whose tasks ran already.
+    pub(super) fn run_prepared(
+        &mut self,
+        target: Target,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.save_and_build(target, goal, true, window, cx);
+    }
+
+    fn save_and_build(
+        &mut self,
+        target: Target,
+        goal: Goal,
+        is_prepared: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -301,7 +469,7 @@ impl Workbench {
         if untitled.is_none() && !self.session.is_trusted(&target.main) {
             let folder = self.project_folder(&target.main);
             let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
-                this.run_target(target.clone(), goal, window, cx);
+                this.save_and_build(target.clone(), goal, is_prepared, window, cx);
             };
             return self.ask_trust(folder, goal, again, window, cx);
         }
@@ -316,11 +484,14 @@ impl Workbench {
         }
         let saved = self.save_all(cx);
         cx.spawn_in(window, async move |this, cx| {
-            // A failed save already said why.
-            if saved.await {
+            // What failed already said why.
+            if saved.await && (is_prepared || Self::prepare_build(&this, &target, goal, cx).await) {
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.start_build(target, goal, window, cx)
                 });
+            }
+            if goal == Goal::Test {
+                let _ = this.update(cx, |this, cx| this.give_up_unbuilt_tests(cx));
             }
         })
         .detach();
@@ -374,6 +545,9 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(target) = self.build_with_tool(&target, goal, window, cx) else {
+            return;
+        };
         let compiler = if goal == Goal::RunBoxed {
             self.safe_box()
         } else {
@@ -383,8 +557,7 @@ impl Workbench {
             return self.explain_missing_compiler(target, goal, window, cx);
         };
         if goal == Goal::Debug && compiler.boxed {
-            let words = "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.";
-            return failed(words, window, cx);
+            return failed(NOT_BOXED, window, cx);
         }
         let mut plan = match self.plan(target, compiler.clone()) {
             Ok(plan) => plan,
@@ -395,8 +568,22 @@ impl Workbench {
             Err(problem) => return failed(problem, window, cx),
         };
         let mut options = project.options(&plan.folder, &settings(cx).build.options);
+        self.add_known_options(&plan.target.main, &mut options, cx);
         options.checks |= goal == Goal::RunChecked;
+        if goal == Goal::RunRaces {
+            if let Some(why) = Options::problem_with_races(&compiler) {
+                return failed(why, window, cx);
+            }
+            (options.checks, options.races) = (false, true);
+        }
         options.debugged = goal == Goal::Debug;
+        options.coverage = self.counts_lines(goal);
+        if goal == Goal::RunProfiled {
+            match profiler_for(&plan.target.main, &mut options, &compiler) {
+                Ok(profiler) => plan.profiler = Some(profiler),
+                Err(why) => return failed(why, window, cx),
+            }
+        }
         for (name, value) in options.environment(&compiler) {
             plan.environment
                 .entry(name.to_owned())
@@ -405,17 +592,41 @@ impl Workbench {
         let known = self.folder.as_ref() == Some(&plan.folder);
         let is_untitled = plan.target.main.starts_with(places::data());
         let listed = self.files.clone();
-        self.runner.last = Some(plan.target.clone());
+        if goal != Goal::Test {
+            self.runner.last = Some(plan.target.clone());
+            self.last_cells = None;
+        }
         self.runner.state = State::Building;
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, turns) = (stop.clone(), self.runner.turns.clone());
         let output = output_folder(&plan.target.main, &options, compiler.boxed);
+        if options.coverage {
+            match Recorder::new(&compiler, &output) {
+                Ok(recorder) => plan.recorder = Some(recorder),
+                Err(why) => {
+                    self.runner.state = State::Idle;
+                    return failed(why, window, cx);
+                }
+            }
+        }
+        plan.reporter = options
+            .has_reports(&compiler)
+            .then(|| Reporter::new(&output));
         let started = std::time::Instant::now();
         let (built_main, folder) = (plan.target.main.clone(), plan.folder.clone());
         let source = fs::read_to_string(&plan.target.main).unwrap_or_default();
+        let others = match (is_untitled, known) {
+            (true, _) => Others::Nothing,
+            (_, true) => Others::Known(self.files.clone()),
+            _ => Others::In(folder.clone()),
+        };
         let libraries = match self.libraries_of(&project, &plan.folder, &source, cx) {
             Ok(ids) => self.libraries.update(cx, |libraries, cx| {
-                libraries.prepare(ids, &compiler, stop.clone(), cx)
+                let program = Including {
+                    main: source,
+                    others,
+                };
+                libraries.prepare(ids, Some(program), &compiler, stop.clone(), cx)
             }),
             Err(problem) => {
                 self.runner.state = State::Idle;
@@ -423,8 +634,8 @@ impl Workbench {
             }
         };
         let work = cx.background_executor().spawn(async move {
-            options.ready = match libraries.await {
-                Ok(ready) => ready,
+            match libraries.await {
+                Ok(ready) => options.ready.splice(0..0, ready),
                 Err(outcome) => return Ok(outcome),
             };
             // New files belong to nothing else. Other files outside the open
@@ -469,7 +680,7 @@ impl Workbench {
         cx.notify();
     }
 
-    fn built(
+    pub(super) fn built(
         &mut self,
         outcome: std::io::Result<Outcome>,
         plan: Plan,
@@ -483,7 +694,8 @@ impl Workbench {
                 warnings, sources, ..
             }) => {
                 let files = match sources.len() {
-                    1 => String::new(),
+                    // CMake doesn't say how many.
+                    0 | 1 => String::new(),
                     count => format!(" from {count} files"),
                 };
                 let place = match plan.compiler.boxed {
@@ -508,22 +720,65 @@ impl Workbench {
         };
         self.runner.state = state;
         self.runner.details = details;
+        let problems = match goal {
+            Goal::Test => self.all_test_problems(&problems),
+            _ => problems,
+        };
         self.show_problems(problems, cx);
         match outcome {
-            Ok(Outcome::Built { program, .. }) => match goal {
-                Goal::Build => {}
-                Goal::Debug => self.start_debugging(program, plan, window, cx),
-                _ => self.start_program(program, plan, window, cx),
-            },
+            Ok(Outcome::Built { program, .. }) => {
+                self.finish_build(program, plan, goal, window, cx);
+            }
+            Ok(Outcome::Failed { problems, .. }) if goal == Goal::Test => {
+                let words = "These tests can't be built.";
+                self.tests_not_built(&plan.target, problems, words, window, cx);
+            }
             Ok(Outcome::Failed { problems, .. }) => {
                 self.show_panel(Panel::Problems, cx);
-                self.offer_library(&problems, plan.target, goal, window, cx);
+                // A project of CMake gets its libraries through CMake.
+                if plan.target.built_as.is_none()
+                    && !self.misses_tool(&plan.target, goal, window, cx)
+                {
+                    self.offer_library(&problems, plan.target, goal, window, cx);
+                }
             }
+            Ok(Outcome::Stopped) if goal == Goal::Test => self.stop_tests(cx),
             Ok(Outcome::Stopped) => {}
+            Ok(Outcome::NoMain { .. }) if goal == Goal::Test => {
+                let words = "Nothing here starts these tests: no file that belongs to them has main, and no library of the project brings one.";
+                self.tests_not_built(&plan.target, Vec::new(), words, window, cx);
+            }
             Ok(Outcome::NoMain { programs }) => {
                 self.choose_program(&plan, programs, goal, window, cx)
             }
-            Err(error) => failed(format!("The compiler can't start: {error}"), window, cx),
+            Err(error) => {
+                if goal == Goal::Test {
+                    self.stop_tests(cx);
+                }
+                failed(format!("The compiler can't start: {error}"), window, cx);
+            }
+        }
+        // They wait for every build.
+        self.next_tests(window, cx);
+    }
+
+    /// Does what the program was built for.
+    pub(super) fn use_program(
+        &mut self,
+        program: PathBuf,
+        mut plan: Plan,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match goal {
+            Goal::Build => {}
+            Goal::Debug => {
+                plan.arguments.extend(self.take_debugged_test());
+                self.start_debugging(program, plan, window, cx);
+            }
+            Goal::Test => self.tests_built(program, plan, window, cx),
+            _ => self.start_program(program, plan, window, cx),
         }
     }
 
@@ -688,12 +943,29 @@ impl Workbench {
     fn start_program(
         &mut self,
         program: PathBuf,
-        plan: Plan,
+        mut plan: Plan,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let root = self
+            .folder
+            .clone()
+            .filter(|root| plan.folder.starts_with(root));
+        let root = root.unwrap_or(plan.folder.clone());
+        let recording = match plan.record(&program, &root) {
+            Ok(recording) => recording,
+            Err(problem) => return failed(problem, window, cx),
+        };
+        let measuring = match plan.measure(&root) {
+            Ok(measuring) => measuring,
+            Err(problem) => return failed(problem, window, cx),
+        };
+        let checking = match plan.check(&root, self.files.clone()) {
+            Ok(checking) => checking,
+            Err(problem) => return failed(problem, window, cx),
+        };
+        let search = plan.library_folders();
         let title = plan.title;
-        let search = plan.compiler.library_folders();
         let (program, mut arguments) = plan.compiler.launch(&program, &plan.environment);
         arguments.extend(plan.arguments.into_iter().map(Into::into));
         let command = Command {
@@ -712,6 +984,15 @@ impl Workbench {
         if let Err(error) = started {
             let (target, is_boxed) = (plan.target, plan.compiler.boxed);
             return self.explain_start(error, target, is_boxed, window, cx);
+        }
+        if let Some(recording) = recording {
+            self.record(self.terminals[self.terminal].entity_id(), recording);
+        }
+        if let Some(measuring) = measuring {
+            self.measure(self.terminals[self.terminal].entity_id(), measuring);
+        }
+        if let Some(checking) = checking {
+            self.check(self.terminals[self.terminal].entity_id(), checking);
         }
         self.reveal_terminal(window, cx);
     }
@@ -733,7 +1014,8 @@ impl Workbench {
             None => error.message,
         };
         let mut answers = vec![Answer::close("Close").main()];
-        let can_help = error.blocked.is_some() && !is_boxed;
+        // CMake can't build for the box.
+        let can_help = error.blocked.is_some() && !is_boxed && target.built_as.is_none();
         if can_help && self.safe_box().is_some() {
             detail.push_str(SAFE_BOX);
             let this = cx.entity();
@@ -778,8 +1060,16 @@ impl Workbench {
 
     fn add_terminal(&mut self, title: String, is_program: bool, cx: &mut Context<Self>) {
         let terminal = cx.new(|cx| TerminalView::new(title, is_program, cx));
-        cx.subscribe(&terminal, |_, _, TerminalEvent::Ended, cx| cx.notify())
-            .detach();
+        cx.subscribe(&terminal, |this, terminal, event, cx| {
+            if matches!(event, TerminalEvent::Problems) {
+                return this.show_panel(Panel::Problems, cx);
+            }
+            this.read_recording(terminal.entity_id(), cx);
+            this.read_measured(terminal.entity_id(), cx);
+            this.read_reports(terminal.entity_id(), cx);
+            cx.notify();
+        })
+        .detach();
         self.terminals.push(terminal);
     }
 
@@ -847,16 +1137,21 @@ impl Workbench {
 
     /// Whether there is something that Stop would end.
     pub(super) fn is_running(&self, cx: &App) -> bool {
-        self.running_program(cx).is_some() || self.running_notebook(cx).is_some()
+        self.running_program(cx).is_some()
+            || self.running_notebook(cx).is_some()
+            || self.testing.is_running()
     }
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
         self.runner.stop();
+        self.runner.waiting_for_tool = None;
+        self.stop_tests(cx);
         if let Some(notebook) = self.running_notebook(cx) {
             notebook.update(cx, |notebook, _| notebook.stop());
         }
         self.debugger.update(cx, |debugger, cx| debugger.stop(cx));
-        if let Some(terminal) = self.running_program(cx) {
+        let task = self.runner.task.as_ref().and_then(WeakEntity::upgrade);
+        if let Some(terminal) = task.as_ref().or(self.running_program(cx)) {
             terminal.read(cx).stop();
         }
     }
@@ -880,7 +1175,12 @@ impl Workbench {
         }
     }
 
-    pub(super) fn next_problem(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn next_problem(
+        &mut self,
+        is_back: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let here = self.place(cx);
         let mut places: Vec<_> = self
             .runner
@@ -891,11 +1191,22 @@ impl Workbench {
         places.sort_by_key(|problem| (problem.file.clone(), problem.line, problem.column));
         let next = here.and_then(|here| {
             let here = (here.path, here.line, here.column);
-            places
-                .iter()
-                .find(|problem| (problem.file.clone(), problem.line, problem.column) > here)
+            let at = |problem: &&&Diagnostic| {
+                let place = (problem.file.clone(), problem.line, problem.column);
+                if is_back { place < here } else { place > here }
+            };
+            if is_back {
+                places.iter().rfind(at)
+            } else {
+                places.iter().find(at)
+            }
         });
-        let Some(problem) = next.or(places.first()).map(|&problem| problem.clone()) else {
+        let first = if is_back {
+            places.last()
+        } else {
+            places.first()
+        };
+        let Some(problem) = next.or(first).map(|&problem| problem.clone()) else {
             return tell("No problems. Build or run to look for some.", window, cx);
         };
         self.open_problem(&problem, window, cx);

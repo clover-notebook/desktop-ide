@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use clover_github::repositories::{Wish, allowed_name};
+use clover_workspace::files::free_name;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
@@ -108,7 +109,7 @@ pub fn new(
     });
 }
 
-fn buttons(
+pub fn buttons(
     words: &'static str,
     act: impl Fn(&mut Window, &mut App) -> bool + 'static,
     cx: &App,
@@ -130,7 +131,7 @@ fn buttons(
         )
 }
 
-fn part(words: &'static str, field: impl IntoElement, cx: &App) -> Div {
+pub fn part(words: &'static str, field: impl IntoElement, cx: &App) -> Div {
     column()
         .gap(u(5.))
         .child(text(words, 12.5, look(cx).soft))
@@ -218,22 +219,35 @@ impl PlaceForm {
         cx.notify();
         self.problem.is_none().then_some(folder)
     }
+}
 
-    fn browse(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        let answer = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: None,
-        });
-        cx.spawn_in(window, async move |this, cx| {
+/// Lets someone choose a folder and writes it into a field, with `inside` for what
+/// will be made in it.
+pub fn browse(
+    field: &Entity<InputState>,
+    inside: Option<String>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let answer = cx.prompt_for_paths(PathPromptOptions {
+        files: false,
+        directories: true,
+        multiple: false,
+        prompt: None,
+    });
+    let field = field.clone();
+    window
+        .spawn(cx, async move |cx| {
             let answer = answer.await;
-            let _ = this.update_in(cx, |this, window, cx| match answer {
+            let _ = cx.update(|window, cx| match answer {
                 Ok(Ok(Some(paths))) => {
                     if let Some(parent) = paths.first() {
-                        let folder = parent.join(name).display().to_string();
-                        this.folder
-                            .update(cx, |field, cx| field.set_value(folder, window, cx));
+                        let folder = match inside {
+                            Some(name) => parent.join(name),
+                            None => parent.clone(),
+                        };
+                        let folder = folder.display().to_string();
+                        field.update(cx, |field, cx| field.set_value(folder, window, cx));
                     }
                 }
                 Ok(Err(error)) => no_file_window(&error, window, cx),
@@ -241,29 +255,41 @@ impl PlaceForm {
             });
         })
         .detach();
-    }
 }
 
 /// A folder that isn't empty, or a file.
-fn has_something(place: &Path) -> bool {
+pub fn has_something(place: &Path) -> bool {
     match place.read_dir() {
         Ok(mut inside) => inside.next().is_some(),
         Err(_) => place.exists(),
     }
 }
 
-/// Asks for the folder that a repository is downloaded into. `parent` is only
-/// proposed.
+/// What a new folder is asked for.
+pub struct Question {
+    pub title: String,
+    /// The usual name of the folder.
+    pub name: String,
+    pub detail: Option<String>,
+    /// The words on the button.
+    pub act: &'static str,
+}
+
+/// Asks for the new folder that a project comes into. `parent` is only proposed.
 pub fn place(
-    full_name: &str,
+    question: Question,
     parent: &Path,
     done: impl Fn(PathBuf, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let name = full_name.rsplit('/').next().unwrap_or(full_name).to_owned();
-    let title = format!("Download {full_name}");
-    let folder = parent.join(&name).display().to_string();
+    let Question {
+        title,
+        name,
+        detail,
+        act: words,
+    } = question;
+    let folder = free_name(&parent.join(&name)).display().to_string();
     let form = cx.new(|cx| PlaceForm {
         folder: cx.new(|cx| InputState::new(window, cx).default_value(folder)),
         problem: None,
@@ -283,29 +309,32 @@ pub fn place(
                 is_done
             }
         };
-        let (enter, browsed, name) = (act.clone(), form.clone(), name.clone());
+        let (enter, name) = (act.clone(), name.clone());
         let look = look(cx);
         let read = form.read(cx);
-        let problem = read.problem.clone();
-        let field = row()
-            .gap(u(8.))
-            .child(div().flex_1().child(Input::new(&read.folder)))
-            .child(quiet_button("browse", "folder", "Choose…", cx).on_click(
-                move |_, window, cx| {
-                    let name = name.clone();
-                    browsed.update(cx, |form, cx| form.browse(name, window, cx));
-                },
-            ));
+        let (problem, browsed) = (read.problem.clone(), read.folder.clone());
+        let field =
+            row()
+                .gap(u(8.))
+                .child(div().flex_1().child(Input::new(&read.folder)))
+                .child(quiet_button("browse", "folder", "Choose…", cx).on_click(
+                    move |_, window, cx| browse(&browsed, Some(name.clone()), window, cx),
+                ));
         dialog
             .w(px(560. * zoom(cx)))
             .title(title.clone())
             .child(
                 column()
                     .gap(u(10.))
+                    .children(
+                        detail
+                            .clone()
+                            .map(|detail| paragraph(detail, 13., look.soft)),
+                    )
                     .child(part("Into this new folder", field, cx))
                     .children(problem.map(|problem| paragraph(problem, 12.5, look.bad))),
             )
-            .footer(buttons("Download", act, cx))
+            .footer(buttons(words, act, cx))
             .close_button(false)
             .on_ok(move |_, window, cx| enter(window, cx))
     });

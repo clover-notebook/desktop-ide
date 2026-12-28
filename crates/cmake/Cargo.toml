@@ -1,0 +1,23 @@
+[package]
+name = "clover-cmake"
+description = "CMake projects: reads what they build, and builds it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clover-toolchain.workspace = true
+clover-web.workspace = true
+clover-workspace.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true

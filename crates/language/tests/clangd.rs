@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use clover_language::advice::{self, Rules, Topic};
 use clover_language::format::{Style, stand_in};
+use clover_language::hierarchy::{self, Signs};
+use clover_language::outline::{self, Kind};
 use clover_language::server::{Event, Failure, Server};
 use clover_language::{clangd, convert, database};
 use clover_toolchain::compiler;
@@ -55,12 +58,20 @@ fn open() -> Option<Project> {
     .into();
     let data = place.path().join("data");
     let options = Options::default();
-    assert!(database::write(&data, compiler, &options, &folder, &files).unwrap());
-    assert!(!database::write(&data, compiler, &options, &folder, &files).unwrap());
+    assert!(database::write(&data, compiler, &options, &folder, &files, &[]).unwrap());
+    assert!(!database::write(&data, compiler, &options, &folder, &files, &[]).unwrap());
     let (send, events) = mpsc::channel();
-    let server = clangd::start(&program, compiler, &folder, &data, true, move |event| {
-        let _ = send.send(event);
-    })
+    let server = clangd::start(
+        &program,
+        compiler,
+        &folder,
+        &data,
+        true,
+        true,
+        move |event| {
+            let _ = send.send(event);
+        },
+    )
     .unwrap();
     let project = Project {
         server,
@@ -409,4 +420,116 @@ fn reads_a_program_that_is_only_told() {
         assert!(started.elapsed() < Duration::from_secs(60), "{names:?}");
         std::thread::sleep(Duration::from_millis(200));
     }
+}
+
+#[test]
+fn gives_the_advice_that_a_project_chose() {
+    let Some(project) = open() else { return };
+    project.mistakes(1);
+    let code = "#include <cstdlib>\n\ndouble half(int n) { return n / 2; }\nvoid drop(char* p) { if (p != NULL) free(p); }\n";
+    let found = |name: &str| {
+        project.show(name, "cpp", code);
+        let found = project.mistakes(1);
+        let rules = found.iter().filter_map(advice::rule);
+        rules.map(str::to_owned).collect::<Vec<_>>()
+    };
+    // The usual one, without a file.
+    assert_eq!(found("first.cpp"), ["bugprone-integer-division"]);
+
+    let mut rules = Rules::default();
+    rules.choose(Topic::Modern, true);
+    let file = project.folder.join("modern").join(advice::FILE_NAME);
+    fs::create_dir(file.parent().unwrap()).unwrap();
+    fs::write(&file, rules.put("")).unwrap();
+    assert_eq!(found("modern/second.cpp"), ["modernize-use-nullptr"]);
+    assert_eq!(
+        advice::own_file(&file.with_file_name("second.cpp")),
+        Some(file)
+    );
+}
+
+#[test]
+fn lists_the_names_of_a_file_and_of_the_project() {
+    let Some(project) = open() else { return };
+    let code = "namespace deep {\ntypedef struct {\n    int a;\n} Pair;\ntypedef struct Node {\n    struct Node *next;\n} Node;\nenum Color { Red };\nclass Ship {\n    void sail();\n};\n}\nstatic int helper(int a) { return a; }\n";
+    project.show("names.cpp", "cpp", code);
+    let uri = clangd::uri(&project.folder.join("names.cpp")).unwrap();
+    let answer = project
+        .server
+        .request::<request::DocumentSymbolRequest>(DocumentSymbolParams {
+            text_document: TextDocumentIdentifier::new(uri),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        });
+    let names = outline::names(answer.wait().unwrap());
+    let found: Vec<_> = names
+        .iter()
+        .map(|it| (it.depth, it.kind, it.name.as_str(), it.place.start.line))
+        .collect();
+    let expected = [
+        (0, Kind::Namespace, "deep", 0),
+        (1, Kind::Type, "Pair", 3),
+        (2, Kind::Field, "a", 2),
+        (1, Kind::Type, "Node", 4),
+        (2, Kind::Field, "next", 5),
+        (1, Kind::Enum, "Color", 7),
+        (2, Kind::Value, "Red", 7),
+        (1, Kind::Type, "Ship", 8),
+        (2, Kind::Function, "sail", 9),
+        (0, Kind::Function, "helper", 12),
+    ];
+    assert_eq!(found, expected);
+    assert_eq!(names[9].detail, "int (int)");
+
+    let until = Instant::now() + Duration::from_secs(60);
+    let find = || {
+        let wanted = outline::Wanted {
+            query: "area".to_owned(),
+            limit: 0,
+        };
+        let answer = project.server.request::<outline::FindNames>(wanted);
+        let found = answer.wait().unwrap().unwrap_or_default().into_iter();
+        let own = found.filter_map(|it| clangd::path(&it.location.uri));
+        own.filter(|path| path.starts_with(&project.folder)).count()
+    };
+    // It reads the project in the background.
+    while find() == 0 {
+        assert!(Instant::now() < until, "area was never found");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
+fn knows_what_a_function_calls() {
+    let Some(project) = open() else { return };
+    let capabilities = loop {
+        match project.events.recv_timeout(Duration::from_secs(60)) {
+            Ok(Event::Ready(capabilities)) => break capabilities,
+            Ok(_) => {}
+            Err(_) => panic!("clangd said nothing"),
+        }
+    };
+    let document = || TextDocumentIdentifier::new(project.uri("main.cpp"));
+    let tokens = project
+        .server
+        .request::<request::SemanticTokensFullRequest>(SemanticTokensParams {
+            text_document: document(),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        });
+    let names = project
+        .server
+        .request::<request::DocumentSymbolRequest>(DocumentSymbolParams {
+            text_document: document(),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        });
+    let Some(SemanticTokensResult::Tokens(tokens)) = tokens.wait().unwrap() else {
+        panic!("no tokens");
+    };
+    let names = outline::names(names.wait().unwrap());
+    let body = hierarchy::body(&names, Position::new(3, 4)).unwrap();
+    // The size of a vector is no function of the project.
+    let calls = Signs::of(&capabilities).calls(&tokens, body);
+    assert_eq!(calls, [Position::new(5, 11)]);
 }

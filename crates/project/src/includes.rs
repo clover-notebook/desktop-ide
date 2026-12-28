@@ -1,5 +1,6 @@
 //! Keeps `#include` lines right when files or folders move.
 
+use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
 
@@ -90,8 +91,78 @@ pub fn included(source: &str) -> impl Iterator<Item = &str> {
     names(source).into_iter().map(|name| &source[name])
 }
 
-/// Where a new `#include` line goes: after the others, or at the start. `None` if the
-/// text has this one already. The new text has its line breaks.
+/// One `#include` line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Included {
+    /// As it is written, without its quotes.
+    pub name: String,
+    /// From 0.
+    pub line: u32,
+    /// Nothing for those of the system and of libraries.
+    pub path: Option<PathBuf>,
+}
+
+/// Which files of a project include which others.
+#[derive(Debug, Default)]
+pub struct Graph(BTreeMap<PathBuf, Vec<Included>>);
+
+impl Graph {
+    /// `texts` are all files of the project with code. Cells count as files inside of
+    /// their notebook, whose name `is_notebook` knows.
+    pub fn new(
+        texts: &[(PathBuf, String)],
+        include_folders: &[PathBuf],
+        is_notebook: impl Fn(&Path) -> bool,
+    ) -> Self {
+        let known: HashSet<&Path> = texts.iter().map(|(path, _)| path.as_path()).collect();
+        let find = |file: &Path, name: &str, is_own: bool| {
+            let mut here = file.parent();
+            if here.is_some_and(&is_notebook) {
+                here = here.and_then(Path::parent);
+            }
+            let places = folders(here.filter(|_| is_own), include_folders);
+            let mut places = places.iter().map(|folder| tidy(&folder.join(name)));
+            if let Some(path) = places.find(|path| known.contains(path.as_path())) {
+                return Some(path);
+            }
+            // The build can have more folders than we know. One file can't be wrong.
+            let end = Path::new(name);
+            let mut others = known.iter().filter(|path| path.ends_with(end));
+            let only = others.next().filter(|_| others.next().is_none())?;
+            Some(only.to_path_buf())
+        };
+        let read = |(file, source): &(PathBuf, String)| {
+            let lines = source.lines().zip(0..);
+            let included = lines.filter_map(|(text, line)| {
+                let name = name_in(text)?;
+                let is_own = text[..name.start].ends_with('"');
+                let name = text[name].to_owned();
+                let path = find(file, &name, is_own);
+                Some(Included { name, line, path })
+            });
+            (file.clone(), included.collect())
+        };
+        Self(texts.iter().map(read).collect())
+    }
+
+    pub fn of(&self, file: &Path) -> &[Included] {
+        self.0.get(file).map_or(&[], Vec::as_slice)
+    }
+
+    /// The files that include this one, with the lines from 0.
+    pub fn who_includes(&self, file: &Path) -> Vec<(&Path, u32)> {
+        let lines = self.0.iter().filter_map(|(other, included)| {
+            let mut included = included.iter();
+            let found = included.find(|included| included.path.as_deref() == Some(file))?;
+            Some((other.as_path(), found.line))
+        });
+        lines.collect()
+    }
+}
+
+/// Where a new `#include` line goes: after the others that always count, or at the start,
+/// below what keeps a header from being read twice. `None` if the text has this one
+/// already. The new text has its line breaks.
 pub fn insertion(source: &str, line: &str) -> Option<(usize, String)> {
     let new = included(line).next()?;
     let known = names(source);
@@ -103,13 +174,55 @@ pub fn insertion(source: &str, line: &str) -> Option<(usize, String)> {
     } else {
         "\n"
     };
-    let Some(last) = known.last() else {
-        return Some((0, format!("{line}{ending}{ending}")));
+    let (guard, conditional) = conditions(source);
+    let is_usual = |name: &&Range<usize>| !conditional.iter().any(|it| it.contains(&name.start));
+    let Some(last) = known.iter().rfind(is_usual) else {
+        let before = if guard > 0 { ending } else { "" };
+        let after = match source[guard..].starts_with(ending) {
+            true => "",
+            false => ending,
+        };
+        return Some((guard, format!("{before}{line}{ending}{after}")));
     };
     Some(match source[last.end..].find('\n') {
         Some(end) => (last.end + end + 1, format!("{line}{ending}")),
         None => (source.len(), format!("{ending}{line}{ending}")),
     })
+}
+
+/// Where the lines end that keep a header from being read twice, and the parts of a text
+/// that only count sometimes.
+fn conditions(source: &str) -> (usize, Vec<Range<usize>>) {
+    let mut directives = Vec::new();
+    let mut start = 0;
+    for line in source.split_inclusive('\n') {
+        if let Some(words) = line.trim_start().strip_prefix('#') {
+            directives.push((start, start + line.len(), words.trim()));
+        }
+        start += line.len();
+    }
+    let guard = match directives.as_slice() {
+        [(_, end, "pragma once"), ..] => Some(*end),
+        [(_, _, first), (_, end, second), ..] => {
+            let name = first.strip_prefix("ifndef").map(str::trim);
+            let defined = second.strip_prefix("define").map(str::trim);
+            (name.is_some() && name == defined).then_some(*end)
+        }
+        _ => None,
+    };
+    let is_open = guard.is_some() && !directives[0].2.starts_with("pragma");
+    let mut open = Vec::new();
+    let mut parts = Vec::new();
+    for (start, end, words) in directives.into_iter().skip(usize::from(is_open)) {
+        if words.starts_with("if") {
+            open.push(start);
+        } else if words.starts_with("endif")
+            && let Some(first) = open.pop()
+        {
+            parts.push(first..end);
+        }
+    }
+    (guard.unwrap_or(0), parts)
 }
 
 fn folders<'a>(own: Option<&'a Path>, others: &'a [PathBuf]) -> Vec<&'a Path> {
@@ -146,7 +259,7 @@ fn name_in(line: &str) -> Option<Range<usize>> {
 
 /// Takes `.` and `..` out without asking the disk, where the old folders may be
 /// gone.
-fn tidy(path: &Path) -> PathBuf {
+pub(crate) fn tidy(path: &Path) -> PathBuf {
     let mut tidy = PathBuf::new();
     for part in path.components() {
         match part {
@@ -158,7 +271,7 @@ fn tidy(path: &Path) -> PathBuf {
     tidy
 }
 
-fn with_slashes(path: &Path) -> String {
+pub(crate) fn with_slashes(path: &Path) -> String {
     let parts = path.components();
     let parts: Vec<_> = parts
         .map(|part| part.as_os_str().to_string_lossy())
@@ -166,19 +279,89 @@ fn with_slashes(path: &Path) -> String {
     parts.join("/")
 }
 
-fn relative(folder: &Path, file: &Path) -> Option<String> {
+/// How a file in `folder` names a header after `#include`.
+pub fn name_from(folder: &Path, header: &Path, include_folders: &[PathBuf]) -> Option<String> {
+    if header.parent() != Some(folder) {
+        // The shortest name comes from the folder that is closest to the header.
+        let around = include_folders
+            .iter()
+            .filter_map(|include| header.strip_prefix(include).ok())
+            .min_by_key(|rest| rest.components().count());
+        if let Some(rest) = around {
+            return Some(with_slashes(rest));
+        }
+    }
+    relative(folder, header)
+}
+
+/// The way to a file, with `/` and `..`.
+pub fn relative(folder: &Path, file: &Path) -> Option<String> {
     let common = folder
         .ancestors()
         .find(|ancestor| file.starts_with(ancestor))?;
     let up = folder.strip_prefix(common).ok()?.components().count();
     let down = with_slashes(file.strip_prefix(common).ok()?);
-    Some("../".repeat(up) + &down)
+    let path = "../".repeat(up) + &down;
+    Some(path.trim_end_matches('/').to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn knows_which_files_include_each_other() {
+        let file = |name: &str, text: &str| (Path::new("/p").join(name), text.to_owned());
+        let texts = [
+            file(
+                "src/main.c",
+                "#include <stdio.h>\n#include \"../lib/boat.h\"\n",
+            ),
+            file("src/boat.c", "\n#include <boat.h>\n#include \"twice.h\"\n"),
+            file("lib/boat.h", "#include \"wind.h\"\n"),
+            file("lib/wind.h", ""),
+            file("a/twice.h", ""),
+            file("b/twice.h", ""),
+            file("notes.ccnb/cell-1.c", "#include \"lib/wind.h\"\n"),
+        ];
+        let is_notebook = |path: &Path| path.extension().is_some_and(|end| end == "ccnb");
+        let graph = Graph::new(&texts, &[], is_notebook);
+        let path = |name: &str| Path::new("/p").join(name);
+        let of: Vec<_> = graph
+            .of(&path("src/main.c"))
+            .iter()
+            .map(|it| (it.name.as_str(), it.line, it.path.clone()))
+            .collect();
+        let expected = [
+            ("stdio.h", 0, None),
+            ("../lib/boat.h", 1, Some(path("lib/boat.h"))),
+        ];
+        assert_eq!(of, expected);
+        let into = |name: &str| graph.who_includes(&path(name)).len();
+        // Two files have this name, and nobody knows which one is meant.
+        assert_eq!(
+            [into("lib/boat.h"), into("lib/wind.h"), into("a/twice.h")],
+            [2, 2, 0]
+        );
+        let main = path("src/main.c");
+        assert_eq!(
+            graph.who_includes(&path("lib/boat.h"))[1],
+            (main.as_path(), 1)
+        );
+    }
+
+    #[test]
+    fn names_a_header_the_shortest_way() {
+        let root = std::env::temp_dir().join("été");
+        let folders = [root.join("include"), root.clone()];
+        let name = |header: &str| name_from(&root.join("src"), &root.join(header), &folders);
+        assert_eq!(name("src/a.h").as_deref(), Some("a.h"));
+        assert_eq!(name("include/game/a.h").as_deref(), Some("game/a.h"));
+        assert_eq!(name("other/a.h").as_deref(), Some("other/a.h"));
+        let without = name_from(&root.join("src"), &root.join("other/a.h"), &[]);
+        assert_eq!(without.as_deref(), Some("../other/a.h"));
+    }
 
     struct Project(tempfile::TempDir);
 

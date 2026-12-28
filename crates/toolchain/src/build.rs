@@ -90,17 +90,30 @@ pub fn build(request: &Request) -> io::Result<Outcome> {
         let programs = programs_using(request, request.main);
         // Tests can leave it to their library. But a file that other programs use is
         // no test.
-        let ready = &request.options.ready;
-        if !programs.is_empty() || !ready.iter().any(|library| library.has_main) {
+        let is_test = request.options.ready.iter().any(|library| library.has_main)
+            && !programs.iter().any(|program| uses(program, &main));
+        if !is_test {
             return Ok(Outcome::NoMain { programs });
         }
     }
 
     let mut objects = vec![main];
+    let mut tried: HashSet<PathBuf> = HashSet::from([request.main.to_owned()]);
+    let parts = request.options.parts.iter().map(PathBuf::as_path);
+    let parts: Vec<_> = parts.filter(|part| *part != request.main).collect();
+    tried.extend(parts.iter().map(|&path| path.to_owned()));
+    let Some(compiled) = compile_all(request, &parts)? else {
+        return Ok(Outcome::Stopped);
+    };
+    for result in compiled {
+        match result {
+            Compiled::Object(object) => objects.push(*object),
+            Compiled::Failed(problems) => return Ok(failed(problems)),
+        }
+    }
     // Problems of files that might have had what is missing. They only matter
     // if the program can't be built without them.
     let mut broken: Vec<Diagnostic> = Vec::new();
-    let mut tried: HashSet<PathBuf> = HashSet::from([request.main.to_owned()]);
     let mut candidates: Option<Vec<Candidate>> = None;
     loop {
         let missing = missing(&objects);
@@ -264,6 +277,22 @@ fn programs_using(request: &Request, file: &Path) -> Vec<PathBuf> {
     found.into_iter().map(|(_, path)| path).collect()
 }
 
+/// Whether a program names something that only this file defines.
+fn uses(program: &Path, object: &Object) -> bool {
+    let Ok(text) = fs::read(program) else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&text);
+    let words: HashSet<&str> = text
+        .split(|char: char| !char.is_alphanumeric() && char != '_')
+        .collect();
+    // All names of a symbol, because tests can be in the namespace of the program.
+    object.symbols.defined.iter().any(|symbol| {
+        let names = objects::written_names(symbol);
+        !names.is_empty() && names.iter().all(|name| words.contains(name))
+    })
+}
+
 /// Compiles several files at once. `None` means that the user stopped it.
 fn compile_all(request: &Request, sources: &[&Path]) -> io::Result<Option<Vec<Compiled>>> {
     let next = AtomicUsize::new(0);
@@ -310,8 +339,11 @@ fn compile(request: &Request, source: &Path) -> io::Result<Option<Compiled>> {
     let path = place.with_added_extension("o");
     let record = place.with_added_extension("made");
 
+    // The headers of libraries aren't among the inputs.
+    let libraries = request.options.ready.iter();
+    let libraries: String = libraries.map(|it| it.version.as_str()).collect();
     let identity = format!(
-        "{} {} {arguments:?}",
+        "{} {} {libraries}{arguments:?}",
         compiler.display(),
         request.compiler.version
     );
@@ -601,9 +633,7 @@ fn weak_definitions(objects: &[Object]) -> Vec<String> {
 fn uses_of(objects: &[Object], name: &str) -> Option<Diagnostic> {
     let bare = name.split('(').next().unwrap_or(name);
     let word = bare.rsplit("::").next().unwrap_or(bare);
-    let mut problem = Diagnostic::about_program(format!(
-        "\"{bare}\" is used, but no file of this project defines it."
-    ));
+    let mut problem = Diagnostic::about_program(diagnostics::undefined(name));
     let is_part = |char: char| char.is_alphanumeric() || char == '_';
     for object in objects {
         let text =
@@ -627,22 +657,7 @@ fn uses_of(objects: &[Object], name: &str) -> Option<Diagnostic> {
 }
 
 fn link_problem(errors: &str) -> String {
-    let lower = errors.to_lowercase();
-    if lower.contains("permission denied") || lower.contains("text file busy") {
-        return "The program is still running, so it can't be replaced. Stop it and try again."
-            .to_owned();
-    }
-    if lower.contains("libclang_rt") || lower.contains("lasan") || lower.contains("lubsan") {
-        return "This compiler came without its checks. Turn off \"Run with checks\" or choose \
-                another compiler in the settings."
-            .to_owned();
-    }
-    let meaningful = errors.lines().find(|line| {
-        line.contains("error:")
-            || line.contains("multiple definition")
-            || line.contains("cannot find")
-    });
-    meaningful.unwrap_or(&first_line(errors)).to_owned()
+    diagnostics::link_problem(errors).unwrap_or_else(|| first_line(errors))
 }
 
 /// Builds that run at the same time would write the same files.

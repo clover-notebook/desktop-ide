@@ -17,6 +17,8 @@ use clover_toolchain::options::Options;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
+use crate::debug_marks;
+
 use super::chart_view::ChartView;
 use super::media_view::{PictureView, SoundView};
 use super::{Cell, Drawings, NotebookView};
@@ -83,7 +85,6 @@ fn reads_input(source: &str) -> bool {
         .any(|word| NAMES.contains(&word))
 }
 
-/// The number of a cell in such a name.
 /// The notebook and the place of the cell that such a path names.
 pub fn cell_of(path: &Path) -> Option<(&Path, usize)> {
     let notebook = path.parent().filter(|path| is_notebook(path))?;
@@ -91,6 +92,7 @@ pub fn cell_of(path: &Path) -> Option<(&Path, usize)> {
     Some((notebook, number.checked_sub(1)?))
 }
 
+/// The number of a cell in such a name.
 pub fn cell_number(name: &str) -> Option<usize> {
     let number = name.strip_prefix("cell-")?;
     let (number, extension) = number.split_once('.')?;
@@ -150,6 +152,34 @@ impl NotebookView {
     /// It was only a build, or it can't start.
     pub fn give_up(&mut self, cx: &mut Context<Self>) {
         self.run = None;
+        cx.notify();
+    }
+
+    /// What all cells wrote, one after the other.
+    pub fn all_output(&self) -> String {
+        let outputs = self.cells.iter().filter_map(|cell| cell.output.as_ref());
+        let texts: Vec<_> = outputs.map(|output| output.text.as_str()).collect();
+        texts.join("\n")
+    }
+
+    /// Adds what the checks found to the cell that it is about.
+    pub fn found(&mut self, problems: &[Diagnostic], cx: &mut Context<Self>) {
+        let mistakes = problems.iter();
+        for problem in mistakes.filter(|problem| problem.severity == Severity::Error) {
+            let name = problem.file.file_name().unwrap_or_default();
+            let number = cell_number(&name.to_string_lossy());
+            let index = number.and_then(|number| number.checked_sub(1));
+            let Some(cell) = index.and_then(|index| self.cells.get_mut(index)) else {
+                continue;
+            };
+            let mut output = cell.output.clone().unwrap_or_default();
+            if !output.text.is_empty() && !output.text.ends_with('\n') {
+                output.text.push('\n');
+            }
+            output.text += &format!("Line {}: {}\n", problem.line, problem.message);
+            output.error = true;
+            cell.set_output(Some(output));
+        }
         cx.notify();
     }
 
@@ -409,10 +439,20 @@ impl NotebookView {
         })
     }
 
+    /// The debugger let the program go on, which can ask for input now. Until then the
+    /// keyboard was where the program stood.
+    pub fn goes_on(&mut self, cx: &mut Context<Self>) {
+        if let Some(run) = &mut self.run {
+            run.asked = None;
+            run.is_busy_elsewhere = false;
+        }
+        self.ask(cx);
+    }
+
     /// Shows the cell that probably waits for input and gives it the keyboard, unless
     /// someone is typing elsewhere.
     fn ask(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.asks_in() else { return };
+        let Some(id) = self.asks_in(cx) else { return };
         let Some(run) = &mut self.run else { return };
         let reads = run.steps.iter().any(|step| {
             let counts = step.cell == id || step.kind == Kind::Declarations;
@@ -429,7 +469,10 @@ impl NotebookView {
     }
 
     /// The cell that runs now, if the program may be waiting for someone to type.
-    pub(super) fn asks_in(&self) -> Option<u64> {
+    pub(super) fn asks_in(&self, cx: &App) -> Option<u64> {
+        if debug_marks::is_paused(cx) {
+            return None;
+        }
         let run = self.run.as_ref().filter(|run| run.takes_input)?;
         run.cell()
     }
@@ -441,7 +484,7 @@ impl NotebookView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Entity<EditorState>> {
-        let runs = self.asks_in() == Some(self.cells[index].id);
+        let runs = self.asks_in(cx) == Some(self.cells[index].id);
         let cell = &mut self.cells[index];
         let output = cell.output.as_ref()?;
         let text = clover_cells::shown::shown(&output.text);
@@ -553,34 +596,12 @@ fn explain(ending: &run::Ending, mode: Mode) -> String {
     if ending.stopped {
         return format!("Stopped.{after}");
     }
-    let ended = Ending {
-        // Windows has codes from 0xC0000000 for crashes.
-        code: ending.code.unwrap_or_default().cast_unsigned(),
-        signal: ending.signal.map(signal_name),
-        stopped: false,
-    };
+    let ended = Ending::of(ending.code, ending.signal);
     if ended.is_success() {
         return format!("The program ended before the end of the cell.{after}");
     }
     let reason = ended.reason().map(|reason| format!(" {reason}"));
     format!("{}.{}{after}", ended.title(), reason.unwrap_or_default())
-}
-
-/// As the terminal calls them.
-fn signal_name(number: i32) -> String {
-    let bus = if cfg!(target_os = "macos") { 10 } else { 7 };
-    let name = match number {
-        4 => "Illegal instruction",
-        5 => "Trace/breakpoint trap",
-        6 => "Aborted",
-        8 => "Floating point exception",
-        9 => "Killed",
-        11 => "Segmentation fault",
-        15 => "Terminated",
-        number if number == bus => "Bus error",
-        number => return number.to_string(),
-    };
-    name.to_owned()
 }
 
 /// Turns the messages of the compiler into ones about the cells. Those about cells

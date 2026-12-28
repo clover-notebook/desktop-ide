@@ -6,13 +6,16 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use clover_debug::breakpoints::{self, Breakpoint};
+use clover_cells::plan::OUTSIDE_OF_CELLS;
+use clover_debug::breakpoints::Breakpoint;
 use clover_debug::inline::{self, Known};
 use clover_debug::session::{Ask, Event, Go, Launch, Placed, Session, Stop};
 use clover_debug::values::{Frame, Scope, Thread, Variable, without_name};
-use clover_workspace::files::new_path;
-use gpui_kit::component::input::{Rope, RopeExt};
+use gpui_kit::component::input::Rope;
 use gpui_kit::{prelude::*, *};
+
+use crate::anchors::{Anchors, Moved};
+use crate::notebook::cell_of;
 
 /// Functions of a thread that are listed. A program that calls itself without
 /// end has very many.
@@ -38,6 +41,8 @@ pub enum DebuggerEvent {
     },
     /// It stopped, or someone chose another function.
     Show(PathBuf, u32),
+    /// It goes on, and not only for a short step.
+    Runs,
     /// There are new values for this file.
     Values(PathBuf),
     Failed(String),
@@ -71,6 +76,8 @@ pub struct Picture {
     changed: HashSet<String>,
     /// Variables that this line is about to give their first value.
     being_made: HashSet<String>,
+    /// The cells of a notebook in the order in which they run.
+    order: Rc<[PathBuf]>,
     /// Values beside the lines of the open file.
     pub beside: Vec<(u32, String)>,
 }
@@ -94,6 +101,8 @@ pub struct Line {
 pub enum Content {
     Group(String, bool),
     Variable {
+        /// Its name, with the place only if another one has the same.
+        label: String,
         variable: Variable,
         /// Where it is changed, if it can be.
         parent: Option<i64>,
@@ -140,8 +149,10 @@ pub struct Debugger {
     /// The folder of the user's own code, which matters more after a crash.
     folder: PathBuf,
     run: Option<Run>,
-    /// The texts of files with breakpoints, to move them with their lines.
-    texts: HashMap<PathBuf, Rope>,
+    /// The cells that are being debugged, if it is a notebook.
+    cells: Cells,
+    /// Moves the breakpoints with the code.
+    anchors: Anchors,
     /// What is open in the list of variables, and how many of its parts show.
     open: HashMap<String, usize>,
     pub console: Vec<Said>,
@@ -149,6 +160,24 @@ pub struct Debugger {
     pointed: Option<(PathBuf, u32)>,
     /// Counts starts, so that the last words of an old program don't matter.
     starts: u64,
+}
+
+/// What is special when the program is a notebook.
+#[derive(Clone)]
+pub struct Cells {
+    /// What must be true for a breakpoint to count, see `Plan::gate`.
+    pub gate: Option<String>,
+    /// The cells in the order in which they run.
+    pub order: Rc<[PathBuf]>,
+}
+
+impl Default for Cells {
+    fn default() -> Self {
+        Self {
+            gate: None,
+            order: Rc::new([]),
+        }
+    }
 }
 
 impl Debugger {
@@ -199,11 +228,13 @@ impl Debugger {
         debugger: &Path,
         launch: &Launch,
         folder: PathBuf,
+        cells: Cells,
         cx: &mut Context<Self>,
     ) -> std::io::Result<()> {
         self.run = None;
         self.console.clear();
         self.folder = folder;
+        self.cells = cells;
         self.starts += 1;
         let number = self.starts;
         let (sender, events) = async_channel::unbounded();
@@ -365,6 +396,7 @@ impl Debugger {
                     && run.state == State::Running
                 {
                     run.picture = None;
+                    cx.emit(DebuggerEvent::Runs);
                     cx.notify();
                 }
             });
@@ -395,6 +427,12 @@ impl Debugger {
         self.go(Go::On, cx);
     }
 
+    /// Makes the next start stop here at first, unless it already has such a place.
+    pub fn stop_first_at(&mut self, file: &Path, line: u32) {
+        self.until
+            .get_or_insert_with(|| Breakpoint::new(file, line));
+    }
+
     /// The next start doesn't end at an old place of the cursor.
     pub fn forget_cursor(&mut self) {
         self.until = None;
@@ -423,6 +461,7 @@ impl Debugger {
             open: self.open.clone(),
             watches: self.watches.clone(),
             folder: self.folder.clone(),
+            order: self.cells.order.clone(),
         };
         let session = run.session.clone();
         run.looking = Some(cx.spawn(async move |this, cx| {
@@ -465,7 +504,7 @@ impl Debugger {
         picture.being_made = locals
             .iter()
             .flat_map(|locals| &locals.variables)
-            .filter(|variable| inline::is_being_made(here, &variable.name))
+            .filter(|variable| inline::is_being_made(here, variable.plain_name()))
             .map(|variable| variable.name.clone())
             .collect();
         let known: Vec<_> = locals
@@ -474,9 +513,9 @@ impl Debugger {
             // An address says nothing there.
             .filter(|variable| variable.shown() != "{…}" && !variable.is_address())
             .map(|variable| Known {
-                name: &variable.name,
+                name: variable.plain_name(),
                 value: variable.shown(),
-                declared_at: variable.declared_at(),
+                declared_at: picture.declared_here(variable),
             })
             .collect();
         picture.beside = inline::beside(source, line, &known);
@@ -648,6 +687,13 @@ impl Debugger {
             .all_places()
             .filter(|breakpoint| breakpoint.file == file && !breakpoint.off)
             .cloned()
+            .map(|mut breakpoint| {
+                let gate = self.cells.gate.as_ref().filter(|_| cell_of(file).is_some());
+                if let Some(gate) = gate {
+                    breakpoint.condition = both(gate, &breakpoint.condition);
+                }
+                breakpoint
+            })
             .collect();
         let answer = run.session.stop_in_file(file, here.iter());
         let file = file.to_owned();
@@ -719,22 +765,13 @@ impl Debugger {
 
     /// Moves the breakpoints of an open file with its lines.
     pub fn follow(&mut self, file: &Path, text: &Rope, cx: &mut Context<Self>) {
-        let has_any = |known: &Breakpoint| known.file == file;
-        if !self.breakpoints.iter().any(has_any) {
-            self.texts.remove(file);
-            return;
-        }
-        let Some(before) = self.texts.insert(file.to_owned(), text.clone()) else {
-            return;
-        };
-        // Most edits stay within a line.
-        if before.lines_len() == text.lines_len() {
-            return;
-        }
-        let (before, after) = (before.to_string(), text.to_string());
-        if breakpoints::follow(&mut self.breakpoints, file, &before, &after) {
-            cx.emit(DebuggerEvent::Remember);
-            cx.notify();
+        match self.anchors.follow(&mut self.breakpoints, file, text) {
+            Moved::Nothing => return,
+            Moved::Lines => {}
+            Moved::Marks => {
+                cx.emit(DebuggerEvent::Remember);
+                cx.notify();
+            }
         }
         let picture = self.run.as_mut().and_then(|run| run.picture.as_mut());
         if let Some(picture) = picture {
@@ -742,17 +779,30 @@ impl Debugger {
         }
     }
 
+    /// Moves breakpoints with the cells of an open notebook, see `Anchors`.
+    pub fn follow_cells(
+        &mut self,
+        notebook: &Path,
+        view: EntityId,
+        cells: Vec<(u64, String)>,
+        cx: &mut Context<Self>,
+    ) {
+        let all = &mut self.breakpoints;
+        if self.anchors.follow_cells(all, notebook, view, cells) {
+            all.sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
+            cx.emit(DebuggerEvent::Remember);
+            cx.notify();
+        }
+    }
+
+    /// Whether any place of this file is in the list.
+    pub fn has_breakpoints(&self, file: &Path) -> bool {
+        self.breakpoints.iter().any(|known| known.file == file)
+    }
+
     /// A file or a folder has another place now.
     pub fn moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
-        let mut any = false;
-        for breakpoint in &mut self.breakpoints {
-            if let Some(path) = new_path(&breakpoint.file, from, to) {
-                breakpoint.file = path;
-                any = true;
-            }
-        }
-        if any {
-            self.texts.clear();
+        if self.anchors.moved(&mut self.breakpoints, from, to) {
             cx.emit(DebuggerEvent::Remember);
             cx.notify();
         }
@@ -778,6 +828,7 @@ struct Wanted {
     open: HashMap<String, usize>,
     watches: Vec<String>,
     folder: PathBuf,
+    order: Rc<[PathBuf]>,
 }
 
 async fn look(session: &Session, wanted: Wanted) -> Picture {
@@ -802,6 +853,7 @@ async fn look(session: &Session, wanted: Wanted) -> Picture {
         watched: Vec::new(),
         changed: HashSet::new(),
         being_made: HashSet::new(),
+        order: wanted.order,
         beside: Vec::new(),
     };
     let Some(id) = picture.frame_id() else {
@@ -849,9 +901,17 @@ async fn look(session: &Session, wanted: Wanted) -> Picture {
         let answer = session.variables(reference, most + 1).get().await;
         let mut variables = answer.map(|answer| answer.variables).unwrap_or_default();
         if path == LOCALS {
+            // The arguments of `main`, which a notebook doesn't show.
+            variables.retain(|variable| {
+                let file = variable.declared_in().and_then(Path::file_name);
+                file.is_none_or(|name| name != OUTSIDE_OF_CELLS)
+            });
+            if !picture.order.is_empty() {
+                keep_innermost(&mut variables);
+            }
             for variable in variables.iter_mut().filter(|one| one.is_reference()) {
                 // Its name alone gives the address again.
-                let itself = format!("*&{}", variable.name);
+                let itself = format!("*&{}", variable.plain_name());
                 let answer = session.evaluate(&itself, Some(id), Ask::Watch);
                 if let Ok(value) = answer.get().await {
                     variable.follow(value);
@@ -874,10 +934,27 @@ async fn look(session: &Session, wanted: Wanted) -> Picture {
     picture
 }
 
+/// A cell that ran again made its variables again, and hides those from before.
+fn keep_innermost(variables: &mut Vec<Variable>) {
+    let mut seen = HashSet::new();
+    variables.reverse();
+    variables.retain(|variable| seen.insert(variable.plain_name().to_owned()));
+    variables.reverse();
+}
+
+/// Both must be true.
+fn both(gate: &str, condition: &str) -> String {
+    if condition.is_empty() {
+        gate.to_owned()
+    } else {
+        format!("({gate}) && ({condition})")
+    }
+}
+
 /// The function to show first. After a crash inside of the C library that is the
 /// function of the user's own code that called it.
 fn interesting(frames: &[Frame], folder: &Path, is_step: bool) -> usize {
-    let has_code = |frame: &Frame| frame.place().is_some_and(|(path, _)| path.is_file());
+    let has_code = |frame: &Frame| frame.place().is_some_and(|(path, _)| has_text(path));
     if is_step && frames.first().is_some_and(has_code) {
         return 0;
     }
@@ -892,6 +969,11 @@ fn interesting(frames: &[Frame], folder: &Path, is_step: bool) -> usize {
         .unwrap_or_default()
 }
 
+/// Whether the app can show it. A notebook without a place isn't on the disk yet.
+pub fn has_text(path: &Path) -> bool {
+    cell_of(path).is_some() || path.is_file()
+}
+
 fn inside(path: &str, name: &str) -> String {
     format!("{path}\n{name}")
 }
@@ -903,6 +985,20 @@ impl Picture {
 
     fn here(&self) -> Option<(&Path, u32)> {
         self.frames.get(self.frame)?.place()
+    }
+
+    /// The line that declares a variable, in the file that is shown. In a notebook,
+    /// other cells come before all of its lines or after them.
+    fn declared_here(&self, variable: &Variable) -> Option<u32> {
+        let line = variable.declared_at()?;
+        let place = |path: &Path| self.order.iter().rposition(|step| step == path);
+        let declared = variable.declared_in().and_then(place);
+        let here = self.here().and_then(|(path, _)| place(path));
+        Some(match declared.zip(here) {
+            Some((declared, here)) if declared < here => 0,
+            Some((declared, here)) if declared > here => u32::MAX,
+            _ => line,
+        })
     }
 
     /// The variables that show, one line each.
@@ -933,6 +1029,7 @@ impl Picture {
             let path = format!("{WATCH}{expression}");
             let content = match answer {
                 Ok(variable) => Content::Variable {
+                    label: expression.clone(),
                     variable: variable.clone(),
                     parent: None,
                     open: self.parts.contains_key(&path),
@@ -957,12 +1054,19 @@ impl Picture {
         };
         let line = self.here().map_or(u32::MAX, |(_, line)| line);
         for variable in parts.variables.iter().take(parts.most) {
-            let declared = variable.declared_at().filter(|_| path == LOCALS);
+            let declared = self.declared_here(variable).filter(|_| path == LOCALS);
+            let name = variable.plain_name();
+            // Most have no other name, and there can be thousands of them.
+            let is_only = name.len() == variable.name.len() || {
+                let same = |other: &&Variable| other.plain_name() == name;
+                parts.variables.iter().filter(same).nth(1).is_none()
+            };
             let inner = inside(path, &variable.name);
             lines.push(Line {
                 path: inner.clone(),
                 depth,
                 content: Content::Variable {
+                    label: if is_only { name } else { &variable.name }.to_owned(),
                     variable: variable.clone(),
                     parent: Some(parts.reference),
                     open: self.parts.contains_key(&inner),
@@ -1052,6 +1156,7 @@ mod tests {
             watched: Vec::new(),
             changed: HashSet::new(),
             being_made: HashSet::new(),
+            order: Rc::new([]),
             beside: Vec::new(),
         }
     }
@@ -1074,6 +1179,46 @@ mod tests {
         // A step into such a function was asked for.
         assert_eq!(interesting(&frames[1..], &own, true), 0);
         assert_eq!(interesting(&frames[..1], &own, false), 0);
+    }
+
+    #[test]
+    fn a_cell_that_ran_twice_shows_its_variables_once() {
+        let mut all = vec![
+            variable("a @ cell-2.c:1", "1", 1),
+            variable("b", "2", 2),
+            variable("a @ cell-2.c:1", "3", 1),
+        ];
+        let label = |lines: Vec<Line>| {
+            lines.into_iter().find_map(|line| match line.content {
+                Content::Variable { label, .. } => Some(label),
+                _ => None,
+            })
+        };
+        let twice = picture("main", 5, all.clone()).variables();
+        assert_eq!(label(twice).unwrap(), "a @ cell-2.c:1");
+        keep_innermost(&mut all);
+        assert_eq!(
+            all.iter().map(Variable::shown).collect::<Vec<_>>(),
+            ["2", "3"]
+        );
+        let once = picture("main", 5, all.split_off(1)).variables();
+        assert_eq!(label(once).unwrap(), "a");
+    }
+
+    #[test]
+    fn variables_of_later_cells_mean_nothing_yet() {
+        let cells = ["cell-3.c", "cell-1.c", "cell-2.c"];
+        let cells = cells.map(|cell| Path::new("/a/notes.ccnb").join(cell));
+        let of = |cell: usize| {
+            let place = json!({ "declaration": { "line": 4, "path": cells[cell] } });
+            let variable = json!({ "name": "a", "$__lldb_extensions": place });
+            serde_json::from_value::<Variable>(variable).unwrap()
+        };
+        let mut picture = picture("main", 5, Vec::new());
+        picture.order = cells.to_vec().into();
+        picture.frames = vec![frame("main", &cells[1], 2)];
+        let found = [0, 1, 2].map(|cell| picture.declared_here(&of(cell)));
+        assert_eq!(found, [Some(0), Some(4), Some(u32::MAX)]);
     }
 
     #[test]

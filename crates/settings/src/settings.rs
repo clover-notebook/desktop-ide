@@ -70,6 +70,8 @@ pub struct Editor {
     pub completion: bool,
     pub hover_info: bool,
     pub live_problems: bool,
+    /// What Clang-Tidy says about code without mistakes.
+    pub advice: bool,
     pub parameter_hints: bool,
     pub format_on_save: bool,
     pub compare_side_by_side: bool,
@@ -77,6 +79,12 @@ pub struct Editor {
     pub change_marks: bool,
     /// Who wrote the line of the cursor, after its code.
     pub line_author: bool,
+    /// The keys of Vim.
+    pub vim: bool,
+    /// With them, keys such as Ctrl D do what they do in Vim, not in the app.
+    pub vim_ctrl: bool,
+    /// What Vim copies and pastes is what other programs do.
+    pub vim_clipboard: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +111,8 @@ pub struct Files {
 pub struct Build {
     /// The path of a compiler, or nothing for the best one found.
     pub compiler: String,
+    /// The places of compilers that the app doesn't find by itself.
+    pub own_compilers: Vec<String>,
     /// The setup window was shown, so it doesn't open by itself again.
     pub setup_done: bool,
     #[serde(flatten)]
@@ -163,11 +173,15 @@ impl Default for Editor {
             completion: true,
             hover_info: true,
             live_problems: true,
+            advice: true,
             parameter_hints: true,
             format_on_save: false,
             compare_side_by_side: true,
             change_marks: true,
             line_author: true,
+            vim: false,
+            vim_ctrl: true,
+            vim_clipboard: false,
         }
     }
 }

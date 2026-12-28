@@ -1,7 +1,9 @@
 //! Words after the code of a line, which don't belong to the text.
 
+use std::ops::Range;
+
 use gpui_kit::component::input::{EditorState, RopeExt};
-use gpui_kit::*;
+use gpui_kit::{prelude::*, *};
 
 use crate::look::{look, zoom};
 use crate::preferences::settings;
@@ -50,4 +52,40 @@ pub fn write(
         let _ = shaped.paint(origin, end.size.height, TextAlign::Left, None, window, cx);
     });
     place.intersect(&frame)
+}
+
+/// Puts an editor into this, which writes words after its rows, those that `words` has for
+/// the visible ones. It draws once the editor has, so that they never lag behind while the
+/// code scrolls.
+pub fn around(
+    view: AnyElement,
+    editor: &Entity<EditorState>,
+    words: impl Fn(Range<usize>, &App) -> Vec<(usize, String, Hsla)> + 'static,
+) -> AnyElement {
+    let editor = editor.clone();
+    let draw = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
+        let read = editor.read(cx);
+        let rows = read.visible_row_range().unwrap_or(0..0);
+        let words = words(rows, cx).into_iter();
+        let words =
+            words.filter_map(|(row, words, color)| Some((end_of(read, row)?, words, color)));
+        for (end, words, color) in words.collect::<Vec<_>>() {
+            write(words, end, color, bounds, window, cx);
+        }
+    };
+    div()
+        .relative()
+        .size_full()
+        .child(view)
+        .child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, (), window, cx| draw(bounds, window, cx),
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
+        )
+        .into_any_element()
 }

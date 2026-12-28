@@ -90,6 +90,27 @@ impl NotebookView {
         self.focus(window, cx);
     }
 
+    /// Goes on with the words of before, also without the bar. False if there are none.
+    pub fn find_again(
+        &mut self,
+        is_forward: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.finder.words.read(cx).value().is_empty() {
+            return false;
+        }
+        let was_open = std::mem::replace(&mut self.finder.is_open, true);
+        if !was_open {
+            self.find(cx);
+        }
+        self.go_to_match(is_forward, false, window, cx);
+        if !was_open {
+            self.close_finder(window, cx);
+        }
+        true
+    }
+
     /// Looks through all cells again, after the words or the cells changed.
     pub(super) fn find(&mut self, cx: &mut Context<Self>) {
         if !self.finder.is_open {

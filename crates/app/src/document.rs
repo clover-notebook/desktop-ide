@@ -20,15 +20,19 @@ use gpui_kit::base::input::{Diagnostic as Mark, DiagnosticSeverity};
 use gpui_kit::component::input::{EditorState, InputEvent, Position, Rope, RopeExt, TabSize};
 use gpui_kit::{prelude::*, *};
 
+use crate::bytes_page::Behind;
 use crate::edits::{self, Edit, Indentation};
+use crate::markdown::Folders;
 use crate::notebook::{NotebookEvent, NotebookView};
+use crate::pages::{Kind, Page, PageEvent, Shown};
+use crate::pdf_page::is_pdf;
 use crate::places;
 use crate::preferences::settings;
 
 /// Unsaved text goes to the recovery folder this long after the last letter.
 const KEEP_AFTER: Duration = Duration::from_millis(400);
 const SAVE_AFTER: Duration = Duration::from_millis(1000);
-/// Larger files open, but only as a note that they are too large to edit well.
+/// Larger files only show their bytes, because they are too large to edit well.
 const LARGEST: u64 = 64 * 1024 * 1024;
 
 /// Where earlier versions and unsaved text are kept.
@@ -54,8 +58,10 @@ pub enum Content {
     Text(Entity<EditorState>),
     Notebook(Entity<NotebookView>),
     Image,
-    /// Something else, with its size.
-    Other(u64),
+    /// Its pages stay open behind its bytes.
+    Pdf(Page),
+    /// Something else. Only its bytes can be seen.
+    Other,
 }
 
 #[derive(Debug)]
@@ -75,8 +81,13 @@ pub enum DocumentEvent {
     KeepFailed(String),
     /// Someone wants cells of this notebook to run.
     Run(Which),
+    Debug(Which),
     /// A message for the user.
     Say(String),
+    /// Someone followed a link to a file, and to a place in it.
+    Open(PathBuf, Option<String>),
+    /// Someone wants to see a line and a column of the text.
+    GoTo(u32, u32),
     /// A cell with code has an editor now.
     CellEditor(u64, Entity<EditorState>),
 }
@@ -99,8 +110,11 @@ pub struct Document {
     pub language: &'static str,
     pub tabs: TabSize,
     pub problems: Vec<Diagnostic>,
-    /// Why a notebook only shows as text.
+    /// Why it isn't shown as someone would expect.
     pub notice: Option<String>,
+    shown: Shown,
+    /// Only while it is seen.
+    page: Option<Page>,
     saved: Rope,
     disk: Arc<Mutex<OnDisk>>,
     saves: u64,
@@ -113,21 +127,21 @@ impl EventEmitter<DocumentEvent> for Document {}
 
 struct Read {
     text: Option<text::Text>,
-    length: u64,
+    is_too_large: bool,
     stamp: Stamp,
 }
 
 fn read(path: &Path) -> io::Result<Read> {
     let stamp = save::stamp(path)?;
-    let length = fs::metadata(path)?.len();
-    let text = if length > LARGEST {
+    let is_too_large = fs::metadata(path)?.len() > LARGEST;
+    let text = if is_too_large {
         None
     } else {
         text::decode(&fs::read(path)?)
     };
     Ok(Read {
         text,
-        length,
+        is_too_large,
         stamp,
     })
 }
@@ -163,7 +177,8 @@ pub fn language_name(path: &Path, source: &str) -> &'static str {
         (_, "json" | "jsonc" | "ccnb" | "cppcnb") => "json",
         (_, "md" | "markdown") => "markdown",
         (_, "sh" | "bash" | "zsh") => "bash",
-        (_, "py") => "python",
+        // Meson looks enough like Python for its colors.
+        (_, "py") | ("meson.build" | "meson.options" | "meson_options.txt", _) => "python",
         (_, "yml" | "yaml") | (".clang-format" | ".clang-tidy" | ".clangd", _) => "yaml",
         (_, "toml") => "toml",
         _ => "text",
@@ -172,7 +187,17 @@ pub fn language_name(path: &Path, source: &str) -> &'static str {
 
 impl Document {
     pub fn open(path: &Path, window: &mut Window, cx: &mut App) -> io::Result<Entity<Self>> {
-        let read = read(path)?;
+        let is_pdf = is_pdf(path);
+        let read = if is_pdf {
+            // Only its page reads all of it.
+            Read {
+                text: None,
+                is_too_large: false,
+                stamp: save::stamp(path)?,
+            }
+        } else {
+            read(path)?
+        };
         let recovered = cx.global::<Stores>().recovery.find(path);
         Ok(cx.new(|cx| {
             let disk = OnDisk {
@@ -188,8 +213,18 @@ impl Document {
                         this.recover(unsaved.text, window, cx);
                     }
                 }
+                None if is_pdf => {
+                    this.content = Content::Pdf(Page::pdf(path, window, cx));
+                    this.close_page(cx);
+                }
                 None if is_image(path) => this.content = Content::Image,
-                None => this.content = Content::Other(read.length),
+                None => {
+                    if read.is_too_large {
+                        let words = "This file is too large to edit. These are its bytes.";
+                        this.notice = Some(words.into());
+                    }
+                    this.show(Shown::Bytes, None, window, cx);
+                }
             }
             this
         }))
@@ -217,13 +252,15 @@ impl Document {
         Self {
             path,
             untitled: false,
-            content: Content::Other(0),
+            content: Content::Other,
             dirty: false,
             format: Format::default(),
             language: "text",
             tabs: TabSize::default(),
             problems: Vec::new(),
             notice: None,
+            shown: Shown::Text,
+            page: None,
             saved: Rope::default(),
             disk: Arc::new(Mutex::new(disk)),
             saves: 0,
@@ -235,6 +272,8 @@ impl Document {
 
     fn set_up(&mut self, source: String, window: &mut Window, cx: &mut Context<Self>) {
         self.notice = None;
+        self.shown = Shown::Text;
+        self.page = None;
         if is_notebook(&self.path) {
             // A new notebook has no text yet.
             let read = match source.trim() {
@@ -243,7 +282,7 @@ impl Document {
             };
             match read {
                 Ok(notebook) => return self.set_up_notebook(notebook, window, cx),
-                Err(problem) => self.notice = Some(problem),
+                Err(problem) => self.notice = Some(format!("{problem} It opens as text.")),
             }
         }
         self.language = language_name(&self.path, &source);
@@ -275,6 +314,7 @@ impl Document {
             );
         // The position of the cursor is shown elsewhere in the window.
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
+        crate::workbench::finding::follow(&state, cx).detach();
         self.content = Content::Text(state);
     }
 
@@ -290,6 +330,7 @@ impl Document {
             }
             NotebookEvent::Left => {}
             NotebookEvent::Run(which) => cx.emit(DocumentEvent::Run(*which)),
+            NotebookEvent::Debug(which) => cx.emit(DocumentEvent::Debug(*which)),
             NotebookEvent::Say(words) => cx.emit(DocumentEvent::Say(words.clone())),
             NotebookEvent::Editor(cell, editor) => {
                 cx.emit(DocumentEvent::CellEditor(*cell, editor.clone()));
@@ -312,11 +353,122 @@ impl Document {
             .into_owned()
     }
 
+    /// What starts a comment.
+    pub fn comment_sign(&self) -> &'static str {
+        match self.language {
+            "cmake" | "make" | "bash" | "python" | "yaml" | "toml" => "#",
+            _ => "//",
+        }
+    }
+
     pub fn editor(&self) -> Option<&Entity<EditorState>> {
         match &self.content {
             Content::Text(editor) => Some(editor),
             _ => None,
         }
+    }
+
+    /// What else than text it can be seen as.
+    pub fn kind_of_page(&self) -> Option<Kind> {
+        self.editor()?;
+        Kind::of(&self.path)
+    }
+
+    pub fn shown(&self) -> Shown {
+        self.shown
+    }
+
+    /// The page, while it is seen.
+    pub fn page(&self) -> Option<&Page> {
+        self.page.as_ref()
+    }
+
+    /// `project` is the open folder.
+    pub fn show(
+        &mut self,
+        shown: Shown,
+        project: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if shown == Shown::Text {
+            return self.close_page(cx);
+        }
+        let kind = self.kind_of_page().filter(|_| shown != Shown::Bytes);
+        let editor = self.editor().cloned();
+        if shown != Shown::Bytes && (kind.is_none() || editor.is_none()) {
+            return;
+        }
+        self.shown = shown;
+        let kept = self
+            .page
+            .take()
+            .filter(|page| page.kind() == kind && !matches!(page, Page::Pdf(_)));
+        let page = kept.unwrap_or_else(|| {
+            let folders = Folders {
+                here: self.folder(),
+                project,
+            };
+            let page = match (kind, editor) {
+                (Some(kind), Some(editor)) => {
+                    Page::new(kind, editor, &self.path, folders, window, cx)
+                }
+                _ => Page::bytes(&self.path, self.behind(), window, cx),
+            };
+            page.subscribe(cx, |this, event, cx| {
+                cx.emit(match event {
+                    PageEvent::Open(path, place) => {
+                        DocumentEvent::Open(path.clone(), place.clone())
+                    }
+                    PageEvent::GoTo(line, column) => DocumentEvent::GoTo(*line, *column),
+                    PageEvent::Leave => return this.close_page(cx),
+                });
+            })
+            .detach();
+            page
+        });
+        page.set_beside(shown == Shown::Both, cx);
+        self.page = Some(page);
+        cx.notify();
+    }
+
+    /// What someone sees without the bytes.
+    fn behind(&self) -> Behind {
+        match &self.content {
+            Content::Text(_) => Behind::Text,
+            Content::Notebook(_) => Behind::Notebook,
+            Content::Image => Behind::Picture,
+            Content::Pdf(_) => Behind::Pdf,
+            Content::Other => Behind::Nothing,
+        }
+    }
+
+    fn close_page(&mut self, cx: &mut Context<Self>) {
+        if self.behind() == Behind::Nothing {
+            return;
+        }
+        if let Content::Pdf(page) = &self.content {
+            self.shown = Shown::Page;
+            self.page = Some(page.clone());
+            return cx.notify();
+        }
+        self.shown = Shown::Text;
+        if let Some(page) = self.page.take() {
+            page.leave(cx);
+        }
+        cx.notify();
+    }
+
+    /// Before something happens at a place in the text.
+    pub fn show_text(&mut self, cx: &mut Context<Self>) {
+        if self.shown.hides_text() {
+            self.close_page(cx);
+        }
+    }
+
+    fn folder(&self) -> Option<PathBuf> {
+        let folder = self.path.parent().filter(|_| !self.untitled);
+        folder.map(Path::to_owned)
     }
 
     /// Whether the last change was in the code. New results of a notebook aren't.
@@ -340,8 +492,22 @@ impl Document {
         }
     }
 
+    /// How the text of an editor in it is indented.
+    pub fn tabs_of(&self, text: &Rope, cx: &App) -> TabSize {
+        match &self.content {
+            // The file of a notebook is indented in another way than its cells.
+            Content::Notebook(_) => tabs(&text.to_string(), cx),
+            _ => self.tabs,
+        }
+    }
+
+    /// Where it is, if it is a file in C or C++.
+    pub fn path_of_code(&self) -> Option<&Path> {
+        matches!(self.language, "c" | "cpp").then_some(&self.path)
+    }
+
     /// Whether it has text that can be saved.
-    fn has_text(&self) -> bool {
+    pub fn has_text(&self) -> bool {
         matches!(self.content, Content::Text(_) | Content::Notebook(_))
     }
 
@@ -506,6 +672,9 @@ impl Document {
                         this.saved = text;
                         this.dirty = this.is_changed(cx);
                         this.keep(cx).detach();
+                        if let Some(page) = &this.page {
+                            page.refresh(cx);
+                        }
                         cx.emit(DocumentEvent::Saved);
                     }
                     Err(error) => cx.emit(DocumentEvent::SaveFailed(error)),
@@ -547,6 +716,14 @@ impl Document {
             self.set_up(source, window, cx);
             (self.saved, self.dirty) = (saved, dirty);
         }
+        if let Some(page) = &self.page {
+            let is_same = page.kind().is_none() || page.kind() == self.kind_of_page();
+            if is_same {
+                page.moved(&self.path, self.folder(), cx);
+            } else {
+                self.close_page(cx);
+            }
+        }
         cx.notify();
     }
 
@@ -554,6 +731,12 @@ impl Document {
     /// follows it. Returns false if both sides changed.
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.untitled {
+            return true;
+        }
+        if let Some(page) = &self.page {
+            page.refresh(cx);
+        }
+        if !self.has_text() {
             return true;
         }
         let known = {
@@ -640,7 +823,8 @@ impl Document {
                 (Some(view), Ok(notebook)) => {
                     view.update(cx, |view, cx| view.load(notebook, cx));
                     self.saved = Rope::from(view.read(cx).text(cx).as_str());
-                    return;
+                    // clangd and the breakpoints follow the new cells.
+                    return cx.emit(DocumentEvent::Changed);
                 }
                 // Only one of both is a notebook that can be read.
                 (Some(_), Err(_)) | (None, Ok(_)) => return self.set_up(source, window, cx),
@@ -714,7 +898,8 @@ impl Document {
     }
 
     /// Goes to a place, counted from 1 with bytes, as compilers do.
-    pub fn go_to(&self, line: u32, column: u32, window: &mut Window, cx: &mut App) {
+    pub fn go_to(&mut self, line: u32, column: u32, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_text(cx);
         if let Some(editor) = self.editor_in_use(cx) {
             put_cursor(&editor, line, column, window, cx);
         }

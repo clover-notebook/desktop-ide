@@ -17,7 +17,7 @@ use clover_toolchain::process;
 use sha2::{Digest, Sha256};
 
 use crate::fetch::matching;
-use crate::recipe::{Recipe, System};
+use crate::recipe::{Build, Recipe, System};
 use crate::{Problem, Watch, joined};
 
 /// A change of how archives are made changes this, so that old ones aren't used.
@@ -53,15 +53,29 @@ impl fmt::Display for Missing {
     }
 }
 
-fn system<'a>(recipe: &'a Recipe, compiler: &Compiler) -> &'a System {
+/// One library to compile.
+pub struct Job<'a> {
+    /// For the name of the archive.
+    pub id: &'a str,
+    pub build: &'a Build,
+    /// The folder with its files.
+    pub files: &'a Path,
+    /// For what is made of them.
+    pub place: &'a Path,
+    /// Someone added it. Its recipe comes from its files, so it names them without
+    /// patterns, and not all of its headers have to work.
+    pub is_own: bool,
+}
+
+fn system<'a>(build: &'a Build, compiler: &Compiler) -> &'a System {
     if compiler.boxed {
-        &recipe.build.boxed
+        &build.boxed
     } else if compiler.for_windows {
-        &recipe.build.windows
+        &build.windows
     } else if compiler.target.contains("apple") || compiler.target.contains("darwin") {
-        &recipe.build.macos
+        &build.macos
     } else {
-        &recipe.build.linux
+        &build.linux
     }
 }
 
@@ -73,7 +87,7 @@ pub fn check(recipe: &Recipe, compiler: &Compiler) -> Result<(), Problem> {
             false => Ok(()),
         };
     }
-    let system = system(recipe, compiler);
+    let system = system(&recipe.build, compiler);
     if system.headers.is_empty() {
         return Ok(());
     }
@@ -110,32 +124,31 @@ fn install_command(system: &System) -> Option<String> {
     })
 }
 
-fn defines<'a>(recipe: &'a Recipe, compiler: &Compiler) -> impl Iterator<Item = &'a String> {
-    let all = recipe.build.defines.iter();
-    all.chain(&system(recipe, compiler).defines)
+fn defines<'a>(build: &'a Build, compiler: &Compiler) -> impl Iterator<Item = &'a String> {
+    build.defines.iter().chain(&system(build, compiler).defines)
 }
 
-fn describe(recipe: &Recipe, compiler: &Compiler, place: &Path, folder: &Path) -> Ready {
-    let build = &recipe.build;
-    let files = place.join("files");
+fn describe(job: &Job, compiler: &Compiler, folder: &Path) -> Ready {
+    let build = job.build;
     let is_only_headers = build.sources.is_empty() && build.written.is_empty();
     let mut include = Vec::new();
     if !build.c_linkage.is_empty() {
         include.push(folder.join("include"));
     }
-    include.extend(build.include.iter().map(|inner| joined(&files, inner)));
+    include.extend(build.include.iter().map(|inner| joined(job.files, inner)));
     Ready {
         include,
-        defines: defines(recipe, compiler).cloned().collect(),
-        archive: (!is_only_headers).then(|| folder.join(format!("lib{}.a", recipe.id))),
-        links: system(recipe, compiler).links.clone(),
+        defines: defines(build, compiler).cloned().collect(),
+        archive: (!is_only_headers).then(|| folder.join(format!("lib{}.a", job.id))),
+        links: system(build, compiler).links.clone(),
         has_main: build.has_main,
+        version: String::new(),
     }
 }
 
 /// The folder for this compiler. Everything that changes the result is in its name.
-fn folder(recipe: &Recipe, compiler: &Compiler, place: &Path) -> PathBuf {
-    let build = serde_json::to_string(&recipe.build).unwrap_or_default();
+fn folder(job: &Job, compiler: &Compiler) -> PathBuf {
+    let build = serde_json::to_string(job.build).unwrap_or_default();
     let mut all = Sha256::new();
     for part in [
         MAKER,
@@ -151,43 +164,42 @@ fn folder(recipe: &Recipe, compiler: &Compiler, place: &Path) -> PathBuf {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    place.join(format!("built-{mark}"))
+    job.place.join(format!("built-{mark}"))
 }
 
 /// A library that was made before.
-pub fn made(recipe: &Recipe, compiler: &Compiler, place: &Path) -> Option<Ready> {
-    if !place.join("files").is_dir() {
+pub fn made(job: &Job, compiler: &Compiler) -> Option<Ready> {
+    if !job.files.is_dir() {
         return None;
     }
-    let ready = describe(recipe, compiler, place, &folder(recipe, compiler, place));
+    let ready = describe(job, compiler, &folder(job, compiler));
     let is_there = ready.archive.as_ref().is_none_or(|path| path.is_file());
     is_there.then_some(ready)
 }
 
 pub fn make(
-    recipe: &Recipe,
+    job: &Job,
     compiler: &Compiler,
-    place: &Path,
     needed: &[Ready],
     watch: &Watch,
 ) -> Result<Ready, Problem> {
-    if let Some(ready) = made(recipe, compiler, place) {
+    if let Some(ready) = made(job, compiler) {
         return Ok(ready);
     }
-    let folder = folder(recipe, compiler, place);
-    let ready = describe(recipe, compiler, place, &folder);
+    let folder = folder(job, compiler);
+    let ready = describe(job, compiler, &folder);
     let Some(archive) = &ready.archive else {
         return Ok(ready);
     };
-    let work = tempfile::tempdir_in(place)?;
-    let sources = sources(recipe, compiler, &place.join("files"), work.path())?;
-    let flags = flags(recipe, compiler, &place.join("files"), &ready, needed);
-    let objects = compile(&sources, &flags, compiler, work.path(), watch)?;
+    let work = tempfile::tempdir_in(job.place)?;
+    let sources = sources(job, compiler, work.path())?;
+    let flags = flags(job, compiler, &ready, needed);
+    let objects = compile(job, &sources, &flags, compiler, work.path(), watch)?;
     // It gets its name only once it is complete.
     let unfinished = work.path().join("library.a");
     write_archive(&unfinished, &objects, compiler)?;
     fs::create_dir_all(&folder)?;
-    write_c_linkage(&recipe.build.c_linkage, &folder.join("include"))?;
+    write_c_linkage(&job.build.c_linkage, &folder.join("include"))?;
     match fs::rename(&unfinished, archive) {
         Err(_) if archive.is_file() => {}
         result => result?,
@@ -212,22 +224,23 @@ fn write_c_linkage(headers: &[String], folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn sources(
-    recipe: &Recipe,
-    compiler: &Compiler,
-    files: &Path,
-    work: &Path,
-) -> Result<Vec<PathBuf>, Problem> {
-    let build = &recipe.build;
+fn sources(job: &Job, compiler: &Compiler, work: &Path) -> Result<Vec<PathBuf>, Problem> {
+    let build = job.build;
     let mut patterns = build.sources.clone();
     let mut written = build.written.clone();
-    let system = system(recipe, compiler);
+    let system = system(build, compiler);
     patterns.extend(system.sources.iter().cloned());
     written.extend(system.written.clone());
-    let mut found: Vec<PathBuf> = matching(files, &patterns)?
-        .into_iter()
-        .map(|inner| files.join(inner))
-        .collect();
+    let mut found: Vec<PathBuf> = match job.is_own {
+        true => patterns
+            .iter()
+            .map(|inner| joined(job.files, inner))
+            .collect(),
+        false => matching(job.files, &patterns)?
+            .into_iter()
+            .map(|inner| job.files.join(inner))
+            .collect(),
+    };
     for (name, text) in &written {
         let path = work.join(name);
         fs::write(&path, text)?;
@@ -236,20 +249,14 @@ fn sources(
     Ok(found)
 }
 
-fn flags(
-    recipe: &Recipe,
-    compiler: &Compiler,
-    files: &Path,
-    ready: &Ready,
-    needed: &[Ready],
-) -> Vec<OsString> {
-    let build = &recipe.build;
+fn flags(job: &Job, compiler: &Compiler, ready: &Ready, needed: &[Ready]) -> Vec<OsString> {
+    let build = job.build;
     // Its warnings are nothing that people here can do something about.
     let mut flags: Vec<OsString> = vec!["-O2".into(), "-w".into()];
-    flags.extend(defines(recipe, compiler).map(|name| format!("-D{name}").into()));
+    flags.extend(defines(build, compiler).map(|name| format!("-D{name}").into()));
     flags.extend(build.flags.iter().map(Into::into));
-    flags.extend(system(recipe, compiler).flags.iter().map(Into::into));
-    let inside = build.inside.iter().map(|inner| joined(files, inner));
+    flags.extend(system(build, compiler).flags.iter().map(Into::into));
+    let inside = build.inside.iter().map(|inner| joined(job.files, inner));
     let include = std::iter::once(ready)
         .chain(needed)
         .flat_map(|library| library.include.clone());
@@ -260,6 +267,7 @@ fn flags(
 }
 
 fn compile(
+    job: &Job,
     sources: &[PathBuf],
     flags: &[OsString],
     compiler: &Compiler,
@@ -275,6 +283,10 @@ fn compile(
             work.join(format!("{}-{index}.o", stem.to_string_lossy()))
         })
         .collect();
+    // Not every header with code in it works everywhere. The others still do.
+    let written = job.build.written.len();
+    let can_be_missing =
+        |index: usize| job.is_own && sources.len() > 1 && index >= sources.len() - written;
     let compile_some = || {
         loop {
             let index = next.fetch_add(1, Ordering::Relaxed);
@@ -284,7 +296,10 @@ fn compile(
             if problem.lock().expect("no thread fails").is_some() {
                 return;
             }
-            if let Err(found) = compile_one(source, &objects[index], flags, compiler, watch) {
+            let result = compile_one(job, source, &objects[index], flags, compiler, watch);
+            if let Err(found) = result
+                && !(can_be_missing(index) && matches!(found, Problem::Compiler(_)))
+            {
                 problem
                     .lock()
                     .expect("no thread fails")
@@ -303,11 +318,12 @@ fn compile(
     });
     match problem.into_inner().expect("no thread fails") {
         Some(problem) => Err(problem),
-        None => Ok(objects),
+        None => Ok(objects.into_iter().filter(|path| path.is_file()).collect()),
     }
 }
 
 fn compile_one(
+    job: &Job,
     source: &Path,
     object: &Path,
     flags: &[OsString],
@@ -321,9 +337,11 @@ fn compile_one(
         .iter()
         .any(|flag| flag.to_string_lossy().starts_with("-std="));
     if !chosen {
+        let (c, cpp) = (&job.build.c_standard, &job.build.cpp_standard);
+        let (c, cpp) = (c.as_deref(), cpp.as_deref());
         command.arg(match language {
-            Language::C => "-std=gnu17",
-            Language::Cpp => "-std=gnu++17",
+            Language::C => format!("-std={}", c.unwrap_or("gnu17")),
+            Language::Cpp => format!("-std={}", cpp.unwrap_or("gnu++17")),
         });
     }
     command.args(flags).arg("-c").arg(source);
@@ -334,11 +352,7 @@ fn compile_one(
     if answer.status.success() {
         return Ok(());
     }
-    let mut lines = answer.errors.lines();
-    let first = lines
-        .find(|line| line.contains("error"))
-        .unwrap_or_else(|| answer.errors.lines().next().unwrap_or("no reason given"));
-    Err(Problem::Compiler(first.to_owned()))
+    Err(Problem::Compiler(answer.errors))
 }
 
 /// The tool for this has another name everywhere, and Windows and the safe box come

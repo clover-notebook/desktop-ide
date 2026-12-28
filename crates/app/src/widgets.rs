@@ -206,9 +206,8 @@ pub fn file_icon(name: &str, size: f32, cx: &App) -> AnyElement {
     };
     let sign = |name: &str| icon(name, size, look.muted).into_any_element();
     match (name, extension.to_ascii_lowercase().as_str()) {
-        ("CMakeLists.txt" | "Makefile" | "makefile" | "GNUmakefile", _) | (_, "cmake" | "mk") => {
-            sign("file-cog")
-        }
+        ("CMakeLists.txt" | "meson.build" | "Makefile" | "makefile" | "GNUmakefile", _)
+        | (_, "cmake" | "mk") => sign("file-cog"),
         (_, "c") => letters("C", "", look.type_),
         (_, "cpp" | "cc" | "cxx" | "c++" | "cppm" | "ixx") => letters("C", "+", look.type_),
         (_, "h" | "hpp" | "hh" | "hxx" | "h++" | "inl" | "ipp") => letters("H", "", look.meta),

@@ -19,14 +19,14 @@ This is the hardest choice to change later, so we compared them and tried one.
 
 A throwaway app drew all the pictures in this book.
 
-| Question                  | Result on Linux                                                                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Can it draw liquid glass? | **Yes**, with our own addition of one shader. Windows and macOS use other graphics systems and each need the same work |
-| Time to a drawn window    | **0.13 to 0.17 s** over 80 starts, without a graphics card                                                             |
-| Crashes while starting    | None in those 80                                                                                                       |
-| Size                      | 36 MB, without the compiler                                                                                            |
-| Memory                    | 200 MB, high because the processor also did the work of a graphics card                                                |
-| Parts pulled in           | About 690 Rust packages, counting those for other uses                                                                 |
+| Question                  | Result on Linux                                                                                     |
+| ------------------------- | --------------------------------------------------------------------------------------------------- |
+| Can it draw liquid glass? | **Yes**, with our own addition of one shader. It is now in all three graphics systems, see `vendor` |
+| Time to a drawn window    | **0.13 to 0.17 s** over 80 starts, without a graphics card                                          |
+| Crashes while starting    | None in those 80                                                                                    |
+| Size                      | 36 MB, without the compiler                                                                         |
+| Memory                    | 200 MB, high because the processor also did the work of a graphics card                             |
+| Parts pulled in           | About 690 Rust packages, counting those for other uses                                              |
 
 Not tried: Windows, macOS, a real graphics card, very long files, typing. A real app does more, so expect a slower start. Our goal is under one second.
 
@@ -38,21 +38,30 @@ Each is separate and has its own tests. Only `app` knows about windows.
 
 | Part        | Job                                                                                                | Since |
 | ----------- | -------------------------------------------------------------------------------------------------- | ----- |
-| `workspace` | Files, folders, watching changes, saving safely, recovery, local history, search in files          | 0.1   |
+| `workspace` | Files, folders, watching changes, saving safely, recovery, local history, search in files, ZIP     | 0.1   |
 | `toolchain` | The included compiler, other compilers, options, building                                          | 0.1   |
 | `run`       | Starting programs, terminal, who blocked a program                                                 | 0.1   |
 | `safe-box`  | The program that compiles and runs WebAssembly where Windows blocks new programs                   | 0.1   |
-| `project`   | `clover-project.json`: the programs of a project and how they are built. Later CMake and templates | 0.1   |
+| `project`   | `clover-project.json`: the programs of a project, how they are built, tasks                        | 0.1   |
+| `templates` | The files that a new project starts with, and new classes and headers                              | 0.1   |
+| `cmake`     | Runs CMake: what a project builds, its presets, mistakes and builds                                | 0.1   |
+| `make`      | Asks Make what a Makefile builds, and lets it build                                                | 0.1   |
+| `meson`     | Asks Meson what a project builds, and lets Ninja build it                                          | 0.1   |
 | `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1   |
+| `pdf`       | Draws PDF files and reads their text, links and chapters                                           | 0.7   |
 | `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1   |
 | `language`  | Talks to clangd                                                                                    | 0.1   |
 | `debug`     | Talks to LLDB: breakpoints, steps, values                                                          | 0.3   |
 | `wire`      | The form of the messages that clangd and LLDB share                                                | 0.3   |
 | `git`       | Runs the Git of the computer: changes, commits, branches, servers                                  | 0.4   |
-| `github`    | Talks to GitHub: signing in, the account, repositories                                             | 0.4   |
+| `github`    | Talks to GitHub: signing in, repositories, pull requests, issues                                   | 0.4   |
 | `cells`     | Notebooks: their file, the program made of the cells, running it, charts, pictures and sound       | 0.5   |
+| `tests`     | Finds tests in the code, runs them and reads the results                                           | 0.6   |
+| `snippets`  | Pieces of code that a short word writes, their places to fill in, and files of VS Code with them   | 0.7   |
+| `coverage`  | Finds out which lines of a program ran, with the tools of Clang or GCC                             | 0.6   |
+| `profile`   | Measures where a program spends its time, and finds the functions and lines                        | 0.6   |
 | `libraries` | The list of libraries, downloading, checking and building them                                     | 0.1   |
-| `web`       | Downloads from the internet, for GitHub and the libraries                                          | 0.1   |
+| `web`       | Downloads from the internet: GitHub, the libraries, CMake                                          | 0.1   |
 
 The text itself, with undo, many cursors and very long files, is the editor of [GPUI Kit](https://crates.io/crates/gpui-kit), and colors come from Tree-sitter. The terminal uses [portable-pty](https://crates.io/crates/portable-pty) to start programs and [alacritty_terminal](https://crates.io/crates/alacritty_terminal) for the screen.
 

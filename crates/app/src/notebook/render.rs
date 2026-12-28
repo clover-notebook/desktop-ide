@@ -11,10 +11,14 @@ use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size, WindowExt};
 use gpui_kit::{prelude::*, *};
 
 use super::map::map;
-use super::{Cell, Drawings, NotebookView};
+use super::{Cell, Drawings, NotebookView, OUTSIDE};
+use crate::coverage;
+use crate::debug_marks;
 use crate::look::{Look, c, look, u};
 use crate::markdown;
 use crate::preferences::settings;
+use crate::profiler;
+use crate::vim;
 use crate::widgets::{column, hint, hint_of, icon, icon_button, row, text};
 
 /// Longer output scrolls in its place, so that the next cell stays near.
@@ -245,8 +249,8 @@ impl NotebookView {
             self.wants_focus = None;
             let editor = (!is_rendered && !is_folded).then(|| self.make_editor(index, window, cx));
             cx.defer_in(window, move |this, window, cx| match editor {
-                // What someone types is for the question over the notebook.
-                _ if window.has_active_dialog(cx) => {}
+                // What someone types is for the question or the tour over the notebook.
+                _ if window.has_active_dialog(cx) || crate::tour::is_open(cx) => {}
                 Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
                 None => window.focus(&this.focus, cx),
             });
@@ -258,16 +262,20 @@ impl NotebookView {
         } else {
             let editor = self.make_editor(index, window, cx);
             let name = format!("Cell {}", index + 1);
-            self.render_editor(&editor, usize::MAX, window, cx)
+            let view = self
+                .render_editor(&editor, usize::MAX, window, cx)
                 .aria_label(name)
-                .into_any_element()
+                .into_any_element();
+            let path = self.path_of_code(id);
+            let view = debug_marks::around(view, &editor, path.clone(), cx);
+            let is_quiet = debug_marks::is_paused(cx);
+            let view = coverage::around(view, &editor, path.clone(), is_quiet, cx);
+            let view = profiler::around(view, &editor, path, is_quiet, cx);
+            vim::around(view, &editor, cx)
         };
         let is_plain = is_rendered && !is_active;
-        let label = (self.cells[index].kind == Kind::Declarations && !is_folded).then(|| {
-            text("Declarations, outside of main", 11., look.hint)
-                .px(u(14.))
-                .pt(u(7.))
-        });
+        let label = (self.cells[index].kind == Kind::Declarations && !is_folded)
+            .then(|| text(OUTSIDE, 11., look.hint).px(u(14.)).pt(u(7.)));
         let block = column()
             .id(("cell", id))
             .track_focus(&self.cells[index].focus)
@@ -494,6 +502,10 @@ impl NotebookView {
                 .separator()
                 .item(
                     item("Run all to this cell", |this, _, cx| this.run_through(cx))
+                        .disabled(read.is_busy()),
+                )
+                .item(
+                    item("Debug cell", |this, _, cx| this.debug_chosen(cx))
                         .disabled(read.is_busy()),
                 )
                 .item(item(fold, |this, _, cx| this.fold(this.active, cx)))
@@ -734,7 +746,7 @@ impl NotebookView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if self.asks_in() != Some(id) {
+        if self.asks_in(cx) != Some(id) {
             return None;
         }
         if std::mem::take(&mut self.wants_input) {
@@ -773,12 +785,25 @@ impl NotebookView {
 
     /// At the edge of a cell, the arrow keys go on to the next one.
     fn on_arrow(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.leave_at_edge(down, window, cx) {
+            cx.stop_propagation();
+        }
+    }
+
+    /// To the next cell, if the cursor is on the last line of this one. Says whether it
+    /// did.
+    pub fn leave_at_edge(
+        &mut self,
+        down: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(editor) = self.editor(cx) else {
-            return;
+            return false;
         };
         let read = editor.read(cx);
         if !read.focus_handle(cx).is_focused(window) || read.selections().len() > 1 {
-            return;
+            return false;
         }
         let map = read.display_map();
         let row = map.offset_to_display_row(read.cursor(), false);
@@ -787,9 +812,7 @@ impl NotebookView {
         } else {
             row == 0
         };
-        if is_edge && self.step_out(down, window, cx) {
-            cx.stop_propagation();
-        }
+        is_edge && self.step_out(down, window, cx)
     }
 
     /// Keys while a page of Markdown is chosen, which has no cursor.
@@ -827,7 +850,7 @@ impl NotebookView {
 
 impl Render for NotebookView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.asks_in().is_none() && self.input.focus_handle(cx).is_focused(window) {
+        if self.asks_in(cx).is_none() && self.input.focus_handle(cx).is_focused(window) {
             // The field is gone, and the keys must go somewhere.
             cx.defer_in(window, |this, window, cx| window.focus(&this.focus, cx));
         }

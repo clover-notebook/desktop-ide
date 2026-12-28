@@ -15,7 +15,9 @@ Every panel can move to another side, into its own window or away. **View > Rese
 
 ## Editor
 
-Menus are liquid glass: they bend and soften what is behind them. This is drawn by the graphics card, with our own addition to the toolkit.
+Menus, tooltips and other small floating windows are liquid glass: they bend and soften what is behind them. **Settings > Appearance** has a switch for it and says how transparent it is, 35% at first. Dialogs and panels stay solid. This is drawn by the graphics card, with our own addition to the toolkit.
+
+![The same menu as glass in the gray and in the light theme](../pictures/glass.webp)
 
 ![Editor with the File menu open](../pictures/editor.webp)
 
@@ -23,17 +25,39 @@ The same screen in the light theme:
 
 ![Editor in the light theme](../pictures/editor-light.webp)
 
+## Vim keys
+
+For those who know Vim, and off until someone turns them on in the settings. They work in files and in the cells of notebooks. The status bar shows the mode and what is typed after a colon or a slash.
+
+![Vim asks before it replaces a word](../pictures/vim.webp)
+
+![Three lines selected with V in a cell of a notebook](../pictures/vim-notebook.webp)
+
 ## Start
 
 Shown when nothing is open. Your recent projects are one click away, and the two tutorials keep their blue icons.
 
 ![Start page](../pictures/start.webp)
 
+This is the page in the app, before anything was opened. The notebook tutorial is a notebook to run and change.
+
+![The start page of the app with both tutorials and the welcome card](../pictures/start-app.webp)
+
+The first start offers a tour. It lights up one part of the window after the other and opens the panels it talks about. Escape ends it, and everything is as before. It stays on this page and in the Help menu.
+
+![The fifth stop of the tour, with the terminal lit up](../pictures/tour.webp)
+
 ## New project
 
-Pick what you want to make. The app writes an ordinary CMake project, with tests and Git if you like.
+Pick what you want to make, give it a name and run it. The app gets the libraries of a game or an app with buttons by itself. Tests and a Git repository come with it if you like. With **CMake project**, it is an ordinary one that also opens in CLion, VS Code and Visual Studio.
 
 ![New project window](../pictures/new-project.webp)
+
+## New class or header
+
+A class, a header or a header with its source file, in the folders and with the endings that the project uses. In a CMake project it also goes into the program that you pick.
+
+![New class window](../pictures/new-class.webp)
 
 ## Debugger
 
@@ -41,11 +65,167 @@ The values show beside the code, and under the pointer. The panel has the variab
 
 ![Debugger stopped at a breakpoint](../pictures/debugger.webp)
 
+## Tests
+
+The panel finds the tests in your files, also before anything was built, and runs all of them, one file or a single one. A failed test shows what it expected, what it got and what it printed, and a click leads to the line. The debugger can start with one test. Under **Build** are also the failed tests again and the test at the cursor. If GoogleTest or another library is missing, the app offers to add it.
+
+A program with a name such as `list_test.c` that uses no test library counts too: it passes when it ends with 0.
+
+![Tests, two of which failed](../pictures/tests.webp)
+
+## Coverage
+
+**Build > Run with coverage** shows which lines of a program ran: green for those that did, with how often, red for those that never did. Orange marks a condition that only went one way. The panel below lists each file with its share, and a click opens it. The marks move with the text while you write.
+
+It also works for all tests at once, which shows what no test looks at, for the cells of a notebook, and for projects made with CMake, Meson or a Makefile. **View > Forget the coverage** takes the marks away.
+
+![The lines of a program that ran and those that didn't](../pictures/coverage.webp)
+
+## Outline
+
+**View > Outline** lists what is in the open file: functions, types with what is inside of them, variables and macros, or the headings of a Markdown text. In a notebook, both come together, with the names of each cell below its heading. A click goes there, and the place of the cursor is marked in the list.
+
+**Go > Go to name in this file** (Ctrl F12) and **Go to name in the project** (Ctrl T) find one by a few of its letters, without the panel. Search everything finds them too, and `@` or `#` in front looks only for names of the file or of the project.
+
+![The outline of a header](../pictures/outline.webp)
+
+## Hierarchies
+
+Three commands of the **Go** menu show how the parts of a project belong together, as a tree in the lower panel:
+
+- **Call hierarchy** (Ctrl Alt H) shows who calls the function at the cursor, or what it calls. In a notebook, the callers are its cells.
+- **Type hierarchy** shows what a class comes from, or what comes from it.
+- **Include hierarchy** shows which files include the open one, or what it includes.
+
+Each line opens further, for as long as there is more to show. A function that calls itself, also through others, is marked with "again". A click goes to the place.
+
+![Who calls a function](../pictures/hierarchy.webp)
+
+## Snippets
+
+Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Insert a snippet**. **Edit > Surround with** puts an `if`, a loop or another piece around the lines that you chose.
+
+![A loop with its places to fill in](../pictures/snippets.webp)
+
+**Settings > Snippets** has your own. You can write one there, make one from code with **Edit > New snippet from the selection**, or bring those that you had in VS Code. A project can have some too, in the same place as for VS Code: `.vscode`, in files that end with `.code-snippets`.
+
+![Your own snippets](../pictures/own-snippets.webp)
+
+## Find again
+
+After **Edit > Find**, Escape closes the bar and leaves the cursor at the match, so that you can change it at once. F3 then goes to the next one and Shift F3 to the one before, also in other files and in the cells of a notebook.
+
+## Tasks
+
+A task is a command that belongs to a project, written as in a terminal. **Build > Run a task…** lists them, and **Change a task…** changes one or adds a new one.
+
+![A task that writes a source file before each build](../pictures/tasks.webp)
+
+- A task before each build can write a source file, and one after it can copy or check the program. When one fails, the build stops there and its terminal says why.
+- Each has its own terminal, so it can ask something, and Stop ends it.
+- `${file}`, `${workspaceFolder}` and the others have the names of VS Code. `${program}` is what was just built.
+- The tasks of a `.vscode/tasks.json` are in the same list and run after what they depend on. The app never changes that file, and tasks that need an extension of VS Code aren't shown.
+- They are kept in `clover-project.json` and only run once the folder is trusted. When a file moves, the commands that name it change too.
+
+## Projects as one ZIP file
+
+**File > Save the project as a ZIP file…** makes one file of the whole project, to send it, to keep it or to go on in the web version. **File > Open a ZIP file…** opens one as a project in a new folder. You can also drop a ZIP file on the window.
+
+![Opening a ZIP file as a project](../pictures/zip.webp)
+
+- What tools make again, such as the folder `build`, and the history of Git stay out. A message says what was left out.
+- Folders without files and programs that can be started stay as they are.
+- Nothing is written over: the project always gets a new folder. Its programs only run once you trust it.
+- A file that would leave this folder is not unpacked, and neither are links.
+
+## Links that open code
+
+**File > Open a link…** opens what a link leads to. If you copied one, it is filled in already.
+
+![Opening a link](../pictures/open-link.webp)
+
+- **Links of Clover Notebook** are the same as in the web version: a repository on GitHub with its branch and file, or one file whose code is in the link.
+- **Addresses of GitHub** work too: a repository, a branch, a file with its line, a pull request or an issue. A repository that you have already isn't downloaded again.
+- Code from a link always gets a folder of its own, and nothing runs until you trust it.
+
+**Copy a link to this file** is in the File menu and in the menus of a tab and of a file. When the file is on GitHub, the link leads there. Otherwise its code goes into the link, as long as it is short enough, and a message says so. **Git > Copy the address of these lines on GitHub** is for discussions: it always shows the lines as they are now.
+
+## Macros
+
+A macro presses keys for you. Choose **Edit > Record a macro** (Ctrl Alt R), do something once, such as changing one line and going to the next, and stop with the same keys. Ctrl Alt P does it again, and **Play the macro several times** as often as you want.
+
+![Recording a macro](../pictures/macro.webp)
+
+- Escape stops a macro. It also stops by itself when you click somewhere else, such as in the terminal.
+- Before it plays several times, the history of the file keeps the text as it was.
+- Only keys count, not the mouse. Suggestions don't open by themselves meanwhile, so that it does the same every time.
+- The last macro stays until you close the app. It is never saved, because someone could type a password while recording.
+
+## Bookmarks
+
+**Go > Bookmark** (Ctrl Alt K) marks a line that you want to find again, in any file or in a cell with code. **Bookmark with a note** also keeps what you write about it. Alt Page Down and Alt Page Up go to the next one and to the one before, and **View > Bookmarks** lists all of them.
+
+They move with the code while you edit, with the cells of a notebook, and with a file that gets another name. If a file changed while the app was closed, the line is found again by its text.
+
+![Bookmarks beside the code and in their list](../pictures/bookmarks.webp)
+
+## Compare
+
+**File > Compare with another file**, or a right click in the list of files, shows two files beside each other. The other one can come from the project or from anywhere on the computer. **Compare with what you copied** does the same with the clipboard, for the whole file or only for what is chosen in it, and **Compare with the saved file** shows what isn't saved yet.
+
+The view follows while either file changes. Notebooks are compared as readable text, cell by cell and without their outputs. That is also how they look in the history and in Git.
+
+![Two files beside each other](../pictures/compare.webp)
+
+## Profiler
+
+**Build > Run with the profiler** shows where a program spends its time. The picture in the panel has each function below the one that called it, and the wider it is, the more time it took. A click goes nearer to a function and a double-click opens its code. The list beside it has the time of each function alone and with everything that it called, and in the code, each line that matters shows its share.
+
+The program is built with optimization, because the slow places of a slow build are often others. It runs almost as fast as always, and nothing has to be installed. A program that crashed or was stopped shows its time too. It also works for notebooks and for projects made with CMake, Meson or a Makefile. **View > Forget what the profiler found** takes the marks away.
+
+![Where a program spends its time](../pictures/profiler.webp)
+
+## Checks
+
+![A mistake with memory in the list of problems, with the lines where the memory was freed and requested](../pictures/checks.webp)
+
+**Run with checks** stops a program at its first mistake with memory or arithmetic. The line gets a mark, and the note below the output and the list of problems say in plain words what happened: memory that was freed before, a place after the end of an array, a number that is too large, or memory that nobody gave back. The list also has the lines where that memory was requested and freed, and the whole report for people who know it. In a notebook, the cell shows it below its output.
+
+**Build > Run with checks for threads** finds threads that use the same variable at the same time without a lock, locks that are taken in different orders, and threads that nobody waits for. No compiler for Windows can do this yet, and the app says so there.
+
+## Changing code
+
+**Edit > Extract a function…** turns the selected lines into a function. The app finds out what they need as parameters and what they give back, and puts the call in their place. Where several variables change, the function gets their addresses in C and references in C++. In a class, it becomes a part of the class. **Extract a variable…** gives the selected value a name, and **Inline the variable** does the opposite. **Create the missing function** writes the start of a function that is called but doesn't exist, with the right types.
+
+The program does the same afterwards. Where that isn't certain, nothing changes and a message says why, such as a `break` for a loop that isn't selected. **Ctrl+.** offers these changes too, and more that fit the place, such as the missing cases of a `switch` or a constructor for a class. They work in source files and headers. In notebooks, only some of those behind **Ctrl+.** do.
+
+![Selected lines, about to become a function](../pictures/refactor.webp)
+
+**Edit > Change the parameters…** adds, removes, reorders and renames the parameters of a function. Its definition, its declarations and every call in the project follow. For a new parameter you write what the calls that exist should give. When a removed parameter is still used, or something other than a call uses the function, nothing changes and a message says where.
+
+![The parameters of a function, with a new one](../pictures/parameters.webp)
+
+**Edit > Move to another file…** moves the function, type or macro at the cursor, or all that are selected, with the comments above. Helpers that nothing else uses come along. Each file gets the `#include` lines that it needs. When code that stays behind calls a moved function, its declaration goes into the header with the name of the new file, or stays where the function was. The other file can be a new one, which CMake then builds too. When something would be missing afterwards, nothing changes and the window says what is in the way.
+
+![A function about to move, with the macro and the function that only it uses](../pictures/move-code.webp)
+
+## Advice
+
+Besides the mistakes, the editor marks code that works but could be better, such as a loop that copies each element. It comes from Clang-Tidy, and is never counted as a mistake or a warning. **Ctrl+.** offers to correct it, to accept it on this line or to turn that rule off in the project. A click on the name of the rule opens its explanation.
+
+Only few rules are on at the start. **Project settings** has more by topic: mistakes, speed, modern C and C++, reading, the C++ Core Guidelines and security. They are kept in `.clang-tidy`, which other editors read too. **Build > Check the whole project** looks at every file, also those that aren't open. The settings turn all advice off.
+
+![Advice and its corrections](../pictures/advice.webp)
+
 ## Libraries
 
 One button per library. It downloads and builds it, notes it in the project and adds the include. When a program includes one that is missing, Run offers the same button.
 
 ![Libraries](../pictures/libraries.webp)
+
+Under **Your libraries** are those that you add yourself: a folder with your own code, a ZIP file, or a repository of GitHub by its name. There is nothing to set up. A program uses one as soon as it includes its header, and the card says what is wrong when one can't be built.
+
+![Your own libraries, one with a mistake](../pictures/own-libraries.webp)
 
 ![A game made with raylib, running beside its code](../pictures/raylib.webp)
 
@@ -67,6 +247,78 @@ Notes can have formulas and Mermaid diagrams, as on GitHub. They follow the colo
 
 ![A note with formulas and a diagram](../pictures/notebook-formulas.webp)
 
+Breakpoints and steps work in cells too. Debug takes the whole notebook, and "Debug cell" only the chosen cell, with the variables of those that ran before. Without a breakpoint, it stops at the first line. The output stays below its cell.
+
+![A notebook stopped in a loop, with its values beside the code](../pictures/debug-cell.webp)
+
+## Markdown files
+
+A Markdown file opens as a page, as on GitHub: with colored code, formulas, diagrams, notes and warnings. Three small buttons change between the text, the page and both beside each other, and the choice is kept for the next file. Links lead to headings, to other files and to lines of code such as `list.c#L12`. A click on a checkbox changes the file. Pictures of websites aren't loaded, because that would tell their owner who reads. Their words are shown instead.
+
+![A Markdown file beside its text](../pictures/markdown.webp)
+
+## JSON and CSV files
+
+JSON opens as a tree and CSV as a table, with the same three buttons as Markdown. Both only show the file, and a double click goes to the place in the text.
+
+The tree shows every value exactly as it is written, also large numbers and names that appear twice. It finds names and values, copies the path to a value, such as `bodies[2].name`, and says in which line a mistake is. The table finds the separator and the names of the columns by itself, filters and sorts the rows, and tells which lines have too many or too few values.
+
+![A CSV file as a table beside a JSON file as a tree](../pictures/tree-and-table.webp)
+
+## PDF files
+
+A PDF opens as pages, for example the manual of a library or a drawing that your program made. The pages can be made larger with Ctrl and the wheel, and stay sharp. Chapters of the file are listed on the left. Text can be searched, selected and copied. Links lead to other pages or open in the browser, and an address is only opened if it starts with `http`, `https` or `mailto`.
+
+When a program writes the file again, the new version shows by itself, at the same place. A protected file asks for its password, which isn't kept. "Bytes of the file" works here too.
+
+![A PDF with its chapters and a word that was found](../pictures/pdf.webp)
+
+## Any other file
+
+A file that isn't text, such as a program, shows its bytes with the text beside them. "Bytes of the file" in the View menu shows them for every other file too, for example to see how its lines end. A search looks for text or for bytes such as `7F 45`, "Go to line" goes to a place in the file, and the panel beside them says what a C program would read there, for each type. The selection can be copied as bytes, as text or as an array in C.
+
+Only the part on the screen is read, so a file can be larger than the memory. Files over 64 MB open like this even if they are text. The bytes can't be changed here.
+
+![The bytes of a program, with a text that was found in it](../pictures/bytes.webp)
+
+## Export and print
+
+A notebook, a Markdown file or code becomes one web page with everything inside, in the colors of the window. "Print or save as PDF" opens a light version in the browser, which asks for a printer or makes a PDF. "Save as a source file" turns a notebook into a C or C++ program that any compiler takes.
+
+![A notebook as a web page and as a PDF](../pictures/export.webp)
+
+## CMake projects
+
+A folder with a `CMakeLists.txt` opens as it is. CMake reads it, and everything follows: Run and Debug build the program of the open file with everything it needs, the editor knows the options of each file, and mistakes in the CMake files show beside the others. The menu beside Run lists the programs, the ways to build, such as Debug and Release, and the presets of the project. When a CMake file changes, it is read again.
+
+What CMake makes stays in the app's own cache folder, never in the project. Reading a project runs code from it, so the app first asks whether you trust the folder.
+
+![A CMake project, stopped at a breakpoint, with its programs and presets](../pictures/cmake.webp)
+
+While you write a CMake file, the app suggests commands, their words, variables, modules, and the targets and files of the project. Pointing at a word explains it, in the words of the CMake that builds the project. `F12` goes to where a target, function or variable comes from, or opens the file.
+
+![Suggestions in a CMake file](../pictures/cmake-help.webp)
+
+If CMake isn't on the computer, one button gets it, and then the program runs.
+
+![The question whether to download CMake](../pictures/get-cmake.webp)
+
+## Projects with a Makefile
+
+A folder with a `Makefile` works in the same way, if GNU Make is on the computer. The app asks Make what it would do, without building, and finds the programs, their files and their options. Run lets Make build the program of the open file, the editor knows where the headers are, and a mistake in the Makefile shows with its line. Make writes where it always does, in the project.
+
+To debug a program that the Makefile builds without `-g`, or to run it with checks, the app builds it itself with the same options, in its own cache folder. Without Make, it builds like any other folder.
+
+![The programs of a Makefile beside Run](../pictures/make.webp)
+
+## Meson projects
+
+A folder with a `meson.build` works like a CMake project: its programs and the ways to build them are in the menu beside Run, the editor knows the options of each file, and mistakes in `meson.build` show with their line. Meson and Ninja have to be on the computer. What they make stays in the app's own cache folder.
+
+![A Meson project with its programs and the ways to build them](../pictures/meson.webp)
+
+Other build tools can leave a list of how each file is compiled, `compile_commands.json`. When it is in the folder or in its `build` folder, the app takes the options from there, for the help with code and for the programs that it builds.
+
 ## Git and GitHub
 
 Sign in once, pick a repository from a list, never handle an address. Changes, commit and history are on one screen.
@@ -74,6 +326,14 @@ Sign in once, pick a repository from a list, never handle an address. Changes, c
 ![Your repositories in the side bar, and the window for a new one](../pictures/github.webp)
 
 Signing in happens on GitHub's page: the app shows a short code to type there. Those who can't do that use a key. A click downloads a repository and opens it. For someone else's, type its full name, such as `raysan5/raylib`. The first push of a project without a server makes a repository for it, private unless you say otherwise.
+
+Pull requests and issues of the open project have a tab each. Everybody can read the public ones. After signing in, people answer, review, merge and open new ones there.
+
+![A pull request with its conversation](../pictures/pull-request.webp)
+
+A click beside a changed line writes a remark. All remarks are sent together at the end of the review. The branch of a pull request opens with one button, to try it before it is merged.
+
+![Remarks between the changed lines](../pictures/pull-request-files.webp)
 
 ![Git panel with changes and history](../pictures/git.webp)
 
@@ -99,6 +359,12 @@ Groups on the left, search on top. Everything can also be edited as a text file 
 
 ![Settings, the Look page](../pictures/settings.webp)
 
+## Settings of a project
+
+A project can need C11, a macro or folders for its headers on every computer. **Build, Settings of this project** or a click on the standard in the status bar opens this window. What isn't chosen here follows your own settings. The choices are in `clover-project.json`, the file that the web IDE also reads: it takes the folders and macros from it and leaves the rest alone. In a CMake, Meson or Make project the window says that these files decide.
+
+![The settings of a project](../pictures/project-settings.webp)
+
 ## When Windows blocks a program
 
 See [chapter 4](4-windows-blocking.md) for what is behind it.
@@ -107,4 +373,4 @@ See [chapter 4](4-windows-blocking.md) for what is behind it.
 
 ## Still to draw
 
-Tests panel, search results, performance view, a merge conflict, printing, the first-use setup, and narrow windows.
+Search results, performance view, a merge conflict, the first-use setup, and narrow windows.

@@ -56,20 +56,20 @@ pub fn find(compiler: &Compiler) -> Option<PathBuf> {
 
 /// Starts it for the files of a folder. `place` has the list that `database` wrote.
 /// Files named `.clangd` can add options, so they only count in folders that are
-/// `trusted`.
+/// `trusted`. `advice` adds that of Clang-Tidy.
 pub fn start(
     clangd: &Path,
     compiler: &Compiler,
     folder: &Path,
     place: &Path,
     trusted: bool,
+    advice: bool,
     on_event: impl Fn(Event) + Send + 'static,
 ) -> io::Result<Server> {
     let mut command = process::command(clangd);
     command.current_dir(folder).args([
         "--background-index",
         "--background-index-priority=low",
-        "--clang-tidy=false",
         "--header-insertion=iwyu",
         "--header-insertion-decorators=false",
         "--completion-style=detailed",
@@ -83,6 +83,7 @@ pub fn start(
     ]);
     command.arg(joined("--compile-commands-dir=", place));
     command.arg(format!("--enable-config={trusted}"));
+    command.arg(format!("--clang-tidy={advice}"));
     // It may ask only this compiler where its headers are.
     let mut drivers = joined("--query-driver=", &compiler.c);
     drivers.push(",");

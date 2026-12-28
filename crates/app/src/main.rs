@@ -5,16 +5,23 @@
 // Without this, Windows opens a console behind the window.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod anchors;
 mod art;
 mod ask;
 mod assets;
 mod beside;
+mod bookmarks;
 mod breakpoint_form;
+mod builder;
+mod bytes_page;
 mod change_marks;
 mod code;
+mod code_form;
 mod color_settings;
 mod commits;
 mod comparison;
+mod compiler_settings;
+mod coverage;
 mod debug_console;
 mod debug_marks;
 mod debug_panel;
@@ -28,6 +35,9 @@ mod git;
 mod git_panel;
 mod github;
 mod github_panel;
+#[cfg(test)]
+mod glass_tests;
+mod hierarchy;
 mod hints;
 mod history_panel;
 mod libraries;
@@ -35,22 +45,43 @@ mod library_page;
 mod line_authors;
 mod look;
 mod markdown;
+mod markdown_page;
 mod minimap;
+mod moving_form;
 mod notebook;
+mod outline;
+mod own_library_form;
+mod pages;
 mod palette;
+mod pdf_page;
 mod places;
 mod preferences;
+mod profiler;
 mod program_form;
+mod project_form;
+mod project_settings;
 mod repository_form;
+mod save_file;
 mod search_panel;
 mod session;
 mod settings_view;
 
 mod setup;
+mod signature_form;
+mod snippet_form;
+mod snippet_settings;
+mod snippets;
 mod sound;
 mod start_page;
+mod table_page;
+mod task_form;
 mod terminal_view;
+mod tests_panel;
+mod topics;
+mod tour;
+mod tree_page;
 mod updates;
+mod vim;
 mod widgets;
 mod workbench;
 
@@ -69,6 +100,7 @@ fn main() {
         fonts::load(cx);
         cx.set_global(document::Stores::new());
         let problems = preferences::start(cx);
+        snippets::start(cx);
         cx.set_menus(workbench::system_menus());
         let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
         let options = WindowOptions {

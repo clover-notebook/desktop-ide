@@ -2,6 +2,7 @@
 //! line where it is, and values beside the lines.
 
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use clover_debug::breakpoints::Breakpoint;
@@ -10,36 +11,92 @@ use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
 use crate::beside;
+use crate::breakpoint_form;
 use crate::debugger::Debugger;
 use crate::document::Document;
 use crate::look::{c, look};
+use crate::notebook::NotebookView;
 use crate::preferences::settings;
 
 struct Marks {
     debugger: Entity<Debugger>,
-    document: WeakEntity<Document>,
+    place: Place,
 }
 
-/// Shows the marks in the editor of this document from now on.
-pub fn follow(debugger: &Entity<Debugger>, document: &Entity<Document>, cx: &mut App) {
-    let read = document.read(cx);
-    if !is_code(read) {
-        return;
+/// Says which file an editor shows now, or which cell of a notebook. It has none
+/// when nothing in it can run.
+#[derive(Clone)]
+pub struct Place(Rc<Named>);
+
+type Named = dyn Fn(&App) -> Option<PathBuf>;
+
+impl Place {
+    pub fn of_file(document: &Entity<Document>) -> Self {
+        let document = document.downgrade();
+        Self(Rc::new(move |cx| {
+            let document = document.upgrade()?;
+            let document = document.read(cx);
+            document.path_of_code().map(ToOwned::to_owned)
+        }))
     }
-    let Some(editor) = read.editor().cloned() else {
-        return;
-    };
+
+    /// Also for a file without code.
+    pub fn of_text(document: &Entity<Document>) -> Self {
+        let document = document.downgrade();
+        Self(Rc::new(move |cx| {
+            Some(document.upgrade()?.read(cx).path.clone())
+        }))
+    }
+
+    pub fn path(&self, cx: &App) -> Option<PathBuf> {
+        (self.0)(cx)
+    }
+
+    pub fn of_cell(notebook: WeakEntity<NotebookView>, cell: u64) -> Self {
+        Self(Rc::new(move |cx| {
+            notebook.upgrade()?.read(cx).path_of_code(cell)
+        }))
+    }
+}
+
+/// The debugger, for the editors of cells, which know nothing of the window.
+struct Shared(Entity<Debugger>);
+
+impl Global for Shared {}
+
+pub fn share(debugger: &Entity<Debugger>, cx: &mut App) {
+    cx.set_global(Shared(debugger.clone()));
+}
+
+/// Whether the program stands still, so that it can't wait for someone to type.
+pub fn is_paused(cx: &App) -> bool {
+    let shared = cx.try_global::<Shared>();
+    shared.is_some_and(|Shared(debugger)| debugger.read(cx).picture().is_some())
+}
+
+/// Whether a line has a sign of the debugger.
+pub fn has_sign(path: &Path, line: u32, cx: &App) -> bool {
+    let shared = cx.try_global::<Shared>();
+    shared.is_some_and(|Shared(debugger)| {
+        let debugger = debugger.read(cx);
+        debugger.breakpoint(path, line).is_some() || debugger.here() == Some((path, line))
+    })
+}
+
+/// Shows the marks in this editor from now on.
+pub fn follow(
+    debugger: &Entity<Debugger>,
+    editor: &Entity<EditorState>,
+    place: Place,
+    cx: &mut App,
+) {
     let marks = Rc::new(Marks {
         debugger: debugger.clone(),
-        document: document.downgrade(),
+        place,
     });
     editor.update(cx, |editor, cx| {
         editor.create_line_decorations_collection(marks, cx);
     });
-}
-
-fn is_code(document: &Document) -> bool {
-    matches!(document.language, "c" | "cpp")
 }
 
 /// The picture for a breakpoint.
@@ -61,10 +118,9 @@ impl LineDecorationProvider for Marks {
     }
 
     fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
-        let Some(document) = self.document.upgrade() else {
+        let Some(path) = &self.place.path(cx) else {
             return Vec::new();
         };
-        let path = &document.read(cx).path;
         let debugger = self.debugger.read(cx);
         let look = look(cx);
         let numbers = settings(cx).editor.line_numbers;
@@ -125,24 +181,22 @@ fn line_at(editor: &EditorState, position: Point<Pixels>) -> Option<u32> {
     }
 }
 
-/// Puts the editor of a file into this, so that clicks beside the code set
-/// breakpoints. `on_options` opens what a right click asks for.
+/// Puts an editor into this, so that clicks beside the code set breakpoints. A right
+/// click asks for their options.
 pub fn around(
     editor_view: AnyElement,
-    document: &Entity<Document>,
-    debugger: &Entity<Debugger>,
-    on_options: impl Fn(Breakpoint, &mut Window, &mut App) + 'static,
+    editor: &Entity<EditorState>,
+    path: Option<PathBuf>,
     cx: &App,
 ) -> AnyElement {
-    let read = document.read(cx);
-    let frame = div().relative().size_full().child(editor_view);
-    let Some(editor) = read.editor().filter(|_| is_code(read)).cloned() else {
-        return frame.into_any_element();
+    let shared = cx.try_global::<Shared>();
+    let Some((Shared(debugger), path)) = shared.zip(path) else {
+        return editor_view;
     };
-    let path = read.path.clone();
+    let frame = div().relative().size_full().child(editor_view);
     let (pointed, clicked) = (debugger.clone(), debugger.clone());
     let (moved_over, clicked_in) = (editor.clone(), editor.clone());
-    let clicked_path = path.clone();
+    let (clicked_path, shown_path) = (path.clone(), path.clone());
     frame
         .id("code")
         .capture_any_mouse_down(move |event, window, cx| {
@@ -156,7 +210,7 @@ pub fn around(
                 }),
                 MouseButton::Right => {
                     let breakpoint = known.unwrap_or_else(|| Breakpoint::new(&clicked_path, line));
-                    on_options(breakpoint, window, cx);
+                    breakpoint_form::open(clicked.clone(), breakpoint, window, cx);
                 }
                 _ => return,
             }
@@ -170,7 +224,7 @@ pub fn around(
                 pointed.update(cx, |debugger, cx| debugger.point_at(at, cx));
             }
         })
-        .child(values(&editor, document, debugger))
+        .child(values(editor, shown_path, debugger))
         .into_any_element()
 }
 
@@ -178,16 +232,16 @@ pub fn around(
 /// so that they never lag behind while the code scrolls.
 fn values(
     editor: &Entity<EditorState>,
-    document: &Entity<Document>,
+    path: PathBuf,
     debugger: &Entity<Debugger>,
 ) -> impl IntoElement {
-    let (editor, document, debugger) = (editor.clone(), document.clone(), debugger.clone());
+    let (editor, debugger) = (editor.clone(), debugger.clone());
     let draw = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
         let read = debugger.read(cx);
         let Some((file, here)) = read.here() else {
             return;
         };
-        let Some(picture) = read.picture().filter(|_| file == document.read(cx).path) else {
+        let Some(picture) = read.picture().filter(|_| *file == *path) else {
             return;
         };
         let look = look(cx).clone();

@@ -159,6 +159,11 @@ pub fn failed(message: impl Into<SharedString>, window: &mut Window, cx: &mut Ap
     window.push_notification(Notification::error(message).autohide(false), cx);
 }
 
+/// Something that a person has to look at, so it stays until they close it.
+pub fn warn(message: impl Into<SharedString>, window: &mut Window, cx: &mut App) {
+    window.push_notification(Notification::warning(message).autohide(false), cx);
+}
+
 /// Unsaved text can't be written where a crash doesn't reach it. That can happen
 /// after every key, so there is only one such message.
 pub fn not_kept(error: &str, window: &mut Window, cx: &mut App) {

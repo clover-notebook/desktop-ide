@@ -1,0 +1,15 @@
+[package]
+name = "clover-formats"
+description = "Reads files that people look at as something else than text: JSON trees, tables and bytes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true

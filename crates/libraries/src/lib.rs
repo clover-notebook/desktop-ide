@@ -4,6 +4,7 @@
 
 mod fetch;
 mod make;
+pub mod own;
 mod pattern;
 pub mod recipe;
 
@@ -11,13 +12,15 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::Duration;
 
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::options::Ready;
+use clover_web::Failure;
 
 pub use fetch::{download, fingerprint};
+use make::Job;
 pub use make::Missing;
 use recipe::Recipe;
 
@@ -36,12 +39,24 @@ pub enum Problem {
     Boxed,
     /// What the compiler said.
     Compiler(String),
+    /// Why some files aren't a library.
+    NoLibrary(String),
     Disk(io::Error),
 }
 
 impl From<io::Error> for Problem {
     fn from(error: io::Error) -> Self {
         Self::Disk(error)
+    }
+}
+
+impl From<Failure> for Problem {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Stopped => Self::Stopped,
+            Failure::Gone => Self::Gone,
+            Failure::Offline(why) => Self::Offline(why),
+        }
     }
 }
 
@@ -64,18 +79,32 @@ impl fmt::Display for Problem {
             Self::Boxed => formatter.write_str(
                 "It needs windows, sound or the network, which the safe box doesn't have. Choose another compiler in Settings.",
             ),
-            Self::Compiler(words) => write!(formatter, "It doesn't compile here: {words}"),
+            Self::Compiler(words) => {
+                let mut lines = words.lines();
+                let first = lines
+                    .find(|line| line.contains("error"))
+                    .or_else(|| words.lines().next())
+                    .unwrap_or("no reason given");
+                write!(formatter, "It doesn't compile here: {first}")
+            }
+            Self::NoLibrary(why) => formatter.write_str(why),
             Self::Disk(error) => write!(formatter, "Its files can't be written: {error}"),
         }
     }
+}
+
+/// The library that something is about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+    pub id: String,
+    pub name: String,
 }
 
 /// Lets the window follow and stop what happens elsewhere.
 #[derive(Debug, Default)]
 pub struct Watch {
     stopped: Arc<AtomicBool>,
-    /// The library that it is about.
-    library: Mutex<Option<&'static Recipe>>,
+    library: Mutex<Option<Named>>,
     percent: AtomicU8,
     is_building: AtomicBool,
     read: AtomicU64,
@@ -90,8 +119,8 @@ impl Watch {
         }
     }
 
-    pub fn library(&self) -> Option<&'static Recipe> {
-        *self.library.lock().expect("no thread fails")
+    pub fn library(&self) -> Option<Named> {
+        self.library.lock().expect("no thread fails").clone()
     }
 
     pub fn stop(&self) {
@@ -121,8 +150,11 @@ impl Watch {
         self.percent.load(Ordering::Relaxed)
     }
 
-    fn step(&self, recipe: &'static Recipe, is_building: bool) {
-        *self.library.lock().expect("no thread fails") = Some(recipe);
+    fn step(&self, id: &str, name: &str, is_building: bool) {
+        *self.library.lock().expect("no thread fails") = Some(Named {
+            id: id.to_owned(),
+            name: name.to_owned(),
+        });
         self.percent.store(0, Ordering::Relaxed);
         self.is_building.store(is_building, Ordering::Relaxed);
     }
@@ -132,9 +164,10 @@ impl Watch {
         self.got(read, size);
     }
 
-    /// The size is only about right, so this stops just before the end.
+    /// The size is only about right, so this stops just before the end. Nobody knows it
+    /// for some, and then this stays at the start.
     fn got(&self, part: u64, size: u64) {
-        let percent = (part * 100 / size.max(1)).min(99);
+        let percent = (part * 100).checked_div(size).unwrap_or(0).min(99);
         self.percent.store(percent as u8, Ordering::Relaxed);
     }
 }
@@ -172,6 +205,18 @@ impl Shelf {
         self.files(recipe).is_dir()
     }
 
+    /// Waits until nothing else is made.
+    fn turn(&self, watch: &Watch) -> Result<MutexGuard<'_, ()>, Problem> {
+        loop {
+            match self.turn.try_lock() {
+                Ok(turn) => return Ok(turn),
+                Err(TryLockError::Poisoned(turn)) => return Ok(turn.into_inner()),
+                Err(_) if watch.is_stopped() => return Err(Problem::Stopped),
+                Err(_) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
+
     /// Everything that programs need of some libraries, and of those they are built on. The
     /// linker reads from left to right, so what others need comes last.
     pub fn prepare(
@@ -180,26 +225,21 @@ impl Shelf {
         compiler: &Compiler,
         watch: &Watch,
     ) -> Result<Vec<Ready>, Problem> {
-        let _turn = loop {
-            match self.turn.try_lock() {
-                Ok(turn) => break turn,
-                Err(TryLockError::Poisoned(turn)) => break turn.into_inner(),
-                Err(_) if watch.is_stopped() => return Err(Problem::Stopped),
-                Err(_) => std::thread::sleep(Duration::from_millis(50)),
-            }
-        };
+        let _turn = self.turn(watch)?;
         let recipes = recipe::with_needs(ids);
         for recipe in &recipes {
             make::check(recipe, compiler)?;
         }
         for recipe in &recipes {
-            watch.step(recipe, false);
+            watch.step(&recipe.id, &recipe.name, false);
             fetch::fetch(recipe, &self.files(recipe), watch)?;
         }
         let mut all: Vec<Ready> = Vec::new();
         for recipe in recipes {
-            watch.step(recipe, true);
-            let ready = make::make(recipe, compiler, &self.place(recipe), &all, watch)?;
+            watch.step(&recipe.id, &recipe.name, true);
+            let (files, place) = (self.files(recipe), self.place(recipe));
+            let job = job(recipe, &files, &place);
+            let ready = make::make(&job, compiler, &all, watch)?;
             all.insert(0, ready);
         }
         Ok(all)
@@ -210,7 +250,8 @@ impl Shelf {
     pub fn ready(&self, ids: &[&str], compiler: &Compiler) -> Option<Vec<Ready>> {
         let mut all = Vec::new();
         for recipe in recipe::with_needs(ids) {
-            let made = make::made(recipe, compiler, &self.place(recipe))?;
+            let (files, place) = (self.files(recipe), self.place(recipe));
+            let made = make::made(&job(recipe, &files, &place), compiler)?;
             all.insert(0, made);
         }
         Some(all)
@@ -224,6 +265,16 @@ impl Shelf {
             std::fs::remove_dir_all(folder)?;
         }
         Ok(())
+    }
+}
+
+fn job<'a>(recipe: &'a Recipe, files: &'a Path, place: &'a Path) -> Job<'a> {
+    Job {
+        id: &recipe.id,
+        build: &recipe.build,
+        files,
+        place,
+        is_own: false,
     }
 }
 

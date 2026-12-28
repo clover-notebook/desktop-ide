@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+use crate::words;
+
 pub struct Finished {
     pub status: ExitStatus,
     pub output: String,
@@ -23,7 +25,8 @@ pub fn command(program: &std::path::Path) -> Command {
         command.creation_flags(NO_WINDOW);
     }
     // Messages are read by us, so they have to be in English.
-    command.env("LC_ALL", "C.UTF-8");
+    // `LANGUAGE` would win over the other one.
+    command.env("LC_ALL", "C.UTF-8").env("LANGUAGE", "en");
     command
 }
 
@@ -66,6 +69,6 @@ fn read_all(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<String> 
     thread::spawn(move || {
         let mut bytes = Vec::new();
         let _ = pipe.read_to_end(&mut bytes);
-        String::from_utf8_lossy(&bytes).into_owned()
+        words::read(&bytes)
     })
 }

@@ -313,8 +313,7 @@ fn command<S: AsRef<OsStr>>(program: &Path, folder: &Path, arguments: &[S]) -> C
         .env("GIT_PAGER", "cat")
         // For merges and the like: the message that Git proposes is taken.
         .env("GIT_EDITOR", "true")
-        // Some answers are recognized by their words. Names stay as they are.
-        .env("LANGUAGE", "en")
+        // Names stay as they are.
         .args(["-c", "core.quotePath=false"])
         .args(arguments);
     for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {

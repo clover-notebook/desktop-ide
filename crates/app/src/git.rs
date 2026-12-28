@@ -38,6 +38,8 @@ pub struct Picture {
     pub aside: Vec<String>,
     pub lines: Lines,
     pub has_server: bool,
+    /// The names of the servers here, and their addresses.
+    pub servers: Vec<(String, String)>,
     kinds: HashMap<PathBuf, Kind>,
 }
 
@@ -297,7 +299,14 @@ fn no_git() -> Problem {
 
 fn draw(repository: &Repository) -> Result<Picture, Problem> {
     let status = repository.status()?;
+    let names = repository.remotes()?;
+    let has_server = !names.is_empty();
+    let servers = names.into_iter().filter_map(|name| {
+        let address = repository.address(&name)?;
+        Some((name, address))
+    });
     Ok(Picture {
+        servers: servers.collect(),
         branches: repository.branches()?,
         aside: if status.put_aside > 0 {
             repository.aside()?
@@ -305,7 +314,7 @@ fn draw(repository: &Repository) -> Result<Picture, Problem> {
             Vec::new()
         },
         lines: repository.count_lines(&status),
-        has_server: !repository.remotes()?.is_empty(),
+        has_server,
         kinds: kinds(&status, &repository.root),
         status,
     })

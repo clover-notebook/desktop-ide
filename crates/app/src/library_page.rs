@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use clover_libraries::own::Own as Added;
 use clover_libraries::recipe::{self, Category, Recipe};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
@@ -26,6 +27,19 @@ pub enum LibraryEvent {
         source: &'static str,
         is_cpp: bool,
     },
+    Own(OwnAct),
+}
+
+/// What to do with a library that the person added, by its name.
+pub enum OwnAct {
+    Add,
+    Include(String),
+    /// Gets the newest version from GitHub.
+    Update(String),
+    Example(String),
+    Folder(String),
+    Problem(String),
+    Remove(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -33,6 +47,7 @@ enum Group {
     All,
     InProject,
     Here,
+    Added,
     About(Category),
     Own,
 }
@@ -43,6 +58,7 @@ impl Group {
             Self::All => "All libraries",
             Self::InProject => "In this project",
             Self::Here => "On this computer",
+            Self::Added => "Your libraries",
             Self::About(category) => category.label(),
             Self::Own => "Clover Notebook",
         }
@@ -53,6 +69,7 @@ impl Group {
             Self::All => "sparkles",
             Self::InProject => "circle-check",
             Self::Here => "download",
+            Self::Added => "folder-open",
             Self::About(category) => sign(category),
             Self::Own => "chart-line",
         }
@@ -108,6 +125,18 @@ const OWN: &[Own] = &[
     },
 ];
 
+fn fits_added(own: &Added, words: &str) -> bool {
+    let mut text = own.entry.name.clone();
+    if let Ok(library) = &own.state {
+        for more in library.headers.iter().chain(&library.description) {
+            text.push(' ');
+            text.push_str(more);
+        }
+    }
+    let text = text.to_lowercase();
+    words.split_whitespace().all(|word| text.contains(word))
+}
+
 pub struct LibraryPage {
     libraries: Entity<Libraries>,
     search: Entity<InputState>,
@@ -158,13 +187,20 @@ impl LibraryPage {
         cx.notify();
     }
 
+    /// Shows the libraries that the person added.
+    pub fn show_added(&mut self, cx: &mut Context<Self>) {
+        self.group = Group::Added;
+        self.scroll.scroll_to_item(0);
+        cx.notify();
+    }
+
     fn fits(&self, recipe: &Recipe, group: Group, cx: &App) -> bool {
         match group {
             Group::All => true,
             Group::InProject => self.chosen.contains_key(&recipe.id),
             Group::Here => self.libraries.read(cx).has(&recipe.id),
             Group::About(category) => recipe.category == category,
-            Group::Own => false,
+            Group::Own | Group::Added => false,
         }
     }
 
@@ -173,11 +209,12 @@ impl LibraryPage {
         if self.project.is_some() {
             groups.push(Group::InProject);
         }
-        groups.push(Group::Here);
+        groups.extend([Group::Here, Group::Added]);
         groups.extend(Category::ALL.map(Group::About));
         groups.push(Group::Own);
         let count = |group| match group {
             Group::Own => OWN.len(),
+            Group::Added => self.libraries.read(cx).own().len(),
             group => {
                 let fitting = recipe::all().iter().filter(|it| self.fits(it, group, cx));
                 fitting.count()
@@ -307,7 +344,7 @@ impl LibraryPage {
         if let Some(progress) = progress {
             return card
                 .border_color(c(look.accent))
-                .child(self.render_progress(recipe, progress, cx))
+                .child(self.render_progress(&recipe.id, progress, cx))
                 .into_any_element();
         }
         let id = |what: &str| SharedString::from(format!("{what}-{}", recipe.id));
@@ -395,21 +432,14 @@ impl LibraryPage {
         row().child(example).child(docs)
     }
 
-    fn render_progress(
-        &self,
-        recipe: &'static Recipe,
-        progress: Progress,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    fn render_progress(&self, id: &str, progress: Progress, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
         let part = f32::from(progress.percent) / 100.;
-        let stop = icon_button(
-            SharedString::from(format!("stop-{}", recipe.id)),
-            "x",
-            "Stop",
-            cx,
-        )
-        .on_click(cx.listener(|this, _, _, cx| this.libraries.read(cx).stop(&recipe.id)));
+        let stop =
+            icon_button(SharedString::from(format!("stop-{id}")), "x", "Stop", cx).on_click({
+                let id = id.to_owned();
+                cx.listener(move |this, _, _, cx| this.libraries.read(cx).stop(&id))
+            });
         row()
             .h(u(30.))
             .gap(u(8.))
@@ -422,7 +452,11 @@ impl LibraryPage {
                         row()
                             .child(text(format!("{}…", progress.words), 12.5, look.fg))
                             .child(div().flex_1())
-                            .child(text(format!("{} %", progress.percent), 12.5, look.accent)),
+                            // Nobody knows how large some are.
+                            .when(progress.percent > 0, |line| {
+                                let words = format!("{} %", progress.percent);
+                                line.child(text(words, 12.5, look.accent))
+                            }),
                     )
                     .child(
                         div()
@@ -472,10 +506,170 @@ impl LibraryPage {
             .into_any_element()
     }
 
+    /// A library that the person added.
+    fn render_added(&self, own: &Added, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let libraries = self.libraries.read(cx);
+        let name = own.entry.name.as_str();
+        let library = own.state.as_ref().ok();
+        let problem = match &own.state {
+            Err(problem) => Some(problem.clone()),
+            Ok(_) => libraries.problems(name).first().map(|problem| {
+                let file = problem.file.file_name().unwrap_or_default();
+                match file.to_string_lossy() {
+                    file if file.is_empty() => problem.message.clone(),
+                    file => format!("{file}, line {}: {}", problem.line, problem.message),
+                }
+            }),
+        };
+        let is_copy = libraries.is_copy(own);
+        let place = match &own.entry.origin {
+            Some(origin) => format!("From GitHub: {}", origin.repository),
+            None if is_copy => "From a ZIP file".to_owned(),
+            None => own.entry.folder.display().to_string(),
+        };
+        let facts = library.map(|library| {
+            let language = library.is_cpp.then(|| "For C++ only".to_owned());
+            let facts = [library.version.clone(), library.license.clone(), language];
+            facts.into_iter().flatten().collect::<Vec<_>>()
+        });
+        let detail = match facts.filter(|facts| !facts.is_empty()) {
+            Some(facts) => facts.join("  ·  "),
+            None => place.clone(),
+        };
+        let more = (detail != place).then(|| hint(place));
+        let about = library.map(|library| {
+            let headers = library.headers.iter().take(3).cloned();
+            let headers = headers.collect::<Vec<_>>().join(", ");
+            let description = library.description.clone();
+            description.unwrap_or_else(|| format!("Headers: {headers}"))
+        });
+        let sign = if problem.is_some() {
+            "triangle-alert"
+        } else {
+            "boxes"
+        };
+        let color = if problem.is_some() {
+            look.warn
+        } else {
+            look.accent
+        };
+        let picture = icon(sign, 18., color).into_any_element();
+        let body = match &problem {
+            Some(problem) => column()
+                .gap(u(4.))
+                .child(text("It can't be built", 12.5, look.warn))
+                .child(paragraph(problem.clone(), 12.5, look.soft)),
+            None => column().child(paragraph(about.unwrap_or_default(), 12.5, look.soft)),
+        };
+        let card = self
+            .card(&format!("own-{name}"), picture, name, detail, cx)
+            .when_some(more, |card, more| card.tooltip(more))
+            .child(div().flex_1().min_h(u(38.)).child(body));
+        if let Some(origin) = &own.entry.origin
+            && let Some(progress) = libraries.progress(&origin.repository)
+        {
+            let progress = self.render_progress(&origin.repository, progress, cx);
+            return card
+                .border_color(c(look.accent))
+                .child(progress)
+                .into_any_element();
+        }
+        let id = |what: &str| SharedString::from(format!("{what}-own-{name}"));
+        let emit = |act: fn(String) -> OwnAct| {
+            let name = name.to_owned();
+            cx.listener(move |_, _: &ClickEvent, _, cx| {
+                cx.emit(LibraryEvent::Own(act(name.clone())));
+            })
+        };
+        let has_places = !libraries.problems(name).is_empty();
+        let main = match problem {
+            None => Some(
+                main_button(id("include"), "plus", "Include it", cx)
+                    .on_click(emit(OwnAct::Include)),
+            ),
+            Some(_) if has_places => Some(
+                quiet_button(id("problem"), "", "Show the mistakes", cx)
+                    .on_click(emit(OwnAct::Problem)),
+            ),
+            Some(_) => None,
+        };
+        let has_example = library.is_some_and(|library| !library.examples.is_empty());
+        let example = has_example.then(|| {
+            icon_button(
+                id("example"),
+                "file-text",
+                "Open its example in a new tab",
+                cx,
+            )
+            .on_click(emit(OwnAct::Example))
+        });
+        let update = own.entry.origin.is_some().then(|| {
+            icon_button(id("update"), "refresh-cw", "Get the newest version", cx)
+                .on_click(emit(OwnAct::Update))
+        });
+        let page = library.and_then(|library| library.documentation.clone());
+        let page = page.or_else(|| Some(own.entry.origin.as_ref()?.page()));
+        let page = page.map(|page| {
+            icon_button(id("docs"), "book-open", "Read about it in the browser", cx)
+                .on_click(move |_, _, cx| cx.open_url(&page))
+        });
+        card.child(
+            row()
+                .gap(u(2.))
+                .children(main)
+                .child(div().flex_1())
+                .children(example)
+                .children(page)
+                .children(update)
+                .child(
+                    icon_button(id("folder"), "folder-open", "Show its folder", cx)
+                        .on_click(emit(OwnAct::Folder)),
+                )
+                .child(
+                    icon_button(id("remove"), "trash", "Remove it", cx)
+                        .on_click(emit(OwnAct::Remove)),
+                ),
+        )
+        .into_any_element()
+    }
+
+    /// One that comes for the first time, so nothing is known about it.
+    fn render_coming(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let libraries = self.libraries.read(cx);
+        let (id, progress) = libraries.coming()?;
+        let is_update = libraries.own().iter().any(|own| {
+            let origin = own.entry.origin.as_ref();
+            origin.is_some_and(|origin| origin.repository == id)
+        });
+        if is_update {
+            return None;
+        }
+        let look = look(cx).clone();
+        let name = id.rsplit(['/', '\\']).next().unwrap_or(&id).to_owned();
+        let picture = icon("boxes", 18., look.accent).into_any_element();
+        let card = self
+            .card("coming", picture, &name, id.clone(), cx)
+            .border_color(c(look.accent))
+            .child(div().flex_1().min_h(u(38.)))
+            .child(self.render_progress(&id, progress, cx));
+        Some(card.into_any_element())
+    }
+
     fn cards(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let words = self.search.read(cx).value().trim().to_lowercase();
         let is_searching = !words.is_empty();
         let mut cards = Vec::new();
+        let is_added = self.group == Group::Added && !is_searching;
+        if is_added {
+            cards.extend(self.render_coming(cx));
+        }
+        let added = self.libraries.read(cx).own().to_vec();
+        for own in &added {
+            if is_added || (is_searching && fits_added(own, &words)) {
+                cards.push(self.render_added(own, cx));
+            }
+        }
         for recipe in recipe::all() {
             let is_shown = match is_searching {
                 true => recipe.matches(&words),
@@ -504,14 +698,22 @@ impl LibraryPage {
         let is_searching = !self.search.read(cx).value().is_empty();
         let words = match self.group {
             _ if is_searching => {
-                "No library here fits these words. You can still use every other one: put its files \
-                 in your project, or name it in Settings if it is installed on this computer."
+                "No library here fits these words. You can add others yourself, from a folder, a ZIP \
+                 file or GitHub, or name one in Settings if it is installed on this computer."
+            }
+            Group::Added => {
+                "Add libraries that you wrote, or small and medium ones that you find on GitHub. \
+                 Clover Notebook finds out how to build them."
             }
             Group::InProject => "This project uses no library yet.",
             _ => "No library was downloaded yet.",
         };
-        let all = quiet_button("all-libraries", "", "Show all libraries", cx)
-            .on_click(cx.listener(|this, _, window, cx| this.find("", window, cx)));
+        let act = if self.group == Group::Added && !is_searching {
+            self.add_button("add-first", cx)
+        } else {
+            quiet_button("all-libraries", "", "Show all libraries", cx)
+                .on_click(cx.listener(|this, _, window, cx| this.find("", window, cx)))
+        };
         column()
             .items_center()
             .gap(u(16.))
@@ -522,7 +724,12 @@ impl LibraryPage {
                     .max_w(u(440.))
                     .text_center(),
             )
-            .child(all)
+            .child(act)
+    }
+
+    fn add_button(&self, id: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
+        quiet_button(id, "plus", "Add your own…", cx)
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(LibraryEvent::Own(OwnAct::Add))))
     }
 }
 
@@ -534,6 +741,9 @@ impl Render for LibraryPage {
         let room = width - 48. - if is_wide { 218. } else { 0. };
         let columns = ((room + GAP) / (CARD + GAP)).floor().max(1.) as u16;
         let detail = match &self.project {
+            _ if self.group == Group::Added => {
+                "Programs use them as soon as they include one of their headers.".to_owned()
+            }
             Some(name) => format!(
                 "One button downloads it, builds it for this computer and adds it to {name}."
             ),
@@ -545,11 +755,12 @@ impl Render for LibraryPage {
             .gap(u(6.))
             .child(text("Add a library", 22., look.fg).font_weight(FontWeight::SEMIBOLD))
             .child(paragraph(detail, 13., look.muted));
-        let head = row()
-            .flex_wrap()
-            .gap(u(16.))
-            .child(title)
-            .child(div().w(u(260.)).child(Input::new(&self.search)));
+        let head = row().flex_wrap().gap(u(16.)).child(title).child(
+            row()
+                .gap(u(10.))
+                .child(div().w(u(230.)).child(Input::new(&self.search)))
+                .child(self.add_button("add-own", cx)),
+        );
         let cards = self.cards(cx);
         let content = if cards.is_empty() {
             self.render_nothing(cx)
@@ -561,7 +772,11 @@ impl Render for LibraryPage {
             .child(icon("shield-check", 15., look.accent))
             .child(
                 paragraph(
-                    "All files come from the official places, in versions that were tried for Clover Notebook. They are kept on this computer, so they also work offline.",
+                    if self.group == Group::Added {
+                        "Only add code that you wrote or trust. It runs as a part of your programs."
+                    } else {
+                        "All files come from the official places, in versions that were tried for Clover Notebook. They are kept on this computer, so they also work offline."
+                    },
                     12.,
                     look.muted,
                 )

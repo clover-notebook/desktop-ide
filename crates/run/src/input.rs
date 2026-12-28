@@ -63,9 +63,33 @@ fn quoted(argument: &str) -> String {
     text + "\""
 }
 
+/// Puts variables such as `%PATH%` in their places, as cmd does. Unknown ones stay.
+pub fn with_variables(line: &str, value: impl Fn(&str) -> Option<String>) -> String {
+    let mut text = String::new();
+    let mut rest = line;
+    while let Some(start) = rest.find('%') {
+        let (before, after) = rest.split_at(start);
+        text.push_str(before);
+        let end = after[1..].find('%').map(|end| end + 1);
+        let known = end.and_then(|end| Some((value(&after[1..end])?, end + 1)));
+        let (written, length) = known.unwrap_or(("%".to_owned(), 1));
+        text.push_str(&written);
+        rest = &after[length..];
+    }
+    text + rest
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fills_in_variables() {
+        let value = |name: &str| (name == "HOME").then(|| "C:\\me".to_owned());
+        let fill = |line: &str| with_variables(line, value);
+        assert_eq!(fill("cd %HOME% & %HOME%\\a"), "cd C:\\me & C:\\me\\a");
+        assert_eq!(fill("100% of %HOME% %x% 5%"), "100% of C:\\me %x% 5%");
+    }
 
     #[test]
     fn writes_a_line_for_cmd() {

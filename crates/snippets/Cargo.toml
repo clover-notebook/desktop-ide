@@ -1,0 +1,22 @@
+[package]
+name = "clover-snippets"
+description = "Pieces of code that a short word writes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clover-workspace.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+clover-project.workspace = true
+clover-toolchain.workspace = true
+tempfile.workspace = true

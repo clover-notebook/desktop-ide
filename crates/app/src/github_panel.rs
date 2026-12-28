@@ -5,14 +5,18 @@ use std::path::PathBuf;
 
 use clover_github::repositories::{Repository, is_full_name};
 use clover_github::sign_in::{Code, Keys};
+use clover_settings::commands::Command;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use gpui_kit::component::{Sizable, WindowExt};
 use gpui_kit::{prelude::*, *};
 
 use crate::fuzzy;
+use crate::git::Git;
 use crate::github::{GitHub, State};
 use crate::look::{c, look, u, zoom};
+use crate::preferences::Do;
+use crate::topics::own_repository;
 use crate::widgets::{
     column, heading, hint, icon, icon_button, main_button, paragraph, quiet_button, row, text,
 };
@@ -46,18 +50,25 @@ enum Line {
 
 pub struct GitHubPanel {
     github: Entity<GitHub>,
+    git: Entity<Git>,
     filter: Entity<InputState>,
     lines: Vec<Line>,
     scroll: UniformListScrollHandle,
-    _events: [Subscription; 2],
+    _events: [Subscription; 3],
 }
 
 impl GitHubPanel {
-    pub fn new(github: Entity<GitHub>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        github: Entity<GitHub>,
+        git: Entity<Git>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let filter = cx
             .new(|cx| InputState::new(window, cx).placeholder("Find a repository, or owner/name"));
         let events = [
             cx.observe(&github, |this, _, cx| this.find(cx)),
+            cx.observe(&git, |_, _, cx| cx.notify()),
             cx.subscribe_in(&filter, window, |this, _, event, _, cx| match event {
                 InputEvent::Change => {
                     this.scroll.scroll_to_item(0, ScrollStrategy::Top);
@@ -74,6 +85,7 @@ impl GitHubPanel {
         ];
         let mut this = Self {
             github,
+            git,
             filter,
             lines: Vec::new(),
             scroll: UniformListScrollHandle::new(),
@@ -538,6 +550,35 @@ impl Render for GitHubPanel {
             State::Typing(code) => Some(self.render_code(code, cx)),
             State::SignedIn => self.render_account(cx),
         };
+        let is_there = own_repository(&self.git, &self.github, cx).is_some();
+        let topics = is_there.then(|| {
+            let line = |sign, words: &'static str, command: Command| {
+                row()
+                    .id(words)
+                    .role(Role::Button)
+                    .aria_label(words)
+                    .h(u(30.))
+                    .px(u(8.))
+                    .gap(u(9.))
+                    .rounded(u(7.))
+                    .hover(|style| style.bg(c(look.hover)))
+                    .child(icon(sign, 15., look.muted))
+                    .child(text(words, 13., look.fg))
+                    .on_click(move |_, window, cx| {
+                        window.dispatch_action(Box::new(Do(command)), cx);
+                    })
+            };
+            column()
+                .flex_none()
+                .px(u(8.))
+                .pb(u(10.))
+                .child(line(
+                    "git-pull-request",
+                    "Pull requests",
+                    Command::PullRequests,
+                ))
+                .child(line("circle-dot", "Issues", Command::Issues))
+        });
         let problem = problem.map(|problem| {
             div()
                 .flex_none()
@@ -550,6 +591,7 @@ impl Render for GitHubPanel {
             .child(head)
             .children(top)
             .children(problem)
+            .children(topics)
             .child(
                 div()
                     .flex_none()

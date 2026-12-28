@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::paths::joined;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
     Error,
@@ -106,7 +108,7 @@ fn read_line(line: &str, folder: &Path) -> Option<Diagnostic> {
     };
     Some(Diagnostic {
         severity,
-        file: folder.join(file),
+        file: joined(folder, file),
         line: line_number,
         column,
         end,
@@ -143,6 +145,30 @@ pub fn undefined_names(text: &str) -> Vec<String> {
     names
 }
 
+/// What to say about a name that a linker didn't find.
+pub fn undefined(name: &str) -> String {
+    let bare = name.split('(').next().unwrap_or(name);
+    format!("\"{bare}\" is used, but no file of this project defines it.")
+}
+
+/// Some systems have the checks of a compiler in a package of their own.
+pub fn missing_checks(errors: &str) -> Option<String> {
+    let lower = errors.to_lowercase();
+    if lower.contains("libclang_rt.profile") || lower.contains("lgcov") {
+        let words = "This compiler came without what it needs to count which lines run.";
+        return Some(match cfg!(target_os = "linux") {
+            true => format!("{words} On Ubuntu and Debian that is in the package libclang-rt-dev."),
+            false => format!("{words} Choose another compiler in the settings."),
+        });
+    }
+    let names = ["libclang_rt", "lasan", "lubsan", "ltsan"];
+    names.iter().any(|name| lower.contains(name)).then(|| {
+        "This compiler came without its checks. Turn off \"Run with checks\" or choose \
+         another compiler in the settings."
+            .to_owned()
+    })
+}
+
 /// GCC 11 to 13.2 for Windows has this function twice in C++23, once in its headers
 /// and once in its library, and then refuses programs that are right. It only counts
 /// if nothing else is defined twice or missing.
@@ -156,6 +182,26 @@ pub fn is_mistake_of_gcc(errors: &str) -> bool {
             line.contains("libstdc++")
                 && line.contains("multiple definition of `std::type_info::operator==(")
         })
+}
+
+/// Why a linker stopped, if that isn't about a name that nobody defines.
+pub fn link_problem(errors: &str) -> Option<String> {
+    let lower = errors.to_lowercase();
+    if lower.contains("permission denied") || lower.contains("text file busy") {
+        return Some(
+            "The program is still running, so it can't be replaced. Stop it and try again."
+                .to_owned(),
+        );
+    }
+    if let Some(words) = missing_checks(errors) {
+        return Some(words);
+    }
+    let is_reason = |line: &&str| {
+        line.contains("error:")
+            || line.contains("multiple definition")
+            || line.contains("cannot find")
+    };
+    errors.lines().find(is_reason).map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -197,6 +243,13 @@ main.c:9:1: fatal error: 'no.h' file not found
         assert_eq!(found[1].file, Path::new("/p").join("main.c"));
         assert_eq!(found[1].notes[0].message, "'y' declared here");
         assert_eq!(found[2].severity, Severity::Error);
+    }
+
+    #[test]
+    fn a_file_has_one_name_from_every_folder() {
+        let text = "../src/./main.c:7:3: error: expected ';'\n";
+        let found = read(text, Path::new("/p/build"));
+        assert_eq!(found[0].file, Path::new("/p/src/main.c"));
     }
 
     #[test]

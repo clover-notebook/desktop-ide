@@ -69,6 +69,10 @@ pub const QUIET: [&str; 4] = [
     "-Wno-shadow",
 ];
 
+/// Line 0 is an extension that every compiler for a debugger has, see
+/// `Plan::for_debugger`.
+pub const QUIET_LINE_0: &str = "-Wno-pedantic";
+
 /// Tells the libraries of Clover Notebook that they are in a notebook.
 pub const IN_NOTEBOOK: &str = "CLOVER_NOTEBOOK";
 

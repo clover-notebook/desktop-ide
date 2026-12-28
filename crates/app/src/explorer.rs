@@ -22,6 +22,12 @@ pub enum ExplorerEvent {
     Open(PathBuf),
     /// Opens it, but the keyboard stays with the files, for Rename and Delete.
     Look(PathBuf),
+    /// Someone wants a class or a header in this folder.
+    NewCode(PathBuf),
+    /// Someone wants to compare this file with another one.
+    Compare(PathBuf),
+    /// Someone wants a link to this file.
+    Link(PathBuf),
     Moved {
         from: PathBuf,
         to: PathBuf,
@@ -181,7 +187,7 @@ impl Explorer {
 
     /// Where something new goes: into the selected folder, or beside the
     /// selected file.
-    fn target(&self) -> Option<PathBuf> {
+    pub fn target(&self) -> Option<PathBuf> {
         let root = self.root.clone()?;
         let selected = self
             .selected
@@ -453,6 +459,16 @@ impl Explorer {
                 this.new_file(window, cx);
             }))
             .item(item(
+                "New class or header…",
+                place.clone(),
+                |this, path, _, cx| {
+                    this.selected = Some(path).filter(|path| path.parent().is_some());
+                    if let Some(folder) = this.target() {
+                        cx.emit(ExplorerEvent::NewCode(folder));
+                    }
+                },
+            ))
+            .item(item(
                 "New folder",
                 place.clone(),
                 |this, path, window, cx| {
@@ -460,32 +476,41 @@ impl Explorer {
                     this.new_folder(window, cx);
                 },
             ));
-        if entry.is_none() {
+        let Some(entry) = entry else {
             return menu;
-        }
+        };
         let shows = if cfg!(target_os = "macos") {
             "Show in Finder"
         } else {
             "Show in the file manager"
         };
-        menu.separator()
-            .item(item("Rename", place.clone(), |this, path, window, cx| {
-                this.name(Naming::Rename(path), window, cx);
+        let menu = menu.separator().when(!entry.is_folder, |menu| {
+            menu.item(item("Compare with…", place.clone(), |_, path, _, cx| {
+                cx.emit(ExplorerEvent::Compare(path));
             }))
-            .item(item(
-                "Duplicate",
-                place.clone(),
-                |this, path, window, cx| {
-                    this.duplicate(&path, window, cx);
-                },
-            ))
-            .item(item("Delete", place.clone(), Self::delete))
-            .separator()
-            .item(item("Copy path", place.clone(), |_, path, _, cx| {
-                let path = path.to_string_lossy().into_owned();
-                cx.write_to_clipboard(ClipboardItem::new_string(path));
+        });
+        menu.item(item("Rename", place.clone(), |this, path, window, cx| {
+            this.name(Naming::Rename(path), window, cx);
+        }))
+        .item(item(
+            "Duplicate",
+            place.clone(),
+            |this, path, window, cx| {
+                this.duplicate(&path, window, cx);
+            },
+        ))
+        .item(item("Delete", place.clone(), Self::delete))
+        .separator()
+        .item(item("Copy path", place.clone(), |_, path, _, cx| {
+            let path = path.to_string_lossy().into_owned();
+            cx.write_to_clipboard(ClipboardItem::new_string(path));
+        }))
+        .when(!entry.is_folder, |menu| {
+            menu.item(item("Copy a link", place.clone(), |_, path, _, cx| {
+                cx.emit(ExplorerEvent::Link(path));
             }))
-            .item(item(shows, place, |_, path, _, cx| cx.reveal_path(&path)))
+        })
+        .item(item(shows, place, |_, path, _, cx| cx.reveal_path(&path)))
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {

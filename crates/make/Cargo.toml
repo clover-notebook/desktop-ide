@@ -1,0 +1,17 @@
+[package]
+name = "clover-make"
+description = "Projects made with Make, or with a list of commands: reads what they build, and builds it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clover-cmake.workspace = true
+clover-toolchain.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true

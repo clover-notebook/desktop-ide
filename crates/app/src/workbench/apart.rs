@@ -41,9 +41,13 @@ fn stays(command: Command) -> bool {
     matches!(
         command,
         Run | RunChecked
+            | RunRaces
+            | RunCovered
+            | RunProfiled
             | RunBoxed
             | BuildOnly
             | CleanBuild
+            | BuildAll
             | Stop
             | NewTerminal
             | ToggleTerminal

@@ -1,9 +1,11 @@
-//! An earlier text of a file beside its text now.
+//! An earlier text of a file, or another text, beside its text now.
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use clover_cells::file::{Notebook, is_notebook};
 use clover_git::log::{Commit, Touched};
 use clover_git::program::Repository;
 use clover_git::status::Kind;
@@ -43,29 +45,39 @@ pub enum Before {
         commit: Arc<Commit>,
         touched: Touched,
     },
+    /// Another file.
+    Other(PathBuf),
+    /// What someone copied. `part` is what they had chosen in the file, if anything.
+    Clipboard { text: String, part: Option<String> },
+    /// The file on the disk, for a text that isn't saved.
+    Saved,
 }
 
-impl Before {
-    pub fn version(&self) -> Option<&Version> {
-        match self {
-            Self::Version(version) => Some(version),
-            Self::Committed { .. } | Self::Commit { .. } => None,
+/// What is known about both texts without reading files.
+struct Question {
+    file: PathBuf,
+    before: Before,
+    /// The texts of open files.
+    open: HashMap<PathBuf, String>,
+}
+
+impl Question {
+    fn text_of(&self, file: &Path) -> Result<String, String> {
+        match self.open.get(file) {
+            Some(text) => Ok(text.clone()),
+            None => read(std::fs::read(file)),
         }
     }
 
-    pub fn is_committed(&self) -> bool {
-        matches!(self, Self::Committed { .. })
-    }
-
-    fn read(&self) -> Result<String, String> {
-        match self {
-            Self::Version(version) => read(version.read()),
-            Self::Committed { name: None, .. } => Ok(String::new()),
-            Self::Committed {
+    fn earlier(&self) -> Result<String, String> {
+        match &self.before {
+            Before::Version(version) => read(version.read()),
+            Before::Committed { name: None, .. } => Ok(String::new()),
+            Before::Committed {
                 repository,
                 name: Some(name),
             } => read_at(repository, "HEAD", name),
-            Self::Commit {
+            Before::Commit {
                 repository,
                 commit,
                 touched,
@@ -76,23 +88,96 @@ impl Before {
                 }
                 _ => Ok(String::new()),
             },
+            Before::Other(other) => self.text_of(other),
+            Before::Clipboard { text, .. } => Ok(text.clone()),
+            Before::Saved => read(std::fs::read(&self.file)),
         }
     }
 
-    /// The text after it, if that isn't the one now.
-    fn read_after(&self) -> Option<Result<String, String>> {
-        let Self::Commit {
-            repository,
-            commit,
-            touched,
-        } = self
-        else {
-            return None;
+    fn later(&self) -> Result<String, String> {
+        match &self.before {
+            Before::Commit {
+                repository,
+                commit,
+                touched,
+            } => match touched.kind {
+                Kind::Deleted => Ok(String::new()),
+                _ => read_at(repository, &commit.id, &touched.name),
+            },
+            Before::Clipboard {
+                part: Some(part), ..
+            } => Ok(part.clone()),
+            // Deleting a file is a change too.
+            Before::Committed { .. }
+                if !self.open.contains_key(&self.file) && !self.file.exists() =>
+            {
+                Ok(String::new())
+            }
+            _ => self.text_of(&self.file),
+        }
+    }
+
+    fn answer(&self) -> Result<Difference, String> {
+        let (earlier, later) = (self.earlier()?, self.later()?);
+        if earlier == later {
+            return Ok(Difference::Same);
+        }
+        let first = match &self.before {
+            Before::Other(other) => other,
+            _ => &self.file,
         };
-        Some(match touched.kind {
-            Kind::Deleted => Ok(String::new()),
-            _ => read_at(repository, &commit.id, &touched.name),
-        })
+        if let (Some(earlier), Some(later)) = (cells(first, &earlier), cells(&self.file, &later)) {
+            return if earlier == later {
+                Ok(Difference::OnlyOutputs)
+            } else {
+                difference(&earlier, &later, "markdown")
+            };
+        }
+        let shown = if later.is_empty() { &earlier } else { &later };
+        let language = crate::document::language_name(&self.file, shown);
+        difference(&earlier, &later, language)
+    }
+}
+
+/// A notebook in a form that is easy to read and leaves out the outputs.
+fn cells(file: &Path, source: &str) -> Option<String> {
+    if !is_notebook(file) {
+        return None;
+    }
+    if source.is_empty() {
+        return Some(String::new());
+    }
+    Some(Notebook::read(source).ok()?.as_markdown(file))
+}
+
+/// The names of two files. Those with the same name also get the folders that differ.
+fn names(one: &Path, other: &Path) -> (String, String) {
+    let name = |path: &Path| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        name.into_owned()
+    };
+    if name(one) != name(other) {
+        return (name(one), name(other));
+    }
+    let both = one.components().zip(other.components());
+    let same = both.take_while(|(one, other)| one == other).count();
+    let rest = |path: &Path| {
+        let rest: PathBuf = path.components().skip(same).collect();
+        rest.to_string_lossy().into_owned()
+    };
+    (rest(one), rest(other))
+}
+
+impl Before {
+    pub fn version(&self) -> Option<&Version> {
+        match self {
+            Self::Version(version) => Some(version),
+            _ => None,
+        }
+    }
+
+    pub fn is_committed(&self) -> bool {
+        matches!(self, Self::Committed { .. })
     }
 }
 
@@ -104,11 +189,15 @@ pub enum ComparisonEvent {
     ShowFile(PathBuf),
     /// Brings the file back as it is in the last commit.
     UndoAll(PathBuf),
+    /// Compares the second file with the first one instead.
+    Swap(PathBuf, PathBuf),
 }
 
 enum Shown {
     Looking,
     Same,
+    /// The cells of a notebook are the same.
+    OnlyOutputs,
     Changes(Entity<DiffState>, Change),
     Failed(String),
 }
@@ -116,8 +205,8 @@ enum Shown {
 pub struct Comparison {
     pub file: PathBuf,
     pub before: Before,
-    /// The file in its tab, if it is open. Its text may not be saved.
-    document: Option<(WeakEntity<Document>, Subscription)>,
+    /// The files that are open in a tab. Their text may not be saved.
+    documents: Vec<(WeakEntity<Document>, Subscription)>,
     shown: Shown,
     looking: Option<Task<()>>,
 }
@@ -129,7 +218,7 @@ impl Comparison {
         Self {
             file,
             before,
-            document: None,
+            documents: Vec::new(),
             shown: Shown::Looking,
             looking: None,
         }
@@ -141,7 +230,22 @@ impl Comparison {
             Before::Version(version) => format!("{name}, {}", clock(version.when)),
             Before::Committed { .. } => format!("{name}, changes"),
             Before::Commit { commit, .. } => format!("{name}, {}", commit.short()),
+            Before::Other(other) => {
+                let (other, name) = names(other, &self.file);
+                format!("{other} and {name}")
+            }
+            Before::Clipboard { .. } => format!("{name}, copied text"),
+            Before::Saved => format!("{name}, unsaved changes"),
         }
+    }
+
+    /// Those whose text now is in it.
+    pub fn files(&self) -> Vec<&Path> {
+        let other = match &self.before {
+            Before::Other(other) => Some(other.as_path()),
+            _ => None,
+        };
+        other.into_iter().chain([self.file.as_path()]).collect()
     }
 
     /// Shows something else in the same tab.
@@ -151,8 +255,17 @@ impl Comparison {
         self.shown = Shown::Looking;
     }
 
-    /// The file has another name, and with it the places of its versions.
-    pub fn moved(&mut self, file: PathBuf, cx: &mut Context<Self>) {
+    /// Files have other names, and with them the places of their versions.
+    pub fn moved(&mut self, new: impl Fn(&Path) -> Option<PathBuf>, cx: &mut Context<Self>) {
+        if let Before::Other(other) = &mut self.before
+            && let Some(new) = new(other)
+        {
+            *other = new;
+            cx.notify();
+        }
+        let Some(file) = new(&self.file) else {
+            return;
+        };
         if let Before::Version(kept) = &mut self.before {
             let versions = cx.global::<Stores>().history.versions(&file);
             let mut versions = versions.into_iter();
@@ -164,17 +277,23 @@ impl Comparison {
         cx.notify();
     }
 
-    /// Compares with the text of an open file from now on.
-    pub fn follow(&mut self, document: Option<&Entity<Document>>, cx: &mut Context<Self>) {
-        let is_about_now = !matches!(self.before, Before::Commit { .. });
-        self.document = document.filter(|_| is_about_now).map(|document| {
-            let events = cx.subscribe(document, |this, _, event, cx| {
-                if matches!(event, DocumentEvent::Changed | DocumentEvent::Saved) {
-                    this.refresh(WAIT, cx);
+    /// Compares with the texts of its files from now on, if they are open.
+    pub fn follow(&mut self, documents: &[Entity<Document>], cx: &mut Context<Self>) {
+        self.documents.clear();
+        if !matches!(self.before, Before::Commit { .. }) {
+            for document in documents {
+                let read = document.read(cx);
+                if !self.files().contains(&read.path.as_path()) {
+                    continue;
                 }
-            });
-            (document.downgrade(), events)
-        });
+                let events = cx.subscribe(document, |this, _, event, cx| {
+                    if matches!(event, DocumentEvent::Changed | DocumentEvent::Saved) {
+                        this.refresh(WAIT, cx);
+                    }
+                });
+                self.documents.push((document.downgrade(), events));
+            }
+        }
         self.refresh(Duration::ZERO, cx);
     }
 
@@ -197,55 +316,43 @@ impl Comparison {
     }
 
     fn refresh(&mut self, wait: Duration, cx: &mut Context<Self>) {
-        let (file, before) = (self.file.clone(), self.before.clone());
         self.looking = Some(cx.spawn(async move |this, cx| {
             if !wait.is_zero() {
                 cx.background_executor().timer(wait).await;
             }
-            let Ok(open) = this.update(cx, |this, cx| {
-                let document = this.document.as_ref()?.0.upgrade()?;
-                let document = document.read(cx);
-                document
-                    .editor()
-                    .map(|_| (document.source(cx), document.language))
+            let Ok(question) = this.update(cx, |this, cx| {
+                let open = this.documents.iter();
+                let open = open.filter_map(|(document, _)| document.upgrade());
+                let open = open.filter(|document| document.read(cx).has_text());
+                Question {
+                    file: this.file.clone(),
+                    before: this.before.clone(),
+                    open: open
+                        .map(|document| {
+                            let document = document.read(cx);
+                            (document.path.clone(), document.source(cx))
+                        })
+                        .collect(),
+                }
             }) else {
                 return;
             };
-            let work = cx.background_executor().spawn(async move {
-                let earlier = before.read()?;
-                if let Some(after) = before.read_after() {
-                    let after = after?;
-                    let shown = if after.is_empty() { &earlier } else { &after };
-                    let language = crate::document::language_name(&file, shown);
-                    return difference(&earlier, &after, language);
-                }
-                let (now, language) = match open {
-                    Some((source, language)) => (source, language),
-                    // Deleting a file is a change too.
-                    None if before.is_committed() && !file.exists() => {
-                        let language = crate::document::language_name(&file, &earlier);
-                        (String::new(), language)
-                    }
-                    None => {
-                        let source = read(std::fs::read(&file))?;
-                        let language = crate::document::language_name(&file, &source);
-                        (source, language)
-                    }
-                };
-                difference(&earlier, &now, language)
-            });
+            let work = cx
+                .background_executor()
+                .spawn(async move { question.answer() });
             let found = work.await;
             let _ = this.update(cx, |this, cx| {
                 this.shown = match (found, &this.shown) {
                     (Err(error), _) => Shown::Failed(error),
-                    (Ok(None), _) => Shown::Same,
+                    (Ok(Difference::Same), _) => Shown::Same,
+                    (Ok(Difference::OnlyOutputs), _) => Shown::OnlyOutputs,
                     // The same view keeps its place while someone types.
-                    (Ok(Some((files, change))), Shown::Changes(state, _)) => {
+                    (Ok(Difference::Changes(files, change)), Shown::Changes(state, _)) => {
                         let state = state.clone();
                         state.update(cx, |state, cx| state.set_files(files, cx));
                         Shown::Changes(state, change)
                     }
-                    (Ok(Some((files, change))), _) => {
+                    (Ok(Difference::Changes(files, change)), _) => {
                         let mode = mode(cx);
                         let state = cx.new(|cx| {
                             DiffState::new(files, cx)
@@ -286,6 +393,13 @@ impl Comparison {
             Before::Committed { name: None, .. } => "New since the last commit".to_owned(),
             Before::Committed { .. } => "Changes since the last commit".to_owned(),
             Before::Commit { commit, .. } => format!("{}: {}", commit.short(), commit.subject),
+            Before::Other(other) => {
+                let (other, name) = names(other, &self.file);
+                format!("From {other} to {name}")
+            }
+            Before::Clipboard { part: None, .. } => "From what you copied to the file".to_owned(),
+            Before::Clipboard { .. } => "From what you copied to what you had chosen".to_owned(),
+            Before::Saved => "What isn't saved yet".to_owned(),
         };
         let changes = match &self.shown {
             Shown::Changes(state, change) => Some((state.clone(), *change)),
@@ -359,6 +473,18 @@ impl Comparison {
                         .on_click(event(ComparisonEvent::ShowFile)),
                 )
             }),
+            Before::Other(other) => bar.child({
+                let (this, other) = (this.clone(), other.clone());
+                quiet_button("swap", "arrow-left-right", "Swap the files", cx).on_click(
+                    move |_, _, cx| {
+                        this.update(cx, |this, cx| {
+                            let (file, other) = (this.file.clone(), other.clone());
+                            cx.emit(ComparisonEvent::Swap(file, other));
+                        });
+                    },
+                )
+            }),
+            Before::Clipboard { .. } | Before::Saved => bar,
         }
         .into_any_element()
     }
@@ -372,15 +498,22 @@ fn mode(cx: &App) -> DiffMode {
     }
 }
 
-type Difference = Option<(Vec<DiffFile>, Change)>;
+enum Difference {
+    Same,
+    OnlyOutputs,
+    Changes(Vec<DiffFile>, Change),
+}
 
 fn difference(before: &str, after: &str, language: &'static str) -> Result<Difference, String> {
     let Some(patch) = compare::patch(before, after) else {
-        return Ok(None);
+        return Ok(Difference::Same);
     };
     let files = DiffFile::parse(&patch).map_err(|error| error.to_string())?;
     let files = files.into_iter().map(|file| file.with_language(language));
-    Ok(Some((files.collect(), compare::count(before, after))))
+    Ok(Difference::Changes(
+        files.collect(),
+        compare::count(before, after),
+    ))
 }
 
 fn read(bytes: std::io::Result<Vec<u8>>) -> Result<String, String> {
@@ -414,7 +547,15 @@ impl Render for Comparison {
             Shown::Same if matches!(self.before, Before::Commit { .. }) => {
                 note("The text is the same. Only its name or its place changed.".into())
             }
-            Shown::Same => note("The file is the same as in this version.".into()),
+            Shown::Same => note(match self.before {
+                Before::Other(_) => "Both files have the same text.".into(),
+                Before::Clipboard { .. } => "The text is the same as what you copied.".into(),
+                Before::Saved => "Everything is saved.".into(),
+                _ => "The file is the same as in this version.".into(),
+            }),
+            Shown::OnlyOutputs => {
+                note("The cells are the same. Only what their programs wrote is different.".into())
+            }
             Shown::Failed(error) => note(format!("This file can't be compared: {error}.")),
             Shown::Changes(state, _) => {
                 let mode = mode(cx);
@@ -438,5 +579,84 @@ impl Render for Comparison {
             .size_full()
             .child(self.render_bar(cx))
             .child(div().flex_1().min_h_0().child(content))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::prelude::v1::test;
+
+    use super::*;
+
+    #[test]
+    fn names_files_so_that_they_differ() {
+        let names = |one: &str, other: &str| names(Path::new(one), Path::new(other));
+        let pair = |one: &str, other: &str| {
+            let own = |name: &str| name.replace('/', std::path::MAIN_SEPARATOR_STR);
+            (own(one), own(other))
+        };
+        assert_eq!(names("/a/boat.c", "/b/ship.c"), pair("boat.c", "ship.c"));
+        assert_eq!(
+            names("/fleet/old/boat.c", "/fleet/boat.c"),
+            pair("old/boat.c", "boat.c")
+        );
+        assert_eq!(
+            names("/fleet/a/src/boat.c", "/fleet/b/src/boat.c"),
+            pair("a/src/boat.c", "b/src/boat.c")
+        );
+    }
+
+    #[test]
+    fn compares_texts_that_are_not_saved() {
+        let question = |before, open: &[(&str, &str)]| Question {
+            file: "/fleet/boat.c".into(),
+            before,
+            open: open
+                .iter()
+                .map(|(file, text)| (PathBuf::from(file), (*text).to_owned()))
+                .collect(),
+        };
+        let open = [("/fleet/boat.c", "one\ntwo\n"), ("/fleet/ship.c", "one\n")];
+        let other = question(Before::Other("/fleet/ship.c".into()), &open);
+        let Ok(Difference::Changes(_, change)) = other.answer() else {
+            panic!("they differ");
+        };
+        assert_eq!((change.added, change.removed), (1, 0));
+        let copied = |part: Option<&str>| {
+            let before = Before::Clipboard {
+                text: "two\n".into(),
+                part: part.map(ToOwned::to_owned),
+            };
+            question(before, &open).answer().unwrap()
+        };
+        assert!(matches!(copied(None), Difference::Changes(..)));
+        assert!(matches!(copied(Some("two\n")), Difference::Same));
+    }
+
+    #[test]
+    fn leaves_out_the_outputs_of_notebooks() {
+        let text = |source: &str, output: &str| {
+            format!(
+                r#"{{"format": "clover-c-notebook", "version": 1, "cells": [{{"kind": "code", "source": "{source}", "output": {{"text": "{output}"}}}}]}}"#
+            )
+        };
+        let answer = |one: String, other: String| {
+            let (first, second) = (PathBuf::from("/one.ccnb"), PathBuf::from("/two.ccnb"));
+            let question = Question {
+                file: second.clone(),
+                before: Before::Other(first.clone()),
+                open: HashMap::from([(first, one), (second, other)]),
+            };
+            question.answer().unwrap()
+        };
+        let same = answer(text("f();", "1"), text("f();", "2"));
+        assert!(matches!(same, Difference::OnlyOutputs));
+        let Difference::Changes(_, change) = answer(text("f();", "1"), text("g();", "1")) else {
+            panic!("they differ");
+        };
+        assert_eq!((change.added, change.removed), (1, 1));
+        // A damaged one is shown as it is.
+        let damaged = answer("{".into(), text("f();", "1"));
+        assert!(matches!(damaged, Difference::Changes(..)));
     }
 }

@@ -1,5 +1,6 @@
 //! Builds real programs with the compilers of this computer.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,6 +13,7 @@ use clover_toolchain::compiler::{Compiler, Family, find_all};
 use clover_toolchain::diagnostics::Severity;
 use clover_toolchain::language::Language;
 use clover_toolchain::options::{CStandard, CppStandard, Options, Ready, Strictness};
+use clover_toolchain::reports::{Reporter, Reports};
 
 struct Project {
     folder: tempfile::TempDir,
@@ -86,13 +88,13 @@ impl Project {
 }
 
 fn output(compiler: &Compiler, outcome: &Outcome) -> String {
-    output_with(compiler, outcome, Vec::new())
+    output_with(compiler, outcome, Vec::<(&str, &str)>::new())
 }
 
 fn output_with(
     compiler: &Compiler,
     outcome: &Outcome,
-    environment: Vec<(&'static str, &'static str)>,
+    environment: impl IntoIterator<Item = (impl AsRef<OsStr>, impl AsRef<OsStr>)>,
 ) -> String {
     let Outcome::Built { program, .. } = outcome else {
         panic!("not built: {outcome:#?}")
@@ -286,10 +288,19 @@ fn offers_the_programs_that_use_a_file_without_main() {
 
 #[test]
 fn uses_libraries_and_the_main_of_one() {
-    let project = Project::new(&[(
-        "checks.c",
-        "#include <answers.h>\nint check(void) { return answer(LEVEL); }\n",
-    )]);
+    let project = Project::new(&[
+        (
+            "checks.c",
+            "#include <answers.h>\nint check(void) { return answer(LEVEL); }\n",
+        ),
+        // The program that is tested has a main of its own.
+        ("app.c", "int main(void) { return 0; }\n"),
+        ("helper.c", "int help(void) { return 0; }\n"),
+        (
+            "helped.c",
+            "int help(void);\nint main(void) { return help(); }\n",
+        ),
+    ]);
     let library = project.folder.path().join("library");
     fs::create_dir_all(library.join("include")).unwrap();
     let header = "static int unused;\nint answer(int level);\n";
@@ -309,6 +320,7 @@ fn uses_libraries_and_the_main_of_one() {
                 archive: Some(object),
                 links: Vec::new(),
                 has_main: true,
+                version: String::new(),
             }],
             ..Options::default()
         };
@@ -316,6 +328,8 @@ fn uses_libraries_and_the_main_of_one() {
         assert_eq!(output(&compiler, &outcome), "42\n");
         // Its header has a mistake that only its makers can correct.
         assert!(matches!(outcome, Outcome::Built { warnings, .. } if warnings.is_empty()));
+        let outcome = project.build(&compiler, "helper.c", &options);
+        assert!(matches!(outcome, Outcome::NoMain { .. }));
 
         options.ready[0].has_main = false;
         let outcome = project.build(&compiler, "checks.c", &options);
@@ -390,43 +404,170 @@ fn builds_every_standard() {
 }
 
 #[test]
-fn checks_stop_at_a_mistake_with_memory() {
-    let project = Project::new(&[(
-        "main.c",
+fn checks_run_programs_of_several_files() {
+    let project = Project::new(&[
+        ("lamp.h", "#pragma once\nconst char *name(int number);\n"),
+        (
+            "lamp.c",
+            "#include \"lamp.h\"\nint asked;\nconst char *name(int number) { asked++; return number ? \"red\" : \"green\"; }\n",
+        ),
+        (
+            "main.c",
+            "#include <stdio.h>\n#include \"lamp.h\"\nint lamps = 1;\nint main(void) { puts(name(lamps)); return 0; }\n",
+        ),
+    ]);
+    let options = Options {
+        checks: true,
+        ..Options::default()
+    };
+    for compiler in compilers() {
+        let outcome = project.build(&compiler, "main.c", &options);
+        // Some systems install the compiler without its checks.
+        if let Outcome::Failed { problems, .. } = &outcome
+            && problems[0].message.contains("without its checks")
+            && !compiler.included
+        {
+            continue;
+        }
+        assert_eq!(project.sources(&outcome), ["main.c", "lamp.c"]);
+        assert_eq!(output(&compiler, &outcome), "red\n");
+    }
+}
+
+/// Programs with one mistake each, its line, and words that explain it.
+const MISTAKES: [(&str, u32, &str); 8] = [
+    (
         "#include <stdlib.h>\nint main(int count, char **names) {\n  int *a = malloc(4);\n  a[count] = 1;\n  free(a);\n  return 0;\n}\n",
-    )]);
+        4,
+        "writes memory after the end of a block of 4 bytes",
+    ),
+    (
+        "#include <stdlib.h>\nstatic void drop(int *a) {\n  free(a);\n}\nint main(int count, char **names) {\n  int *a = malloc(16);\n  a[0] = count;\n  drop(a);\n  return a[0];\n}\n",
+        9,
+        "reads memory that was freed before",
+    ),
+    (
+        "#include <stdlib.h>\nint main(int count, char **names) {\n  char *volatile a = malloc(16);\n  free(a);\n  if (count) free(a);\n  return 0;\n}\n",
+        5,
+        "frees memory that was freed before",
+    ),
+    (
+        "#include <string.h>\nint main(int count, char **names) {\n  char name[4];\n  const char *volatile text = \"much too long\";\n  strcpy(name, text);\n  return name[0] == count;\n}\n",
+        5,
+        "after the end of a local variable",
+    ),
+    (
+        "int main(int count, char **names) {\n  int most = 2147483647;\n  most += count;\n  return most == 3;\n}\n",
+        3,
+        "integer overflow",
+    ),
+    (
+        "int main(int count, char **names) {\n  int *none = 0;\n  if (count > 5) none = &count;\n  return *none;\n}\n",
+        4,
+        "null pointer",
+    ),
+    (
+        "int table[4];\nint main(int count, char **names) {\n  int *volatile first = table;\n  return first[count + 3];\n}\n",
+        4,
+        "after the end of table",
+    ),
+    (
+        "int main(int count, char **names) {\n  return 7 / (count - 1);\n}\n",
+        2,
+        "zero",
+    ),
+];
+
+/// Runs a program with checks, and reads what they found in this project.
+fn reports(
+    compiler: &Compiler,
+    project: &Project,
+    outcome: &Outcome,
+    options: &Options,
+) -> Reports {
+    assert!(options.has_reports(compiler));
+    let Outcome::Built { program, .. } = outcome else {
+        panic!("not built: {outcome:#?}")
+    };
+    let known = options.environment(compiler);
+    let reporter = Reporter::new(program.parent().unwrap());
+    let find = |name: &str| {
+        let known = known.iter().find(|(other, _)| *other == name);
+        known.map(|(_, value)| value.to_string())
+    };
+    let more = reporter.start(find).unwrap();
+    let said = output_with(compiler, outcome, more);
+    let own = |path: &Path| {
+        let path = project.path(path.file_name()?.to_str()?);
+        path.is_file().then_some(path)
+    };
+    reporter.read(&said, &own).unwrap()
+}
+
+#[test]
+fn checks_explain_mistakes_at_their_lines() {
     let options = Options {
         checks: true,
         ..Options::default()
     };
     let mut caught = 0;
     for compiler in compilers() {
-        // It has no checks for memory there, only for arithmetic.
-        if compiler.family == Family::Gcc && compiler.for_windows || compiler.boxed {
+        if !options.has_reports(&compiler) {
             continue;
         }
-        // Some systems install the compiler without its checks.
-        match project.build(&compiler, "main.c", &options) {
-            Outcome::Failed { problems, .. } if !compiler.included => {
-                assert!(
-                    problems[0].message.contains("without its checks"),
-                    "{problems:?}"
-                );
+        for (source, line, words) in MISTAKES {
+            let project = Project::new(&[("main.c", source)]);
+            let outcome = project.build(&compiler, "main.c", &options);
+            // Some systems install the compiler without its checks.
+            if let Outcome::Failed { problems, .. } = &outcome
+                && !compiler.included
+            {
+                let first = &problems[0].message;
+                assert!(first.contains("without its checks"), "{problems:?}");
+                continue;
             }
-            outcome => {
-                let text = output_with(&compiler, &outcome, options.environment(&compiler));
-                assert!(
-                    text.contains("heap-buffer-overflow") && text.contains("main.c:4"),
-                    "{text}"
-                );
-                caught += 1;
-            }
+            let found = reports(&compiler, &project, &outcome, &options);
+            let first = found.problems.first();
+            let is_right = first.is_some_and(|it| it.line == line && it.message.contains(words));
+            assert!(
+                is_right,
+                "{}: {words}, line {line}\n{found:#?}",
+                compiler.name()
+            );
+            caught += 1;
         }
     }
     assert!(
         caught > 0 || cfg!(windows),
         "no compiler of this computer has the checks"
     );
+}
+
+#[test]
+fn checks_find_races_between_threads() {
+    let source = "#include <pthread.h>\nint total;\nvoid *work(void *none) {\n  for (int i = 0; i < 1000; i++)\n    total++;\n  return none;\n}\nint main(void) {\n  pthread_t one, two;\n  pthread_create(&one, 0, work, 0);\n  pthread_create(&two, 0, work, 0);\n  pthread_join(one, 0);\n  pthread_join(two, 0);\n  return 0;\n}\n";
+    let options = Options {
+        races: true,
+        ..Options::default()
+    };
+    for compiler in compilers() {
+        if Options::problem_with_races(&compiler).is_some() {
+            continue;
+        }
+        let project = Project::new(&[("main.c", source)]);
+        let outcome = project.build(&compiler, "main.c", &options);
+        if matches!(outcome, Outcome::Failed { .. }) && !compiler.included {
+            continue;
+        }
+        let found = reports(&compiler, &project, &outcome, &options);
+        // Some kernels place programs where the check can't work.
+        if found.text.contains("unexpected memory mapping") {
+            continue;
+        }
+        let first = found.problems.first();
+        let is_right = first.is_some_and(|it| it.line == 5 && it.message.contains("Two threads"));
+        assert!(is_right, "{}: {found:#?}", compiler.name());
+    }
 }
 
 #[test]
@@ -499,6 +640,25 @@ fn large_libraries_of_cpp_are_read_quickly() {
             "{}: {time:?}",
             compiler.name()
         );
+    }
+}
+
+#[test]
+fn takes_files_that_nothing_asks_for_if_a_build_tool_has_them() {
+    let main = "#include <cstdio>\nint tests = 0;\nint main() { std::printf(\"%d\", tests); }\n";
+    let test = "extern int tests;\nstatic int added = ++tests;\n";
+    let project = Project::new(&[("main.cpp", main), ("a.cpp", test), ("b.cpp", test)]);
+    for compiler in compilers() {
+        let alone = project.build(&compiler, "main.cpp", &Options::default());
+        assert_eq!(output(&compiler, &alone), "0");
+        let options = Options {
+            parts: ["main.cpp", "a.cpp", "b.cpp"]
+                .map(|it| project.path(it))
+                .to_vec(),
+            ..Options::default()
+        };
+        let whole = project.build(&compiler, "main.cpp", &options);
+        assert_eq!(output(&compiler, &whole), "2");
     }
 }
 

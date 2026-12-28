@@ -1,0 +1,39 @@
+name: Test frameworks
+
+# Builds and runs tests with GoogleTest, Catch2, doctest and Unity, and reads their
+# results. It downloads them, so it only runs when this part changes.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - crates/tests/**
+      - .github/workflows/frameworks.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frameworks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  read:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: Get the compiler that the app includes
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          ./scripts/toolchain.sh toolchain
+          echo "CLOVER_TOOLCHAIN=$(cygpath -w "$PWD/toolchain")" >> "$GITHUB_ENV"
+      - run: cargo test --locked -p clover-tests --test real -- --ignored --nocapture

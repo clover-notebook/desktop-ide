@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,16 +12,28 @@ publish = false
 
 [workspace.dependencies]
 clover-cells = { path = "crates/cells" }
+clover-cmake = { path = "crates/cmake" }
+clover-coverage = { path = "crates/coverage" }
+clover-profile = { path = "crates/profile" }
 clover-debug = { path = "crates/debug" }
+clover-formats = { path = "crates/formats" }
 clover-git = { path = "crates/git" }
 clover-github = { path = "crates/github" }
 clover-language = { path = "crates/language" }
 clover-libraries = { path = "crates/libraries" }
+clover-make = { path = "crates/make" }
+clover-meson = { path = "crates/meson" }
 clover-markdown = { path = "crates/markdown" }
+clover-pdf = { path = "crates/pdf" }
+clover-page = { path = "crates/page" }
 clover-project = { path = "crates/project" }
 clover-run = { path = "crates/run" }
 clover-settings = { path = "crates/settings" }
+clover-snippets = { path = "crates/snippets" }
+clover-templates = { path = "crates/templates" }
 clover-toolchain = { path = "crates/toolchain" }
+clover-tests = { path = "crates/tests" }
+clover-vim = { path = "crates/vim" }
 clover-wire = { path = "crates/wire" }
 clover-web = { path = "crates/web" }
 clover-workspace = { path = "crates/workspace" }
@@ -33,10 +46,14 @@ base64 = "0.22"
 cpal = { version = "0.18.2", default-features = false }
 cpp_demangle = "0.5"
 embed-resource = "3.0.12"
+encoding_rs = "0.8"
 flate2 = "1"
 gpui-kit = { version = "=1.1.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake", "tree-sitter-markdown", "tree-sitter-bash", "tree-sitter-make", "tree-sitter-python", "tree-sitter-yaml", "tree-sitter-toml"] }
+hayro = "0.10.0"
+image = { version = "0.25", default-features = false }
 jiff = "1.1.1"
 lsp-types = "0.97"
+markdown = "1.0.0"
 merman = "0.14.0"
 notify = "9.0.1"
 portable-pty = "=0.9.0"
@@ -57,9 +74,16 @@ tar = { version = "0.4.47", default-features = false }
 tempfile = "3"
 ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 url = "2"
+windows-registry = "0.101"
 wasmparser = { version = "0.264", default-features = false, features = ["std"] }
 wasmtime = { version = "=52.0.1", default-features = false, features = ["runtime", "cranelift", "parallel-compilation", "std", "gc", "gc-drc", "addr2line", "demangle"] }
 wasmtime-wasi = { version = "=52.0.1", default-features = false, features = ["p1"] }
+
+# GPUI's three ways to draw, with glass added. See vendor/README.md.
+[patch.crates-io]
+gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
+gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

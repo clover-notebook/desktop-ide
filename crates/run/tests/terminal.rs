@@ -185,6 +185,8 @@ fn a_program_can_ask_and_wait() {
     running.wait_for("twice 42");
     assert!(running.ending().is_success());
     assert!(!running.terminal.is_running());
+    // Nobody reads it anymore, so it can be a shortcut of the window.
+    assert!(!running.terminal.press("enter", None, Modifiers::default()));
 }
 
 #[test]
@@ -307,4 +309,29 @@ fn opens_the_users_shell() {
     // The quotes are gone only in the answer, not in what we typed.
     running.terminal.write(b"echo clo''ver\r".to_vec());
     running.wait_for("clover");
+}
+
+#[test]
+fn runs_a_line_as_a_shell_does() {
+    let folder = tempfile::Builder::new()
+        .prefix("dossier é & ")
+        .tempdir()
+        .unwrap();
+    let line = "echo first > \"a b.txt\" && echo second >> \"a b.txt\" && exit 3";
+    let running = Running::start(&Command::line(line, folder.path().to_owned()));
+    assert_eq!(running.ending().code, 3);
+    let written = fs::read_to_string(folder.path().join("a b.txt")).unwrap();
+    let written: Vec<_> = written.lines().map(str::trim_end).collect();
+    assert_eq!(written, ["first", "second"]);
+
+    let line = if cfg!(windows) {
+        "echo [%CLOVER_NOTEBOOK_NOTHING%] %OS%"
+    } else {
+        "echo \"[$CLOVER_NOTEBOOK_NOTHING]\" $((40 + 2))"
+    };
+    let running = Running::start(&Command::line(line, folder.path().to_owned()));
+    assert!(running.ending().is_success());
+    let text = running.terminal.all_text();
+    let expected = if cfg!(windows) { "Windows_NT" } else { "[] 42" };
+    assert!(text.contains(expected), "{text}");
 }

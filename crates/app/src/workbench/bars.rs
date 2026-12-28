@@ -12,6 +12,8 @@ use super::run::State;
 use super::{Panel, Side, Workbench, is_on};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{Do, settings, shortcut};
+use crate::settings_view::Page;
+use crate::tour::{Spot, mark};
 use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
 
 fn send(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
@@ -25,8 +27,11 @@ fn filled(
     menu: PopupMenu,
     commands: &[Option<Command>],
     workbench: &Entity<Workbench>,
+    window: &Window,
     cx: &App,
 ) -> PopupMenu {
+    // A long menu only scrolls where the window has no room for it.
+    let menu = menu.max_h(window.viewport_size().height - px(60. * zoom(cx)));
     commands.iter().fold(menu, |menu, command| match command {
         None => menu.separator(),
         Some(command) => menu.item(
@@ -70,6 +75,7 @@ impl Workbench {
             .child(icon("search", 14., look.muted))
             .child(text("Search everything", 12.5, look.muted).flex_1())
             .child(text(keys, 11., look.hint))
+            .children(mark(Spot::Search, cx))
             .on_click(send(Command::Palette));
         TitleBar::new()
             // On Linux the app can draw this button itself. Without this, it closes
@@ -106,6 +112,7 @@ impl Workbench {
         row()
             .gap(u(1.))
             .flex_none()
+            .children(mark(Spot::Menus, cx))
             .children(menus().into_iter().map(|(group, commands)| {
                 let this = this.clone();
                 Button::new(group.label())
@@ -114,7 +121,9 @@ impl Workbench {
                     .label(group.label())
                     .text_size(u(13.))
                     .text_color(c(look.soft))
-                    .dropdown_menu(move |menu, _, cx| filled(menu, &commands, &this, cx))
+                    .dropdown_menu(move |menu, window, cx| {
+                        filled(menu, &commands, &this, window, cx)
+                    })
             }))
             .into_any_element()
     }
@@ -122,7 +131,7 @@ impl Workbench {
     /// All menus behind one button, for a narrow window or a large zoom.
     fn render_one_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity();
-        Button::new("menus")
+        let button = Button::new("menus")
             .ghost()
             .small()
             .label("Menu")
@@ -132,12 +141,17 @@ impl Workbench {
             .dropdown_menu(move |mut menu, window, cx| {
                 for (group, commands) in menus() {
                     let this = this.clone();
-                    menu = menu.submenu(group.label(), window, cx, move |menu, _, cx| {
-                        filled(menu, &commands, &this, cx)
+                    menu = menu.submenu(group.label(), window, cx, move |menu, window, cx| {
+                        filled(menu, &commands, &this, window, cx)
                     });
                 }
                 menu
-            })
+            });
+        div()
+            .relative()
+            .flex_none()
+            .child(button)
+            .children(mark(Spot::Menus, cx))
             .into_any_element()
     }
 
@@ -173,13 +187,17 @@ impl Workbench {
         row()
             .gap(u(6.))
             .flex_none()
-            .child(command_button("shield-check", Command::RunChecked, cx))
+            .child(
+                command_button("shield-check", Command::RunChecked, cx)
+                    .children(mark(Spot::Checks, cx)),
+            )
             .children(self.render_programs(cx))
             .children(
-                (!self.debugger.read(cx).is_active())
-                    .then(|| command_button("bug", Command::Debug, cx)),
+                (!self.debugger.read(cx).is_active()).then(|| {
+                    command_button("bug", Command::Debug, cx).children(mark(Spot::Debug, cx))
+                }),
             )
-            .child(button)
+            .child(button.children(mark(Spot::Run, cx)))
             .into_any_element()
     }
 
@@ -207,8 +225,10 @@ impl Workbench {
         let search = side("search", "Search in all files", Side::Search, cx);
         let git = side("git-commit-horizontal", "Git", Side::Git, cx);
         let github = side("folder-git-2", "GitHub", Side::GitHub, cx);
+        let outline = side("list-tree", "Outline", Side::Outline, cx);
         let history = side("clock", "History of the file", Side::History, cx);
         let debug = side("bug", "Debug", Side::Debug, cx);
+        let tests = side("flask-conical", "Tests", Side::Tests, cx);
         let in_front = matches!(self.active_tab(), Some(super::Tab::Libraries(_)));
         let libraries =
             rail_button("boxes", "Libraries", in_front, cx).on_click(send(Command::Libraries));
@@ -240,18 +260,20 @@ impl Workbench {
             .bg(c(look.rail))
             .border_r_1()
             .border_color(c(look.edge))
-            .child(files)
+            .child(files.children(mark(Spot::FilesButton, cx)))
             .child(search)
-            .child(git)
-            .child(github)
+            .child(git.children(mark(Spot::Git, cx)))
+            .child(github.children(mark(Spot::GitHub, cx)))
             .child(debug)
-            .child(history)
-            .child(libraries)
+            .child(tests)
+            .child(outline)
+            .child(history.children(mark(Spot::History, cx)))
+            .child(libraries.children(mark(Spot::Libraries, cx)))
             .child(problems)
-            .child(terminal)
+            .child(terminal.children(mark(Spot::TerminalButton, cx)))
             .child(div().flex_1())
-            .child(themes)
-            .child(settings)
+            .child(themes.children(mark(Spot::Themes, cx)))
+            .child(settings.children(mark(Spot::Settings, cx)))
             .into_any_element()
     }
 
@@ -289,9 +311,13 @@ impl Workbench {
                 let (words, good) = debugging.unwrap_or_default();
                 (Some(words), if good { look.accent } else { look.bad })
             }
+            State::Idle | State::Done(..) if self.builder_status(cx).is_some() => {
+                (self.builder_status(cx).map(str::to_owned), look.muted)
+            }
             State::Idle => (None, look.muted),
             State::Building => {
-                let words = self.libraries.read(cx).status();
+                let libraries = self.libraries.read(cx).status();
+                let words = libraries.or_else(|| self.runner.progress.clone());
                 (Some(words.unwrap_or("Building…".to_owned())), look.accent)
             }
             State::Done(words, good) => (
@@ -315,14 +341,12 @@ impl Workbench {
             if let Some(editor) = document.editor_in_use(cx) {
                 let editor = editor.read(cx);
                 let position = editor.cursor_position();
-                let tabs = match document.notebook() {
-                    // Its file is indented in another way than its cells.
-                    Some(_) => crate::document::tabs(&editor.text().to_string(), cx),
-                    None => document.tabs,
-                };
+                let tabs = document.tabs_of(editor.text(), cx);
                 let kind = if tabs.hard_tabs { "Tabs" } else { "Spaces" };
                 let indentation = format!("{kind}: {}", tabs.tab_size);
-                let options = &settings(cx).build.options;
+                // Those of the project, if it has its own.
+                let options = self.code.read(cx).options();
+                let options = options.unwrap_or(&settings(cx).build.options);
                 let language = match document.language {
                     "c" => options.c_standard.label(),
                     "cpp" => options.cpp_standard.label(),
@@ -335,10 +359,29 @@ impl Workbench {
                     "json" => "JSON",
                     "markdown" => "Markdown",
                     "bash" => "Shell",
+                    "python" if document.path.extension().is_none_or(|it| it != "py") => "Meson",
                     "python" => "Python",
                     "yaml" => "YAML",
                     "toml" => "TOML",
                     _ => "Text",
+                };
+                // In a project with a build tool, its files say it and not the settings.
+                let by_tool = self.known_standard(&document.path, cx);
+                let is_ours =
+                    by_tool.is_none() && matches!(document.language, "c" | "cpp" | "notebook");
+                let language = word(by_tool.unwrap_or(language).to_owned());
+                let language = match is_ours {
+                    false => language.into_any_element(),
+                    true => row()
+                        .id("standard")
+                        .role(Role::Button)
+                        .aria_label("Standard of the language")
+                        .child(language)
+                        .on_click(cx.listener(|this, _, window, cx| match this.folder {
+                            Some(_) => this.project_settings(window, cx),
+                            None => this.open_settings(Page::Building, window, cx),
+                        }))
+                        .into_any_element(),
                 };
                 let place = row()
                     .id("place")
@@ -355,9 +398,12 @@ impl Workbench {
                     .child(word(indentation))
                     .child(word(document.format.encoding.name().to_owned()))
                     .child(word(document.format.line_ending.name().to_owned()))
-                    .child(word(language.to_owned()));
+                    .child(language);
             }
         }
+        let vim = self.vim_status(cx);
+        // The line after a colon can be long.
+        let is_asking = vim.as_ref().is_some_and(|status| status.is_asking);
         row()
             .h(u(27.))
             .flex_none()
@@ -367,8 +413,13 @@ impl Workbench {
             .bg(c(look.bar))
             .border_t_1()
             .border_color(c(look.edge))
-            .children(self.render_git_status(cx))
-            .child(problems)
+            .children(
+                vim.as_ref()
+                    .map(|status| self.render_vim_status(status, cx)),
+            )
+            .when(!is_asking, |bar| {
+                bar.children(self.render_git_status(cx)).child(problems)
+            })
             .child(
                 row()
                     .id("compiler")
@@ -377,10 +428,13 @@ impl Workbench {
                     .gap(u(6.))
                     .child(icon("hammer", 12., look.muted))
                     .child(word(compiler))
-                    .on_click(send(Command::Settings)),
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_settings(Page::Building, window, cx);
+                    })),
             )
             .children(state.map(|words| text(words, 12., color)))
             .children(reading)
+            .children(self.render_macro(cx))
             .child(div().flex_1())
             .children(self.render_update(cx))
             .child(file)

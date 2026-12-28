@@ -12,7 +12,7 @@ The promise: install the app, press Run, it works. No second download to find, n
 | LLDB                     | The debugger                                         |
 | CMake and Ninja          | Build projects                                       |
 
-The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 380 MB once installed. CMake and Ninja join when the app uses them.
+The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 380 MB once installed. CMake and Ninja aren't in the installer, because not everyone needs them. The app uses those of the computer, from CMake 3.15 on. If there are none, it offers to download both, 31 to 57 MB, and keeps them for itself.
 
 On macOS and Linux, version 0.1 uses the compiler of the system instead, as described below. So a warning can differ a little between systems.
 
@@ -24,7 +24,7 @@ We leave out the programs of llvm-mingw under the GPL, such as BusyBox and Make,
 
 The installer is for one user and needs no administrator. An update replaces the app and its compiler, and removing it leaves your projects and settings.
 
-Its limit: ready-made C++ libraries that were built with Visual Studio don't fit it. Someone who needs those can pick Visual Studio's compiler in the settings, if it is installed.
+Its limit: ready-made C++ libraries that were built with Visual Studio don't fit it. Someone who needs those will be able to pick Visual Studio's compiler in a later version.
 
 ### macOS
 
@@ -42,6 +42,12 @@ The app is one file to drag into Applications, for Apple and Intel processors, f
 Both need a system from 2022 or newer with a 64-bit Intel or AMD processor.
 
 We planned to include our own compiler here too, and chose the one of the system for now. The headers that programs on Linux need are under the LGPL and the GPL, the second with an exception for programs that use them. None of that would touch what people build, but it isn't what "never GPL" promises. clangd, which completes and renames, is a package of its own: the `.deb` brings it, and without it the app says how to install it. The system's own compiler also gets its security updates and finds every library that is installed with the package manager.
+
+### Another compiler
+
+**Settings, Building** lists every Clang and GCC that the app finds, also older ones such as `gcc-12` beside the usual one. One that is somewhere else is added by the place of its program. The app asks it what it is and says why when it can't be used, for example because it makes programs for another processor. A click on the compiler in the status bar opens the list.
+
+![The compilers in the settings](../pictures/compilers.webp)
 
 ### Known traps, handled from the start
 
@@ -67,6 +73,17 @@ The project notes the version, so it builds the same on another computer. A libr
 We planned to build them on our own servers and send them ready-made. Building them on your computer turned out better: each fits exactly your compiler, nobody has to trust files of ours, and nothing stops working if we do.
 
 On Linux, the ones that open a window need a few packages of the system. The app names the command that installs them.
+
+### Your own libraries
+
+Libraries that you wrote, and small and medium ones from GitHub, work without a description. The app reads the files and finds out which headers programs include, what has to be compiled and in which version of C or C++. Tests, examples and tools beside the code are left out. When it guesses wrong, a file `clover-library.json` in the folder says it better. It is [the same one as in the web IDE](https://github.com/clover-notebook/website-ide/blob/main/docs/libraries.md).
+
+- **A folder stays where it is.** When you change something there, the next run builds the library again. You can work on a library and on a program that uses it at the same time.
+- **A ZIP file or a repository is copied.** One button gets the newest version from GitHub.
+- **They can need others**, yours or ours. Ours are downloaded by themselves.
+- **They aren't noted in the project**, because they are only on your computer. Someone who gets your project adds them too.
+
+Build steps such as `./configure` never run. Libraries that need one often work with a few names under `defines`.
 
 ### Two sources, one search
 

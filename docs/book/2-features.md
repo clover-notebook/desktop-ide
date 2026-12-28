@@ -15,15 +15,18 @@ The base has to be excellent, because everything stands on it.
 | Installers for Windows, macOS and Linux. All are made and tried on GitHub, but none is published                            | N     | in part |
 | Says when a new version is out, and opens its page                                                                          | V C   | done    |
 | Editor: very long files, many cursors, folding, bracket pairs, indentation, find and replace with patterns                  | W V C | done    |
-| Block selection                                                                                                             | V C   | open    |
+| Vim keys, off at first: modes, motions, registers, macros and the line after a colon, in files and cells                    | V C   | done    |
+| Block selection, by dragging with Alt                                                                                       | V C   | done    |
 | Colors for C, C++, CMake, Make, JSON, Markdown and other common files                                                       | W V   | done    |
 | Tabs, side-by-side editors, breadcrumbs, minimap (notebooks too), focus view, zoom, back and forward, from source to header | W V C | done    |
 | Files panel: folders, drag and drop, changes made outside the app                                                           | W V   | done    |
-| Moving or renaming a file also changes the `#include` lines and the project file that name it                               | W C   | done    |
+| Moving or renaming a file also changes the `#include` lines, the project file, CMake files and Makefiles that name it       | W C   | done    |
 | The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                                | W C N | in part |
+| Any other Clang or GCC of the computer, also several versions side by side                                                  | V C   | done    |
 | Run, stop, build, arguments, working folder, environment variables. It finds the source files a program needs               | W C   | done    |
 | **Run with checks**: stops at a mistake with memory or arithmetic and names the line                                        | W C   | done    |
 | Several programs in one project, each with its arguments, from the same `clover-project.json` as on the web                 | W C   | done    |
+| Settings for each project: standard, warnings, speed, folders, macros and options                                           | W C   | done    |
 | A real terminal with your own shell, in tabs                                                                                | V C   | done    |
 | The terminal in its own window                                                                                              | V C   | done    |
 | Errors in the code after a build, with a plain explanation of who blocked a program                                         | W N   | done    |
@@ -33,30 +36,32 @@ The base has to be excellent, because everything stands on it.
 | Parameter hints, formatting of a file, of some lines or when you save, in the style of the project                          | W V C | done    |
 | Search and replace in all files, and search everything with Ctrl K                                                          | W V C | done    |
 | The 13 themes, animation speed, plants and scenes                                                                           | W     | done    |
-| Your own colors (done), 9 code fonts (done), ligatures (done), liquid glass                                                 | W     | in part |
+| Your own colors, 9 code fonts, ligatures, liquid glass with the transparency you like                                       | W     | done    |
 | Automatic saving, recovery after a crash                                                                                    | W C   | done    |
 | Local history of every file, with a view to compare and go back                                                             | W C   | done    |
 | Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets                            | V C   | done    |
 | Start page and the source file tutorial                                                                                     | W     | done    |
-| First-use setup (done), guided tour                                                                                         | W     | in part |
+| First-use setup, guided tour                                                                                                | W     | done    |
 | Warning before building or running a stranger's code                                                                        | W V   | done    |
+| New project: program, game, app with buttons, library, notebook. With tests, Git and CMake if you like                      | C N   | done    |
+| New class, or header with its source file, written like the rest of the project and added to its CMake file                  | C     | done    |
+| CMake projects: their programs, presets, Debug and Release, mistakes, and the options of each file in the editor            | V C   | done    |
+| CMake and Ninja with one button, for computers that don't have them                                                         | N     | done    |
+| Suggestions, explanations and jumps in CMake files                                                                          | V C   | done    |
+| Projects with a Makefile: their programs, options, builds and mistakes. Needs GNU Make                                      | C     | done    |
+| Meson projects: their programs, Debug and Release, builds and mistakes. Needs Meson and Ninja                               | C     | done    |
+| Projects of other build tools, through their list of commands (`compile_commands.json`)                                     | V C   | done    |
 | **Popular libraries with one button**, with an example and documentation for each                                           | N     | done    |
+| Your own libraries, from a folder, a ZIP file or GitHub                                                                     | W     | done    |
 
 ## 0.2 Projects and libraries
 
 | Feature                                                                                  | From |
 | ---------------------------------------------------------------------------------------- | ---- |
-| New project: program, game, app with buttons, library, notebook, from GitHub             | C N  |
-| New class, header with source file, test                                                 | C    |
-| CMake projects with targets, presets, Debug and Release. Editing help inside CMake files | V C  |
-| Open projects made with Make, Meson or only a list of commands                           | C    |
-| Code help without any build system                                                       | C    |
+| New test                                                                                 | C    |
 | Thousands more through vcpkg, from the same search                                       | V N  |
-| Your own libraries, and the ones made for Clover Notebook                                | W    |
 | Open work from the web IDE                                                               | N    |
-| Renaming a file also updates CMake files and Makefiles that name it                      | W C  |
-| Project settings: programs, options, folders and libraries, without editing a file       | W C  |
-| Use another compiler: Visual Studio, GCC, Apple's Clang, WSL                             | V C  |
+| The compiler of Visual Studio, and the one in WSL                                        | V C  |
 
 ## 0.3 Debugger
 
@@ -98,7 +103,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Colors in the files panel for what is new or changed                             | V C   | done  |
 | Sign in to GitHub in the browser. The key stays in the system's own safe         | W V C | done  |
 | Open or create a repository from a list, never an address                        | W     | done  |
-| Pull requests and issues: read, review, open, merge                              | V C   | open  |
+| Pull requests and issues: read, review, open, merge                              | V C   | done  |
 | Worktrees and submodules                                                         | V C   | open  |
 | Sync workspaces and settings between computers, through your private repository  | W V   | open  |
 
@@ -115,35 +120,44 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Charts, pictures and sound from a cell                           | W    | done  |
 | Charts, pictures and sound from any other program                | W    | open  |
 | Completion, Rename and Go to definition in cells                 | W V  | done  |
-| Debug a cell                                                     | V    | open  |
-| Export to PDF, web page or source file                           | W V  | open  |
-| The notebook tutorial                                            | W    | open  |
+| Debug a cell                                                     | V    | done  |
+| Export to PDF, web page or source file                           | W V  | done  |
+| The notebook tutorial                                            | W    | done  |
 
 ## 0.6 Tests and quality
 
-| Feature                                                                    | From  |
-| -------------------------------------------------------------------------- | ----- |
-| Tests panel: GoogleTest, Catch2, doctest, Boost.Test, CTest, Unity         | W V C |
-| Coverage in the editor                                                     | W V C |
-| Profiler, with flame graph                                                 | W C   |
-| Memory mistakes, races and undefined behavior, shown at the right line     | C     |
-| Clang-Tidy checks with quick fixes                                         | V C   |
-| Extract, inline, move, change a signature, create missing functions        | V C   |
-| Call and type hierarchies, outline, includes of a file                     | W V C |
-| To do panel, code map and visual editor, once they are finished on the web | W C   |
-| Result of macros and `constexpr`, step by step                             | C     |
+| Feature                                                                    | From  | State |
+| -------------------------------------------------------------------------- | ----- | ----- |
+| Tests panel: GoogleTest, Catch2, doctest, Unity and plain test programs    | W V C | done  |
+| Tests of Boost.Test and CTest, and signs beside the code of each test      | V C   |       |
+| Coverage in the editor, for programs, tests and notebooks                  | W V C | done  |
+| Profiler, with flame graph                                                 | W C   | done  |
+| Memory mistakes, races and undefined behavior, shown at the right line     | C     | done  |
+| Clang-Tidy checks with quick fixes, and a check of the whole project       | V C   | done  |
+| The slow Clang-Tidy checks, which follow every way through a program       | V C   |       |
+| Extract a function or a variable, inline one, create missing functions     | V C   | done  |
+| Change the parameters of a function everywhere it is used                  | V C   | done  |
+| Move code between files                                                    | V C   | done  |
+| Outline of a file, going to any name in it or in the project               | W V C | done  |
+| Call and type hierarchies, includes of a file                              | W V C | done  |
+| To do panel, code map and visual editor, once they are finished on the web | W C   |       |
+| Result of macros and `constexpr`, step by step                             | C     |       |
 
 ## 0.7 Every file and every language
 
 | Feature                                                              | From |
 | -------------------------------------------------------------------- | ---- |
-| Viewers: pictures, JSON, CSV, PDF, binary, Markdown                  | W V  |
-| Print and export code and Markdown, what you see is what you get     | W    |
-| ZIP import and export, links that open code                          | W    |
+| Viewers for PDF, pictures, Markdown, JSON, CSV and bytes. Done       | W V  |
+| Designs for printed code, with borders, titles and a first page      | W    |
+| Projects as one ZIP file, links that open code: done                 | W    |
 | The interface in the 11 languages of the web IDE, also right to left | W    |
 | Spelling in comments, Doxygen comments and preview                   | V C  |
-| Compare any two files, bookmarks, snippets, macros of keys           | V C  |
-| Tasks you define, before or after a build                            | V C  |
+| Bookmarks with notes. Done                                           | V C  |
+| Compare any two files, or a file with what you copied. Done          | V C  |
+| Snippets, also your own and those of VS Code. Done                   | V C  |
+| Find next without the bar, the cursor stays at the match. Done       | V C  |
+| Macros of keys. Done                                                 | V C  |
+| Tasks you define, before or after a build. Done                      | V C  |
 
 ## 0.8 and 0.9 Make it solid
 

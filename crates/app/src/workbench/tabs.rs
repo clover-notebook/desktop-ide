@@ -7,16 +7,20 @@ use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::{prelude::*, *};
 
+use super::page::page_switch;
 use super::{Panel, Tab, Workbench};
-use crate::breakpoint_form;
 use crate::change_marks;
 use crate::comparison::Before;
+use crate::coverage;
 use crate::debug_marks;
 use crate::document::{Content, Document};
 use crate::line_authors;
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
+use crate::profiler;
+use crate::topics;
+use crate::vim;
 use crate::widgets::{carried, column, command_button, file_icon, icon, icon_button, row, text};
 
 /// A tab that is being moved.
@@ -55,6 +59,8 @@ impl Workbench {
             Some(Tab::Settings(view)) => view.clone().into_any_element(),
             Some(Tab::Libraries(view)) => view.clone().into_any_element(),
             Some(Tab::Comparison(view)) => view.clone().into_any_element(),
+            Some(Tab::Topics(view)) => view.clone().into_any_element(),
+            Some(Tab::Topic(view)) => view.clone().into_any_element(),
             Some(Tab::Commits(view)) => view.clone().into_any_element(),
             Some(Tab::Document(document)) => self.render_document(pane, document, cx),
         };
@@ -84,6 +90,8 @@ impl Workbench {
                 }
                 Tab::Comparison(comparison) => (comparison.read(cx).name(), false),
                 Tab::Commits(commits) => (commits.read(cx).name(), false),
+                Tab::Topics(topics) => (topics.read(cx).name().to_owned(), false),
+                Tab::Topic(page) => (page.read(cx).name(), page.read(cx).has_words(cx)),
                 Tab::Libraries(_) => ("Libraries".to_owned(), false),
                 Tab::Settings(_) => ("Settings".to_owned(), false),
             };
@@ -146,11 +154,19 @@ impl Workbench {
             Tab::Comparison(comparison) => {
                 let sign = match comparison.read(cx).before {
                     Before::Version(_) => "clock",
+                    Before::Other(_) => "arrow-left-right",
+                    Before::Clipboard { .. } => "clipboard",
+                    Before::Saved => "save",
                     _ => "git-commit-horizontal",
                 };
                 icon(sign, 14., look.muted).into_any_element()
             }
             Tab::Commits(_) => icon("git-graph", 14., look.muted).into_any_element(),
+            Tab::Topics(topics) => icon(topics.read(cx).icon(), 14., look.muted).into_any_element(),
+            Tab::Topic(page) => {
+                let page = page.read(cx);
+                topics::sign(page.kind, page.state(), 14., &look).into_any_element()
+            }
             Tab::Libraries(_) => icon("boxes", 14., look.muted).into_any_element(),
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
             _ => file_icon(&name, 15., cx),
@@ -268,6 +284,12 @@ impl Workbench {
                         cx.write_to_clipboard(ClipboardItem::new_string(path));
                     }
                 }))
+                .item(item("Copy a link", |this, pane, tab, window, cx| {
+                    if let Some(document) = this.panes[pane].tabs[tab].document() {
+                        let path = document.read(cx).path.clone();
+                        this.copy_link(path, window, cx);
+                    }
+                }))
                 .item(item(
                     "Show in the file manager",
                     |this, pane, tab, _, cx| {
@@ -309,10 +331,16 @@ impl Workbench {
         self.activate(pane, to, window, cx);
     }
 
-    fn render_document(&self, pane: usize, document: &Entity<Document>, cx: &App) -> AnyElement {
+    fn render_document(
+        &self,
+        pane: usize,
+        document: &Entity<Document>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let look = look(cx);
         let read = document.read(cx);
         let content = match &read.content {
+            _ if let (true, Some(page)) = (read.shown().hides_text(), read.page()) => page.view(),
             Content::Text(editor) => {
                 let view = Editor::new(editor)
                     .appearance(false)
@@ -324,30 +352,41 @@ impl Workbench {
                         let is_code = matches!(read.language, "c" | "cpp");
                         move |menu, _, _| editor_menu(menu, is_code)
                     });
-                let debugger = self.debugger.clone();
-                let options = move |breakpoint, window: &mut Window, cx: &mut App| {
-                    breakpoint_form::open(debugger.clone(), breakpoint, window, cx);
-                };
-                let view = view.into_any_element();
-                let view = debug_marks::around(view, document, &self.debugger, options, cx);
+                let path = read.path_of_code().map(ToOwned::to_owned);
+                let here = self.debugger.read(cx).here();
+                let is_debugged = here.is_some_and(|(file, _)| file == read.path);
+                let is_marked =
+                    self.covered.read(cx).has(&read.path) || self.measured.read(cx).has(&read.path);
+                let view = debug_marks::around(view.into_any_element(), editor, path.clone(), cx);
+                let view = coverage::around(view, editor, path.clone(), is_debugged, cx);
+                let view = profiler::around(view, editor, path, is_debugged, cx);
+                let view = vim::around(view, editor, cx);
                 let view = match self.changes.get(&document.entity_id()) {
                     Some(marks) => change_marks::around(view, marks),
                     None => view,
                 };
                 let view = match self.authors.get(&document.entity_id()) {
-                    Some(authors) => {
-                        let here = self.debugger.read(cx).here();
-                        let is_quiet = here.is_some_and(|(file, _)| file == read.path);
-                        line_authors::around(view, authors, is_quiet)
-                    }
+                    Some(authors) => line_authors::around(view, authors, is_debugged || is_marked),
                     None => view,
                 };
-                let map = settings(cx).editor.minimap.then(|| minimap(editor, cx));
+                // Two texts beside each other need the room.
+                let has_map = settings(cx).editor.minimap && read.page().is_none();
+                let map = has_map.then(|| minimap(editor, cx));
+                let page = read.page().map(|page| {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .border_l_1()
+                        .border_color(c(look.line))
+                        .child(page.view())
+                });
                 row()
                     .items_stretch()
                     .size_full()
                     .child(div().flex_1().min_w_0().h_full().child(view))
                     .children(map)
+                    .children(page)
                     .into_any_element()
             }
             Content::Notebook(view) => view.clone().into_any_element(),
@@ -362,15 +401,8 @@ impl Workbench {
                         .object_fit(ObjectFit::ScaleDown),
                 )
                 .into_any_element(),
-            Content::Other(size) => column()
-                .size_full()
-                .items_center()
-                .justify_center()
-                .gap(u(8.))
-                .child(icon("file", 32., look.hint))
-                .child(text("This file is not text", 14., look.fg))
-                .child(text(format!("{size} bytes"), 12.5, look.muted))
-                .into_any_element(),
+            // These always have a page above.
+            Content::Pdf(_) | Content::Other => div().into_any_element(),
         };
         let where_ = if read.untitled {
             "Not saved yet".to_owned()
@@ -391,6 +423,10 @@ impl Workbench {
             }
             path = path.child(text((*part).to_owned(), 12., look.muted));
         }
+        let path = row().flex_none().child(path.flex_1().min_w_0()).children(
+            read.kind_of_page()
+                .map(|kind| page_switch(pane, kind, read.shown(), cx)),
+        );
         column()
             .size_full()
             .child(path)
@@ -402,7 +438,7 @@ impl Workbench {
                     .gap(u(8.))
                     .bg(c(look.warn).opacity(0.12))
                     .child(icon("triangle-alert", 14., look.warn))
-                    .child(text(words + " It opens as text.", 12.5, look.fg))
+                    .child(text(words, 12.5, look.fg))
             }))
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element()
@@ -485,6 +521,29 @@ impl Workbench {
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Uses, cx)))
         });
+        let has_bookmarks = self.panel == Some(Panel::Bookmarks);
+        let has_bookmarks = has_bookmarks || self.bookmarks.read(cx).has_listed();
+        let bookmarks = has_bookmarks.then(|| {
+            let active = self.panel == Some(Panel::Bookmarks);
+            self.panel_tab("bookmarks-tab".into(), active, cx)
+                .child(text(
+                    "Bookmarks",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Bookmarks, cx)))
+        });
+        let has_hierarchy = !self.hierarchy.read(cx).is_empty();
+        let hierarchy = has_hierarchy.then(|| {
+            let active = self.panel == Some(Panel::Hierarchy);
+            self.panel_tab("hierarchy-tab".into(), active, cx)
+                .child(text(
+                    "Hierarchy",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Hierarchy, cx)))
+        });
         let has_console = !self.debugger.read(cx).console.is_empty();
         let has_console = has_console || self.panel == Some(Panel::Console);
         let console = has_console.then(|| {
@@ -496,6 +555,38 @@ impl Workbench {
                     if active { look.fg } else { look.muted },
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Console, cx)))
+        });
+        let covered = self.covered.read(cx);
+        let percent = covered.percent();
+        let has_coverage = !covered.is_empty() || self.panel == Some(Panel::Coverage);
+        let coverage = has_coverage.then(|| {
+            let active = self.panel == Some(Panel::Coverage);
+            self.panel_tab("coverage-tab".into(), active, cx)
+                .child(text(
+                    "Coverage",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .children(percent.map(|percent| {
+                    let words = text(format!("{percent}%"), 11., look.soft);
+                    div()
+                        .px(u(6.))
+                        .rounded(u(8.))
+                        .bg(c(look.hover))
+                        .child(words)
+                }))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Coverage, cx)))
+        });
+        let has_profile = !self.measured.read(cx).is_empty() || self.panel == Some(Panel::Profiler);
+        let profiler = has_profile.then(|| {
+            let active = self.panel == Some(Panel::Profiler);
+            self.panel_tab("profiler-tab".into(), active, cx)
+                .child(text(
+                    "Profiler",
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Profiler, cx)))
         });
         let hide = icon_button("hide-panel", "chevron-down", "Hide this panel", cx).on_click(
             cx.listener(|this, _, window, cx| {
@@ -526,6 +617,10 @@ impl Workbench {
                 ))
                 .into_any_element(),
             (Some(Panel::Uses), _) => self.render_uses(cx),
+            (Some(Panel::Bookmarks), _) => self.bookmarks.clone().into_any_element(),
+            (Some(Panel::Hierarchy), _) => self.hierarchy.clone().into_any_element(),
+            (Some(Panel::Coverage), _) => self.covered.clone().into_any_element(),
+            (Some(Panel::Profiler), _) => self.measured.clone().into_any_element(),
             (Some(Panel::Console), _) => self.debug_console.clone().into_any_element(),
             _ => self.render_problems(cx),
         };
@@ -544,7 +639,11 @@ impl Workbench {
                     .border_color(c(look.edge))
                     .child(problems)
                     .children(uses)
+                    .children(bookmarks)
+                    .children(hierarchy)
                     .children(console)
+                    .children(coverage)
+                    .children(profiler)
                     .children(terminals)
                     .child(div().flex_1())
                     .children(apart)
@@ -592,6 +691,8 @@ fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
             &[
                 Command::GoToDefinition,
                 Command::FindReferences,
+                Command::CallHierarchy,
+                Command::TypeHierarchy,
                 Command::Rename,
                 Command::ShowFixes,
                 Command::Format,

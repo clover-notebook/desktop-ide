@@ -20,6 +20,8 @@ pub struct Look {
     pub dark: bool,
     pub code_font: Font,
     pub art: bool,
+    /// How much color the glass of menus has in percent, or none for solid menus.
+    tint: Option<u8>,
     /// How long movements take compared with the usual, 0 for none.
     pub motion: f32,
 }
@@ -30,6 +32,30 @@ impl std::ops::Deref for Look {
     type Target = Palette;
     fn deref(&self) -> &Palette {
         &self.palette
+    }
+}
+
+impl Look {
+    /// The background of what floats above the rest, such as a menu.
+    pub fn floating(&self) -> Hsla {
+        match self.tint {
+            Some(tint) => glass(c(self.palette.pop), tint),
+            None => c(self.palette.pop),
+        }
+    }
+}
+
+/// A color that is drawn as glass: it bends and softens what is behind it.
+///
+/// The renderers in `vendor` find it by its hue, which is 2 or more, and read
+/// the amount of color from there too. See `vendor/README.md`.
+pub fn glass(color: Hsla, tint: u8) -> Hsla {
+    Hsla {
+        // A hue of 1 is the same red as 0, but it would count as one more percent.
+        h: 2. + f32::from(tint.min(100)) + color.h.clamp(0., 0.999),
+        // Only what isn't fully opaque shows what is behind it.
+        a: 0.99,
+        ..color
     }
 }
 
@@ -74,6 +100,10 @@ pub fn apply(settings: &Settings, cx: &mut App) {
         dark,
         code_font: code_font(settings, cx),
         art: settings.appearance.ascii_art,
+        tint: settings
+            .appearance
+            .liquid_glass
+            .then(|| 100 - settings.appearance.glass_transparency.min(100)),
         motion: match settings.appearance.motion {
             Motion::Off => 0.,
             Motion::Slow => 2.,
@@ -90,14 +120,7 @@ pub fn apply(settings: &Settings, cx: &mut App) {
     Theme::change(mode, None, cx);
     let highlight = highlight(&palette, dark);
     let zoom = f32::from(settings.appearance.zoom) / 100.;
-    // Without a blur behind it, text on a very transparent menu is hard to read.
-    // So the setting only acts gently until the renderers of all three systems
-    // can bend light.
-    let glass = if settings.appearance.liquid_glass {
-        1. - f32::from(settings.appearance.glass_transparency) / 100. * 0.2
-    } else {
-        1.
-    };
+    let floating = look.floating();
     Theme::update(cx, |theme| {
         theme.font_family = INTERFACE_FONT.into();
         theme.font_size = px(16. * zoom);
@@ -126,7 +149,7 @@ pub fn apply(settings: &Settings, cx: &mut App) {
             input = c(p.line);
             title_bar tab tab_bar status_bar table_head tab_bar_segmented = c(p.bar);
             sidebar list = c(p.side);
-            popover = c(p.pop).opacity(glass);
+            popover = floating;
             muted skeleton secondary button_secondary button group_box accordion
                 description_list_label = c(p.panel);
             secondary_hover secondary_active button_secondary_hover button_secondary_active
@@ -159,7 +182,8 @@ pub fn apply(settings: &Settings, cx: &mut App) {
 }
 
 /// The colors of code, by the names of Tree-sitter.
-fn highlight(p: &Palette, dark: bool) -> Option<HighlightTheme> {
+/// The colors of code in a theme, also in one that the window doesn't use.
+pub fn highlight(p: &Palette, dark: bool) -> Option<HighlightTheme> {
     let hex = |color: Color| format!("#{:08x}", color.0);
     let plain = |color: Color| json!({ "color": hex(color) });
     let italic = |color: Color| json!({ "color": hex(color), "font_style": "italic" });
@@ -225,7 +249,27 @@ fn highlight(p: &Palette, dark: bool) -> Option<HighlightTheme> {
 
 #[cfg(test)]
 mod tests {
-    use super::highlight;
+    use core::prelude::v1::test;
+
+    use gpui_kit::gpui::Hsla;
+
+    use super::{glass, highlight};
+
+    #[test]
+    fn glass_keeps_its_color_and_the_amount_of_it() {
+        for (hue, tint) in [(0., 0), (0.42, 65), (1., 100)] {
+            let color = Hsla {
+                h: hue,
+                s: 0.5,
+                l: 0.2,
+                a: 1.,
+            };
+            let glass = glass(color, tint);
+            assert_eq!(glass.h.floor() - 2., f32::from(tint));
+            assert!((glass.h.fract() - hue).abs() < 0.002);
+            assert!(glass.a < 1.);
+        }
+    }
 
     #[test]
     fn every_theme_has_colors_for_code() {

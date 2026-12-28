@@ -116,6 +116,36 @@ impl Command {
             ..Self::default()
         }
     }
+
+    /// What someone wrote as they would in a terminal, for the shell that every
+    /// computer with this system has.
+    pub fn line(line: &str, folder: PathBuf) -> Self {
+        let mut command = Self {
+            folder,
+            ..Self::default()
+        };
+        if cfg!(windows) {
+            let shell = std::env::var_os("ComSpec").unwrap_or_else(|| "cmd.exe".into());
+            command.program = shell.into();
+            let words = ["/d", "/v:off", "/c", "%CLOVER_NOTEBOOK_LINE%"];
+            command.arguments = words.map(OsString::from).to_vec();
+            // Only the variable is replaced on the way, not what is inside of it.
+            let line = input::with_variables(line, |name| std::env::var(name).ok());
+            let variable = ("CLOVER_NOTEBOOK_LINE".into(), line.into());
+            command.environment.push(variable);
+        } else {
+            // Apps for macOS don't know where people installed their tools, but the
+            // shell finds out when they sign in.
+            let (shell, words): (_, &[&str]) = match cfg!(target_os = "macos") {
+                true => ("/bin/zsh", &["-l", "-c"]),
+                false => ("/bin/sh", &["-c"]),
+            };
+            command.program = shell.into();
+            command.arguments = words.iter().map(OsString::from).collect();
+            command.arguments.push(line.into());
+        }
+        command
+    }
 }
 
 fn find_in_path(name: &str) -> Option<PathBuf> {
@@ -291,6 +321,10 @@ impl Terminal {
 
     /// Returns whether the key meant something.
     pub fn press(&self, key: &str, typed: Option<&str>, modifiers: Modifiers) -> bool {
+        // The keys go to the window again once nobody reads them here.
+        if !self.is_running() {
+            return false;
+        }
         let application_cursor = lock(&self.term).mode().contains(TermMode::APP_CURSOR);
         let Some(bytes) = keys::encode(key, typed, modifiers, application_cursor) else {
             return false;

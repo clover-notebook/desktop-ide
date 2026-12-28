@@ -1,7 +1,7 @@
 //! What people choose about a build, in our words, and the compiler options
 //! that they stand for.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -110,6 +110,9 @@ pub struct Options {
     pub optimization: Optimization,
     /// Stop at the first mistake with memory or arithmetic.
     pub checks: bool,
+    /// Look for threads that get in each other's way. It can't go with other checks.
+    #[serde(skip)]
+    pub races: bool,
     /// Folders for `#include`, and values for `#define`, as people write them.
     pub include_folders: Vec<String>,
     pub defines: Vec<String>,
@@ -121,6 +124,17 @@ pub struct Options {
     /// keeps it.
     #[serde(skip)]
     pub debugged: bool,
+    /// Count how often each line runs, for one run too. See `crates/coverage`.
+    #[serde(skip)]
+    pub coverage: bool,
+    /// Look which functions are running, for one run too. This is what `crates/profile`
+    /// links into the program for it.
+    #[serde(skip)]
+    pub profiler: Option<PathBuf>,
+    /// Source files that belong to the program although nothing asks for them, such as
+    /// tests that register themselves. Only a build tool knows them.
+    #[serde(skip)]
+    pub parts: Vec<PathBuf>,
     /// The libraries of the project. Its file has their names, not these places.
     #[serde(skip)]
     pub ready: Vec<Ready>,
@@ -137,6 +151,8 @@ pub struct Ready {
     pub links: Vec<String>,
     /// It brings a `main` for programs without one, such as tests.
     pub has_main: bool,
+    /// Another one means that its files changed, so programs with it are compiled again.
+    pub version: String,
 }
 
 impl Options {
@@ -147,8 +163,11 @@ impl Options {
             Language::Cpp => self.cpp_standard.id(),
         };
         // In optimized code, lines run in another order and variables are gone.
-        let optimization = if self.debugged {
+        let optimization = if self.debugged || self.coverage {
             Optimization::None
+        } else if self.profiler.is_some() && self.optimization == Optimization::None {
+            // Where slow code spends its time says little about the fast one.
+            Optimization::Fast
         } else {
             self.optimization
         };
@@ -165,7 +184,15 @@ impl Options {
         }
         flags.extend(self.strictness.flags().iter().map(|&flag| flag.to_owned()));
         flags.extend(self.check_flags(compiler).into_iter().map(str::to_owned));
-        if self.checks {
+        flags.extend(
+            self.coverage_flags(compiler)
+                .iter()
+                .map(|&it| it.to_owned()),
+        );
+        if self.profiler.is_some() {
+            flags.extend(FOR_PROFILER.iter().map(|&flag| flag.to_owned()));
+        }
+        if self.is_checked() {
             flags.push("-fno-omit-frame-pointer".to_owned());
             if needs_pdb(compiler) {
                 flags.push("-gcodeview".to_owned());
@@ -203,8 +230,10 @@ impl Options {
         let mut flags: Vec<String> = self
             .check_flags(compiler)
             .into_iter()
+            .chain(self.coverage_flags(compiler).iter().copied())
             .map(str::to_owned)
             .collect();
+        flags.extend(self.profiler.iter().map(|it| it.display().to_string()));
         // The linker takes only what the program uses. Libraries of the system come
         // after all that could need them.
         let archives = self
@@ -216,7 +245,7 @@ impl Options {
         if compiler.for_windows {
             // The program then starts anywhere, without files of the compiler
             // beside it. The checks need theirs.
-            if !self.checks {
+            if !self.is_checked() {
                 flags.push("-static".to_owned());
             } else if needs_pdb(compiler) {
                 // Without its folder, whose accents Windows reads wrongly.
@@ -227,6 +256,63 @@ impl Options {
         }
         flags.extend(self.libraries.iter().map(|library| format!("-l{library}")));
         flags
+    }
+
+    fn is_checked(&self) -> bool {
+        self.checks || self.races
+    }
+
+    /// Why this compiler can't look for races between threads.
+    pub fn problem_with_races(compiler: &Compiler) -> Option<&'static str> {
+        if compiler.boxed {
+            return Some("The safe box has no threads. Choose another compiler to check them.");
+        }
+        // Neither Clang nor GCC has this check there.
+        compiler.for_windows.then_some("No compiler for Windows can check threads yet. It works on Linux and macOS, and also in WSL.")
+    }
+
+    /// Whether a program with these options writes reports, for `Reporter`.
+    pub fn has_reports(&self, compiler: &Compiler) -> bool {
+        let is_silent = compiler.boxed || compiler.for_windows && compiler.family == Family::Gcc;
+        self.is_checked() && !is_silent
+    }
+
+    /// The checks for a build that another tool makes: options for the compiler and for
+    /// the linker.
+    pub fn flags_of_checks(compiler: &Compiler, races: bool) -> (Vec<String>, Vec<String>) {
+        let options = Self {
+            checks: !races,
+            races,
+            ..Self::default()
+        };
+        let checks = options.check_flags(compiler).into_iter().map(str::to_owned);
+        let link: Vec<String> = checks.collect();
+        let mut compile = link.clone();
+        compile.extend(["-g".to_owned(), "-fno-omit-frame-pointer".to_owned()]);
+        let mut link = link;
+        if needs_pdb(compiler) {
+            compile.push("-gcodeview".to_owned());
+            link.push("-Wl,--pdb=".to_owned());
+        }
+        (compile, link)
+    }
+
+    /// The same for a build that counts how often each line runs.
+    pub fn flags_of_coverage(compiler: &Compiler) -> (Vec<String>, Vec<String>) {
+        let options = Self {
+            coverage: true,
+            ..Self::default()
+        };
+        let flags = options.coverage_flags(compiler).iter();
+        let flags: Vec<_> = flags.map(|&flag| flag.to_owned()).collect();
+        (flags.clone(), flags)
+    }
+
+    /// The same for a build that is measured, see `Options::profiler`.
+    pub fn flags_of_profiler(profiler: &Path) -> (Vec<String>, Vec<String>) {
+        let mut compile: Vec<_> = FOR_PROFILER.iter().map(|&flag| flag.to_owned()).collect();
+        compile.push("-g".to_owned());
+        (compile, vec![profiler.display().to_string()])
     }
 
     /// Variables that a program built with these options runs with.
@@ -240,6 +326,14 @@ impl Options {
         }
     }
 
+    fn coverage_flags(&self, compiler: &Compiler) -> &'static [&'static str] {
+        match (self.coverage, compiler.family) {
+            (false, _) => &[],
+            (true, Family::Clang) => &["-fprofile-instr-generate", "-fcoverage-mapping"],
+            (true, Family::Gcc) => &["--coverage"],
+        }
+    }
+
     fn check_flags(&self, compiler: &Compiler) -> Vec<&'static str> {
         if self.checks && compiler.boxed {
             // A mistake stops the program, and the box then says where. It has no
@@ -250,16 +344,28 @@ impl Options {
                 "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE",
             ];
         }
+        if self.races {
+            return vec!["-fsanitize=thread"];
+        }
         match (self.checks, compiler.family, compiler.for_windows) {
             (false, ..) => Vec::new(),
             // GCC for Windows comes without the libraries for the checks.
             (true, Family::Gcc, true) => {
                 vec!["-fsanitize=undefined", "-fsanitize-undefined-trap-on-error"]
             }
-            (true, ..) => vec!["-fsanitize=address,undefined", "-fno-sanitize-recover=all"],
+            // Apple's Clang keeps global variables without a value in a common place,
+            // where the check for memory doesn't see them.
+            (true, ..) => vec![
+                "-fsanitize=address,undefined",
+                "-fno-sanitize-recover=all",
+                "-fno-common",
+            ],
         }
     }
 }
+
+/// Every function stays findable while it waits for one that it called.
+const FOR_PROFILER: &[&str] = &["-fno-omit-frame-pointer", "-fno-optimize-sibling-calls"];
 
 /// On Windows the reports of the checks only name files and lines if those are in
 /// a PDB file beside the program.

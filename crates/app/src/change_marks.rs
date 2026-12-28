@@ -681,7 +681,7 @@ impl Render for ChangeMarks {
             .rounded(u(10.))
             .border_1()
             .border_color(c(look.line))
-            .bg(c(look.pop))
+            .bg(look.floating())
             .shadow_lg()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close(cx)))
             .child(bar)

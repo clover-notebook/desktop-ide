@@ -600,3 +600,72 @@ fn gives_the_key_only_to_its_server() {
     );
     assert!(ask("example.org").is_err());
 }
+
+#[test]
+fn visits_pull_requests() {
+    let place = Place::new();
+    let folder = place.folder.path();
+    place.write("a.c", "one\n");
+    place.commit_all("First");
+    let server = folder.join("server.git");
+    let other = folder.join("other");
+    for (from, to, bare) in [(&place.git.root, &server, true), (&server, &other, false)] {
+        let mut clone = Command::new(program());
+        clone.arg("clone").args(bare.then_some("--bare"));
+        assert!(clone.arg(from).arg(to).output().unwrap().status.success());
+    }
+    place.git.add_remote(server.to_str().unwrap()).unwrap();
+    let other = Repository::around(&program(), &other).unwrap();
+    set_up(&other);
+    let run = |arguments: &[&str]| {
+        let mut git = Command::new(program());
+        let done = git.args(arguments).current_dir(&other.root).output();
+        assert!(done.unwrap().status.success());
+    };
+
+    // A branch of the same repository can get more commits from here.
+    run(&["switch", "-c", "new/tails"]);
+    write(&other, "a.c", "two\n");
+    commit_all(&other, "Make tails\n\nThey were too short.");
+    run(&["push", "origin", "new/tails", "HEAD:refs/pull/3/head"]);
+    place
+        .git
+        .visit_branch_of("origin", "new/tails", &GO)
+        .unwrap();
+    let status = place.status();
+    assert_eq!(status.branch.as_deref(), Some("new/tails"));
+    assert_eq!(status.upstream.as_deref(), Some("origin/new/tails"));
+    let messages = place.git.messages_since("main").unwrap();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].title, "Make tails");
+    assert_eq!(messages[0].text, "They were too short.");
+
+    // One from someone's copy gets a branch of its own.
+    place.git.visit_pull("origin", 3, &GO).unwrap();
+    assert_eq!(place.status().branch.as_deref(), Some("pull-3"));
+
+    // New commits come with the next visit.
+    write(&other, "a.c", "three\n");
+    commit_all(&other, "Longer");
+    run(&["push", "origin", "new/tails", "HEAD:refs/pull/3/head"]);
+    let read = || fs::read_to_string(place.git.root.join("a.c")).unwrap();
+    place.git.visit_pull("origin", 3, &GO).unwrap();
+    assert_eq!(read(), "three\n");
+    place
+        .git
+        .visit_branch_of("origin", "new/tails", &GO)
+        .unwrap();
+    assert_eq!(read(), "three\n");
+
+    // But never over commits that were made here.
+    place.write("a.c", "mine\n");
+    place.commit_all("Mine");
+    write(&other, "a.c", "four\n");
+    commit_all(&other, "Again");
+    run(&["push", "origin", "new/tails"]);
+    place
+        .git
+        .visit_branch_of("origin", "new/tails", &GO)
+        .unwrap();
+    assert_eq!(read(), "mine\n");
+}

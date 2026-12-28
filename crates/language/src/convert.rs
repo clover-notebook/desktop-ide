@@ -10,7 +10,7 @@ use lsp_types::{
     OneOf, ParameterLabel, Position, SignatureHelp, TextEdit, WorkspaceEdit,
 };
 
-use crate::clangd;
+use crate::{advice, clangd};
 
 /// Finds places in a text quickly, because a long file can have many mistakes.
 pub struct Lines<'a> {
@@ -41,6 +41,13 @@ impl<'a> Lines<'a> {
             Some(start) => start + bytes(self.line(place.line), place.character),
             None => self.text.len(),
         }
+    }
+
+    /// The other way around.
+    pub fn position(&self, offset: usize) -> Position {
+        let line = self.starts.partition_point(|&start| start <= offset) - 1;
+        let letters = self.text[self.starts[line]..offset].chars().count();
+        Position::new(line as u32, letters as u32)
     }
 
     /// clangd marks what comes after a missing `;`, often on another line. The compiler
@@ -79,6 +86,8 @@ pub fn mistakes(found: &[lsp_types::Diagnostic], file: &Path, text: &str) -> Vec
         let range = lines.where_missing(problem).unwrap_or(problem.range);
         let (line, column) = lines.place(range.start);
         let severity = match problem.severity {
+            // A project can ask for errors. Otherwise the code is right, and could be better.
+            Some(DiagnosticSeverity::WARNING) if advice::rule(problem).is_some() => Severity::Note,
             Some(DiagnosticSeverity::WARNING) => Severity::Warning,
             Some(DiagnosticSeverity::INFORMATION | DiagnosticSeverity::HINT) => Severity::Note,
             _ => Severity::Error,
@@ -100,7 +109,7 @@ pub fn mistakes(found: &[lsp_types::Diagnostic], file: &Path, text: &str) -> Vec
         });
         let code = match &problem.code {
             Some(NumberOrString::String(code)) if code.starts_with("-W") => Some(code.clone()),
-            _ => None,
+            _ => advice::rule(problem).map(str::to_owned),
         };
         let message = problem.message.replace(" (fix available)", "");
         Diagnostic {

@@ -1,10 +1,14 @@
 //! The programs of a project: which one Run starts, what it gets, and keeping it
 //! whole when files move.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
 
+use clover_language::advice::Topic;
+use clover_project::builds::{self, Repaired};
 use clover_project::includes::Move;
 use clover_project::{FILE_NAME, Program, Project, inside, within};
 use clover_settings::commands::Command;
@@ -18,11 +22,13 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
+use super::advice::topics;
 use super::run::Target;
-use crate::ask::{failed, tell};
+use crate::ask::{failed, tell, warn};
+use crate::builder::System;
 use crate::look::{c, look, u};
 use crate::preferences::{Do, settings};
-use crate::program_form;
+use crate::{program_form, project_settings};
 
 /// How many letters of a program's name fit beside Run.
 const LONGEST: usize = 24;
@@ -34,6 +40,9 @@ impl Workbench {
 
     /// The program that someone chose beside Run, if the project still has it.
     pub(super) fn chosen_program(&mut self) -> Result<Option<Target>, String> {
+        if let Some(target) = self.chosen_target() {
+            return Ok(Some(target));
+        }
         let (Some(folder), Some(name)) = (self.folder.clone(), self.chosen_name().cloned()) else {
             return Ok(None);
         };
@@ -42,6 +51,12 @@ impl Workbench {
             self.session.programs.remove(&folder);
             return Ok(None);
         };
+        if !program.target.is_empty() {
+            return Ok(Some(Target {
+                program: Some(name),
+                ..Target::of_tool(&folder, &program.target)
+            }));
+        }
         let main = inside(&folder, &program.main);
         if !main.is_file() {
             return Err(format!(
@@ -52,10 +67,11 @@ impl Workbench {
         Ok(Some(Target {
             main,
             program: Some(name),
+            built_as: None,
         }))
     }
 
-    fn choose_to_run(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn choose_to_run(&mut self, name: Option<String>, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
             return;
         };
@@ -63,6 +79,7 @@ impl Workbench {
             Some(name) => self.session.programs.insert(folder, name),
             None => self.session.programs.remove(&folder),
         };
+        self.choose_target(None, cx);
         self.save_session(cx);
         cx.notify();
     }
@@ -72,8 +89,15 @@ impl Workbench {
         let folder = self.folder.clone()?;
         let look = look(cx).clone();
         let chosen = self.chosen_name().cloned();
-        let words = chosen.clone().or_else(|| {
-            let main = self.open_program(cx)?.main;
+        let target = self.chosen_target().and_then(|target| target.built_as);
+        let is_file = chosen.is_none() && target.is_none();
+        let words = target.or(chosen.clone()).or_else(|| {
+            let open = self.open_program(cx)?;
+            let main = &open.main;
+            // CMake knows the file by another name, which is what will run.
+            if let Some(name) = open.built_as.clone().or_else(|| self.target_of(main, cx)) {
+                return Some(name);
+            }
             Some(main.file_name()?.to_string_lossy().into_owned())
         });
         // A long name would push the search field away.
@@ -89,7 +113,7 @@ impl Workbench {
             .text_size(u(13.))
             .text_color(c(look.soft))
             .when_some(words, |button, name| button.label(name));
-        let menu = button.dropdown_menu(move |menu, _, _| {
+        let menu = button.dropdown_menu(move |menu, _, cx| {
             let choose = |name: Option<String>| {
                 let this = this.clone();
                 move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
@@ -100,21 +124,26 @@ impl Workbench {
             let project = clover_project::load(&folder).unwrap_or_default();
             let mut menu = menu.label("What Run starts").item(
                 PopupMenuItem::new("The open file")
-                    .checked(chosen.is_none())
+                    .checked(is_file)
                     .on_click(choose(None)),
             );
-            for program in project.programs.into_iter().flatten() {
+            for program in project.programs.iter().flatten().cloned() {
                 menu = menu.item(
                     PopupMenuItem::new(program.name.clone())
                         .checked(chosen.as_ref() == Some(&program.name))
                         .on_click(choose(Some(program.name))),
                 );
             }
+            menu = this.read(cx).builder_menu(menu, &project, &this, cx);
             let this = this.clone();
             menu.separator()
                 .item(
                     PopupMenuItem::new(Command::ProgramOptions.label())
                         .action(Box::new(Do(Command::ProgramOptions))),
+                )
+                .item(
+                    PopupMenuItem::new(Command::ProjectSettings.label())
+                        .action(Box::new(Do(Command::ProjectSettings))),
                 )
                 .item(
                     PopupMenuItem::new("Add a program…").on_click(move |_, window, cx| {
@@ -138,6 +167,7 @@ impl Workbench {
                 Some(Target {
                     main,
                     program: Some(name),
+                    built_as: None,
                 })
             }
         };
@@ -156,20 +186,63 @@ impl Workbench {
             Ok(project) => project,
             Err(problem) => return failed(problem, window, cx),
         };
-        let known = match &target.program {
-            Some(name) => project.program(name),
-            None => project.program_of(&folder, &target.main),
+        let is_chosen = target.built_as.is_some();
+        let by_tool = match (&target.built_as, &target.program) {
+            (None, None) => self.target_of(&target.main, cx),
+            (name, _) => name.clone(),
         };
-        match known.cloned() {
-            Some(program) => {
-                let before = Some(program.name.clone());
-                self.open_form(&folder, before, program, false, window, cx);
+        let known = match (&target.program, &by_tool) {
+            (Some(name), _) => project.program(name),
+            (None, Some(name)) => {
+                let mut all = project.programs.iter().flatten();
+                all.find(|program| program.target == *name)
             }
-            None => {
-                let program = new_program(&folder, &target.main, &project);
-                self.open_form(&folder, None, program, false, window, cx);
-            }
+            (None, None) => project.program_of(&folder, &target.main),
+        };
+        if let Some(program) = known.cloned() {
+            let before = Some(program.name.clone());
+            return self.open_form(&folder, before, program, false, window, cx);
         }
+        let program = match by_tool {
+            Some(name) => {
+                let main = self.main_of(&name, cx);
+                let main = main.and_then(|main| within(&folder, &main));
+                Program {
+                    main: main.unwrap_or_default(),
+                    target: name.clone(),
+                    ..named(&name, &project)
+                }
+            }
+            None => new_program(&folder, &target.main, &project),
+        };
+        self.open_form(&folder, None, program, is_chosen, window, cx);
+    }
+
+    /// How everything in the project is built, whatever the settings of the user say.
+    pub(super) fn project_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return tell("Open the folder of your project first.", window, cx);
+        };
+        let project = match clover_project::load(&folder) {
+            Ok(project) => project,
+            Err(problem) => return failed(problem, window, cx),
+        };
+        let tool = self.builder.read(cx).system();
+        let tool = tool.filter(|&tool| tool != System::List).map(System::name);
+        let this = cx.weak_entity();
+        let done = move |cx: &mut App| {
+            let _ = this.update(cx, |this, cx| this.list_files(cx));
+        };
+        let this = cx.weak_entity();
+        let topics = topics(&folder);
+        let advise = move |chosen: &[Topic], window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| this.choose_topics(chosen, window, cx));
+        };
+        let advice = project_settings::Advice {
+            topics,
+            save: Rc::new(advise),
+        };
+        project_settings::open(folder, &project, tool, advice, done, window, cx);
     }
 
     fn add_program(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -197,11 +270,17 @@ impl Workbench {
     ) {
         let this = cx.weak_entity();
         let old = before.clone();
+        let target = Some(program.target.clone()).filter(|target| !target.is_empty());
         let done = move |name: Option<String>, cx: &mut App| {
             let _ = this.update(cx, |this, cx| {
                 let was_chosen = old.is_some() && this.chosen_name() == old.as_ref();
-                if choose || was_chosen {
-                    this.choose_to_run(name, cx);
+                match (name, &target) {
+                    // Without its options, it is still a program of CMake.
+                    (None, Some(target)) if was_chosen => {
+                        this.choose_target(Some(target.clone()), cx);
+                    }
+                    (name, _) if choose || was_chosen => this.choose_to_run(name, cx),
+                    _ => {}
                 }
                 this.list_files(cx);
             });
@@ -238,9 +317,9 @@ impl Workbench {
         }
     }
 
-    /// Files that include something name its place. After a move, those that would
-    /// not find it anymore get the new one.
-    pub(super) fn repair_includes(
+    /// Files that include something name its place, and so do the files of a build.
+    /// After a move, those that would not find it anymore get the new one.
+    pub(super) fn repair_names(
         &mut self,
         from: &Path,
         to: &Path,
@@ -274,7 +353,11 @@ impl Workbench {
         let files: Vec<_> = self
             .files
             .iter()
-            .filter(|path| language::of_source(path).is_some() || language::is_header(path))
+            .filter(|path| {
+                language::of_source(path).is_some()
+                    || language::is_header(path)
+                    || builds::is_build_file(path)
+            })
             .map(|path| new_path(path, from, to).unwrap_or(path.clone()))
             .collect();
         // What is written but not saved is only in the editors.
@@ -283,38 +366,75 @@ impl Workbench {
             .iter()
             .map(|document| document.read(cx).path.clone())
             .collect();
-        let looking = change.clone();
+        let before = self.files.clone();
+        let name = PathBuf::from(from.file_name().unwrap_or_default());
+        let repair = move |path: &Path, text: &str| {
+            if builds::is_build_file(path) {
+                return builds::repair(&change, &folder, &before, path, text);
+            }
+            Repaired {
+                text: change.repair(path, text),
+                unclear: false,
+            }
+        };
+        let repair = Arc::new(repair);
+        let looking = repair.clone();
         let work = cx.background_executor().spawn(async move {
             let needs_repair = |path: &PathBuf| {
                 open.contains(path)
                     || fs::read(path)
                         .ok()
                         .and_then(|bytes| text::decode(&bytes))
-                        .is_some_and(|text| looking.repair(path, &text.source).is_some())
+                        .is_some_and(|text| looking(path, &text.source) != Repaired::default())
             };
             files.into_iter().filter(needs_repair).collect::<Vec<_>>()
         });
         cx.spawn_in(window, async move |this, cx| {
             let files = work.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                let count = Cell::new(0);
-                let repair = |path: &Path, text: &str| {
-                    let repaired = change.repair(path, text)?;
-                    count.set(count.get() + 1);
-                    Some(repaired)
+                let (count, builds) = (Cell::new(0), RefCell::new(Vec::new()));
+                let unclear = RefCell::new(Vec::new());
+                let new = |path: &Path, text: &str| {
+                    let repaired = repair(path, text);
+                    if repaired.unclear {
+                        unclear.borrow_mut().push(path.to_owned());
+                    }
+                    let text = repaired.text?;
+                    if builds::is_build_file(path) {
+                        builds.borrow_mut().push(path.to_owned());
+                    } else {
+                        count.set(count.get() + 1);
+                    }
+                    Some(text)
                 };
-                let failures = this.change_files(&files, repair, window, cx);
+                let failures = this.change_files(&files, new, window, cx);
                 if !failures.is_empty() {
-                    let words = "The #include lines in these files still name the old place.";
-                    return failed(format!("{words} {}", failures.join(", ")), window, cx);
+                    let words = "These files still name the old place:";
+                    failed(format!("{words} {}", failures.join(", ")), window, cx);
                 }
+                let mut updated = Vec::new();
                 match count.get() {
                     0 => {}
-                    1 => tell("Updated the #include lines of 1 file.", window, cx),
-                    count => {
-                        let words = format!("Updated the #include lines of {count} files.");
-                        tell(words, window, cx)
-                    }
+                    1 => updated.push("the #include lines of 1 file".to_owned()),
+                    count => updated.push(format!("the #include lines of {count} files")),
+                }
+                updated.extend(builds.into_inner().iter().map(|path| this.short_path(path)));
+                if let Some(last) = updated.pop() {
+                    let words = match updated.as_slice() {
+                        [] => last,
+                        others => format!("{} and {last}", others.join(", ")),
+                    };
+                    tell(format!("Updated {words}."), window, cx);
+                }
+                let unclear = unclear.into_inner();
+                if !unclear.is_empty() {
+                    let old = name.display();
+                    let files: Vec<_> = unclear.iter().map(|path| this.short_path(path)).collect();
+                    let words = format!(
+                        "{} may still mean {old} by its old name. Look at it before you build.",
+                        files.join(", ")
+                    );
+                    warn(words, window, cx);
                 }
             });
         })
@@ -325,15 +445,21 @@ impl Workbench {
 /// A program that starts in this file, with a name that no other has.
 fn new_program(folder: &Path, main: &Path, project: &Project) -> Program {
     let stem = main.file_stem().unwrap_or_default().to_string_lossy();
+    Program {
+        main: within(folder, main).unwrap_or_default(),
+        ..named(&stem, project)
+    }
+}
+
+fn named(wish: &str, project: &Project) -> Program {
     let name = (1..)
         .map(|count| match count {
-            1 => stem.to_string(),
-            _ => format!("{stem} {count}"),
+            1 => wish.to_owned(),
+            _ => format!("{wish} {count}"),
         })
         .find(|name| project.program(name).is_none());
     Program {
         name: name.unwrap_or_default(),
-        main: within(folder, main).unwrap_or_default(),
         ..Program::default()
     }
 }

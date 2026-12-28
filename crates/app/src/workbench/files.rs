@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use clover_settings::commands::Command;
 use clover_toolchain::language::Language;
 use clover_workspace::files::new_path;
 use clover_workspace::search::{self, Query};
@@ -12,16 +13,22 @@ use clover_workspace::{files, save, text};
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
+use super::archive::is_zip;
 use super::git::is_of_git;
 use super::run::Goal;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
+use crate::bookmarks;
+use crate::coverage;
+use crate::debug_marks;
 use crate::document::{Document, DocumentEvent, SaveError, Stores, same_place};
 use crate::explorer::Explorer;
 use crate::notebook::{self, cell_of, file_of};
 use crate::places;
 use crate::preferences::{self, settings};
+use crate::profiler;
 use crate::setup;
+use crate::snippets;
 
 const C_START: &str =
     "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello!\\n\");\n    return 0;\n}\n";
@@ -122,8 +129,10 @@ impl Workbench {
     pub(super) fn open_folder(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.close_all(window, cx);
         self.folder = Some(path.to_owned());
-        self.files = Arc::default();
-        self.uses = None;
+        (self.files, self.files_read) = (Arc::default(), 0);
+        self.forget_answers(cx);
+        self.show_bookmarks_of_folder(cx);
+        self.read_snippets(cx);
         self.set_up_code(cx);
         self.session.opened_folder(path);
         self.explorer.update(cx, |explorer, cx| {
@@ -146,8 +155,10 @@ impl Workbench {
         self.folder = None;
         self.session.folder = None;
         (self.watch, self.watching) = (None, None);
-        self.files = Arc::default();
-        self.uses = None;
+        (self.files, self.files_read) = (Arc::default(), 0);
+        self.forget_answers(cx);
+        self.read_snippets(cx);
+        self.show_bookmarks_of_folder(cx);
         self.set_up_code(cx);
         self.explorer
             .update(cx, |explorer, cx| explorer.set_root(None, cx));
@@ -179,23 +190,35 @@ impl Workbench {
     }
 
     pub(super) fn list_files(&mut self, cx: &mut Context<Self>) {
+        self.read_files(cx).detach();
+    }
+
+    /// Ends once the new list is there.
+    pub(super) fn read_files(&mut self, cx: &mut Context<Self>) -> Task<()> {
         let Some(folder) = self.folder.clone() else {
-            return;
+            return Task::ready(());
         };
+        self.files_asked += 1;
+        let asked = self.files_asked;
         let work = cx
             .background_executor()
             .spawn(async move { (files::all(&folder, MOST_FILES), folder) });
         cx.spawn(async move |this, cx| {
             let (files, folder) = work.await;
             let _ = this.update(cx, |this, cx| {
-                if this.folder.as_ref() == Some(&folder) {
-                    this.files = Arc::new(files);
+                // An older answer can come after a newer one.
+                if this.folder.as_ref() == Some(&folder) && asked > this.files_read {
+                    (this.files, this.files_read) = (Arc::new(files), asked);
                     this.set_up_code(cx);
                     cx.notify();
                 }
             });
         })
-        .detach();
+    }
+
+    fn read_snippets(&self, cx: &mut Context<Self>) {
+        let folder = self.folder.clone();
+        snippets::all(cx).update(cx, |all, cx| all.read_project(folder, cx));
     }
 
     fn watch_folder(&mut self, folder: &Path, window: &mut Window, cx: &mut Context<Self>) {
@@ -227,6 +250,12 @@ impl Workbench {
                         return;
                     }
                     this.files_changed(window, cx);
+                    this.look_again_at(&paths, cx);
+                    if paths.iter().any(|path| snippets::is_of_project(path)) {
+                        this.read_snippets(cx);
+                    }
+                    this.builder
+                        .update(cx, |builder, cx| builder.changed(&paths, cx));
                     this.code
                         .update(cx, |code, cx| code.changed_on_disk(paths, cx));
                 });
@@ -297,6 +326,8 @@ impl Workbench {
     pub(super) fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         if path.is_dir() {
             self.open_folder(path, window, cx);
+        } else if is_zip(path) {
+            self.open_zip(path, window, cx);
         } else {
             self.open_file(path, window, cx);
         }
@@ -353,9 +384,11 @@ impl Workbench {
         if let Some(editor) = document.read(cx).editor().cloned() {
             self.hints
                 .update(cx, |hints, cx| hints.follow(&editor, &document, window, cx));
+            snippets::all(cx).update(cx, |all, cx| all.follow(&editor, cx));
         }
         self.follow_breakpoints(&document, cx);
         self.follow_changes(&document, window, cx);
+        self.show_as_before(&document, window, cx);
         let path = document.read(cx).path.clone();
         self.add_tab(Tab::Document(document), window, cx);
         self.follow_in_comparisons(&path, cx);
@@ -414,25 +447,53 @@ impl Workbench {
                     self.runner.mark_outdated(&path);
                 }
                 self.code.update(cx, |code, cx| code.changed(&path, cx));
+                self.outline_changed(&path, cx);
                 self.move_breakpoints(document, cx);
             }
             DocumentEvent::Run(which) => {
                 self.run_cells(document, *which, Goal::Run, window, cx);
             }
+            DocumentEvent::Debug(which) => {
+                self.debugger
+                    .update(cx, |debugger, _| debugger.forget_cursor());
+                self.run_cells(document, *which, Goal::Debug, window, cx);
+            }
             DocumentEvent::CellEditor(cell, editor) => {
+                if let Some(view) = document.read(cx).notebook() {
+                    let place = debug_marks::Place::of_cell(view.downgrade(), *cell);
+                    coverage::follow(&self.covered, editor, place.clone(), cx);
+                    profiler::follow(&self.measured, editor, place.clone(), cx);
+                    debug_marks::follow(&self.debugger, editor, place.clone(), cx);
+                    bookmarks::follow(&self.bookmarks, editor, place, cx);
+                }
                 self.code.update(cx, |code, cx| {
                     code.help(editor, document, Some(*cell), true, cx);
                 });
                 self.hints.update(cx, |hints, cx| {
                     hints.follow(editor, document, window, cx);
                 });
+                snippets::all(cx).update(cx, |all, cx| all.follow(editor, cx));
+            }
+            DocumentEvent::Open(path, place) => {
+                self.follow_link(path, place.as_deref(), window, cx);
+            }
+            DocumentEvent::GoTo(line, column) => {
+                let (line, column) = (*line, *column);
+                document.update(cx, |document, cx| document.go_to(line, column, window, cx));
+                self.focus_editor(window, cx);
             }
             DocumentEvent::Say(words) => tell(words.clone(), window, cx),
             DocumentEvent::KeepFailed(error) => ask::not_kept(error, window, cx),
             DocumentEvent::Saved => {
                 let path = document.read(cx).path.clone();
                 self.code.update(cx, |code, cx| code.saved(&path, cx));
+                self.builder.update(cx, |builder, cx| {
+                    builder.changed(std::slice::from_ref(&path), cx)
+                });
                 self.history.update(cx, |history, cx| history.refresh(cx));
+                if path == snippets::path() {
+                    snippets::all(cx).update(cx, |all, cx| all.read_again(cx));
+                }
                 if document.read(cx).path == preferences::path() {
                     cx.defer_in(window, |_, window, cx| {
                         for problem in preferences::reload(cx) {
@@ -473,13 +534,22 @@ impl Workbench {
 
     pub(super) fn open_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let keys = |command| preferences::shortcut(command, cx).unwrap_or_default();
-        use clover_settings::commands::Command;
         let text = TUTORIAL
             .replace("{run}", &keys(Command::Run))
             .replace("{stop}", &keys(Command::Stop))
             .replace("{checked}", &keys(Command::RunChecked))
             .replace("{search}", &keys(Command::Palette));
         self.new_untitled("c", &text, window, cx);
+    }
+
+    pub(super) fn open_notebook_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = |command| preferences::shortcut(command, cx).unwrap_or_default();
+        let notebook = clover_cells::tutorial::notebook(&[
+            ("{cell}", &keys(Command::RunCell)),
+            ("{run}", &keys(Command::Run)),
+            ("{save}", &keys(Command::Save)),
+        ]);
+        self.new_untitled("ccnb", &notebook.write(), window, cx);
     }
 
     pub(super) fn new_untitled(
@@ -580,6 +650,13 @@ impl Workbench {
                     this.debugger.update(cx, |debugger, cx| {
                         debugger.moved(&before, &path, cx);
                     });
+                    this.bookmarks.update(cx, |bookmarks, cx| {
+                        bookmarks.moved(&before, &path, cx);
+                    });
+                    this.covered
+                        .update(cx, |covered, cx| covered.renamed(&before, &path, cx));
+                    this.measured
+                        .update(cx, |measured, cx| measured.renamed(&before, &path, cx));
                     if close {
                         this.remove_document(&document, window, cx);
                     }
@@ -660,7 +737,7 @@ impl Workbench {
         );
     }
 
-    fn save_and_close(
+    pub(super) fn save_and_close(
         &mut self,
         document: Entity<Document>,
         window: &mut Window,
@@ -700,7 +777,8 @@ impl Workbench {
 
     fn remove_tab(&mut self, pane: usize, tab: usize, window: &mut Window, cx: &mut Context<Self>) {
         let tabs = &mut self.panes[pane];
-        if let Tab::Document(document) = tabs.tabs.remove(tab) {
+        let removed = tabs.tabs.remove(tab);
+        if let Tab::Document(document) = &removed {
             let document = document.read(cx);
             if !document.untitled {
                 self.closed.push(document.path.clone());
@@ -712,6 +790,9 @@ impl Workbench {
         if tabs.tabs.is_empty() && self.panes.len() > 1 {
             self.panes.remove(pane);
             self.pane = 0;
+        }
+        if let Tab::Topic(page) = &removed {
+            self.topic_closed(page, cx);
         }
         self.focus_editor(window, cx);
         self.save_session(cx);
@@ -737,9 +818,15 @@ impl Workbench {
     ) {
         self.move_history(from, to, cx);
         self.follow_in_project(from, to, window, cx);
-        self.repair_includes(from, to, window, cx);
+        self.repair_names(from, to, window, cx);
         self.debugger
             .update(cx, |debugger, cx| debugger.moved(from, to, cx));
+        self.bookmarks
+            .update(cx, |bookmarks, cx| bookmarks.moved(from, to, cx));
+        self.covered
+            .update(cx, |covered, cx| covered.renamed(from, to, cx));
+        self.measured
+            .update(cx, |measured, cx| measured.renamed(from, to, cx));
         let stores = cx.global::<Stores>().clone();
         for document in self.documents() {
             document.update(cx, |document, cx| {
@@ -765,6 +852,8 @@ impl Workbench {
         }
         self.debugger
             .update(cx, |debugger, cx| debugger.deleted(path, cx));
+        self.bookmarks
+            .update(cx, |bookmarks, cx| bookmarks.deleted(path, cx));
         self.list_files(cx);
     }
 
@@ -832,7 +921,10 @@ impl Workbench {
         to.extend(now);
         if let Some(document) = self.open_file(&place.path, window, cx) {
             document.update(cx, |document, cx| {
-                document.go_to(place.line, place.column, window, cx);
+                // A page is still where it was.
+                if !document.shown().hides_text() {
+                    document.go_to(place.line, place.column, window, cx);
+                }
             });
         }
     }

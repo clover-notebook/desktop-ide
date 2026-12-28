@@ -2,10 +2,10 @@
 //! pictures while the text is read, and here they become pixels in the background.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use clover_markdown::{Drawing, Formula, Ink, draw_diagram, draw_formula, only_formulas};
+use clover_markdown::{Alert, Drawing, Drawn, Formula, Ink, draw_diagram, draw_formula};
 use clover_settings::themes::Color;
 use gpui_kit::component::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
@@ -13,15 +13,121 @@ use gpui_kit::component::text::{
 };
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{prelude::*, *};
+use url::Url;
 
 use crate::fonts::CODE_FONT;
 use crate::look::{Look, c, look, u};
-use crate::widgets::{column, text};
+use crate::widgets::{column, icon, row, text};
 
 /// The size of the letters of a page.
 const LETTERS: f32 = 14.5;
 /// Formulas have small letters. This makes them look as large as the text.
 const FORMULA: f32 = 1.16;
+
+/// Where the files are that a text names.
+#[derive(Clone, Default, Hash)]
+pub struct Folders {
+    /// The folder of the text.
+    pub here: Option<PathBuf>,
+    /// The folder of the project, where addresses that begin with `/` start.
+    pub project: Option<PathBuf>,
+}
+
+/// What a click on a link does.
+pub type OnLink = Arc<dyn Fn(&str, &mut Window, &mut App) + Send + Sync>;
+
+/// Where a link leads.
+#[derive(Debug, PartialEq)]
+pub enum Link {
+    /// A heading of the same text.
+    Here(String),
+    /// A file on this computer, and the place in it.
+    File(PathBuf, Option<String>),
+    Web,
+    /// Nothing that the app opens, such as a link that would run a program.
+    Unknown,
+}
+
+impl Folders {
+    pub fn of(here: Option<&Path>) -> Self {
+        Self {
+            here: here.map(Path::to_owned),
+            project: None,
+        }
+    }
+
+    pub fn link(&self, address: &str) -> Link {
+        if let Some(name) = address.strip_prefix('#') {
+            return Link::Here(decoded(name));
+        }
+        match Url::parse(address) {
+            Ok(url) if matches!(url.scheme(), "http" | "https" | "mailto") => Link::Web,
+            Ok(_) => Link::Unknown,
+            Err(_) => match self.file(address) {
+                Some((path, place)) => Link::File(path, place),
+                None => Link::Unknown,
+            },
+        }
+    }
+
+    /// A file beside the text. Never one of another computer: on Windows, only
+    /// looking at such a file tells its owner who reads.
+    fn file(&self, address: &str) -> Option<(PathBuf, Option<String>)> {
+        if Url::parse(address).is_ok() {
+            return None;
+        }
+        let inside = address.strip_prefix('/');
+        let (folder, address) = match (inside, &self.project) {
+            (Some(inside), Some(project)) => (project, inside),
+            (Some(_), None) => return None,
+            (None, _) => (self.here.as_ref()?, address),
+        };
+        // Two of them name another computer.
+        if address.starts_with(['/', '\\']) {
+            return None;
+        }
+        let folder = Url::from_directory_path(folder).ok()?;
+        let url = folder.join(address).ok()?;
+        let is_ours = url.scheme() == "file" && url.host() == folder.host();
+        let place = url.fragment().map(decoded);
+        is_ours
+            .then(|| url.to_file_path().ok())
+            .flatten()
+            .map(|path| (path, place))
+    }
+
+    fn picture(&self, address: &str) -> ImageSource {
+        if address.starts_with("data:image/") {
+            return SharedUri::from(address.to_owned()).into();
+        }
+        match self.file(address) {
+            Some((path, _)) => path.into(),
+            // Fails, so that the words for the picture show.
+            None => ImageSource::Resource(Resource::Embedded(SharedString::default())),
+        }
+    }
+}
+
+/// Letters that an address writes as numbers, such as `%C3%A9` for `é`.
+fn decoded(address: &str) -> String {
+    let mut bytes = Vec::with_capacity(address.len());
+    let mut rest = address.as_bytes();
+    while let [first, after @ ..] = rest {
+        let number = after.get(..2).filter(|_| *first == b'%');
+        let number = number.and_then(|digits| str::from_utf8(digits).ok());
+        match number.and_then(|digits| u8::from_str_radix(digits, 16).ok()) {
+            Some(byte) => {
+                bytes.push(byte);
+                rest = &after[2..];
+            }
+            None => {
+                bytes.push(*first);
+                rest = after;
+            }
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
 
 /// A page of Markdown. `folder` is where its pictures are.
 pub fn page(
@@ -30,21 +136,34 @@ pub fn page(
     folder: Option<PathBuf>,
     cx: &App,
 ) -> TextView {
+    let folders = Folders::of(folder.as_deref());
+    dressed(TextView::markdown(id, source), folders, None, cx)
+}
+
+/// Gives a page our formulas, diagrams and pictures. Pictures of websites don't load:
+/// that would tell their owner who reads.
+///
+/// Without `on_link`, links open in the browser.
+pub fn dressed(view: TextView, folders: Folders, on_link: Option<OnLink>, cx: &App) -> TextView {
     let ink = ink(look(cx));
     let mut revision = DefaultHasher::new();
-    ink.hash(&mut revision);
+    (ink, &folders).hash(&mut revision);
+    let alerts = Alerts {
+        folders: folders.clone(),
+        on_link: on_link.clone(),
+    };
     let extensions = MarkdownExtensions::default()
         .plugin(InText { ink })
         .plugin(Apart { ink })
+        .plugin(alerts)
         // Reads the text again after a change of the colors.
         .parser_revision(revision.finish());
-    TextView::markdown(id, source)
-        .markdown_extensions(extensions)
+    view.markdown_extensions(extensions)
         .selectable(true)
         .text_size(u(LETTERS))
-        .image_source(move |address| match &folder {
-            Some(folder) if !address.contains(':') => folder.join(address.as_ref()).into(),
-            _ => address.clone().into(),
+        .image_source(move |address| folders.picture(address))
+        .when_some(on_link, |view, on_link| {
+            view.on_link_click(move |address, _, window, cx| on_link(address, window, cx))
         })
 }
 
@@ -174,11 +293,8 @@ impl MarkdownPlugin for InText {
         let Node::InlineMath(math) = node else {
             return None;
         };
-        let place = math.position.as_ref()?;
-        let before = cx.source().get(..place.start.offset)?.chars().next_back();
-        let after = cx.source().get(place.end.offset..)?.chars().next();
+        let formula = Formula::in_text(math, cx.source())?;
         let written = cx.node_source(node)?;
-        let formula = Formula::read(before, written, after)?;
         let part = Part::new(written, draw_formula(&formula, &self.ink));
         Some(MarkdownNode::new(self.name(), part).text(written.to_owned()))
     }
@@ -232,24 +348,6 @@ struct Parts {
     is_diagram: bool,
 }
 
-/// The text of a paragraph that has nothing but text between double dollar signs.
-fn formulas_in(paragraph: &[Node], cx: &MarkdownParseContext<'_>) -> Option<Vec<Formula>> {
-    let mut text = String::new();
-    for node in paragraph {
-        match node {
-            // Its value lacks the marks that a quote has before each line.
-            Node::InlineMath(math) if cx.node_source(node)?.starts_with("$$") => {
-                text.push_str("$$");
-                text.push_str(&math.value);
-                text.push_str("$$");
-            }
-            Node::Text(between) if between.value.trim().is_empty() => text.push(' '),
-            _ => return None,
-        }
-    }
-    only_formulas(&text)
-}
-
 impl MarkdownPlugin for Apart {
     fn is_block(&self) -> bool {
         true
@@ -260,20 +358,12 @@ impl MarkdownPlugin for Apart {
     }
 
     fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        let mut is_diagram = false;
-        let all = match node {
-            Node::Paragraph(paragraph) => self.formulas(&formulas_in(&paragraph.children, cx)?),
-            Node::Math(math) if !math.value.trim().is_empty() => {
-                self.formulas(&[Formula::large(math.value.trim())])
+        let (all, is_diagram) = match Drawn::read(node, cx.source())? {
+            Drawn::Formulas(formulas) => (self.formulas(&formulas), false),
+            Drawn::Diagram(text) => {
+                let drawing = draw_diagram(&text, &self.ink);
+                (vec![Part::new(&text, drawing)], true)
             }
-            Node::Code(code) if code.lang.as_deref() == Some("math") => {
-                self.formulas(&[Formula::large(code.value.trim())])
-            }
-            Node::Code(code) if code.lang.as_deref() == Some("mermaid") => {
-                is_diagram = true;
-                vec![Part::new(&code.value, draw_diagram(&code.value, &self.ink))]
-            }
-            _ => return None,
         };
         let written = cx.node_source(node)?.to_owned();
         let parts = Parts { all, is_diagram };
@@ -317,5 +407,114 @@ impl MarkdownPlugin for Apart {
             .gap(u(10.))
             .py(u(4.))
             .children(all)
+    }
+}
+
+/// Notes and warnings.
+struct Alerts {
+    folders: Folders,
+    on_link: Option<OnLink>,
+}
+
+impl MarkdownPlugin for Alerts {
+    fn is_block(&self) -> bool {
+        true
+    }
+
+    fn name(&self) -> &'static str {
+        "alert"
+    }
+
+    fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        let Node::Blockquote(quote) = node else {
+            return None;
+        };
+        let written = cx.node_source(node)?.to_owned();
+        let alert = Alert::read_text(quote, &written)?;
+        let node = MarkdownNode::new(self.name(), alert);
+        Some(node.text(written.clone()).markdown(written))
+    }
+
+    fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let look = look(cx).clone();
+        let alert = node.data::<(Alert, String)>();
+        let place = node.source_range().map_or(0, |range| range.start);
+        let shown = alert.map(|(alert, inside)| {
+            let (picture, color) = match alert {
+                Alert::Note => ("info", look.type_),
+                Alert::Tip => ("lightbulb", look.accent),
+                Alert::Important => ("message-square", look.keyword),
+                Alert::Warning => ("triangle-alert", look.warn),
+                Alert::Caution => ("shield-alert", look.bad),
+            };
+            let view = TextView::markdown(("alert", place), inside.clone());
+            let (folders, on_link) = (self.folders.clone(), self.on_link.clone());
+            column()
+                .w_full()
+                .gap(u(6.))
+                .pl(u(14.))
+                .py(u(4.))
+                .border_l(u(3.))
+                .border_color(c(color))
+                .child(
+                    row()
+                        .gap(u(7.))
+                        .child(icon(picture, 15., color))
+                        .child(text(alert.title(), LETTERS, color).font_weight(FontWeight::MEDIUM)),
+                )
+                .child(dressed(view, folders, on_link, cx))
+        });
+        div().w_full().children(shown)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::prelude::v1::test;
+
+    fn folders() -> (Folders, PathBuf) {
+        let root = PathBuf::from(if cfg!(windows) { r"C:\a b" } else { "/a b" });
+        let folders = Folders {
+            here: Some(root.join("docs")),
+            project: Some(root.clone()),
+        };
+        (folders, root)
+    }
+
+    #[test]
+    fn finds_files_beside_the_text() {
+        let (folders, root) = folders();
+        let file = |address| match folders.link(address) {
+            Link::File(path, place) => Some((path, place)),
+            _ => None,
+        };
+        let docs = root.join("docs");
+        assert_eq!(file("one.md"), Some((docs.join("one.md"), None)));
+        assert_eq!(file("../src/list.c"), Some((root.join("src/list.c"), None)));
+        assert_eq!(file("/src/list.c"), Some((root.join("src/list.c"), None)));
+        assert_eq!(
+            file("my%20%C3%A9t%C3%A9.md#%C3%A9t%C3%A9-1"),
+            Some((docs.join("my été.md"), Some("été-1".to_owned())))
+        );
+    }
+
+    #[test]
+    fn opens_nothing_strange() {
+        let (folders, _) = folders();
+        assert_eq!(folders.link("#A%20b"), Link::Here("A b".to_owned()));
+        assert_eq!(folders.link("https://example.com/a#b"), Link::Web);
+        assert_eq!(folders.link("mailto:ada@example.com"), Link::Web);
+        for address in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "ms-settings:display",
+            "//example.com/share/a.md",
+            r"\\example.com\share\a.md",
+            r"/\example.com/share/a.md",
+        ] {
+            assert_eq!(folders.link(address), Link::Unknown, "{address}");
+        }
+        assert_eq!(Folders::default().link("one.md"), Link::Unknown);
     }
 }

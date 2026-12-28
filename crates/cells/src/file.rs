@@ -195,6 +195,21 @@ impl Notebook {
             || self.language.as_deref() == Some("c++")
     }
 
+    /// The cells one after the other, for people who compare two notebooks. It has
+    /// no outputs.
+    pub fn as_markdown(&self, path: &Path) -> String {
+        let language = if self.is_cpp(path) { "cpp" } else { "c" };
+        let cells = self.cells.iter().map(|cell| {
+            let kind = match cell.kind {
+                Kind::Markdown => return cell.source.clone(),
+                Kind::Code => "cell",
+                Kind::Declarations => "declarations",
+            };
+            format!("```{language} {kind}\n{}\n```", cell.source)
+        });
+        cells.collect::<Vec<_>>().join("\n\n") + "\n"
+    }
+
     /// The same without what its programs wrote.
     pub fn without_outputs(&self) -> Self {
         let mut copy = self.clone();
@@ -288,6 +303,30 @@ mod tests {
             ..Notebook::default()
         };
         assert!(wrong(&many.write()).contains("200"));
+    }
+
+    #[test]
+    fn is_readable_as_markdown() {
+        let mut notebook = Notebook {
+            cells: vec![
+                Cell::new(Kind::Markdown, "# Boats"),
+                Cell::new(Kind::Declarations, "int boats;"),
+                Cell::new(Kind::Code, "boats = 3;\nboats++;"),
+            ],
+            ..Notebook::default()
+        };
+        let text = notebook.as_markdown(Path::new("a.ccnb"));
+        assert_eq!(
+            text,
+            "# Boats\n\n```c declarations\nint boats;\n```\n\n```c cell\nboats = 3;\nboats++;\n```\n"
+        );
+        notebook.cells[2].output = Some(Output::default());
+        assert_eq!(notebook.as_markdown(Path::new("a.ccnb")), text);
+        assert!(
+            notebook
+                .as_markdown(Path::new("a.cppcnb"))
+                .contains("```cpp cell")
+        );
     }
 
     #[test]
