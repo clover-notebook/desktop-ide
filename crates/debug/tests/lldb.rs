@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use clover_debug::breakpoints::Breakpoint;
 use clover_debug::session::{Ask, Event, Go, Launch, Session, Stop};
 use clover_debug::values::{Frame, Variable};
-use clover_debug::{followed, lldb, running};
+use clover_debug::{followed, lldb, machine, memory, running};
 use clover_run::terminal::{Command, Size, Terminal};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, Family, find_all};
@@ -444,6 +444,59 @@ fn stops_in_functions_and_when_a_value_changes() {
     run.session.follow_no_more(later).wait().unwrap();
     run.session.go(Go::On, thread);
     run.wait(|event| matches!(event, Event::Ended));
+}
+
+#[test]
+fn shows_memory_and_machine_code() {
+    let Some(mut run) = open("main.c", COUNTS) else {
+        return;
+    };
+    let names = ["count"].into_iter();
+    run.session.stop_in_functions(names, "").wait().unwrap();
+    run.session.begin();
+    let stop = run.stopped();
+    let frame = run.frames(&stop)[0].id;
+
+    let words = run.session.machine(frame).wait().unwrap();
+    let lines = machine::read(&words.shown()).unwrap();
+    let code = lines.iter().find_map(|line| match line {
+        machine::Line::Code { number, words } if *number == run.line(&stop) => Some(words),
+        _ => None,
+    });
+    assert!(code.is_some(), "{lines:?}");
+    let next = |lines: &[machine::Line]| {
+        let mut next = lines.iter().filter_map(|line| match line {
+            machine::Line::Instruction(one) if one.is_next => Some(one.address),
+            _ => None,
+        });
+        let first = next.next().unwrap();
+        assert_eq!(next.next(), None, "{lines:?}");
+        first
+    };
+    let first = next(&lines);
+
+    run.session.go_one(true, frame).wait().unwrap();
+    let stop = run.stopped();
+    let frame = run.frames(&stop)[0].id;
+    let words = run.session.machine(frame).wait().unwrap();
+    assert!(next(&machine::read(&words.shown()).unwrap()) > first);
+
+    // The instructions are in the memory too.
+    let place = format!("{first:#x}");
+    let read = |place: &str, count| {
+        let answer = run.session.memory(place, count, Some(frame));
+        memory::read(&answer.wait().unwrap().shown())
+    };
+    let bytes = read(&place, 40).unwrap();
+    assert_eq!((bytes.start, bytes.bytes.len()), (first, 40));
+    assert!(bytes.bytes.iter().any(|byte| *byte != 0));
+    assert!(read("0x10", 16).is_err());
+    assert!(
+        read("nobody", 16)
+            .unwrap_err()
+            .contains("nothing with this name")
+    );
+    run.session.stop();
 }
 
 /// It ends by itself, also if the test doesn't.

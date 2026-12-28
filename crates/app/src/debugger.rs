@@ -1,6 +1,9 @@
 //! The program that is being debugged: where it stopped, its values, and the
 //! places where it should stop. Everything that shows them asks here.
 
+mod inside;
+pub mod machine_view;
+pub mod memory_view;
 pub mod more_stops;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -33,6 +36,7 @@ const LONGEST_CONSOLE: usize = 1000;
 
 /// What the names of groups start with, so that they can't be variables.
 pub const LOCALS: &str = "locals";
+pub const REGISTERS: &str = "Registers";
 const WATCH: &str = "watch ";
 
 pub enum DebuggerEvent {
@@ -135,6 +139,8 @@ struct Run {
     missing: HashSet<String>,
     /// Someone wanted to know when a value changes.
     follows: bool,
+    /// It ran one instruction, so what is shown is where it is, also without code.
+    is_exact: bool,
     /// Someone was told that a condition can't be checked. Once is enough.
     warned: bool,
 }
@@ -171,6 +177,8 @@ pub struct Debugger {
     pointed: Option<(PathBuf, u32)>,
     /// Counts starts, so that the last words of an old program don't matter.
     starts: u64,
+    pictures: u64,
+    stops: u64,
 }
 
 /// What is special when the program is a notebook.
@@ -294,6 +302,7 @@ impl Debugger {
             has_joined,
             missing: HashSet::new(),
             follows: false,
+            is_exact: false,
             warned: false,
         });
         cx.notify();
@@ -334,6 +343,7 @@ impl Debugger {
             Event::Stopped(stop) => {
                 run.state = State::Stopped;
                 run.clearing = None;
+                self.stops += 1;
                 if let Some(until) = self.until.take() {
                     self.send(&until.file, cx);
                 }
@@ -403,6 +413,9 @@ impl Debugger {
             return;
         };
         let answer = run.session.go(how, picture.thread);
+        if let Some(run) = &mut self.run {
+            run.is_exact = false;
+        }
         self.goes_on(cx);
         cx.spawn(async move |this, cx| {
             if let Err(problem) = answer.get().await {
@@ -491,6 +504,8 @@ impl Debugger {
             return;
         };
         let thread = thread.or(stop.thread_id);
+        let moved = frame.is_none();
+        let frame = frame.or(run.is_exact.then_some(0));
         let wanted = Wanted {
             thread,
             frame,
@@ -504,7 +519,7 @@ impl Debugger {
         let session = run.session.clone();
         run.looking = Some(cx.spawn(async move |this, cx| {
             let picture = look(&session, wanted).await;
-            let _ = this.update(cx, |this, cx| this.show(picture, frame.is_none(), cx));
+            let _ = this.update(cx, |this, cx| this.show(picture, moved, cx));
         }));
     }
 
@@ -521,6 +536,7 @@ impl Debugger {
             }
         }
         run.picture = Some(picture);
+        self.pictures += 1;
         if let Some((path, line)) = place {
             if moved || !is_same {
                 cx.emit(DebuggerEvent::Show(path.clone(), line));

@@ -16,8 +16,9 @@ use gpui_kit::{prelude::*, *};
 use crate::ask::ask_words;
 use crate::debug_marks::sign;
 use crate::debugger::has_text;
+use crate::debugger::memory_view::place_of;
 use crate::debugger::more_stops::name_of;
-use crate::debugger::{Content, Debugger, Line, State};
+use crate::debugger::{Content, Debugger, Line, REGISTERS, State};
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, place_name};
 use crate::preferences::Do;
@@ -28,6 +29,8 @@ use crate::widgets::{
 pub enum DebugPanelEvent {
     Show(PathBuf, u32),
     Options(Breakpoint),
+    /// Shows the bytes at this place.
+    Memory(String),
 }
 
 impl EventEmitter<DebugPanelEvent> for DebugPanel {}
@@ -123,6 +126,7 @@ impl DebugPanel {
         let hover = c(look.hover);
         let code = look.code_font.clone();
         let path = line.path.clone();
+        let is_register = path.starts_with(REGISTERS);
         let id = ElementId::Name(format!("value {path}").into());
         let frame = row()
             .id(id)
@@ -179,7 +183,7 @@ impl DebugPanel {
                 .child(text(expression.clone(), 12.5, look.fg))
                 .child(text(problem, 12., look.hint).truncate())
                 .child(div().flex_1())
-                .child(self.forget_button(expression, cx))
+                .child(self.hover_buttons([self.forget_button(expression, cx)].into_iter(), cx))
                 .into_any_element(),
             Content::Variable {
                 label,
@@ -235,33 +239,56 @@ impl DebugPanel {
                 let is_single = !variable.is_reference() && value != "{…}";
                 match parent {
                     _ if watched && line.depth == 0 => {
-                        shown.child(self.forget_button(variable.name.clone(), cx))
+                        let forget = self.forget_button(variable.name.clone(), cx);
+                        shown.child(self.hover_buttons([forget].into_iter(), cx))
                     }
-                    Some(parent) if is_single => {
-                        let follow = name_of(&variable).map(str::to_owned);
-                        let follow = follow.map(|name| self.follow_button(name, cx));
-                        let change = self.change_button(variable, parent, cx);
-                        shown.children(follow).child(change)
+                    parent => {
+                        let name = name_of(&variable).map(str::to_owned);
+                        let name = name.filter(|_| !is_register);
+                        let place = match is_register {
+                            // Most of them hold an address.
+                            true => (!has_parts).then(|| format!("${}", variable.name)),
+                            false => name
+                                .as_ref()
+                                .map(|name| place_of(name, variable.kind.as_deref())),
+                        };
+                        let place = place.map(|place| self.memory_button(place, cx));
+                        // A pointer leads somewhere, but can't be written like a number.
+                        let written = parent.filter(|_| is_single).map(|parent| {
+                            let follow = name.map(|name| self.follow_button(name, cx));
+                            let change = self.change_button(variable, parent, cx);
+                            follow.into_iter().chain([change])
+                        });
+                        let buttons = place.into_iter().chain(written.into_iter().flatten());
+                        shown.child(self.hover_buttons(buttons, cx))
                     }
-                    _ => shown,
                 }
                 .into_any_element()
             }
         }
     }
 
-    fn hover_button(&self, id: String, sign: &str, words: &str, cx: &App) -> Stateful<Div> {
-        icon_button(ElementId::Name(id.into()), sign, words, cx)
-            .size(u(20.))
+    /// They cover the end of a line while the pointer is on it.
+    fn hover_buttons(&self, buttons: impl Iterator<Item = Stateful<Div>>, cx: &App) -> Div {
+        row()
             .absolute()
-            .right(u(6.))
+            .right_0()
+            .h_full()
+            .pl(u(6.))
+            .pr(u(6.))
+            .gap(u(2.))
             .bg(c(look(cx).side))
             .invisible()
             .group_hover("value", |style| style.visible())
+            .children(buttons)
+    }
+
+    fn small_button(&self, id: String, sign: &str, words: &str, cx: &App) -> Stateful<Div> {
+        icon_button(ElementId::Name(id.into()), sign, words, cx).size(u(20.))
     }
 
     fn forget_button(&self, expression: String, cx: &mut Context<Self>) -> Stateful<Div> {
-        self.hover_button(format!("forget {expression}"), "x", "Remove", cx)
+        self.small_button(format!("forget {expression}"), "x", "Remove", cx)
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.debugger
@@ -271,12 +298,20 @@ impl DebugPanel {
 
     fn follow_button(&self, name: String, cx: &mut Context<Self>) -> Stateful<Div> {
         let id = format!("follow {name}");
-        self.hover_button(id, "eye", "Stop when it changes", cx)
-            .right(u(28.))
+        self.small_button(id, "eye", "Stop when it changes", cx)
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.debugger
                     .update(cx, |debugger, cx| debugger.stop_at_change(&name, cx));
+            }))
+    }
+
+    fn memory_button(&self, place: String, cx: &mut Context<Self>) -> Stateful<Div> {
+        let id = format!("memory {place}");
+        self.small_button(id, "binary", "Show its memory", cx)
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.stop_propagation();
+                cx.emit(DebugPanelEvent::Memory(place.clone()));
             }))
     }
 
@@ -287,7 +322,7 @@ impl DebugPanel {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let id = format!("change {parent} {}", variable.name);
-        self.hover_button(id, "pencil", "Change the value", cx)
+        self.small_button(id, "pencil", "Change the value", cx)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 let debugger = this.debugger.clone();
@@ -529,7 +564,7 @@ impl DebugPanel {
             }));
         let removed = name.clone();
         let remove = self
-            .hover_button(format!("remove {name}"), "x", "Remove", cx)
+            .small_button(format!("remove {name}"), "x", "Remove", cx)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.debugger
                     .update(cx, |debugger, cx| debugger.remove_function(&removed, cx));
@@ -537,7 +572,7 @@ impl DebugPanel {
         let detail = "when it is called".to_owned();
         let line = self.render_other(id, format!("{name}()"), detail, color, cx);
         let line = line
-            .child(remove)
+            .child(self.hover_buttons([remove].into_iter(), cx))
             .when_some(trouble, |line, trouble| line.tooltip(hint(trouble)));
         self.after_sign(switch, line)
     }
@@ -556,7 +591,7 @@ impl DebugPanel {
         let look = look(cx).clone();
         let number = followed.number;
         let remove = self
-            .hover_button(format!("unfollow {number}"), "x", "Remove", cx)
+            .small_button(format!("unfollow {number}"), "x", "Remove", cx)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.debugger
                     .update(cx, |debugger, cx| debugger.forget_change(number, cx));
@@ -564,7 +599,10 @@ impl DebugPanel {
         let detail = "when it changes".to_owned();
         let id = format!("followed {number}");
         let line = self.render_other(id, followed.name, detail, look.fg, cx);
-        self.after_sign(icon("eye", 14., look.muted), line.child(remove))
+        self.after_sign(
+            icon("eye", 14., look.muted),
+            line.child(self.hover_buttons([remove].into_iter(), cx)),
+        )
     }
 
     fn render_breakpoints(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {

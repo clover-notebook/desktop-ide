@@ -69,6 +69,12 @@ A program can also stop when a function is called, wherever that happens, and wh
 
 ![Stopped because a value changed, with the old and the new one](../pictures/stops.webp)
 
+**Memory** shows the bytes behind a pointer or a variable. A button beside each variable opens it there, and what changed since the last stop has another color. **Machine code** shows what the compiler made of each line, and goes on by one instruction at a time.
+
+![The memory of a variable that just changed](../pictures/memory.webp)
+
+![The instructions between the lines they belong to](../pictures/machine-code.webp)
+
 **Debug, Debug a running program…** looks into one that already runs, those of the project first. When the debugging stops, the program goes on.
 
 ## Tests

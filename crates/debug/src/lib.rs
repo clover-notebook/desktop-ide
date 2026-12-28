@@ -7,6 +7,8 @@ pub mod expression;
 pub mod followed;
 pub mod inline;
 pub mod lldb;
+pub mod machine;
+pub mod memory;
 pub mod running;
 pub mod session;
 pub mod values;

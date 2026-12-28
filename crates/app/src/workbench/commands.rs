@@ -211,6 +211,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(StepOver),
                 Some(StepInto),
                 Some(StepOut),
+                Some(StepInstruction),
+                Some(StepIntoInstruction),
                 Some(RunToCursor),
                 Some(DebugTestHere),
                 None,
@@ -222,6 +224,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(DebugPanel),
                 Some(DebugConsole),
+                Some(Memory),
+                Some(MachineCode),
             ],
         ),
         menu(
@@ -622,6 +626,10 @@ impl Workbench {
             | Command::StopAtChange
             | Command::RemoveBreakpoints
             | Command::DebugPanel
+            | Command::StepInstruction
+            | Command::StepIntoInstruction
+            | Command::Memory
+            | Command::MachineCode
             | Command::DebugConsole => self.run_debug_command(command, window, cx),
             Command::Tests
             | Command::RunTests

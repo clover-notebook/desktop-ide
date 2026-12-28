@@ -398,6 +398,35 @@ impl Session {
         self.command("watchpoint list -v", None)
     }
 
+    /// Bytes from the place that an expression points to. See `memory::read`.
+    pub fn memory(&self, place: &str, count: usize, frame: Option<i64>) -> Answer<Value> {
+        // Version 18 ends when it gets the question that the protocol has for this.
+        let command = format!(
+            "memory read --force --format x --size 1 --num-per-line 16 --count {count} -- {place}"
+        );
+        self.command(&command, frame)
+    }
+
+    /// The instructions of a function that is running. See `machine::read`.
+    pub fn machine(&self, frame: i64) -> Answer<Value> {
+        // Only these processors have two ways to write them.
+        let flavor = match cfg!(target_arch = "x86_64") {
+            true => " --flavor intel",
+            false => "",
+        };
+        let command = format!("disassemble --frame --mixed --force{flavor}");
+        self.command(&command, Some(frame))
+    }
+
+    /// Runs one instruction of the program.
+    pub fn go_one(&self, over: bool, frame: i64) -> Answer<Value> {
+        let command = match over {
+            true => "thread step-inst-over",
+            false => "thread step-inst",
+        };
+        self.command(command, Some(frame))
+    }
+
     fn command(&self, command: &str, frame: Option<i64>) -> Answer<Value> {
         self.evaluate(&format!("`{command}"), frame, Ask::Console)
     }

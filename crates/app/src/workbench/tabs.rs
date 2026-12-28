@@ -556,6 +556,22 @@ impl Workbench {
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Console, cx)))
         });
+        // Once opened, they stay as long as the program is debugged.
+        let is_debugging = self.debugger.read(cx).is_active();
+        let below = [
+            (Panel::Memory, "memory-tab", "Memory"),
+            (Panel::Machine, "machine-tab", "Machine code"),
+        ];
+        let below = below.map(|(panel, id, name)| {
+            let active = self.panel == Some(panel);
+            let was_open = self.below_code.contains(&panel);
+            (active || was_open && is_debugging).then(|| {
+                let color = if active { look.fg } else { look.muted };
+                self.panel_tab(id.into(), active, cx)
+                    .child(text(name, 12.5, color))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_panel(panel, cx)))
+            })
+        });
         let covered = self.covered.read(cx);
         let percent = covered.percent();
         let has_coverage = !covered.is_empty() || self.panel == Some(Panel::Coverage);
@@ -622,6 +638,8 @@ impl Workbench {
             (Some(Panel::Coverage), _) => self.covered.clone().into_any_element(),
             (Some(Panel::Profiler), _) => self.measured.clone().into_any_element(),
             (Some(Panel::Console), _) => self.debug_console.clone().into_any_element(),
+            (Some(Panel::Memory), _) => self.memory.clone().into_any_element(),
+            (Some(Panel::Machine), _) => self.machine.clone().into_any_element(),
             _ => self.render_problems(cx),
         };
         column()
@@ -642,6 +660,7 @@ impl Workbench {
                     .children(bookmarks)
                     .children(hierarchy)
                     .children(console)
+                    .children(below.into_iter().flatten())
                     .children(coverage)
                     .children(profiler)
                     .children(terminals)

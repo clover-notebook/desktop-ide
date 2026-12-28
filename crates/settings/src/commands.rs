@@ -193,6 +193,8 @@ commands! {
     StepOver "debug.over" Debug "Step over" ["f10", "f10", "f8"];
     StepInto "debug.into" Debug "Step into" ["f11", "f11", "f7"];
     StepOut "debug.out" Debug "Step out" ["shift-f11", "shift-f11", "shift-f8"];
+    StepInstruction "debug.instruction" Debug "Next instruction" ["", "", ""];
+    StepIntoInstruction "debug.into-instruction" Debug "Next instruction, also into a function" ["", "", ""];
     RunToCursor "debug.to-cursor" Debug "Run to the cursor" ["ctrl-f10", "ctrl-f10", "alt-f9"];
     DebugTestHere "tests.debug-here" Debug "Debug the test at the cursor" ["", "", ""];
     ToggleBreakpoint "debug.breakpoint" Debug "Breakpoint" ["f9", "f9", "mod-f8"];
@@ -202,6 +204,8 @@ commands! {
     RemoveBreakpoints "debug.remove-breakpoints" Debug "Remove all breakpoints" ["", "mod-shift-f9", ""];
     DebugPanel "debug.panel" Debug "Values and breakpoints" ["mod-shift-d", "mod-shift-d", "alt-5"];
     DebugConsole "debug.console" Debug "Debug console" ["mod-shift-y", "mod-shift-y", ""];
+    Memory "debug.memory" Debug "Memory" ["", "", ""];
+    MachineCode "debug.machine-code" Debug "Machine code" ["", "", ""];
 
     GitPanel "git.panel" Git "Changes" ["mod-shift-g", "ctrl-shift-g", "alt-0"];
     GitHubPanel "github.panel" Git "GitHub" ["", "", ""];

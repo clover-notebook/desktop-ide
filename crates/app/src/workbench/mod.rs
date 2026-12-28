@@ -67,6 +67,8 @@ use crate::debug_console::DebugConsole;
 use crate::debug_marks;
 use crate::debug_panel::DebugPanel;
 use crate::debugger::Debugger;
+use crate::debugger::machine_view::MachineView;
+use crate::debugger::memory_view::MemoryView;
 use crate::document::Document;
 use crate::explorer::{Explorer, ExplorerEvent};
 use crate::git::Git;
@@ -158,7 +160,7 @@ enum Side {
     Tests,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Panel {
     Terminal,
     Problems,
@@ -170,6 +172,10 @@ enum Panel {
     Hierarchy,
     /// What the debugger says.
     Console,
+    /// The bytes of the program that stopped.
+    Memory,
+    /// Its instructions.
+    Machine,
     /// Which lines a program reached.
     Coverage,
     /// Where it spent its time.
@@ -227,6 +233,10 @@ pub struct Workbench {
     debugger: Entity<Debugger>,
     debug_panel: Entity<DebugPanel>,
     debug_console: Entity<DebugConsole>,
+    memory: Entity<MemoryView>,
+    machine: Entity<MachineView>,
+    /// Which of these two someone opened.
+    below_code: HashSet<Panel>,
     debugged: Option<debug::Debugged>,
     covered: Entity<Covered>,
     recorded: coverage::Recorded,
@@ -291,6 +301,8 @@ impl Workbench {
         let bookmarks = cx.new(|_| Bookmarks::new(session.bookmarks.clone()));
         let debug_panel = cx.new(|cx| DebugPanel::new(debugger.clone(), window, cx));
         let debug_console = cx.new(|cx| DebugConsole::new(debugger.clone(), window, cx));
+        let memory = cx.new(|cx| MemoryView::new(debugger.clone(), window, cx));
+        let machine = cx.new(|cx| MachineView::new(debugger.clone(), cx));
         let covered = cx.new(|_| Covered::default());
         crate::coverage::share(&covered, cx);
         let measured = cx.new(|_| Measured::default());
@@ -425,6 +437,9 @@ impl Workbench {
             debugger,
             debug_panel,
             debug_console,
+            memory,
+            machine,
+            below_code: HashSet::new(),
             debugged: None,
             covered,
             recorded: coverage::Recorded::default(),
@@ -1016,6 +1031,8 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::Coverage => this.panel == Some(Panel::Coverage),
         Command::Profiler => this.panel == Some(Panel::Profiler),
         Command::DebugConsole => this.panel == Some(Panel::Console),
+        Command::Memory => this.panel == Some(Panel::Memory),
+        Command::MachineCode => this.panel == Some(Panel::Machine),
         Command::ToggleWrap => settings.editor.wrap,
         Command::ToggleVim => settings.editor.vim,
         Command::RecordMacro => Workbench::is_recording_macro(cx),

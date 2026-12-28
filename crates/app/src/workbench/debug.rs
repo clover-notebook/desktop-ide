@@ -370,6 +370,11 @@ impl Workbench {
                 self.remember_place(cx);
                 self.show_line(path.clone(), *line, window, cx);
             }
+            DebugPanelEvent::Memory(place) => {
+                self.show_below_code(Panel::Memory, cx);
+                self.memory
+                    .update(cx, |memory, cx| memory.show(place, window, cx));
+            }
             DebugPanelEvent::Options(breakpoint) => {
                 breakpoint_form::open(self.debugger.clone(), breakpoint.clone(), window, cx);
             }
@@ -438,6 +443,16 @@ impl Workbench {
         Some(known.cloned().unwrap_or_else(new))
     }
 
+    fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panel = None;
+        self.focus_editor(window, cx);
+    }
+
+    fn show_below_code(&mut self, panel: Panel, cx: &mut Context<Self>) {
+        self.below_code.insert(panel);
+        self.show_panel(panel, cx);
+    }
+
     pub(super) fn run_debug_command(
         &mut self,
         command: Command,
@@ -464,14 +479,23 @@ impl Workbench {
             }
             Command::DebugPanel => self.show_side(Side::Debug, cx),
             Command::DebugConsole if self.panel == Some(Panel::Console) => {
-                self.panel = None;
-                self.focus_editor(window, cx);
+                self.close_panel(window, cx);
             }
             Command::DebugConsole => {
                 self.show_panel(Panel::Console, cx);
                 self.debug_console
                     .update(cx, |console, cx| console.focus(window, cx));
             }
+            Command::Memory if self.panel == Some(Panel::Memory) => self.close_panel(window, cx),
+            Command::Memory => {
+                self.show_below_code(Panel::Memory, cx);
+                self.memory
+                    .update(cx, |memory, cx| memory.focus(window, cx));
+            }
+            Command::MachineCode if self.panel == Some(Panel::Machine) => {
+                self.close_panel(window, cx);
+            }
+            Command::MachineCode => self.show_below_code(Panel::Machine, cx),
             Command::ToggleBreakpoint | Command::BreakpointOptions | Command::RunToCursor => {
                 let Some(place) = self.breakpoint_here(cx) else {
                     return tell("Put the cursor in C or C++ code first.", window, cx);
@@ -503,6 +527,10 @@ impl Workbench {
                 tell("Start the program with Debug first.", window, cx);
             }
             Command::PauseProgram => debugger.update(cx, |debugger, cx| debugger.pause(cx)),
+            Command::StepInstruction | Command::StepIntoInstruction => {
+                let over = command == Command::StepInstruction;
+                debugger.update(cx, |debugger, cx| debugger.go_one(over, cx));
+            }
             Command::RestartDebug if debugger.read(cx).has_joined() => {
                 tell(
                     "This program was started outside of the app, so start it again there.",

@@ -76,7 +76,7 @@ The base has to be excellent, because everything stands on it.
 | Containers such as `std::vector` and `std::map` shown clearly                      | V C   | done  |
 | A console for questions and commands to LLDB                                       | V C   | done  |
 | Registers                                                                          | V C   | done  |
-| Memory and disassembly                                                             | V C   | open  |
+| Memory and disassembly                                                             | V C   | done  |
 | The visualizer of the web IDE: pointers and structures as a drawing, for debugging | W     | open  |
 | Class layout: size, gaps and offsets                                               | C     | open  |
 
