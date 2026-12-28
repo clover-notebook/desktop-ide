@@ -27,6 +27,10 @@ fn run(command: &mut Command) -> Result<(), String> {
 /// With the compiler that the app includes, if there is one, like the app does it.
 fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut command = Command::new(program);
+    if cfg!(unix) {
+        // Older versions of CMake can't unpack into a folder with accents without it.
+        command.env("LC_ALL", "C.UTF-8");
+    }
     if let Some(toolchain) = std::env::var_os("CLOVER_TOOLCHAIN") {
         let bin = Path::new(&toolchain).join("bin");
         let path = std::env::var_os("PATH").unwrap_or_default();
