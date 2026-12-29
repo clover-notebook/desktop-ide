@@ -541,7 +541,7 @@ impl Workbench {
             let mut texts: Vec<_> = texts.collect();
             if let (Some(asking), Some(view), Some(cells)) = (asking, view, cells) {
                 let now: HashMap<_, _> = view.read(cx).texts(cx).into_iter().collect();
-                let read = asking.sheet.texts(cells.len());
+                let read = asking.sheet.texts();
                 texts.extend(read.filter_map(|(file, before)| {
                     let now = now.get(file.file_name()?.to_str()?)?;
                     Some((file, [Rope::from(before), Rope::from(now.as_str())]))

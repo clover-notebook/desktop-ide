@@ -317,7 +317,7 @@ The program does the same afterwards. Where that isn't certain, nothing changes 
 
 ![Selected lines, about to become a function](../pictures/refactor.webp)
 
-**Edit > Refactor > Change the parameters…** adds, removes, reorders and renames the parameters of a function. Its definition, its declarations and every call in the project follow. For a new parameter you write what the calls that exist should give. When a removed parameter is still used, or something other than a call uses the function, nothing changes and a message says where.
+**Edit > Refactor > Change the parameters…** adds, removes, reorders and renames the parameters of a function. Its definition, its declarations and every call in the project follow, also in notebooks. For a new parameter you write what the calls that exist should give. When a removed parameter is still used, or something other than a call uses the function, nothing changes and a message says where.
 
 ![The parameters of a function, with a new one](../pictures/parameters.webp)
 

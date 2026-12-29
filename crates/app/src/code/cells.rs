@@ -43,8 +43,8 @@ impl Sheet {
     }
 
     /// The text of each cell with code, under its name.
-    pub fn texts(&self, count: usize) -> impl Iterator<Item = (PathBuf, String)> {
-        (0..count).filter_map(|cell| {
+    pub fn texts(&self) -> impl Iterator<Item = (PathBuf, String)> {
+        (0..self.reading.cells()).filter_map(|cell| {
             let lines: Vec<_> = self.reading.lines(cell)?.collect();
             Some((self.path(cell), lines.join("\n")))
         })
@@ -118,7 +118,7 @@ impl Sheets {
         Self(Arc::new(sheets.into_iter().collect()))
     }
 
-    fn at(&self, uri: &Uri) -> Option<&Sheet> {
+    pub fn at(&self, uri: &Uri) -> Option<&Sheet> {
         self.0.get(&clangd::path(uri)?)
     }
 

@@ -37,7 +37,8 @@ fn problem_of(new: &[Parameter], is_called: bool) -> Option<String> {
         }
         let read = signature::read(&format!("({words})"), 0);
         let read = read.filter(|read| read.parameters == [words] && !read.takes_more);
-        if read.is_none() || words == "void" {
+        let is_number = words.starts_with(|sign: char| sign.is_ascii_digit());
+        if read.is_none() || words == "void" || is_number {
             return Some(t!(
                 "“{words}” isn't one parameter, such as “const char *name”.",
                 words
@@ -61,6 +62,25 @@ fn problem_of(new: &[Parameter], is_called: bool) -> Option<String> {
         }
     }
     None
+}
+
+/// What these parameters come to, or why they can't be the ones.
+pub fn change(function: &Function, new: &[Parameter]) -> Result<Changed, String> {
+    match problem_of(new, function.is_called()) {
+        Some(problem) => Err(problem),
+        None => function.change(new),
+    }
+}
+
+/// The parameters as they are now.
+fn unchanged(function: &Function) -> Vec<Parameter> {
+    let before = function.before.parameters.iter().enumerate();
+    let parameters = before.map(|(number, words)| Parameter {
+        text: words.clone(),
+        from: Some(number),
+        value: String::new(),
+    });
+    parameters.collect()
 }
 
 impl SignatureForm {
@@ -98,10 +118,7 @@ impl SignatureForm {
 
     fn finish(&mut self, cx: &mut Context<Self>) -> Option<Changed> {
         let new = self.read(cx);
-        let changed = match problem_of(&new, self.function.is_called()) {
-            Some(problem) => Err(problem),
-            None => self.function.change(&new),
-        };
+        let changed = change(&self.function, &new);
         cx.notify();
         changed.map_err(|problem| self.problem = Some(problem)).ok()
     }
@@ -198,26 +215,26 @@ impl Render for SignatureForm {
     }
 }
 
+/// `again` has what someone wrote before and what is still missing there.
 pub fn open(
     function: Rc<Function>,
+    again: Option<(Vec<Parameter>, String)>,
     done: impl Fn(Changed, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
     let title = t!("Parameters of “{name}”", name = function.name);
+    let (start, problem) = again.map_or_else(
+        || (unchanged(&function), None),
+        |(start, problem)| (start, Some(problem)),
+    );
     let form = cx.new(|cx| {
         let mut form = SignatureForm {
             rows: Vec::new(),
-            problem: None,
+            problem,
             function: function.clone(),
         };
-        let before = function.before.parameters.iter().enumerate();
-        for (number, words) in before {
-            let parameter = Parameter {
-                text: words.clone(),
-                from: Some(number),
-                value: String::new(),
-            };
+        for parameter in start {
             form.add(parameter, window, cx);
         }
         form
@@ -275,7 +292,15 @@ mod tests {
         );
         assert_eq!(problem(&[("void (*f)(int, int)", None, "g")]), None);
         assert_eq!(problem(&[("int", Some(0), "")]), None);
-        for bad in ["", "int a, int b", "int a)", "int", "int a = 3", "..."] {
+        for bad in [
+            "",
+            "int a, int b",
+            "int a)",
+            "int",
+            "int a = 3",
+            "...",
+            "2int a",
+        ] {
             assert!(problem(&[(bad, None, "1")]).is_some(), "{bad}");
         }
         assert!(problem(&[("int a", None, "")]).is_some());

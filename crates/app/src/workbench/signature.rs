@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use clover_language::refactor::signature::Parameter;
 use clover_words::{plural, t};
 use gpui_kit::*;
 
@@ -14,13 +15,6 @@ use crate::signature_form;
 
 impl Workbench {
     pub(super) fn change_parameters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_notebook = self
-            .active_document()
-            .is_some_and(|document| document.read(cx).notebook().is_some());
-        if is_notebook {
-            let words = t("This works in source files and headers, not in notebooks yet.");
-            return tell(words, window, cx);
-        }
         if let Some((asked, name)) = self.at_cursor(window, cx) {
             self.change_parameters_of(asked, name, window, cx);
         }
@@ -33,8 +27,78 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let again = asked.clone();
+        self.find_function(asked, name, window, cx, |_, function, window, cx| {
+            Self::ask_for_parameters(again, Rc::new(function), None, window, cx);
+        });
+    }
+
+    fn ask_for_parameters(
+        asked: Asked,
+        function: Rc<Function>,
+        again: Option<(Vec<Parameter>, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (this, known) = (cx.entity(), function.clone());
+        let done = move |changed, window: &mut Window, cx: &mut App| {
+            this.update(cx, |this, cx| {
+                this.check_parameters(asked.clone(), known.clone(), changed, window, cx);
+            });
+        };
+        signature_form::open(function, again, done, window, cx);
+    }
+
+    /// The same change once more, after closed notebooks were opened.
+    fn change_again(
+        &mut self,
+        asked: &Asked,
+        before: &Function,
+        new: Vec<Parameter>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let asked = self.code.read(cx).once_more(asked);
+        let parameters = before.before.parameters.clone();
+        let again = asked.clone();
+        let name = before.name.clone();
+        self.find_function(
+            asked,
+            name,
+            window,
+            cx,
+            move |this, function, window, cx| {
+                if function.before.parameters != parameters {
+                    let words =
+                        t("The code changed meanwhile, so nothing was done. Try it once more.");
+                    return failed(words, window, cx);
+                }
+                let function = Rc::new(function);
+                match signature_form::change(&function, &new) {
+                    Ok(changed) => this.check_parameters(again, function, changed, window, cx),
+                    // Only the notebooks have calls, which need a value.
+                    Err(why) => {
+                        Self::ask_for_parameters(again, function, Some((new, why)), window, cx)
+                    }
+                }
+            },
+        );
+    }
+
+    fn find_function(
+        &mut self,
+        asked: Asked,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, Function, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let folder = self.folder.clone();
-        let open: Vec<_> = self.open_texts(cx).into_keys().collect();
+        let open: Vec<_> = self
+            .documents()
+            .iter()
+            .map(|open| open.read(cx).path.clone())
+            .collect();
         let is_ours = move |path: &std::path::Path| match &folder {
             Some(folder) => path.starts_with(folder),
             None => open.iter().any(|open| open == path),
@@ -44,17 +108,8 @@ impl Workbench {
             .update(cx, |code, cx| code.function(asked, name, is_ours, cx));
         cx.spawn_in(window, async move |this, cx| {
             let found = found.await;
-            let _ = this.update_in(cx, |_, window, cx| match found {
-                Ok(function) => {
-                    let (this, function) = (cx.entity(), Rc::new(function));
-                    let known = function.clone();
-                    let done = move |changed, window: &mut Window, cx: &mut App| {
-                        this.update(cx, |this, cx| {
-                            this.check_parameters(known.clone(), changed, window, cx);
-                        });
-                    };
-                    signature_form::open(function, done, window, cx);
-                }
+            let _ = this.update_in(cx, |this, window, cx| match found {
+                Ok(function) => then(this, function, window, cx),
                 Err(why) => failed(why, window, cx),
             });
         })
@@ -63,6 +118,7 @@ impl Workbench {
 
     fn check_parameters(
         &mut self,
+        asked: Asked,
         function: Rc<Function>,
         changed: Changed,
         window: &mut Window,
@@ -83,9 +139,17 @@ impl Workbench {
             ),
             anyway: t("Change anyway"),
             name: function.name.clone(),
-            again: None,
+            again: Some((t("Open them and change"), {
+                let (before, new) = (function.clone(), changed.new.clone());
+                Rc::new(move |this, window, cx| {
+                    this.change_again(&asked, &before, new.clone(), window, cx);
+                })
+            })),
         };
-        let seen = function.seen();
+        let Some(seen) = function.seen() else {
+            let words = t("More than the text of the cells would change.");
+            return failed(words, window, cx);
+        };
         let done = move |this: &mut Self, left, window: &mut Window, cx: &mut Context<Self>| {
             let edit = changed.edit.clone();
             let Some(count) = this.apply_edit(edit, texts, window, cx) else {

@@ -93,6 +93,11 @@ impl Reading {
         }
     }
 
+    /// How many cells there are, with the notes.
+    pub fn cells(&self) -> usize {
+        self.to.len()
+    }
+
     /// Where a line of a cell is in the text. All of them count from 0.
     pub fn line(&self, cell: usize, line: u32) -> Option<u32> {
         self.to.get(cell)?.get(line as usize).copied()
