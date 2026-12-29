@@ -20,6 +20,7 @@ use crate::objects::{self, Symbols};
 use crate::options::Options;
 use crate::outline::outer_words;
 use crate::process;
+use crate::reports::gather_lines;
 
 pub struct Request<'a> {
     pub compiler: &'a Compiler,
@@ -571,6 +572,9 @@ fn link(request: &Request, objects: Vec<Object>, broken: Vec<Diagnostic>) -> io:
             .collect(),
     );
     if finished.status.success() {
+        if request.options.has_reports(request.compiler) {
+            gather_lines(request.compiler, &program, request.stop);
+        }
         return Ok(Outcome::Built {
             program,
             sources: objects.into_iter().map(|object| object.source).collect(),

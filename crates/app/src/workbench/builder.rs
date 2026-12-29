@@ -18,7 +18,7 @@ use clover_toolchain::build::Outcome as Built;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::{CStandard, CppStandard, Options};
-use clover_toolchain::reports::Reporter;
+use clover_toolchain::reports::{Reporter, gather_lines};
 use clover_words::t;
 use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::{prelude::*, *};
@@ -655,12 +655,23 @@ impl Workbench {
         let started = Instant::now();
         let (send, steps) = async_channel::unbounded();
         let (making, wanted) = (setup.clone(), name.clone());
+        let checked = plan.reporter.is_some().then(|| {
+            let configuration = self.builder.read(cx).configuration();
+            configuration.map(|it| it.name.clone()).unwrap_or_default()
+        });
         let work = cx.background_executor().spawn(async move {
-            turns.take(making.place(), || {
+            let made = turns.take(making.place(), || {
                 making.build(&wanted, &stopped, |percent| {
                     let _ = send.try_send(percent);
                 })
-            })
+            });
+            if let (Ok(made), Some(kind)) = (&made, checked)
+                && let Some(built) = made.model.as_ref().and_then(|it| it.configuration(&kind))
+                && let Some(program) = built.target(&wanted).and_then(|it| it.file.as_deref())
+            {
+                gather_lines(making.compiler(), program, &stopped);
+            }
+            made
         });
         self.show_steps(t!("Building {shown}", shown), steps, cx);
         let task = cx.spawn_in(window, async move |this, cx| {

@@ -9,8 +9,11 @@ use clover_words::{plural, t};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
+use crate::compiler::Compiler;
 use crate::diagnostics::{Diagnostic, Severity, unique};
+use crate::process;
 
 /// A program can make the same mistake in many places. Nobody reads more.
 const MOST: usize = 100;
@@ -31,6 +34,19 @@ pub struct Reports {
     pub problems: Vec<Diagnostic>,
     /// As the checks wrote it, for people who know them.
     pub text: String,
+}
+
+/// On a Mac, a program only names the files that know its lines, and the tool that the
+/// checks ask for them doesn't find its way through what our linker writes. So this puts
+/// the lines beside the program. Without them a report still says what is wrong, so
+/// nothing is lost if it fails.
+pub fn gather_lines(compiler: &Compiler, program: &Path, stop: &AtomicBool) {
+    let gatherer = compiler.c.with_file_name("dsymutil");
+    if cfg!(target_os = "macos") && gatherer.is_file() {
+        let mut command = process::command(&gatherer);
+        command.arg(program);
+        let _ = process::run(command, stop);
+    }
 }
 
 impl Reporter {
