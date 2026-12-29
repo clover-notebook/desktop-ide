@@ -45,7 +45,11 @@ open -a "$app" "$project/main.cpp"
 running() { pgrep -x clover-notebook > /dev/null; }
 closed() { ! running; }
 ok "the app starts" wait_until 30 running
-sleep 10
+# macOS looks through the whole app before its first start. The helper for the code runs
+# once the window is there and a compiler was found.
+helped() { pgrep -x clangd > /dev/null; }
+ok "it finds its compiler" wait_until 120 helped
+sleep 5
 picture 1-open
 press 'key code 96 using control down' # Ctrl F5
 sleep 3
@@ -56,6 +60,15 @@ ran=0
 wait_until 90 ran || ran=1
 sleep 3
 picture 3-ran
+report() {
+  echo "What the app did:"
+  ps -axo pid,etime,command | grep -i "[c]lover" | cut -c 1-250
+  find "$project" "$HOME/Library/Application Support/Clover Notebook" "$HOME/Library/Caches/Clover Notebook" -type f | head -60
+  cat "$HOME/Library/Application Support/Clover Notebook/"*.json | head -c 4000
+  (cd "$project" && "$tools/clang" -v -c square.c -o square.o && "$tools/clang++" -v -std=c++20 main.cpp square.o -o by-hand && ./by-hand && rm result.txt) 2>&1 | tail -30
+  sample clover-notebook 1 2> /dev/null | head -60
+}
+if [ "$ran" != 0 ]; then report || true; fi
 ok "the program was built and ran" test "$ran" = 0
 ok "the result is right" test "$(cat "$(find "$project" -name result.txt)")" = 55
 ok "the app is still open" running

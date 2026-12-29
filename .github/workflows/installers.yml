@@ -122,6 +122,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+        with:
+          # The app takes 40 minutes here, so another try shouldn't start again.
+          cache-on-failure: true
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3
