@@ -455,10 +455,11 @@ def write_frameworks(sdk, libraries, scratch):
             (sdk / "usr/lib/libobjc.tbd").symlink_to("libobjc.A.tbd")
         else:
             write_framework(sdk, library, place, names)
-    # Cocoa has nothing itself. It stands for these, and every library asks for it.
+    # Cocoa has nothing itself. It stands for these, and every library asks for it. macOS
+    # has CoreServices behind another of them.
     behind = ", ".join(
         f"'{place}'" for library, place in sorted(found)
-        if library in ("AppKit", "Foundation", "CoreFoundation", "CoreGraphics", "libobjc")
+        if library in ("AppKit", "Foundation", "CoreFoundation", "CoreGraphics", "CoreServices", "libobjc")
     )
     # Libraries name these too, also where they use nothing of them directly.
     for name in ["Cocoa", "IOKit", "QuartzCore", "CoreAudio", "CoreVideo", "AudioToolbox", "CoreFoundation"]:
