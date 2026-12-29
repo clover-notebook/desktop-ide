@@ -75,9 +75,7 @@ impl GitHubPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let filter = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(t("Find a repository, or owner/name"))
-        });
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find a repository")));
         let events = [
             cx.observe(&github, |this, _, cx| this.find(cx)),
             cx.observe(&git, |_, _, cx| cx.notify()),
