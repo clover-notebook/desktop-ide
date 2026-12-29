@@ -395,13 +395,70 @@ fn names_a_value() {
         bench.refuses(name, &text, VARIABLE, words);
     };
     refuses("a.c", "while ([[n < 3]]) n++;", "each time");
-    refuses("b.c", "if (n) n = [[n + 2]];", "braces");
+    refuses("b.c", "switch (n) { case 1: n = [[n + 2]]; }", "braces");
     refuses("c.c", "n = n && [[ask(n)]];", "sometimes");
     refuses("d.c", "[[n]] = 3;", "no value");
     refuses(
         "e.c",
         "int a = 1, b = [[a + 1]]; n = b;",
         "same line declares",
+    );
+}
+
+#[test]
+fn adds_braces_where_a_named_value_needs_them() {
+    let Some(bench) = bench() else { return };
+    let keeps = |file: &str, start: &str, lines: &str, words: &str| {
+        let text = format!(
+            "#include <stdio.h>\n\nint main(void){start}    int n = 1, sum = 0;\n{lines}\n    printf(\"%d %d\\n\", n, sum);\n    return 0;\n}}\n"
+        );
+        bench.keeps(file, &text, VARIABLE, &[words]);
+    };
+    let beside = " {\n";
+    let below = "\n{\n";
+    keeps(
+        "one.c",
+        beside,
+        "    if (n) n = [[n + 2]];",
+        "    if (n) { int part = n + 2; n = part; }\n",
+    );
+    keeps(
+        "beside.c",
+        beside,
+        "    if (n > 3)\n        n = [[n + 2]] - 1; // twice\n    else\n        n = 7;",
+        "    if (n > 3) {\n        int part = n + 2;\n        n = part - 1; // twice\n    } else\n        n = 7;\n",
+    );
+    keeps(
+        "below.c",
+        below,
+        "    for (int i = 0; i < 3; i++)\n        sum += [[i * 2]];",
+        "    for (int i = 0; i < 3; i++)\n    {\n        int part = i * 2;\n        sum += part;\n    }\n    printf",
+    );
+    // The braces of the function stand alone, but not those of the other loop.
+    keeps(
+        "mixed.c",
+        below,
+        "    while (n < 3) {\n        n++;\n    }\n    do\n        sum += [[n * 2]];\n    while (sum < 9);",
+        "    do {\n        int part = n * 2;\n        sum += part;\n    } while (sum < 9);",
+    );
+    keeps(
+        "comment.c",
+        beside,
+        "    if (n) // always\n        n = [[n + 2]];",
+        "    if (n) // always\n    {\n        int part = n + 2;\n        n = part;\n    }\n",
+    );
+    // The value is only asked for when the first choice was no.
+    keeps(
+        "else.c",
+        beside,
+        "    if (n > 3)\n        n = 4;\n    else if ([[n + 2]] > 2)\n        n = 5;\n    else\n        n = 6;",
+        "    else { int part = n + 2; if (part > 2)\n        n = 5;\n    else\n        n = 6; }\n",
+    );
+    keeps(
+        "inside.c",
+        beside,
+        "    for (int i = 0; i < 3; i++)\n        if ([[i * 2]] > 1)\n            sum++;",
+        "    for (int i = 0; i < 3; i++) {\n        int part = i * 2;\n        if (part > 1)\n            sum++;\n    }\n",
     );
 }
 

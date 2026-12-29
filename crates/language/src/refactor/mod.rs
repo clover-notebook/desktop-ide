@@ -150,13 +150,7 @@ fn whole_function(place: &Place, tree: &Tree, head: &str, body: &str) -> Edit {
     let text = place.text;
     let start = tree.range(0).map_or(0, |range| range.start);
     let outer = indent_at(text, start);
-    let brace = tree.body().and_then(|body| tree.range(body));
-    let is_below = brace.is_some_and(|brace| {
-        text[line_start(text, brace.start)..brace.start]
-            .trim()
-            .is_empty()
-    });
-    let brace = match is_below {
+    let brace = match is_below(text, tree.body().and_then(|body| tree.range(body))) {
         true => format!("\n{outer}{{"),
         false => " {".to_owned(),
     };
@@ -165,6 +159,32 @@ fn whole_function(place: &Place, tree: &Tree, head: &str, body: &str) -> Edit {
         at..at,
         format!("{outer}{head}{brace}\n{body}\n{outer}}}\n\n"),
     )
+}
+
+/// Whether an opening brace has a line of its own.
+fn is_below(text: &str, brace: Option<Range<usize>>) -> bool {
+    brace.is_some_and(|brace| {
+        text[line_start(text, brace.start)..brace.start]
+            .trim()
+            .is_empty()
+    })
+}
+
+/// Whether the braces of loops and choices have a line of their own. Many people only
+/// write those of functions like this, so another loop or choice says more.
+fn is_brace_below(text: &str, tree: &Tree) -> bool {
+    let is_inner = |part: &usize| {
+        let above = tree.around(*part).nth(1);
+        tree.kind(*part) == "Compound"
+            && above.is_some_and(|above| {
+                matches!(
+                    tree.kind(above),
+                    "If" | "Switch" | "For" | "While" | "Do" | "CXXForRange"
+                )
+            })
+    };
+    let brace = (0..tree.len()).find(is_inner).or_else(|| tree.body());
+    is_below(text, brace.and_then(|brace| tree.range(brace)))
 }
 
 /// A line without its comments.
