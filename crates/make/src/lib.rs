@@ -7,6 +7,7 @@ pub mod list;
 mod options;
 mod project;
 mod shell;
+pub mod sources;
 mod steps;
 
 use std::path::{Path, PathBuf};

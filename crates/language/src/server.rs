@@ -14,9 +14,10 @@ use clover_words::t;
 use lsp_types::notification::{self, Notification};
 use lsp_types::request::{self, Request};
 use lsp_types::{
-    ExecuteCommandParams, InitializeParams, ProgressParams, PublishDiagnosticsParams,
-    ServerCapabilities, WorkspaceEdit,
+    ExecuteCommandParams, InitializeResult, OptionalVersionedTextDocumentIdentifier,
+    ProgressParams, PublishDiagnosticsParams, Range, ServerCapabilities, WorkspaceEdit,
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// How long a server may take to say goodbye.
@@ -27,8 +28,27 @@ pub enum Event {
     Ready(Box<ServerCapabilities>),
     Diagnostics(PublishDiagnosticsParams),
     Progress(ProgressParams),
+    /// Only clangd knows this one.
+    LeftOut(LeftOut),
     /// It stopped without being asked to.
     Ended,
+}
+
+/// The lines of a file that aren't compiled, because an `#if` leaves them out.
+#[derive(Debug, Deserialize)]
+pub struct LeftOut {
+    #[serde(rename = "textDocument")]
+    pub text_document: OptionalVersionedTextDocumentIdentifier,
+    pub regions: Vec<Range>,
+}
+
+/// Greets a server with more than what the protocol has.
+enum Hello {}
+
+impl Request for Hello {
+    type Params = Value;
+    type Result = InitializeResult;
+    const METHOD: &'static str = request::Initialize::METHOD;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,7 +89,7 @@ impl Server {
     /// `on_event` is called from another thread.
     pub fn start(
         mut command: Command,
-        initialize: InitializeParams,
+        initialize: Value,
         on_event: impl Fn(Event) + Send + 'static,
     ) -> io::Result<Self> {
         let mut child = command
@@ -92,7 +112,7 @@ impl Server {
             child: Some(child),
         };
 
-        let hello = server.request::<request::Initialize>(initialize);
+        let hello = server.request::<Hello>(initialize);
         // The first message goes out alone: the others have to wait for its answer.
         let (ready, is_ready) = mpsc::channel();
         thread::spawn(move || write_all(input, &messages, &is_ready));
@@ -301,6 +321,9 @@ fn receive(
                 }
                 notification::Progress::METHOD => {
                     serde_json::from_value(params).ok().map(Event::Progress)
+                }
+                "textDocument/inactiveRegions" => {
+                    serde_json::from_value(params).ok().map(Event::LeftOut)
                 }
                 _ => None,
             };

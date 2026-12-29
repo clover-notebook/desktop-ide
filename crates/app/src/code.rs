@@ -1,16 +1,22 @@
 //! What the app knows about the code that is open. It starts clangd, keeps it in step
 //! with the editors and passes their questions on.
 
+mod argument_names;
 pub mod build_files;
 mod cells;
 mod comments;
 mod deeper;
+mod difference;
+mod drawn;
 pub mod hierarchy;
 pub mod layout;
+mod left_out;
 mod macros;
+mod meaning;
 pub mod moving;
 pub mod signature;
 mod survey;
+mod uses;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -55,8 +61,9 @@ pub use cells::Sheets;
 
 /// clangd reads the whole file again after a pause as long as this.
 const PAUSE: Duration = Duration::from_millis(120);
-/// Every change sends the whole text, which takes too long for larger files.
-const LARGEST: usize = 2 * 1024 * 1024;
+/// Even large libraries in one file, such as SQLite with 10 MB, are smaller. For longer
+/// ones clangd needs too much time and memory after each change.
+pub const LARGEST: usize = 16 * 1024 * 1024;
 /// clangd keeps so many files that changed while they were closed. With more, a new
 /// start is quicker.
 const MOST_KEPT: usize = 20;
@@ -122,6 +129,9 @@ struct Open {
     problems: Vec<Problem>,
     /// The line of each problem in the text that clangd has.
     lines: Vec<u32>,
+    left_out: left_out::LeftOut,
+    meanings: meaning::Meanings,
+    argument_names: argument_names::Names,
     sending: Option<Task<()>>,
 }
 
@@ -198,6 +208,8 @@ pub struct Code {
     open: HashMap<PathBuf, Open>,
     kept: HashMap<PathBuf, Kept>,
     signs: Signs,
+    uses: uses::Uses,
+    legend: clover_language::meaning::Legend,
     /// The same for moving code.
     outer_signs: clover_language::refactor::moving::Signs,
     survey: Option<survey::Running>,
@@ -227,6 +239,8 @@ impl Code {
             open: HashMap::new(),
             kept: HashMap::new(),
             signs: Signs::default(),
+            uses: Default::default(),
+            legend: Default::default(),
             outer_signs: clover_language::refactor::moving::Signs::default(),
             survey: None,
             to_check: Vec::new(),
@@ -394,9 +408,11 @@ impl Code {
         match event {
             Event::Ready(capabilities) => {
                 self.signs = Signs::of(&capabilities);
+                self.legend = clover_language::meaning::Legend::of(&capabilities);
                 self.outer_signs = clover_language::refactor::moving::Signs::of(&capabilities);
             }
             Event::Diagnostics(found) => self.on_mistakes(found, cx),
+            Event::LeftOut(found) => self.on_left_out(found, cx),
             Event::Progress(progress) => {
                 let ProgressParamsValue::WorkDone(progress) = progress.value;
                 self.status = match progress {
@@ -464,6 +480,8 @@ impl Code {
                 }
             }
         }
+        self.ask_meanings(&path, cx);
+        self.ask_argument_names(&path, cx);
         cx.emit(CodeEvent::Mistakes(path));
     }
 
@@ -549,6 +567,9 @@ impl Code {
             found: Vec::new(),
             problems: Vec::new(),
             lines: Vec::new(),
+            left_out: left_out::LeftOut::default(),
+            meanings: meaning::Meanings::default(),
+            argument_names: argument_names::Names::default(),
             sending: None,
         };
         bring_rules(&path, &open);
@@ -575,7 +596,7 @@ impl Code {
 
     /// Makes one editor ask clangd: that of a file, or of a cell with this number.
     pub fn help(
-        &self,
+        &mut self,
         editor: &Entity<EditorState>,
         document: &Entity<Document>,
         cell: Option<u64>,
@@ -589,12 +610,16 @@ impl Code {
             cell,
             corrected: Cell::new(0),
         });
+        if is_code {
+            self.follow_uses(helper.clone(), editor, cx);
+        }
         editor.update(cx, |editor, _| {
             let lsp = editor.lsp_mut();
             let helper = is_code.then_some(helper);
             lsp.completion_provider = helper.clone().map(|helper| helper as _);
             lsp.hover_provider = helper.clone().map(|helper| helper as _);
             lsp.definition_provider = helper.clone().map(|helper| helper as _);
+            lsp.inlay_hint_provider = helper.clone().map(|helper| helper as _);
             lsp.show_document = helper
                 .as_ref()
                 .map(|helper| Rc::new(shows(helper.code.clone())) as _);
@@ -606,6 +631,12 @@ impl Code {
             // clangd also finds a name by its middle or by some of its letters.
             lsp.set_completion_highlighter(Rc::new(highlight));
         });
+        // A cell gets its editor when it is seen first, long after the answers.
+        if cell.is_some() {
+            let path = document.read(cx).path.clone();
+            self.color_names(&path, cx);
+            self.fade(&path, cx);
+        }
     }
 
     /// The same for a CMake file, which clangd doesn't know.
@@ -717,7 +748,12 @@ impl Code {
             if kept.text != text {
                 kept.version += 1;
                 kept.text = text;
-                change(&server, &kept.uri, kept.version, kept.text.clone());
+                let whole = TextDocumentContentChangeEvent {
+                    range: None,
+                    range_length: None,
+                    text: kept.text.clone(),
+                };
+                change(&server, &kept.uri, kept.version, whole);
                 self.texts += 1;
             }
             return;
@@ -759,8 +795,9 @@ impl Code {
         } else if *text != open.sent {
             open.version += 1;
             self.texts += 1;
+            let changed = difference::between(&open.sent, text);
             open.sent = text.clone();
-            change(&server, &open.uri, open.version, text.to_string());
+            change(&server, &open.uri, open.version, changed);
         }
         Some(server)
     }
@@ -1087,14 +1124,10 @@ fn ask_format(
     }
 }
 
-fn change(server: &Server, uri: &Uri, version: i32, text: String) {
+fn change(server: &Server, uri: &Uri, version: i32, changed: TextDocumentContentChangeEvent) {
     server.notify::<notification::DidChangeTextDocument>(DidChangeTextDocumentParams {
         text_document: VersionedTextDocumentIdentifier::new(uri.clone(), version),
-        content_changes: vec![TextDocumentContentChangeEvent {
-            range: None,
-            range_length: None,
-            text,
-        }],
+        content_changes: vec![changed],
     });
 }
 

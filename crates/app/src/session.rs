@@ -38,6 +38,22 @@ impl Default for Habits {
     }
 }
 
+/// What can be open at the side of the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    #[default]
+    Files,
+    Search,
+    Git,
+    GitHub,
+    Outline,
+    Todo,
+    History,
+    Debug,
+    Tests,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Session {
@@ -77,6 +93,8 @@ pub struct Session {
     pub copies_folder: Option<PathBuf>,
     /// What people chose for their last new project.
     pub new_project: Habits,
+    pub side: Side,
+    pub is_side_closed: bool,
     pub sidebar_width: Option<f32>,
     pub panel_height: Option<f32>,
     /// The width and the height of the window of the terminals.
@@ -150,6 +168,10 @@ mod tests {
         assert_eq!(session.recent_files.len(), RECENT);
         assert_eq!(session.recent_files[0], Path::new("/été/15.c"));
         assert_eq!(session.folder.as_deref(), Some(Path::new("/été")));
+        // A file of an older version doesn't know everything.
+        fs::write(&path, r#"{"folder": "/été"}"#).unwrap();
+        let session = Session::load(&path);
+        assert!(session.folder.is_some() && session.side == Side::Files && !session.is_side_closed);
         fs::write(&path, "{").unwrap();
         assert_eq!(Session::load(&path), Session::default());
     }

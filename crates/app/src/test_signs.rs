@@ -4,6 +4,7 @@
 use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Duration;
 
 use clover_tests::find::{in_file, together};
 use clover_tests::{Framework, Test};
@@ -27,6 +28,7 @@ pub struct TestSigns {
     tests: Vec<Test>,
     /// The line of the sign under the pointer.
     pointed: Option<u32>,
+    reading: Option<Task<()>>,
     _events: Subscription,
 }
 
@@ -52,7 +54,7 @@ pub fn follow(
     let signs = cx.new(|cx| {
         let events = cx.subscribe(editor, |this: &mut TestSigns, _, event, cx| {
             if matches!(event, InputEvent::Change) {
-                this.read(cx);
+                this.on_change(cx);
             }
         });
         let mut signs = TestSigns {
@@ -62,6 +64,7 @@ pub fn follow(
             bookmarks: bookmarks.clone(),
             tests: Vec::new(),
             pointed: None,
+            reading: None,
             _events: events,
         };
         signs.read(cx);
@@ -84,7 +87,32 @@ fn tests_in(path: &Path, text: &str) -> Vec<Test> {
     found.map(|found| found.tests).unwrap_or_default()
 }
 
+/// Looking through a longer text for every letter would make typing slow.
+const LONG: usize = 256 * 1024;
+
+/// How long nobody types before a long text is read.
+const PAUSE: Duration = Duration::from_millis(200);
+
 impl TestSigns {
+    fn on_change(&mut self, cx: &mut Context<Self>) {
+        let Some((editor, path)) = self.editor.upgrade().zip(self.place.path(cx)) else {
+            return;
+        };
+        if editor.read(cx).text().len() < LONG {
+            return self.read(cx);
+        }
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PAUSE).await;
+            let text = editor.read_with(cx, |editor, _| editor.text().clone());
+            let read = async move { tests_in(&path, &text.to_string()) };
+            let tests = cx.background_executor().spawn(read).await;
+            let _ = this.update(cx, |this, cx| {
+                this.tests = tests;
+                cx.notify();
+            });
+        }));
+    }
+
     fn read(&mut self, cx: &mut Context<Self>) {
         let Some((editor, path)) = self.editor.upgrade().zip(self.place.path(cx)) else {
             return;

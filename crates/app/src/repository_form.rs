@@ -135,7 +135,7 @@ pub fn buttons(
         )
 }
 
-pub fn part(words: &'static str, field: impl IntoElement, cx: &App) -> Div {
+pub fn part(words: impl Into<SharedString>, field: impl IntoElement, cx: &App) -> Div {
     column()
         .gap(u(5.))
         .child(text(words, 12.5, look(cx).soft))

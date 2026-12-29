@@ -186,7 +186,7 @@ impl Workbench {
         );
         let target = chosen.is_new.then(|| language::of_source(to)).flatten();
         let target = target.and_then(|language| {
-            let mut targets = targets(&self.files);
+            let mut targets = targets(self.folder.as_deref()?, &self.files);
             let index = likely(&targets, to.parent()?, language)?;
             Some(targets.swap_remove(index))
         });

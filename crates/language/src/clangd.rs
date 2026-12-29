@@ -100,7 +100,11 @@ pub fn start(
     // More would make a laptop hot while a large project is read the first time.
     let threads = std::thread::available_parallelism().map_or(2, usize::from);
     command.arg(format!("-j={}", (threads / 2).clamp(1, 8)));
-    Server::start(command, hello(folder), on_event)
+    let mut hello = serde_json::to_value(hello(folder))?;
+    // Then it also tells which lines an `#if` leaves out.
+    hello["capabilities"]["textDocument"]["inactiveRegionsCapabilities"] =
+        serde_json::json!({ "inactiveRegions": true });
+    Server::start(command, hello, on_event)
 }
 
 fn joined(option: &str, path: &Path) -> std::ffi::OsString {

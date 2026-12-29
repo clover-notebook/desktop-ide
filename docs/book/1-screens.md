@@ -55,7 +55,7 @@ Pick what you want to make, give it a name and run it. The app gets the librarie
 
 ## New class or header
 
-A class, a header or a header with its source file, in the folders and with the endings that the project uses. In a CMake project it also goes into the program that you pick.
+A class, a header or a header with its source file, in the folders and with the endings that the project uses. In a CMake, Make or Meson project it also goes into the program that you pick.
 
 ![New class window](../pictures/new-class.webp)
 
@@ -73,7 +73,7 @@ A program can also stop when a function is called, wherever that happens, and wh
 
 ![The memory of a variable that just changed](../pictures/memory.webp)
 
-**Memory as a drawing** shows functions with their variables, and arrows from each pointer to what it leads to. Freed memory is red, and a yellow frame means that nothing leads to a piece of memory any more, so nobody can free it. **Record a run step by step** goes through the whole program by itself. Then the timeline goes back and forth or plays, and the line of each step is marked in the code. It also works in notebooks, and each stop while debugging becomes a step too.
+**Memory as a drawing** shows functions with their variables, and arrows from each pointer to what it leads to. Freed memory is red, and a yellow frame means that nothing leads to a piece of memory any more, so nobody can free it. **Record a run step by step** goes through the whole program by itself. Then the timeline goes back and forth or plays, and the line of each step is marked in the code. Each step can be saved as a picture. It also works in notebooks, and each stop while debugging becomes a step too.
 
 ![A list in the memory, with a timeline above it](../pictures/drawing.webp)
 
@@ -503,6 +503,10 @@ Commits opens from the Git panel. Lines show where branches begin and meet. A ri
 After the line of the cursor, grey words say who wrote it, when and in which commit. A click opens that commit. "Who wrote each line" shows it for the whole file in a column beside the code.
 
 ![Who wrote each line](../pictures/authors.webp)
+
+While you read code, macros, fields and parameters have colors of their own. Every use of the name at the cursor is marked, and the places that change it a bit stronger. Before a number or a text in a call stands the name of its parameter, in grey. What an `#if` leaves out is paler. Each of these can be turned off.
+
+![Code with its names explained](../pictures/meaning.webp)
 
 ## Settings
 

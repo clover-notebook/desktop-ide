@@ -9,7 +9,7 @@ use super::{Block, Leads, Moment, Thing};
 /// The width of a letter in values, whose size is [`SIZE`].
 const LETTER: f32 = 7.5;
 pub const SIZE: f32 = 12.5;
-const SMALL_LETTER: f32 = 6.4;
+pub const SMALL_LETTER: f32 = 6.4;
 pub const SMALL: f32 = 10.5;
 /// The height of a value.
 const CELL: f32 = 24.;
@@ -594,6 +594,42 @@ mod tests {
             }],
             ..Moment::default()
         }
+    }
+
+    #[test]
+    fn becomes_a_picture_that_shows_everything() {
+        let mut moment = list("7");
+        let mut text = thing("text", "char *", 300, "\"a<b>&c\u{1}\"");
+        text.leads = None;
+        moment.areas[0].things.push(text);
+        let drawing = arrange(&moment, None);
+        let color = |name: &str| name.to_owned();
+        let colors = super::super::svg::Colors {
+            background: color("white"),
+            card: color("snow"),
+            field: color("ivory"),
+            line: color("gray"),
+            text: color("black"),
+            soft: color("dimgray"),
+            muted: color("silver"),
+            accent: color("green"),
+            pointer: color("blue"),
+            value: color("brown"),
+            string: color("teal"),
+            warning: color("orange"),
+            bad: color("red"),
+        };
+        let svg = super::super::svg::svg(&drawing, "list.c:3", "Step 1", &colors);
+        assert!(svg.contains(">list.c:3<") && svg.contains(">Step 1<"));
+        assert!(svg.contains("a&lt;b&gt;&amp;c") && !svg.contains('\u{1}'));
+        assert_eq!(svg.matches("<circle").count(), 2);
+        assert_eq!(svg.matches("<path d=\"M").count(), 2 * drawing.arrows.len());
+        assert!(
+            drawing
+                .cards
+                .iter()
+                .all(|card| svg.contains(&format!(">{}<", card.title)))
+        );
     }
 
     #[test]

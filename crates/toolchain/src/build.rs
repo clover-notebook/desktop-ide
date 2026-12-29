@@ -16,6 +16,7 @@ use std::time::SystemTime;
 use crate::compiler::{Compiler, Family};
 use crate::diagnostics::{self, Diagnostic, Severity};
 use crate::language::{self, Language};
+use crate::missing;
 use crate::objects::{self, Symbols};
 use crate::options::Options;
 use crate::outline::outer_words;
@@ -582,16 +583,12 @@ fn link(request: &Request, objects: Vec<Object>, broken: Vec<Diagnostic>) -> io:
         });
     }
     let mut problems = broken;
-    let undefined = diagnostics::undefined_names(&finished.errors);
-    for name in &undefined {
-        // The file that should have it didn't compile, which says more.
-        if problems.is_empty()
-            || !problems
-                .iter()
-                .any(|problem| problem.severity == Severity::Error)
-        {
-            problems.extend(uses_of(&objects, name));
-        }
+    // If the file that should have a name didn't compile, that says more.
+    let is_error = |problem: &Diagnostic| problem.severity == Severity::Error;
+    if !problems.iter().any(is_error) {
+        let sources = objects.iter().map(|object| object.source.as_path());
+        let sources: Vec<_> = sources.collect();
+        problems.extend(missing::explain(&finished.errors, request.folder, &sources));
     }
     if problems.is_empty() {
         problems.push(Diagnostic::about_program(link_problem(&finished.errors)));
@@ -631,34 +628,6 @@ fn weak_definitions(objects: &[Object]) -> Vec<String> {
         }
     }
     options
-}
-
-/// Points at the first use of a name that nothing defines, since the linker only
-/// knows the compiled file.
-fn uses_of(objects: &[Object], name: &str) -> Option<Diagnostic> {
-    let bare = name.split('(').next().unwrap_or(name);
-    let word = bare.rsplit("::").next().unwrap_or(bare);
-    let mut problem = Diagnostic::about_program(diagnostics::undefined(name));
-    let is_part = |char: char| char.is_alphanumeric() || char == '_';
-    for object in objects {
-        let text =
-            String::from_utf8_lossy(&fs::read(&object.source).unwrap_or_default()).into_owned();
-        for (line, content) in text.lines().enumerate() {
-            let found = content.match_indices(word).find(|(at, _)| {
-                !content[..*at].ends_with(is_part)
-                    && !content[at + word.len()..].starts_with(is_part)
-            });
-            if let Some((column, _)) = found {
-                let line = line as u32 + 1;
-                problem.file = object.source.clone();
-                problem.line = line;
-                problem.column = column as u32 + 1;
-                problem.end = Some((line, (column + word.len()) as u32 + 1));
-                return Some(problem);
-            }
-        }
-    }
-    Some(problem)
 }
 
 fn link_problem(errors: &str) -> String {

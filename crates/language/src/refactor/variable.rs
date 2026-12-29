@@ -1,9 +1,13 @@
 //! A name for a value.
 
+use std::ops::Range;
+
 use super::extract::{is_changed, type_there, value};
 use super::tree::Tree;
-use super::{Edit, Place, Refusal, because, indent_at, line_start, types};
-use clover_words::t;
+use super::{
+    Edit, Place, Refusal, because, code_of, indent_at, is_brace_below, line_end, line_start, types,
+};
+use clover_words::{msg, t};
 
 pub fn extract(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Refusal> {
     let text = place.text;
@@ -19,6 +23,8 @@ pub fn extract(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Refu
     }
     let mut below = part;
     let mut line = None;
+    // The loop or choice whose only line this is.
+    let mut lacks_braces = None;
     for above in tree.around(part).skip(1) {
         match tree.kind(above) {
             "Compound" => {
@@ -26,19 +32,17 @@ pub fn extract(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Refu
                 break;
             }
             "For" | "While" | "Do" | "CXXForRange" => {
-                return match is_condition(tree, above, below) {
-                    true => because(t(
+                if is_condition(tree, above, below) {
+                    return because(t(
                         "The loop needs this value again each time, so one variable above it isn't the same.",
-                    )),
-                    false => because(t(
-                        "Put braces around the line first, so that there is room for a variable.",
-                    )),
-                };
+                    ));
+                }
+                (line, lacks_braces) = (Some(below), Some(above));
+                break;
             }
             "If" | "Switch" if !is_condition(tree, above, below) => {
-                return because(t(
-                    "Put braces around the line first, so that there is room for a variable.",
-                ));
+                (line, lacks_braces) = (Some(below), Some(above));
+                break;
             }
             "Case" | "Default" | "Label" => {
                 return because(t(
@@ -74,15 +78,87 @@ pub fn extract(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Refu
         true => format!("\n{}", indent_at(text, at)),
         false => " ".to_owned(),
     };
+    let mut edits = match lacks_braces {
+        Some(above) => braces(text, tree, above, &range_of_line)?,
+        None => Vec::new(),
+    };
     let is_whole_line = line == Some(part);
     if is_whole_line {
         let end = text[range.end..].starts_with(';').then_some(range.end + 1);
-        return Ok(vec![(at..end.unwrap_or(range.end), declared)]);
+        edits.push((at..end.unwrap_or(range.end), declared));
+    } else {
+        edits.push((at..at, format!("{declared}{gap}")));
+        edits.push((range, name.to_owned()));
     }
-    Ok(vec![
-        (at..at, format!("{declared}{gap}")),
-        (range, name.to_owned()),
-    ])
+    edits.sort_by_key(|(range, _)| range.start);
+    Ok(edits)
+}
+
+/// Braces around the only line of a loop or a choice, in the style of the function.
+fn braces(
+    text: &str,
+    tree: &Tree,
+    above: usize,
+    line: &Range<usize>,
+) -> Result<Vec<Edit>, Refusal> {
+    let unclear = msg("Put braces around the line first, so that there is room for a variable.");
+    let Some(start) = tree.range(above).map(|range| range.start) else {
+        return because(t(unclear));
+    };
+    // clangd leaves the semicolon out of most lines.
+    let rest = &text[line.end..];
+    let spaces = rest.len() - rest.trim_start().len();
+    let end = match rest[spaces..].starts_with(';') {
+        true if !text[..line.end].ends_with(';') => line.end + spaces + 1,
+        _ => line.end,
+    };
+    if !text[..end].ends_with([';', '}']) {
+        return because(t(unclear));
+    }
+    let first = line_start(text, line.start);
+    if first == 0 || !text[first..line.start].trim().is_empty() {
+        return Ok(vec![
+            (line.start..line.start, "{ ".to_owned()),
+            (end..end, " }".to_owned()),
+        ]);
+    }
+
+    let outer = indent_at(text, start);
+    let is_below = is_brace_below(text, tree);
+    let head = &text[line_start(text, first - 1)..first - 1];
+    let is_plain = code_of(head) == head.trim() && !head.trim().is_empty();
+    let is_beside = !is_below && is_plain && !head.trim_start().starts_with('#');
+    let open = match is_beside {
+        true => (
+            first - 1 - (head.len() - head.trim_end().len())..first - 1,
+            " {".to_owned(),
+        ),
+        false => (first..first, format!("{outer}{{\n")),
+    };
+
+    // A comment after the line stays with it.
+    let next = line_end(text, end);
+    let comment = text[end..next].trim();
+    let is_last = comment.is_empty()
+        || comment.starts_with("//")
+        || comment.starts_with("/*") && comment.find("*/") == Some(comment.len() - 2);
+    let close = if !is_last {
+        (end..end, format!("\n{outer}}}"))
+    } else if !text[..next].ends_with('\n') {
+        (next..next, format!("\n{outer}}}"))
+    } else {
+        let word = match tree.kind(above) {
+            "If" => "else",
+            "Do" => "while",
+            _ => "",
+        };
+        let follows = text[next..].trim_start_matches([' ', '\t']);
+        match is_beside && !word.is_empty() && follows.starts_with(word) {
+            true => (next..text.len() - follows.len(), format!("{outer}}} ")),
+            false => (next..next, format!("{outer}}}\n")),
+        }
+    };
+    Ok(vec![open, close])
 }
 
 /// Whether it is what a loop or a choice asks, and not what happens then.

@@ -21,7 +21,7 @@ The base has to be excellent, because everything stands on it.
 | Tabs, side-by-side editors, breadcrumbs, minimap (notebooks too), focus view, zoom, back and forward, from source to header | W V C | done    |
 | Files panel: folders, drag and drop, changes made outside the app                                                           | W V   | done    |
 | Moving or renaming a file also changes the `#include` lines, the project file, CMake files and Makefiles that name it       | W C   | done    |
-| The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                                | W C N | in part |
+| The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                                | W C N | done    |
 | Any other Clang or GCC of the computer, also several versions side by side                                                  | V C   | done    |
 | Run, stop, build, arguments, working folder, environment variables. It finds the source files a program needs               | W C   | done    |
 | **Run with checks**: stops at a mistake with memory or arithmetic and names the line                                        | W C   | done    |
@@ -31,6 +31,10 @@ The base has to be excellent, because everything stands on it.
 | The terminal in its own window                                                                                              | V C   | done    |
 | Errors in the code after a build, with a plain explanation of who blocked a program                                         | W N   | done    |
 | Mistakes shown while you type, what a name means under the pointer, corrections with one click                              | W V C | done    |
+| Code that an `#if` leaves out is paler, with the options of now                                                             | V C   | done    |
+| Macros, fields, parameters and types have colors by their meaning, also in notebooks                                        | V C   | done    |
+| Every use of the name at the cursor is marked, those that change it more strongly                                           | V C   | done    |
+| Names of parameters before values in calls: never, before numbers and texts, or always                                      | V C   | done    |
 | The safe box: run a program when Windows refuses it                                                                         | N     | done    |
 | Completion, go to definition, find references, rename across files                                                          | W V C | done    |
 | Parameter hints, formatting of a file, of some lines or when you save, in the style of the project                          | W V C | done    |
@@ -44,7 +48,7 @@ The base has to be excellent, because everything stands on it.
 | First-use setup, guided tour                                                                                                | W     | done    |
 | Warning before building or running a stranger's code                                                                        | W V   | done    |
 | New project: program, game, app with buttons, library, notebook. With tests, Git and CMake if you like                      | C N   | done    |
-| New class, or header with its source file, written like the rest of the project and added to its CMake file                  | C     | done    |
+| New class, or header with its source file, written like the rest of the project and added to its CMake file, Makefile or `meson.build`             | C     | done    |
 | CMake projects: their programs, presets, Debug and Release, mistakes, and the options of each file in the editor            | V C   | done    |
 | CMake and Ninja with one button, for computers that don't have them                                                         | N     | done    |
 | Suggestions, explanations and jumps in CMake files                                                                          | V C   | done    |

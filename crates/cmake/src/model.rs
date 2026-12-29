@@ -66,6 +66,13 @@ impl Configuration {
         self.targets.iter().find(|target| target.name == name)
     }
 
+    /// The files of the project's own targets that are asked for.
+    pub fn sources(&self, is_asked: impl Fn(&Target) -> bool) -> Vec<PathBuf> {
+        let targets = self.targets.iter();
+        let asked = targets.filter(|target| target.is_own && is_asked(target));
+        asked.flat_map(|target| target.sources.clone()).collect()
+    }
+
     /// The programs that someone could want to run.
     pub fn programs(&self) -> impl Iterator<Item = &Target> {
         let targets = self.targets.iter();

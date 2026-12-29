@@ -98,6 +98,13 @@ impl Reading {
         self.to.get(cell)?.get(line as usize).copied()
     }
 
+    /// The lines of a cell with code, as they were read.
+    pub fn lines(&self, cell: usize) -> Option<impl Iterator<Item = &str>> {
+        let lines = self.to.get(cell).filter(|lines| !lines.is_empty())?;
+        let all: Vec<_> = self.text.lines().collect();
+        Some(lines.iter().map(move |line| all[*line as usize]))
+    }
+
     /// The cell that a line of the text is from, and its line there.
     pub fn cell(&self, line: u32) -> Option<(usize, u32)> {
         *self.from.get(line as usize)?

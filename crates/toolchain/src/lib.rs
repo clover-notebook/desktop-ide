@@ -9,6 +9,7 @@ pub mod diagnostics;
 pub mod headers;
 pub mod language;
 pub mod macros;
+pub mod missing;
 mod objects;
 pub mod options;
 mod outline;

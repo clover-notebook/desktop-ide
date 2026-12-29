@@ -101,7 +101,7 @@ use crate::history_panel::HistoryPanel;
 use crate::libraries::{Libraries, Moved, OwnChanged};
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
-use crate::look::{c, look, zoom};
+use crate::look::{Look, c, look, zoom};
 use crate::merge_page::MergePage;
 use crate::notebook::{cell_of, file_of};
 use crate::outline::Outline as OutlinePanel;
@@ -111,7 +111,7 @@ use crate::places;
 use crate::preferences::{Do, Preferences};
 use crate::profiler::Measured;
 use crate::search_panel::{SearchEvent, SearchPanel};
-use crate::session::Session;
+use crate::session::{Session, Side};
 use crate::settings_view::SettingsView;
 use crate::sides::{Sides, is_right_to_left};
 use crate::start_page::{StartEvent, StartPage};
@@ -139,7 +139,7 @@ pub struct OpenPath(pub PathBuf);
 /// Changes by other programs are collected for this long.
 const SETTLE: Duration = Duration::from_millis(250);
 /// More files than this are not a project but a whole disk.
-const MOST_FILES: usize = 50_000;
+pub const MOST_FILES: usize = 200_000;
 
 #[derive(Clone)]
 pub enum Tab {
@@ -180,19 +180,6 @@ pub struct Pane {
     tabs: Vec<Tab>,
     active: usize,
     scroll: ScrollHandle,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Side {
-    Files,
-    Search,
-    Git,
-    GitHub,
-    Outline,
-    Todo,
-    History,
-    Debug,
-    Tests,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -419,7 +406,11 @@ impl Workbench {
                     .update(cx, |builder, cx| builder.read_again(cx));
             }),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
+            cx.observe_global_in::<Look>(window, |this, _, cx| {
+                this.code.update(cx, |code, cx| code.show_again(cx));
+            }),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
+                this.code.update(cx, |code, cx| code.show_again(cx));
                 for document in this.documents() {
                     document.update(cx, |document, cx| document.apply_settings(window, cx));
                     let path = document.read(cx).path.clone();
@@ -570,6 +561,11 @@ impl Workbench {
             active,
         };
         self.session.tabs.insert(key, open);
+        // The tour opens and closes it by itself.
+        if self.guided.is_none() {
+            self.session.is_side_closed = self.side.is_none();
+            self.session.side = self.side.unwrap_or(self.session.side);
+        }
         if let Err(error) = self.session.save(&Self::session_path()) {
             eprintln!("The open files can't be remembered: {error}");
         }

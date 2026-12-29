@@ -49,7 +49,7 @@ fn header_of(source: &Path, files: &[PathBuf]) -> Option<PathBuf> {
     beside.or_else(|| headers.next()).cloned()
 }
 
-/// The part of a program that these commands of CMake bring with its `main`.
+/// The part of a program that these libraries bring with its `main`.
 fn brings_main(target: &Target) -> bool {
     let brings = [
         "gtest_main",
@@ -212,7 +212,7 @@ fn around(
         })
         .unwrap_or_else(|| usual_language(files));
     let holds_tests = |target: &Target| target.files.iter().any(|file| is_test(file));
-    let targets = targets(files).into_iter().filter(holds_tests);
+    let targets = targets(&root, files).into_iter().filter(holds_tests);
     let check = files.iter().find(|path| {
         path.file_name().is_some_and(|name| name == "check.h")
             && read(path).is_some_and(|text| text.contains("end_of_checks"))

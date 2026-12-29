@@ -11,6 +11,7 @@ use std::thread;
 
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::{self, Diagnostic, Severity};
+use clover_toolchain::missing;
 use clover_toolchain::process;
 use clover_words::t;
 
@@ -170,7 +171,7 @@ impl Setup {
             if let Some(words) = missing.filter(|_| has_checks) {
                 said = vec![Diagnostic::about_program(words)];
             }
-            return Ok(failed(said, finished));
+            return Ok(failed(said, finished, &self.place, Vec::new));
         }
         Ok(Outcome::Done {
             result: self.model()?,
@@ -215,7 +216,14 @@ impl Setup {
         said.extend(diagnostics::read(&finished.output, &self.place));
         let said = diagnostics::unique(said);
         if !finished.is_good {
-            return Ok(failed(said, finished));
+            let sources = || {
+                let model = self.model().unwrap_or_default();
+                let configuration = model.configuration(configuration);
+                configuration.map_or(Vec::new(), |it| {
+                    it.sources(|it| target.is_none_or(|name| it.name == name))
+                })
+            };
+            return Ok(failed(said, finished, &self.place, sources));
         }
         Ok(Outcome::Done {
             result: (),
@@ -232,23 +240,27 @@ impl Setup {
     }
 }
 
-/// The answer for a build that ended badly. It always has a reason.
-pub fn failed<T>(mut problems: Vec<Diagnostic>, finished: Finished) -> Outcome<T> {
+/// The answer for a build that ended badly in this folder. `sources` finds the
+/// files that belong to it. It always has a reason.
+pub fn failed<T>(
+    mut problems: Vec<Diagnostic>,
+    finished: Finished,
+    folder: &Path,
+    sources: impl FnOnce() -> Vec<PathBuf>,
+) -> Outcome<T> {
     let has_error = problems
         .iter()
         .any(|problem| problem.severity == Severity::Error);
     if !has_error {
-        let names = diagnostics::undefined_names(&finished.output);
-        let mut reasons: Vec<String> = names
-            .iter()
-            .map(|name| diagnostics::undefined(name))
-            .collect();
+        let sources = sources();
+        let sources: Vec<_> = sources.iter().map(PathBuf::as_path).collect();
+        let mut reasons = missing::explain(&finished.output, folder, &sources);
         if reasons.is_empty() {
             let reason = diagnostics::link_problem(&finished.output);
-            reasons
-                .push(reason.unwrap_or(t("The build stopped. Its messages say why.").to_owned()));
+            let reason = reason.unwrap_or(t("The build stopped. Its messages say why.").to_owned());
+            reasons.push(Diagnostic::about_program(reason));
         }
-        problems.splice(0..0, reasons.into_iter().map(Diagnostic::about_program));
+        problems.splice(0..0, reasons);
     }
     Outcome::Failed {
         problems,

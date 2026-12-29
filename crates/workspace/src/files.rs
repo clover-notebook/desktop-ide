@@ -2,6 +2,7 @@
 
 use clover_words::t;
 use std::cmp::Ordering;
+use std::collections::VecDeque;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -44,8 +45,13 @@ pub fn list(folder: &Path) -> io::Result<Vec<Entry>> {
             continue;
         }
         let path = entry.path();
+        // Asking for each path once more takes long in a folder with many files.
+        let is_folder = match entry.file_type() {
+            Ok(kind) if !kind.is_symlink() => kind.is_dir(),
+            _ => path.is_dir(),
+        };
         entries.push(Entry {
-            is_folder: path.is_dir(),
+            is_folder,
             path,
             name,
         });
@@ -92,20 +98,21 @@ fn take_number<'a>(text: &mut &'a str) -> &'a str {
 }
 
 /// Every file below a folder, without generated and hidden ones. It stops at
-/// `limit`, so that opening a whole disk by mistake stays harmless.
+/// `limit`, so that opening a whole disk by mistake stays harmless. Those near the
+/// top come first then, since a project has its own there.
 pub fn all(root: &Path, limit: usize) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let mut folders = vec![root.to_owned()];
-    while let Some(folder) = folders.pop() {
+    let mut folders = VecDeque::from([root.to_owned()]);
+    'folders: while let Some(folder) = folders.pop_front() {
         for entry in list(&folder).unwrap_or_default() {
             if found.len() >= limit {
-                return found;
+                break 'folders;
             }
             if !entry.is_folder {
                 found.push(entry.path);
             // Following a link to a folder could go around in circles.
             } else if !is_generated(&entry.name) && !entry.path.is_symlink() {
-                folders.push(entry.path);
+                folders.push_back(entry.path);
             }
         }
     }
@@ -248,6 +255,16 @@ mod tests {
             [folder.path().join("src").join("a.c")]
         );
         assert_eq!(all(folder.path(), 0), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn starts_near_the_top_of_a_large_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        for name in ["a/deep/1.c", "a/2.c", "z/3.c", "z/deep/4.c", "5.c"] {
+            create_file(&folder.path().join(name), "").unwrap();
+        }
+        let near = ["5.c", "a/2.c", "z/3.c"].map(|name| folder.path().join(name));
+        assert_eq!(all(folder.path(), 3), near);
     }
 
     #[test]

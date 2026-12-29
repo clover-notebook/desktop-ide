@@ -13,6 +13,7 @@ mod beside;
 mod blocks;
 mod bookmarks;
 mod breakpoint_form;
+mod build_tool;
 mod builder;
 mod bytes_page;
 mod change_marks;

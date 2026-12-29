@@ -74,6 +74,14 @@ pub struct Editor {
     pub completion: bool,
     pub hover_info: bool,
     pub live_problems: bool,
+    /// Every use of the name at the cursor is marked.
+    pub mark_uses: bool,
+    /// Which values in a call have the name of their parameter before them.
+    pub argument_names: ArgumentNames,
+    /// Macros, fields and parameters have colors of their own.
+    pub color_by_meaning: bool,
+    /// Code that an `#if` leaves out is paler.
+    pub fade_left_out: bool,
     /// What Clang-Tidy says about code without mistakes.
     pub advice: bool,
     pub parameter_hints: bool,
@@ -100,6 +108,16 @@ pub struct Spelling {
     pub languages: Vec<String>,
     /// The person's own words.
     pub words: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ArgumentNames {
+    Never,
+    /// Before numbers, texts and other values that don't say what they are for.
+    #[default]
+    PlainValues,
+    Always,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -244,6 +262,10 @@ impl Default for Editor {
             completion: true,
             hover_info: true,
             live_problems: true,
+            mark_uses: true,
+            argument_names: ArgumentNames::default(),
+            color_by_meaning: true,
+            fade_left_out: true,
             advice: true,
             parameter_hints: true,
             format_on_save: false,
