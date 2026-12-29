@@ -19,6 +19,9 @@ ok() { # words, command
 report() {
   local data="$HOME/Library/Application Support/Clover Notebook"
   picture failed
+  echo "== What asked for Apple's tools"
+  sort "$starts" | uniq -c | head -20
+  log show --last 3m --style compact 2> /dev/null | grep -i "xcselect\|xcrun\|command line developer" | cut -c 1-300 | head -20
   echo "== What runs"
   ps -axo pid,ppid,etime,stat,command | grep -i "[c]lover\|[C]oreServicesUIAgent\|[S]ecurityAgent" | cut -c 1-250
   echo "== Its files"
@@ -39,6 +42,10 @@ report() {
   (cd "$project" && "$tools/clang" -c square.c -o square.o && "$tools/clang++" -std=c++20 main.cpp square.o -o by-hand && ./by-hand) 2>&1 | tail -20
   pkill -x clover-notebook
 }
+# On a Mac without Apple's tools, many programs in /usr/bin only open a window that offers
+# to install them. People must never see it.
+asks_for_tools() { sleep 1; pgrep -f "Install Command Line Developer Tools" > /dev/null; }
+quiet() { ok "nothing asked for Apple's tools $1" eval '! asks_for_tools'; }
 wait_until() { # seconds, command
   for _ in $(seq $(($1 * 2))); do
     if "${@:2}"; then return 0; fi
@@ -49,6 +56,14 @@ wait_until() { # seconds, command
 picture() { screencapture -x "$pictures/$1.png" || true; }
 press() { osascript -e "tell application \"System Events\" to $1"; }
 
+# Who started one of these programs, which end at once.
+starts=$(mktemp)
+while sleep 0.02; do
+  ps -axo pid,ppid,command | grep "[/ ]xcrun\|[/ ]xcode-select\|Install Comman[d]" | grep -v grep >> "$starts" || true
+done &
+watcher=$!
+trap 'kill "$watcher"' EXIT
+quiet "before the installation"
 disk=$(mktemp -d)
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$disk" "$image"
 ok "the image has a link to Applications" test -L "$disk/Applications"
@@ -62,6 +77,7 @@ ok "it is for both kinds of processors" archs
 for tool in clang clangd lldb-dap; do ok "it has $tool" "$tools/$tool" --version; done
 
 for tool in cmake ninja; do ok "it has $tool" "$app"/Contents/Resources/build-tools/"$tool"-*/bin/"$tool" --version; done
+quiet "when its tools start"
 
 # A project with C++ and C, in a folder with a space and an accent.
 project="$(mktemp -d)/Clover été"
@@ -78,6 +94,7 @@ ok "the app starts" wait_until 30 running
 helped() { pgrep -x clangd > /dev/null; }
 ok "it finds its compiler" wait_until 120 helped
 sleep 5
+quiet "when the app starts"
 picture 1-open
 press 'key code 96 using control down' # Ctrl F5
 sleep 3
@@ -91,8 +108,7 @@ picture 3-ran
 ok "the program was built and ran" test "$ran" = 0
 ok "the result is right" test "$(cat "$(find "$project" -name result.txt)")" = 55
 ok "the app is still open" running
-asks_for_tools() { pgrep -f "Install Command Line Developer Tools" > /dev/null; }
-ok "nothing asked to install Apple's tools" eval '! asks_for_tools'
+quiet "when it builds a program"
 press 'keystroke "q" using command down'
 ok "the app closes" wait_until 20 closed
 

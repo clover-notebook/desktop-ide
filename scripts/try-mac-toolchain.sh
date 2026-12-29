@@ -12,8 +12,14 @@ cd "$folder" || exit 1
 failed=0
 # Ends what stands still, because GitHub loses all words of a job that takes too long.
 limit() { perl -e 'alarm shift; exec @ARGV or exit 1' "$@"; } # seconds, command
+# Whether something started one of the programs in /usr/bin that only ask to install tools.
+asked() {
+  sleep 1
+  pkill -f "Install Command Line Developer Tools"
+}
 try() { # words, command
   if "${@:2}" > said.txt 2>&1; then echo "ok: $1"; else echo "NOT ok: $1"; head -40 said.txt; failed=1; fi
+  if asked; then echo "NOT ok: macOS offered Apple's tools during this: $1"; failed=1; fi
 }
 says() { # words, command
   local output
