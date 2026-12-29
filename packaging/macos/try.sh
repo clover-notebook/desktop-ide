@@ -11,7 +11,31 @@ here=$(cd "$(dirname "$0")" && pwd)
 app="/Applications/Clover Notebook.app"
 
 ok() { # words, command
-  if "${@:2}"; then echo "ok: $1"; else echo "NOT ok: $1" >&2; exit 1; fi
+  if "${@:2}"; then echo "ok: $1"; else echo "NOT ok: $1" >&2; report || true; exit 1; fi
+}
+# Nobody can look at the screen of this Mac, so this says what the app was doing.
+report() {
+  local data="$HOME/Library/Application Support/Clover Notebook"
+  picture failed
+  echo "== What runs"
+  ps -axo pid,ppid,etime,stat,command | grep -i "[c]lover\|[C]oreServicesUIAgent\|[S]ecurityAgent" | cut -c 1-250
+  echo "== Its files"
+  find "${project:-/nothing}" "$data" "$HOME/Library/Caches/Clover Notebook" -type f 2> /dev/null | head -60
+  head -c 2000 "$data"/*.json 2> /dev/null
+  echo "== Where it stands"
+  sample clover-notebook 1 -file /dev/stdout 2> /dev/null | head -90
+  echo "== Crashes"
+  for crash in "$HOME"/Library/Logs/DiagnosticReports/clover*; do [ -f "$crash" ] && head -c 6000 "$crash"; done
+  echo "== Started from a terminal"
+  pkill -x clover-notebook
+  sleep 2
+  env -u CLOVER_TOOLCHAIN "$app/Contents/MacOS/clover-notebook" "${project:-}/main.cpp" > "$pictures/said.txt" 2>&1 &
+  sleep 15
+  head -50 "$pictures/said.txt"
+  ps -axo pid,ppid,etime,stat,command | grep -i "[c]lover" | cut -c 1-250
+  echo "== The program built by hand"
+  (cd "$project" && "$tools/clang" -c square.c -o square.o && "$tools/clang++" -std=c++20 main.cpp square.o -o by-hand && ./by-hand) 2>&1 | tail -20
+  pkill -x clover-notebook
 }
 wait_until() { # seconds, command
   for _ in $(seq $(($1 * 2))); do
@@ -60,15 +84,6 @@ ran=0
 wait_until 90 ran || ran=1
 sleep 3
 picture 3-ran
-report() {
-  echo "What the app did:"
-  ps -axo pid,etime,command | grep -i "[c]lover" | cut -c 1-250
-  find "$project" "$HOME/Library/Application Support/Clover Notebook" "$HOME/Library/Caches/Clover Notebook" -type f | head -60
-  cat "$HOME/Library/Application Support/Clover Notebook/"*.json | head -c 4000
-  (cd "$project" && "$tools/clang" -v -c square.c -o square.o && "$tools/clang++" -v -std=c++20 main.cpp square.o -o by-hand && ./by-hand && rm result.txt) 2>&1 | tail -30
-  sample clover-notebook 1 2> /dev/null | head -60
-}
-if [ "$ran" != 0 ]; then report || true; fi
 ok "the program was built and ran" test "$ran" = 0
 ok "the result is right" test "$(cat "$(find "$project" -name result.txt)")" = 55
 ok "the app is still open" running
