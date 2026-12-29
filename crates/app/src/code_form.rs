@@ -116,6 +116,25 @@ pub fn likely(targets: &[Target], folder: &Path, language: Language) -> Option<u
     }
 }
 
+/// One of several choices beside each other.
+pub fn option(words: impl Into<SharedString>, is_on: bool, cx: &App) -> Stateful<Div> {
+    let look = look(cx);
+    let words = words.into();
+    row()
+        .id(words.clone())
+        .role(Role::RadioButton)
+        .aria_label(words.clone())
+        .aria_selected(is_on)
+        .justify_center()
+        .h(u(32.))
+        .px(u(13.))
+        .rounded(u(7.))
+        .border_1()
+        .border_color(c(if is_on { look.accent } else { look.line }))
+        .when(is_on, |option| option.bg(c(look.accent).opacity(0.1)))
+        .child(text(words, 13., if is_on { look.fg } else { look.soft }))
+}
+
 impl CodeForm {
     fn wish(&self, cx: &App) -> Wish {
         let around = &self.around;
@@ -179,50 +198,34 @@ impl CodeForm {
         })
     }
 
-    fn option(&self, words: impl Into<SharedString>, is_on: bool, cx: &App) -> Stateful<Div> {
-        let look = look(cx);
-        let words = words.into();
-        row()
-            .id(words.clone())
-            .role(Role::RadioButton)
-            .aria_label(words.clone())
-            .aria_selected(is_on)
-            .justify_center()
-            .h(u(32.))
-            .px(u(13.))
-            .rounded(u(7.))
-            .border_1()
-            .border_color(c(if is_on { look.accent } else { look.line }))
-            .when(is_on, |option| option.bg(c(look.accent).opacity(0.1)))
-            .child(text(words, 13., if is_on { look.fg } else { look.soft }))
-    }
-
     fn kinds(&self, cx: &mut Context<Self>) -> Div {
         let options = Kind::ALL.map(|kind| {
-            self.option(words(kind), self.kind == kind, cx)
-                .on_click(cx.listener(move |this, _, _, cx| {
+            option(words(kind), self.kind == kind, cx).on_click(cx.listener(
+                move |this, _, _, cx| {
                     this.kind = kind;
                     this.problem = None;
                     if kind == Kind::Class {
                         this.language = Language::Cpp;
                     }
                     cx.notify();
-                }))
+                },
+            ))
         });
         row().flex_wrap().gap(u(6.)).children(options)
     }
 
     fn languages(&self, cx: &mut Context<Self>) -> Div {
         let options = [(Language::C, "C"), (Language::Cpp, "C++")].map(|(language, words)| {
-            self.option(words, self.language == language, cx)
-                .on_click(cx.listener(move |this, _, _, cx| {
+            option(words, self.language == language, cx).on_click(cx.listener(
+                move |this, _, _, cx| {
                     this.language = language;
                     this.problem = None;
                     if language == Language::C && this.kind == Kind::Class {
                         this.kind = Kind::Pair;
                     }
                     cx.notify();
-                }))
+                },
+            ))
         });
         row().gap(u(6.)).children(options)
     }
@@ -232,17 +235,16 @@ impl CodeForm {
         let names = self.around.targets.iter().map(|target| target.name.clone());
         let mut options = Vec::new();
         for (index, name) in names.enumerate() {
-            let option = self
-                .option(name, chosen == Some(index), cx)
-                .on_click(cx.listener(move |this, _, _, cx| {
+            let option = option(name, chosen == Some(index), cx).on_click(cx.listener(
+                move |this, _, _, cx| {
                     this.target = Some(Some(index));
                     cx.notify();
-                }));
+                },
+            ));
             options.push(option);
         }
-        let none = self
-            .option("Nothing yet", chosen.is_none(), cx)
-            .on_click(cx.listener(|this, _, _, cx| {
+        let none =
+            option("Nothing yet", chosen.is_none(), cx).on_click(cx.listener(|this, _, _, cx| {
                 this.target = Some(None);
                 cx.notify();
             }));

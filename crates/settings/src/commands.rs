@@ -72,6 +72,7 @@ commands! {
     SaveZip "file.save-zip" File "Save the project as a ZIP file…" ["", "", ""];
     ExportPage "file.export-page" File "Export as a web page…" ["", "", ""];
     Print "file.print" File "Print or save as PDF…" ["", "", ""];
+    PrintDesign "file.print-design" File "Print with a design…" ["", "", ""];
     NewFolder "file.new-folder" File "New folder" ["mod-shift-n", "", ""];
     OpenFile "file.open" File "Open file…" ["mod-o", "mod-o", "mod-o"];
     OpenFolder "file.open-folder" File "Open folder…" ["mod-shift-o", "", "mod-shift-o"];
@@ -105,6 +106,7 @@ commands! {
     Format "edit.format" Edit "Format code" ["alt-shift-f", "alt-shift-f", "mod-alt-l"];
     Complete "edit.complete" Edit "Complete name" ["ctrl-space", "ctrl-space", "ctrl-space"];
     ShowParameters "edit.parameters" Edit "Show parameters" ["ctrl-shift-space", "ctrl-shift-space", "ctrl-shift-space"];
+    Explain "edit.explain" Edit "Explain the name at the cursor" ["f1", "ctrl-f1", "f1"];
     ShowFixes "edit.fixes" Edit "Show corrections" ["mod-.", "mod-.", "alt-enter"];
     Rename "edit.rename" Edit "Rename symbol" ["f2", "f2", "shift-f6"];
     ExtractFunction "edit.extract-function" Edit "Extract a function…" ["", "", "mod-alt-m"];
@@ -113,6 +115,8 @@ commands! {
     CreateFunction "edit.create-function" Edit "Create the missing function" ["", "", ""];
     ChangeParameters "edit.change-parameters" Edit "Change the parameters…" ["", "", "mod-f6"];
     MoveCode "edit.move-code" Edit "Move to another file…" ["", "", "f6"];
+    DocumentFunction "edit.document" Edit "Describe the function" ["", "", ""];
+    ToggleSpelling "edit.spelling" Edit "Check spelling" ["", "", ""];
     ToggleVim "edit.vim" Edit "Vim keys" ["", "", ""];
 
     Palette "view.palette" View "Search everything" ["mod-k mod-shift-p", "mod-shift-p f1", "mod-shift-a"];
@@ -155,6 +159,7 @@ commands! {
     CodeMap "go.map" Go "Code map" ["", "", ""];
     Blocks "go.blocks" Go "Code as blocks" ["", "", ""];
     TypeLayout "go.layout" Go "Type layout" ["", "", ""];
+    ExplainMacro "go.macro" Go "What a macro becomes" ["", "", ""];
     IncludeHierarchy "go.includes" Go "Include hierarchy" ["", "", ""];
     SwitchHeader "go.header" Go "Switch between source and header" ["f4", "alt-o", "f10"];
     Back "go.back" Go "Back" ["alt-left", "alt-left", "mod-alt-left"];
@@ -179,6 +184,8 @@ commands! {
     BuildAll "build.all" Build "Build the whole project" ["", "", ""];
     ReadCMake "build.cmake" Build "Read the project again" ["", "", ""];
     CheckProject "build.check-project" Build "Check the whole project" ["", "", ""];
+    LookDeeper "build.look-deeper" Build "Look for deeper mistakes" ["", "", ""];
+    NewTest "tests.new" Build "New test…" ["", "", ""];
     RunTests "tests.run-all" Build "Run all tests" ["", "", ""];
     RunTestsCovered "tests.run-covered" Build "Run all tests with coverage" ["", "", ""];
     RunFailedTests "tests.run-failed" Build "Run the failed tests again" ["", "", ""];
@@ -221,6 +228,7 @@ commands! {
     NewIssue "github.new-issue" Git "New issue…" ["", "", ""];
     CopyPage "github.copy-page" Git "Copy the address of these lines on GitHub" ["", "", ""];
     Publish "github.publish" Git "Put this project on GitHub…" ["", "", ""];
+    Sync "github.sync" Git "Sync with your other computers…" ["", "", ""];
     Commit "git.commit" Git "Commit" ["", "", "mod-k"];
     CommitAndPush "git.commit-and-push" Git "Commit and push" ["", "", "mod-alt-k"];
     Pull "git.pull" Git "Pull" ["", "", "mod-t"];
@@ -229,6 +237,7 @@ commands! {
     Commits "git.commits" Git "Commits" ["", "", "alt-9"];
     Branches "git.branches" Git "Branches" ["", "", "ctrl-shift-`"];
     NewBranch "git.new-branch" Git "New branch…" ["", "", ""];
+    NewBranchBeside "git.new-branch-beside" Git "New branch in a folder of its own…" ["", "", ""];
     CompareCommitted "git.compare" Git "Show what changed in this file" ["", "", ""];
     FileCommits "git.file-commits" Git "Commits of this file" ["", "", ""];
     LineAuthors "git.line-authors" Git "Who wrote each line" ["", "", ""];
@@ -238,6 +247,8 @@ commands! {
     ChooseChange "git.choose-change" Git "Put this change in the next commit" ["", "", ""];
     UndoChange "git.undo-change" Git "Undo this change" ["", "", ""];
     PutAside "git.put-aside" Git "Put all changes aside…" ["", "", ""];
+    AddSubmodule "git.add-submodule" Git "Add a repository inside this one…" ["", "", ""];
+    SolveConflicts "git.solve-conflicts" Git "Solve conflicts" ["", "", ""];
 
     RunCell "notebook.run" Notebook "Run cell" ["mod-enter", "mod-enter", "mod-enter"];
     RunCellAndNext "notebook.run-next" Notebook "Run cell and go to the next" ["shift-enter", "shift-enter", "shift-enter"];

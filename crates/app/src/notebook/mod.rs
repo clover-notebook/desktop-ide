@@ -28,10 +28,11 @@ use gpui_kit::{prelude::*, *};
 
 use crate::document;
 use crate::preferences::settings;
+use crate::spelling::{self, Words};
 use crate::todo_panel::color_tags;
-use chart_view::ChartView;
+pub use chart_view::ChartView;
 use finding::Finder;
-use media_view::{PictureView, SoundView};
+pub use media_view::{PictureView, SoundView};
 use running::Run;
 pub use running::{cell_name, cell_number, cell_of, messages, set_options};
 pub use texts::{change, file_of, place_name, text_name, with_cells};
@@ -301,6 +302,12 @@ impl NotebookView {
         parts
     }
 
+    /// Whether this is the editor of a cell with code.
+    pub fn is_in_code(&self, editor: &Entity<EditorState>) -> bool {
+        let mut cells = self.cells.iter();
+        cells.any(|cell| cell.kind != Kind::Markdown && cell.editor.as_ref() == Some(editor))
+    }
+
     pub fn is_cpp(&self) -> bool {
         self.is_cpp
     }
@@ -388,8 +395,11 @@ impl NotebookView {
                 .tab_size(tabs)
                 .default_value(text)
         });
-        if kind != Kind::Markdown {
+        if kind == Kind::Markdown {
+            spelling::follow(&editor, Words::Markdown, cx);
+        } else {
             color_tags(&editor, Comments::C, cx);
+            spelling::follow(&editor, Words::Comments(Comments::C), cx);
         }
         let changes = cx.subscribe_in(&editor, window, move |this, _, event, _, cx| match event {
             InputEvent::Change => this.typed(id, cx),

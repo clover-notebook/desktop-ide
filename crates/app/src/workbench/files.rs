@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use clover_github::links::is_for_app;
 use clover_settings::commands::Command;
 use clover_toolchain::language::Language;
 use clover_workspace::files::new_path;
@@ -41,13 +42,22 @@ impl Workbench {
     }
 
     pub(super) fn restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The first argument can be a file or folder to open.
-        let asked = std::env::args_os().nth(1).map(PathBuf::from);
+        // The first argument can be a file or folder to open, or a link. Desktops of
+        // Linux may write a file as an address.
+        let asked = std::env::args_os().nth(1);
+        let words = asked.as_ref().and_then(|words| words.to_str());
+        let link = words.filter(|words| is_for_app(words)).map(str::to_owned);
+        let asked = match words.and_then(super::path_of) {
+            Some(path) => Some(path),
+            None => asked.filter(|_| link.is_none()).map(PathBuf::from),
+        };
         let asked = asked.and_then(|path| std::path::absolute(path).ok());
         let reopen = settings(cx).files.reopen;
         let folder = match &asked {
             Some(path) if path.is_dir() => Some(path.clone()),
             Some(_) => None,
+            // A link shows something else, so nothing of the last time comes before it.
+            None if link.is_some() => None,
             None => self
                 .session
                 .folder
@@ -56,7 +66,7 @@ impl Workbench {
         };
         match folder {
             Some(folder) => self.open_folder(&folder, window, cx),
-            None if asked.is_none() && reopen => self.reopen_tabs(window, cx),
+            None if asked.is_none() && link.is_none() && reopen => self.reopen_tabs(window, cx),
             None => {}
         }
         // Text that was never saved comes back whatever the settings say.
@@ -91,6 +101,15 @@ impl Workbench {
             _ => {}
         }
         self.update_start_page(cx);
+        if let Some(link) = link {
+            // Its question needs the window, which is still being made.
+            let this = cx.entity();
+            window.defer(cx, move |window, cx| {
+                this.update(cx, |this, cx| {
+                    this.open_link_from_outside(&link, window, cx);
+                });
+            });
+        }
     }
 
     fn reopen_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -131,6 +150,7 @@ impl Workbench {
         self.folder = Some(path.to_owned());
         (self.files, self.files_read) = (Arc::default(), 0);
         self.forget_answers(cx);
+        self.deeper = Default::default();
         self.show_bookmarks_of_folder(cx);
         self.read_snippets(cx);
         self.set_up_code(cx);
@@ -157,6 +177,7 @@ impl Workbench {
         (self.watch, self.watching) = (None, None);
         (self.files, self.files_read) = (Arc::default(), 0);
         self.forget_answers(cx);
+        self.deeper = Default::default();
         self.read_snippets(cx);
         self.show_bookmarks_of_folder(cx);
         self.set_up_code(cx);
@@ -250,6 +271,7 @@ impl Workbench {
                         return;
                     }
                     this.files_changed(window, cx);
+                    this.sync.update(cx, |sync, cx| sync.soon(cx));
                     this.look_again_at(&paths, cx);
                     if paths.iter().any(|path| snippets::is_of_project(path)) {
                         this.read_snippets(cx);
@@ -392,6 +414,7 @@ impl Workbench {
         let path = document.read(cx).path.clone();
         self.add_tab(Tab::Document(document), window, cx);
         self.follow_in_comparisons(&path, cx);
+        self.follow_in_merge_pages(&path, cx);
     }
 
     pub(super) fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
@@ -491,10 +514,12 @@ impl Workbench {
             DocumentEvent::Saved => {
                 let path = document.read(cx).path.clone();
                 self.code.update(cx, |code, cx| code.saved(&path, cx));
+                self.look_deeper_again(&path, window, cx);
                 self.builder.update(cx, |builder, cx| {
                     builder.changed(std::slice::from_ref(&path), cx)
                 });
                 self.history.update(cx, |history, cx| history.refresh(cx));
+                self.sync.update(cx, |sync, cx| sync.soon(cx));
                 if path == snippets::path() {
                     snippets::all(cx).update(cx, |all, cx| all.read_again(cx));
                 }
@@ -831,6 +856,7 @@ impl Workbench {
             .update(cx, |covered, cx| covered.renamed(from, to, cx));
         self.measured
             .update(cx, |measured, cx| measured.renamed(from, to, cx));
+        self.deeper.renamed(from, to);
         let stores = cx.global::<Stores>().clone();
         for document in self.documents() {
             document.update(cx, |document, cx| {
@@ -858,6 +884,7 @@ impl Workbench {
             .update(cx, |debugger, cx| debugger.deleted(path, cx));
         self.bookmarks
             .update(cx, |bookmarks, cx| bookmarks.deleted(path, cx));
+        self.deeper.deleted(path);
         self.list_files(cx);
     }
 

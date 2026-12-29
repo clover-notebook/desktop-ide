@@ -1,0 +1,116 @@
+//! Builds the example of every library in a CMake project, with the file that we write for
+//! it. It needs CMake, the network and some minutes:
+//!
+//!     cargo test -p clover-libraries --test cmake -- --ignored --nocapture
+//!
+//! `CLOVER_LIBRARIES=raylib,fmt` tries only some.
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+use clover_libraries::cmake;
+use clover_libraries::recipe::{Recipe, all};
+
+fn run(command: &mut Command) -> Result<(), String> {
+    let output = command.output().map_err(|error| error.to_string())?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let words = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    Err(words(&output.stdout) + &words(&output.stderr))
+}
+
+/// With the compiler that the app includes, if there is one, like the app does it.
+fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut command = Command::new(program);
+    if cfg!(unix) {
+        // Older versions of CMake can't unpack into a folder with accents without it.
+        command.env("LC_ALL", "C.UTF-8");
+    }
+    if let Some(toolchain) = std::env::var_os("CLOVER_TOOLCHAIN") {
+        let bin = Path::new(&toolchain).join("bin");
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let folders = std::iter::once(bin.clone()).chain(std::env::split_paths(&path));
+        command
+            .env("CC", bin.join("clang"))
+            .env("CXX", bin.join("clang++"))
+            .env("PATH", std::env::join_paths(folders).unwrap());
+    }
+    command
+}
+
+fn attempt(recipe: &'static Recipe) -> Result<(), String> {
+    let folder = tempfile::Builder::new()
+        .prefix("projet été ")
+        .tempdir()
+        .map_err(|error| error.to_string())?;
+    let folder = folder.path();
+    let write = |name: &str, text: &str| {
+        fs::write(folder.join(name), text).map_err(|error| error.to_string())
+    };
+    fs::create_dir(folder.join("cmake")).map_err(|error| error.to_string())?;
+    for (name, text) in cmake::files(recipe) {
+        write(&format!("cmake/{name}"), &text)?;
+    }
+    write(&recipe.example_name(), recipe.example)?;
+    // A library in C also has to work in a project that only knows C++.
+    let has_only_cpp = recipe.is_cpp() || recipe.example.len().is_multiple_of(2);
+    let (language, id) = (if has_only_cpp { "CXX" } else { "C" }, &recipe.id);
+    let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../libraries/clover");
+    write(
+        "CMakeLists.txt",
+        &format!(
+            "cmake_minimum_required(VERSION 3.18...4.0)\nproject(example LANGUAGES {language})\n\
+             set(CMAKE_CXX_STANDARD 20)\ninclude(cmake/{id}.cmake)\n\
+             add_executable(example {})\ntarget_link_libraries(example PRIVATE {id})\n\
+             # Some draw a chart with our own headers.\n\
+             target_include_directories(example PRIVATE \"{}\")\n",
+            recipe.example_name(),
+            ours.to_string_lossy().replace('\\', "/")
+        ),
+    )?;
+    let built = folder.join("built");
+    let mut configure = command("cmake");
+    configure.arg("-S").arg(folder).arg("-B").arg(&built);
+    // The app does this for GCC, which can't look for modules in a folder with accents.
+    configure.args(["-DCMAKE_CXX_SCAN_FOR_MODULES=OFF", "--no-warn-unused-cli"]);
+    run(configure.args(["-G", "Ninja", "-Werror=dev"]))?;
+    run(command("cmake").arg("--build").arg(&built))?;
+    if recipe.opens_window {
+        return Ok(());
+    }
+    run(command(built.join("example")).current_dir(folder))
+}
+
+#[test]
+#[ignore = "needs CMake, the network and some minutes"]
+fn every_library_works_with_cmake() {
+    let wanted = std::env::var("CLOVER_LIBRARIES").unwrap_or_default();
+    let is_wanted =
+        |recipe: &&Recipe| wanted.is_empty() || wanted.split(',').any(|id| id == recipe.id);
+    let recipes: Vec<&'static Recipe> = all().iter().filter(is_wanted).collect();
+    assert!(!recipes.is_empty());
+    let (next, failed) = (AtomicUsize::new(0), Mutex::new(Vec::new()));
+    thread::scope(|scope| {
+        for _ in 0..3 {
+            scope.spawn(|| {
+                while let Some(recipe) = recipes.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let result = attempt(recipe);
+                    let word = if result.is_ok() { "works" } else { "fails" };
+                    println!("{} {word}", recipe.name);
+                    if let Err(problem) = result {
+                        let end = problem.len().saturating_sub(3000);
+                        let end = problem.ceil_char_boundary(end);
+                        println!("{}", &problem[end..]);
+                        failed.lock().unwrap().push(recipe.id.as_str());
+                    }
+                }
+            });
+        }
+    });
+    assert!(failed.lock().unwrap().is_empty(), "{failed:?}");
+}

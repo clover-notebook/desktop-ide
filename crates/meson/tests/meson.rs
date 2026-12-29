@@ -8,6 +8,9 @@ use std::sync::atomic::AtomicBool;
 use clover_cmake::model::{Kind, Model, Standard};
 use clover_cmake::project::Outcome;
 use clover_meson::{Setup, find};
+use clover_tests::read::Event;
+use clover_tests::run::{Launch, Running, Told};
+use clover_tests::{Framework, Kind as TestKind, State, Test};
 use clover_toolchain::compiler::find_all;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 
@@ -176,4 +179,92 @@ fn shows_mistakes_where_they_are() {
     fs::write(&code, "int main() { return x; }\n").unwrap();
     let problem = mistake(setup.build(None, &stop, |_| {}).unwrap());
     assert_eq!((&problem.file, problem.line), (&code, 1));
+}
+
+#[test]
+fn lists_tests_and_runs_them() {
+    let folder = project();
+    let Some(setup) = setup(folder.path()) else {
+        return;
+    };
+    let tests = setup.source.join("tests");
+    fs::write(
+        tests.join("meson.build"),
+        "deep = executable('deep', 'deep.c')
+foreach level : ['1', '2']
+  test('level ' + level, deep, args: [level], suite: 'levels')
+endforeach
+test('a [b]*', deep, args: ['1'],
+  env: {'SKY': 'blue'})
+test('other', deep)
+",
+    )
+    .unwrap();
+    fs::write(
+        tests.join("deep.c"),
+        "#include <stdio.h>\n#include <stdlib.h>\nint main(int count, char **words) {
+    const char *sky = getenv(\"SKY\");
+    printf(\"%s %s\", words[count - 1], sky ? sky : \"-\");
+    return count < 2 || words[1][0] != '1';\n}\n",
+    )
+    .unwrap();
+    let stop = AtomicBool::new(false);
+    let (model, _) = go(setup.read(&stop).unwrap());
+    let listed = &model.configurations[0].tests;
+    let lines: Vec<_> = listed
+        .iter()
+        .map(|it| (it.name.as_str(), it.line))
+        .collect();
+    let all = [("level 1", 3), ("level 2", 3), ("a [b]*", 5), ("other", 7)];
+    assert_eq!(lines, all);
+    assert!(listed.iter().all(|it| it.file == tests.join("meson.build")));
+    let deep = model.configurations[0].target("deep").unwrap();
+    assert_eq!(deep.file.as_ref(), Some(&listed[0].program));
+    assert_eq!(listed[1].arguments, ["2"]);
+    assert_eq!(listed[2].environment, [("SKY".into(), "blue".into())]);
+
+    go(setup.build(None, &stop, |_| {}).unwrap());
+    let chosen = all[..3].iter().map(|(name, line)| Test {
+        suite: None,
+        name: (*name).into(),
+        kind: TestKind::Single,
+        line: *line,
+    });
+    let chosen: Vec<_> = chosen.collect();
+    let arguments = Framework::Meson.arguments(Some(&chosen.iter().collect::<Vec<_>>()));
+    let launch = Launch {
+        program: setup.tools.meson.clone(),
+        arguments: arguments.into_iter().map(Into::into).collect(),
+        folder: setup.place.clone(),
+        environment: vec![("PYTHONIOENCODING".into(), "utf-8".into())],
+        search: setup.compiler.library_folders(),
+    };
+    let (sender, told) = std::sync::mpsc::channel();
+    let _running = Running::start(Framework::Meson, launch, move |it| {
+        let _ = sender.send(it);
+    })
+    .unwrap();
+    let mut reports = Vec::new();
+    for it in told {
+        match it {
+            Told::Test(Event::Ended(report)) => reports.push(report),
+            Told::Test(_) => {}
+            Told::Ended(_, outside) => {
+                println!("{outside}");
+                break;
+            }
+        }
+    }
+    let ends: Vec<_> = reports
+        .iter()
+        .map(|it| (it.name.as_str(), it.state, it.output.as_str()))
+        .collect();
+    assert_eq!(
+        ends,
+        [
+            ("level 1", State::Passed, "1 -"),
+            ("level 2", State::Failed, "2 -"),
+            ("a [b]*", State::Passed, "1 blue"),
+        ]
+    );
 }

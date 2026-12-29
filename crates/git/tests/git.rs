@@ -10,6 +10,8 @@ use clover_git::branches::Join;
 use clover_git::log::{Name, NameKind, Wanted};
 use clover_git::program::{Access, Door, Problem, Repository, find};
 use clover_git::status::{Change, Doing, Kind, Status};
+use clover_git::submodules::State;
+use clover_git::worktrees::Wanted as WantedBranch;
 
 static GO: AtomicBool = AtomicBool::new(false);
 
@@ -288,6 +290,56 @@ fn solves_a_conflict_with_one_side() {
             assert_eq!(text, if mine { "mine\n" } else { "theirs\n" });
             assert_eq!(git.root.join("gone.c").exists(), !mine);
         }
+    }
+}
+
+#[test]
+fn shows_both_sides_of_a_conflict() {
+    for (doing, style) in [(Doing::Merge, "merge"), (Doing::Rebase, "diff3")] {
+        let place = Place::new();
+        let git = &place.git;
+        git.run(&["config", "merge.conflictStyle", style]).unwrap();
+        let name = "src/été [1].c";
+        place.write(name, "a\nb\nc\nd\ne\n");
+        place.write("gone.c", "one\n");
+        place.commit_all("First");
+        git.run(&["branch", "-M", "main"]).unwrap();
+        git.run(&["switch", "-q", "-c", "other"]).unwrap();
+        place.write(name, "a\ntheirs\nc\nd\nmore\n");
+        fs::remove_file(git.root.join("gone.c")).unwrap();
+        place.commit_all("Theirs");
+        git.run(&["switch", "-q", "main"]).unwrap();
+        place.write(name, "a\nmine\nc\nd\ne\n");
+        place.write("gone.c", "two\n");
+        place.commit_all("Mine");
+        git.run(&[doing.command(), "other"]).unwrap_err();
+        // What someone wrote meanwhile isn't touched.
+        let left = fs::read_to_string(git.root.join(name)).unwrap();
+        place.write(name, "own\n");
+        let status = place.status();
+        let of = |name: &str| status.changes.iter().find(|it| it.name == name).unwrap();
+        let sides = git.sides(of(name), status.doing).unwrap().unwrap();
+        assert_eq!(sides.is_first_mine, doing == Doing::Merge);
+        let (mine, theirs) = match sides.is_first_mine {
+            true => (&sides.first, &sides.second),
+            false => (&sides.second, &sides.first),
+        };
+        assert_eq!(mine, b"a\nmine\nc\nd\ne\n");
+        assert_eq!(theirs, b"a\ntheirs\nc\nd\nmore\n");
+        // The names after the marks are other ones.
+        let plain = |text: &str| {
+            let lines = text.lines().map(|line| match line.split_once(' ') {
+                Some((mark, _)) if mark.len() == 7 => mark.to_owned(),
+                _ => line.to_owned(),
+            });
+            lines.collect::<Vec<_>>()
+        };
+        let merged = String::from_utf8(sides.merged).unwrap();
+        assert_eq!(plain(&merged), plain(&left));
+        assert!(git.sides(of("gone.c"), status.doing).unwrap().is_none());
+        let now = fs::read_to_string(git.root.join(name)).unwrap();
+        assert_eq!(now, "own\n");
+        assert_eq!(place.status().changes, status.changes);
     }
 }
 
@@ -668,4 +720,182 @@ fn visits_pull_requests() {
         .visit_branch_of("origin", "new/tails", &GO)
         .unwrap();
     assert_eq!(read(), "mine\n");
+}
+
+#[test]
+fn opens_a_second_branch_in_a_folder_of_its_own() {
+    let place = Place::new();
+    place.write("main.c", "int main(void) { return 0; }\n");
+    place.commit_all("Start");
+    place.write("main.c", "int main(void) { return 1; }\n");
+    let git = &place.git;
+
+    // The folder for temporary files is behind a link on a Mac, which Git follows.
+    let real = |path: &Path| path.canonicalize().unwrap();
+    let beside = |name: &str| real(&place.folder.path().join(name));
+
+    let first = git.add_worktree(&WantedBranch::New("new/menu".into()));
+    let first = first.unwrap();
+    assert_eq!(real(&first), beside("project-new-menu"));
+    // The open changes stay where they are.
+    let there = Repository::around(&program(), &first).unwrap();
+    assert_eq!(there.status().unwrap().changes, []);
+    assert_eq!(place.status().changes.len(), 1);
+
+    let known = git.worktrees().unwrap();
+    let about = |index: usize| (known[index].is_main, known[index].is_here);
+    assert_eq!(
+        (known.len(), about(0), about(1)),
+        (2, (true, true), (false, false))
+    );
+    assert_eq!(known[1].branch.as_deref(), Some("new/menu"));
+    assert!(there.worktrees().unwrap()[1].is_here);
+
+    // Also from there, a new one goes beside the main folder. Taken names are left.
+    let second = there.add_worktree(&WantedBranch::New("new-menu".into()));
+    let second = second.unwrap();
+    assert_eq!(real(&second), beside("project-new-menu-2"));
+
+    // Work that is in no commit is never lost.
+    write(&there, "main.c", "int x;\n");
+    assert!(git.remove_worktree(&first).unwrap_err().needs_a_commit());
+    assert!(first.join("main.c").is_file());
+    commit_all(&there, "Begin the menu");
+    git.remove_worktree(&first).unwrap();
+    assert!(!first.exists());
+
+    // Its branch is still there and can get a folder again.
+    let branches = git.branches().unwrap();
+    let branch = branches
+        .into_iter()
+        .find(|branch| branch.name == "new/menu");
+    let again = git.add_worktree(&WantedBranch::Known(branch.unwrap()));
+    assert_eq!(
+        fs::read_to_string(again.unwrap().join("main.c")).unwrap(),
+        "int x;\n"
+    );
+
+    fs::remove_dir_all(&second).unwrap();
+    assert!(git.worktrees().unwrap().iter().any(|folder| folder.is_gone));
+    git.forget_lost_worktrees().unwrap();
+    assert_eq!(git.worktrees().unwrap().len(), 2);
+}
+
+#[test]
+fn follows_repositories_inside_of_this_one() {
+    static STOP: AtomicBool = AtomicBool::new(false);
+    let place = Place::new();
+    let git = &place.git;
+    place.write("main.c", "int main(void) { return 0; }\n");
+    place.commit_all("Start");
+    assert_eq!(git.submodules(&place.status()).unwrap(), []);
+
+    // One that is there already is only noted, which needs no server.
+    let name = "libs/little list";
+    fs::create_dir_all(git.root.join(name)).unwrap();
+    let inner = Repository::create(&program(), &git.root.join(name)).unwrap();
+    set_up(&inner);
+    write(&inner, "list.h", "int one;\n");
+    commit_all(&inner, "One");
+    git.add_submodule("https://example.com/list.git", name, &STOP)
+        .unwrap();
+    git.run(&["submodule", "absorbgitdirs"]).unwrap();
+    place.commit_all("Add the list");
+
+    let look = || {
+        let found = git.submodules(&place.status()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, name);
+        (found[0].state, found[0].has_changes)
+    };
+    assert_eq!(look(), (State::AsNoted, false));
+    write(&inner, "list.h", "int two;\n");
+    assert_eq!(look(), (State::AsNoted, true));
+    commit_all(&inner, "Two");
+    assert_eq!(look(), (State::Elsewhere, false));
+    assert_eq!(git.submodule_news(name).unwrap(), ["> Two"]);
+
+    // Its branch keeps the commit.
+    git.bring_submodules(&[name], &STOP).unwrap();
+    assert_eq!(look(), (State::AsNoted, false));
+    assert_eq!(
+        fs::read_to_string(git.root.join(name).join("list.h")).unwrap(),
+        "int one;\n"
+    );
+
+    // Without a branch, a commit would be lost.
+    let inner = Repository::around(&program(), &git.root.join(name)).unwrap();
+    write(&inner, "list.h", "int three;\n");
+    commit_all(&inner, "Three");
+    let refused = git.bring_submodules(&[name], &STOP).unwrap_err();
+    assert!(refused.to_string().contains("on no branch"), "{refused}");
+    inner.new_branch("three").unwrap();
+    git.bring_submodules(&[name], &STOP).unwrap();
+
+    // Changes in no commit of its own that are in the way stay too.
+    git.run(&["-C", name, "switch", "-q", "three"]).unwrap();
+    write(&inner, "list.h", "int four;\n");
+    assert!(git.bring_submodules(&[name], &STOP).is_err());
+    assert_eq!(
+        fs::read_to_string(inner.root.join("list.h")).unwrap(),
+        "int four;\n"
+    );
+    inner
+        .run(&["checkout", "-q", "HEAD", "--", "list.h"])
+        .unwrap();
+
+    // As after a download without it.
+    git.run(&["submodule", "deinit", "-q", "-f", "--", name])
+        .unwrap();
+    assert_eq!(look().0, State::Missing);
+    git.bring_submodules(&[name], &STOP).unwrap();
+    assert_eq!(look(), (State::AsNoted, false));
+}
+
+/// Git refuses to remove such a folder at all, and its other way asks about nothing.
+#[test]
+fn removes_a_folder_with_submodules_only_if_nothing_is_lost() {
+    static STOP: AtomicBool = AtomicBool::new(false);
+    let place = Place::new();
+    let git = &place.git;
+    let server = place.folder.path().join("list");
+    fs::create_dir(&server).unwrap();
+    let server = Repository::create(&program(), &server).unwrap();
+    set_up(&server);
+    write(&server, "list.h", "int one;\n");
+    commit_all(&server, "One");
+    // Git doesn't download from a folder for a submodule unless it is allowed.
+    let address = server.root.to_str().unwrap().replace('\\', "/");
+    let clone = |git: &Repository| {
+        let as_it_is = "core.autocrlf=false";
+        git.run(&["-c", as_it_is, "clone", "-q", &address, "list"])
+            .unwrap();
+        let inner = Repository::around(&program(), &git.root.join("list")).unwrap();
+        set_up(&inner);
+        inner
+    };
+    clone(git);
+    git.add_submodule("https://example.com/list.git", "list", &STOP)
+        .unwrap();
+    git.run(&["submodule", "absorbgitdirs"]).unwrap();
+    place.commit_all("Add the list");
+
+    let folder = git.add_worktree(&WantedBranch::New("menu".into())).unwrap();
+    let there = Repository::around(&program(), &folder).unwrap();
+    fs::remove_dir(folder.join("list")).unwrap();
+    let inner = clone(&there);
+    there.run(&["submodule", "absorbgitdirs"]).unwrap();
+    assert_eq!(there.status().unwrap().changes, []);
+
+    inner.new_branch("mine").unwrap();
+    write(&inner, "list.h", "int two;\n");
+    commit_all(&inner, "Two");
+    inner.run(&["switch", "-q", "main"]).unwrap();
+    let refused = git.remove_worktree(&folder).unwrap_err();
+    assert!(refused.to_string().contains("on no server"), "{refused}");
+    assert!(folder.join("list/list.h").is_file());
+
+    inner.delete_branch("mine", true).unwrap();
+    git.remove_worktree(&folder).unwrap();
+    assert!(!folder.exists());
 }

@@ -48,6 +48,7 @@ impl Workbench {
                 | Tab::CodeMap(_)
                 | Tab::Blocks(_)
                 | Tab::Drawing(_)
+                | Tab::Merge(_)
                 | Tab::Topic(_),
             )
             | None => Subject::default(),

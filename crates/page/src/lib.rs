@@ -22,7 +22,8 @@ use clover_cells::shown::shown;
 use clover_markdown::Ink;
 use clover_settings::themes::{Color, Palette};
 
-use write::{Note, escape};
+use write::Note;
+pub use write::escape;
 
 const STYLE: &str = include_str!("page.css");
 /// As in the window.

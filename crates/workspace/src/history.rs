@@ -133,6 +133,8 @@ impl History {
 /// A file name for a path that stays the same in every version of the app
 /// (64-bit FNV-1a; the hash of the standard library can change).
 pub(crate) fn stable_name(path: &Path) -> String {
+    // On Windows, paths can have both kinds of slashes, and Git gives us such ones.
+    let path: PathBuf = path.components().collect();
     let hash = path
         .as_os_str()
         .as_encoded_bytes()
@@ -146,6 +148,22 @@ pub(crate) fn stable_name(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_file_has_one_name() {
+        let name = |path: &str| stable_name(Path::new(path));
+        assert_eq!(name("/engine/src//main.c"), name("/engine/src/main.c"));
+        assert_ne!(name("/engine/src/main.c"), name("/engine/main.c"));
+        // A name from before this was so. Histories must not get lost.
+        let before = if cfg!(windows) {
+            "32199f231484a547"
+        } else {
+            "a9f5b5acc0b9b878"
+        };
+        assert_eq!(name("/engine/src/main.c"), before);
+        #[cfg(windows)]
+        assert_eq!(name(r"C:\engine\src\main.c"), name("C:/engine/src/main.c"));
+    }
 
     fn seconds(seconds: u64) -> SystemTime {
         UNIX_EPOCH + Duration::from_secs(1_800_000_000 + seconds)

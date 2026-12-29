@@ -67,7 +67,13 @@ impl Problem {
         self.says(&[
             "would be overwritten by",
             "commit your changes or stash them",
+            "contains modified or untracked files",
         ])
+    }
+
+    /// Git never removes a folder with submodules by itself.
+    pub(crate) fn is_about_submodules(&self) -> bool {
+        self.says(&["containing submodules"])
     }
 
     /// The branch has commits that no other one has.

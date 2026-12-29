@@ -87,9 +87,13 @@ The panel finds the tests in your files, also before anything was built, and run
 
 Beside each test in the code is a small Run button. A click runs only this test, a right click debugs it, and afterwards the button says whether it passed. A click on the line number still sets a breakpoint.
 
+**Build > New test**, or the plus in the panel, writes the frame of a test for the code in front: in the file that already has its tests, or in a new one that includes the right header. You say in your own words what it checks, and the name follows the rules of the framework.
+
+![A window that adds a test to a file](../pictures/new-test.webp)
+
 A program with a name such as `list_test.c` that uses no test library counts too: it passes when it ends with 0.
 
-Tests that a CMake project lists with `add_test` are there too, below the CMakeLists.txt that names them. They start with the arguments, folder and time limit of the project, also in the debugger.
+Tests that a CMake project lists with `add_test`, or a Meson project with `test`, are there too, below the file that names them. They start with the arguments, folder and time limit of the project, also in the debugger.
 
 ![Tests of a CMake project, with the reason why two failed](../pictures/ctest.webp)
 
@@ -167,6 +171,35 @@ The map never guesses. Where several functions have a name and the text doesn't 
 
 ![Fields of a structure with empty bytes between them](../pictures/type-layout.webp)
 
+## What a macro becomes
+
+**What a macro becomes** in the Go menu shows how the compiler reads the macros at the cursor, or in the code that you selected. Each line replaces one more macro and marks what is new. The definition that it used stands above.
+
+- If the code is a constant, its value is below, also in hexadecimal. This works without macros too, for `sizeof` and for `constexpr` functions.
+- It takes the definitions that count at this line, with the options of the project, and also works in notebooks.
+- **Put it in the code** writes the result in the place of the macro, and Undo brings the macro back.
+
+![A macro with two others inside, replaced one after the other](../pictures/macro-steps.webp)
+
+## Spelling
+
+**Edit > Check spelling** marks words in comments, Markdown files and notes that no dictionary has. It is off at first, so that nobody gets marks they didn't ask for. A right click on a word offers others, and so does **Show corrections**.
+
+![Other words for a mistake in a comment](../pictures/spelling.webp)
+
+- Names, paths and code are left out, also inside of comments. A text in another language gets no marks at all.
+- The settings have American English, British English and French, also together, and your own words.
+
+## Comments for Doxygen
+
+**Edit > Describe the function** writes the comment for the function at the cursor, with its parameters. Tab goes from one place to the next. Enter after `/**` above a function does the same, and inside of a comment it begins the next line with a star.
+
+![What the comment says, shown while the mouse is over the function](../pictures/doxygen.webp)
+
+- The comment gets the form of the others in the file, such as `///` or `\param`.
+- After `@` or `\`, the commands of Doxygen are offered.
+- With the mouse over a comment or a name, you see it as a formatted text. **Edit > Explain the name at the cursor** (F1) shows it without the mouse.
+
 ## Snippets
 
 Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Insert a snippet**. **Edit > Surround with** puts an `if`, a loop or another piece around the lines that you chose.
@@ -212,6 +245,7 @@ A task is a command that belongs to a project, written as in a terminal. **Build
 
 - **Links of Clover Notebook** are the same as in the web version: a repository on GitHub with its branch and file, or one file whose code is in the link.
 - **Addresses of GitHub** work too: a repository, a branch, a file with its line, a pull request or an issue. A repository that you have already isn't downloaded again.
+- **Links that start the app** have `clover-notebook://open` in front of the `#` instead of the address of the web version. A browser asks first, and then gives them to the app.
 - Code from a link always gets a folder of its own, and nothing runs until you trust it.
 
 **Copy a link to this file** is in the File menu and in the menus of a tab and of a file. When the file is on GitHub, the link leads there. Otherwise its code goes into the link, as long as it is short enough, and a message says so. **Git > Copy the address of these lines on GitHub** is for discussions: it always shows the lines as they are now.
@@ -283,11 +317,23 @@ Only few rules are on at the start. **Project settings** has more by topic: mist
 
 ![Advice and its corrections](../pictures/advice.webp)
 
+### Deeper mistakes
+
+Some mistakes only happen on one way through a program: memory that is used after it was freed, but only without an argument, or a file that stays open after an error. **Build > Look for deeper mistakes** has the compiler follow every way through each source file, without running anything. It takes seconds for each file, so it only starts when you ask, and you can work meanwhile.
+
+Each mistake comes with the steps that lead to it, in their order. A click on a step goes to its line. The mistakes stay at their code while you edit. Once a file with such a mistake is saved, it is looked at again, so a repaired one goes away by itself. A comment with `NOLINT` on the line accepts one that you know better.
+
+![The steps that lead to memory being used after it was freed](../pictures/deeper-mistakes.webp)
+
+Clang does this for C and C++, GCC only for C and from version 13 on. When the chosen compiler can't, another one on the computer takes its place. Notebooks aren't looked through yet.
+
 ## Libraries
 
-Tick the libraries that you want and install them together. They are downloaded and built once, and then every program on your computer can use them: it only has to include the header, in every project and without one. The **+** on a card notes a library in the project, so that others get it too, and writes the include. When a program includes one that is missing, Run offers to get it.
+Tick the libraries that you want and install them together. They are downloaded and built once, and then every program on your computer can use them: it only has to include the header, in every project and without one. The **+** on a card notes a library in the project, so that others get it too, and writes the include. When a program includes one that is missing, Run offers to get it. In a CMake project, the same button adds the library to the CMake files, for the program that you are working on.
 
 ![Two libraries are chosen, and three are ready to use](../pictures/libraries.webp)
+
+![In a CMake project, one button adds a library to its files](../pictures/cmake-libraries.webp)
 
 Under **Your libraries** are those that you add yourself: a folder with your own code, a ZIP file, or a repository of GitHub by its name. There is nothing to set up. A program uses one as soon as it includes its header, and the card says what is wrong when one can't be built.
 
@@ -308,6 +354,10 @@ A notebook can include the project's own headers and use its code. Each run is a
 A cell can also draw charts, show pictures and play sounds with `plot.h`, `picture.h` and `sound.h`, which come with the app. Point at a chart to read its values, click a name to hide its line, and save it as a picture.
 
 ![A chart below the cell that draws it, with the values under the pointer](../pictures/charts.webp)
+
+Every other program can do the same. What it draws appears beside its output and grows while it runs, also in the debugger. Drag the edge between them, or hide the drawings with the cross. Programs that CMake, Make or Meson build save a web page instead, as they do outside of Clover Notebook, and so does the safe box.
+
+![Two curves and a picture beside the output of the program that draws them](../pictures/drawn.webp)
 
 Cells know each other and the files of the project: completion, explanations, mistakes, Rename and Go to definition work across all of them.
 
@@ -353,7 +403,13 @@ Only the part on the screen is read, so a file can be larger than the memory. Fi
 
 ## Export and print
 
-A notebook, a Markdown file or code becomes one web page with everything inside, in the colors of the window. "Print or save as PDF" opens a light version in the browser, which asks for a printer or makes a PDF. "Save as a source file" turns a notebook into a C or C++ program that any compiler takes.
+**Code** gets a design of its own: one file, the open tabs, the code of the project or all its files, in four designs and light, dark or black and white. Line numbers, borders, file names, page numbers, a title page and a list of the files can each be turned on or off. The preview is the PDF itself, so it shows exactly what you get. Save writes a PDF, a web page or pictures, and Print hands the pages to your browser, which asks for the printer. The choices stay for the next time.
+
+![Printing the code of a project with a title page](../pictures/print.webp)
+
+![The four designs](../pictures/print-designs.webp)
+
+**A notebook, a Markdown file or code** also becomes one web page with everything inside, in the colors of the window. For notebooks and Markdown, "Print or save as PDF" opens a light version in the browser, and "Print with a design" is there for them too. "Save as a source file" turns a notebook into a C or C++ program that any compiler takes.
 
 ![A notebook as a web page and as a PDF](../pictures/export.webp)
 
@@ -415,6 +471,31 @@ Marks beside the line numbers show what changed since the last commit: green is 
 
 ![A change shown under its lines](../pictures/change-marks.webp)
 
+When two branches changed the same lines, a click on the file shows three columns: mine, the file as it is now, and what comes in.
+
+- **Take** uses one side, **Both** uses one after the other, and a second click turns their order around. **Neither** leaves both out, and the pencil goes to these lines in the file for something of your own.
+- Lines that only one side changed are in the file already. They have a color, so that you see what else came in.
+- The arrows, or **Next change**, go from one conflict to the next. **All** takes one side wherever nothing is decided, or starts again.
+- **Mark as solved** goes on with the next file. When one side deleted a file, or when it isn't text, you choose a side as a whole.
+
+![A conflict with my lines, the file and what comes in](../pictures/conflicts.webp)
+
+A second branch can be open at the same time, in a folder of its own beside the project. **New branch in a folder of its own** makes one, and a right click on a known branch gives it one. The list of branches then shows all folders. Removing one keeps its branch, and does nothing while the folder has work that would be lost.
+
+Repositories inside of the project, which Git calls submodules, have their own list. It says which ones still have to be downloaded and which are at another commit than the project noted, and brings them there. A click opens one as a project of its own.
+
+![Branches, the folders of a repository and the repositories inside of it](../pictures/folders.webp)
+
+A project doesn't need Git to be on several computers. **Sync with your other computers** keeps chosen folders and your settings in a private repository of your own GitHub account, which the app makes. It is the one that Clover Notebook in the browser uses, so a project can go on there too.
+
+- A few seconds after a change, it is on GitHub, and your other computers look every minute.
+- When a file changed on two computers, yours stays and the other version comes beside it, with **-github** in its name.
+- Outputs of notebooks, folders made by tools, links and files over 4 MB stay on their computer. So do the size of the interface and the paths in your settings.
+- If someone makes the repository public, nothing goes there anymore until it is private again.
+- A project with its own Git isn't offered, because Push already brings it everywhere.
+
+![What is synced on this computer and what waits on the others](../pictures/sync.webp)
+
 Commits opens from the Git panel. Lines show where branches begin and meet. A right click on a commit has everything that can be done with it.
 
 ![The commits with their lines](../pictures/commits.webp)
@@ -443,4 +524,4 @@ See [chapter 4](4-windows-blocking.md) for what is behind it.
 
 ## Still to draw
 
-Search results, performance view, a merge conflict, the first-use setup, and narrow windows.
+Search results, performance view, the first-use setup, and narrow windows.

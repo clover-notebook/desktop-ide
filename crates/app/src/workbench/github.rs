@@ -83,7 +83,7 @@ impl Workbench {
         }
     }
 
-    fn is_signed_in(&self, cx: &App) -> bool {
+    pub(super) fn is_signed_in(&self, cx: &App) -> bool {
         *self.github.read(cx).state() == State::SignedIn
     }
 
@@ -322,7 +322,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (this, other) = (cx.entity(), cx.entity());
+        let other = cx.entity();
         let has_server = self.git.read(cx).picture().has_server;
         let mut answers = vec![Answer::close("Cancel")];
         if !has_server {
@@ -330,19 +330,22 @@ impl Workbench {
                 other.update(cx, |this, cx| this.add_server(window, cx));
             }));
         }
-        answers.push(
-            Answer::new("Sign in to GitHub", move |_, cx| {
-                this.update(cx, |this, cx| {
-                    this.show_side(Side::GitHub, cx);
-                    this.github.update(cx, |github, cx| {
-                        if github.has_codes() && *github.state() == State::SignedOut {
-                            github.sign_in(cx);
-                        }
-                    });
-                });
-            })
-            .main(),
-        );
+        answers.push(Self::sign_in_answer(cx));
         ask(title, detail, answers, window, cx);
+    }
+
+    pub(super) fn sign_in_answer(cx: &Context<Self>) -> Answer {
+        let this = cx.entity();
+        Answer::new("Sign in to GitHub", move |_, cx| {
+            this.update(cx, |this, cx| {
+                this.show_side(Side::GitHub, cx);
+                this.github.update(cx, |github, cx| {
+                    if github.has_codes() && *github.state() == State::SignedOut {
+                        github.sign_in(cx);
+                    }
+                });
+            });
+        })
+        .main()
     }
 }

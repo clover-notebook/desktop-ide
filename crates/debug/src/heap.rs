@@ -1,13 +1,10 @@
 //! Which memory a program asked for, and what it gave back. `heap.c` is linked into the
 //! program and notes it there.
 
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 
 use clover_toolchain::compiler::Compiler;
-use clover_toolchain::language::Language;
-use clover_toolchain::process;
+use clover_toolchain::part;
 
 use crate::memory;
 
@@ -19,35 +16,11 @@ const ENTRY: usize = 24;
 /// Builds what is linked into the program, see `Options::heap`. `output` is the folder
 /// for the build of the program.
 pub fn object(compiler: &Compiler, output: &Path) -> Result<PathBuf, String> {
-    let folder = output.join("heap");
-    let object = folder.join("heap.o");
-    let source = folder.join("heap.c");
-    if object.is_file() && fs::read_to_string(&source).is_ok_and(|known| known == SOURCE) {
-        return Ok(object);
-    }
-    let failed = |why: &str| format!("What notes the memory can't be built. {}", why.trim());
-    let _ = fs::remove_file(&object);
-    fs::create_dir_all(&folder).map_err(|error| failed(&error.to_string()))?;
-    fs::write(&source, SOURCE).map_err(|error| failed(&error.to_string()))?;
-    let mut command = compiler.command(Language::C);
     // Without lines for the debugger, so that steps go past it. Exceptions of `new` pass
     // through it.
-    command
-        .args(["-std=gnu11", "-O2", "-w", "-fPIC", "-fexceptions"])
-        .args(["-fno-builtin", "-c"])
-        .arg(&source)
-        .arg("-o")
-        .arg(&object);
-    match process::run(command, &AtomicBool::new(false)) {
-        Ok(Some(done)) if done.status.success() => Ok(object),
-        Ok(done) => {
-            let _ = fs::remove_file(&object);
-            let errors = done.map_or(String::new(), |done| done.errors);
-            let first = errors.lines().find(|line| line.contains("error"));
-            Err(failed(first.unwrap_or(&errors)))
-        }
-        Err(error) => Err(failed(&error.to_string())),
-    }
+    let options = ["-fexceptions", "-fno-builtin"];
+    part::object(compiler, &output.join("heap"), "heap", SOURCE, &options)
+        .map_err(|why| format!("What notes the memory can't be built. {why}"))
 }
 
 /// Where the program notes it, as an expression for the debugger.

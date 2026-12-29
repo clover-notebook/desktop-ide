@@ -16,6 +16,7 @@ use clover_run::ending::Ending;
 use clover_tests::find::{Found, in_file, together};
 use clover_tests::read::Event;
 use clover_tests::run::{Launch, Running, Told};
+use clover_tests::write::{self, Fresh, Wish};
 use clover_tests::{Framework, Report, State, Test};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
@@ -300,5 +301,60 @@ fn understands_the_real_boost() {
             "list/ends",
             "",
         );
+    }
+}
+
+/// A new file with a test, and then one more in it.
+#[test]
+#[ignore = "needs the network"]
+fn writes_tests_that_run() {
+    let temporary = tempfile::tempdir().unwrap();
+    let kept = std::env::var_os("CLOVER_SHELF").map(PathBuf::from);
+    let shelf = Shelf::new(kept.unwrap_or(temporary.path().to_owned()));
+    let toolchain = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
+    let compilers = find_all(Path::new(&toolchain), Path::new(""));
+    assert!(!compilers.is_empty(), "this computer has no compiler");
+    let frameworks = [
+        (Framework::GoogleTest, "googletest", "a_test.cpp"),
+        (Framework::Catch2, "catch2", "a_test.cpp"),
+        (Framework::Doctest, "doctest", "a_test.cpp"),
+        (Framework::Unity, "unity", "a_test.c"),
+        (Framework::Unity, "unity", "a_test.cpp"),
+        #[cfg(target_os = "linux")]
+        (Framework::Boost, "", "a_test.cpp"),
+    ];
+    for compiler in &compilers {
+        println!("== {}", compiler.name());
+        for (framework, library, name) in frameworks {
+            let wish = |name| Wish {
+                framework,
+                name,
+                suite: "List",
+                indent: "    ",
+            };
+            let fresh = Fresh {
+                is_cpp: name.ends_with("cpp"),
+                start: None,
+                tested: None,
+                has_main: false,
+            };
+            let mut code = write::file(&wish("grows, \"a\\b\""), &fresh).text;
+            for count in 1..=2 {
+                if count == 2 {
+                    let more = write::add(Path::new(name), &code, &wish("ends"));
+                    code = more.expect("a clear place").text;
+                }
+                let Some(made) = make(name, library, &code, compiler, &shelf) else {
+                    continue;
+                };
+                let (reports, ending) = run(&made, compiler, None);
+                assert!(ending.is_success(), "{code}\n{reports:?}");
+                assert_eq!(reports.len(), count, "{code}\n{reports:?}");
+                let tests = made.found.tests.iter();
+                for (test, report) in tests.zip(&reports) {
+                    assert!(test.is_called(&report.name), "{test:?} {report:?}");
+                }
+            }
+        }
     }
 }

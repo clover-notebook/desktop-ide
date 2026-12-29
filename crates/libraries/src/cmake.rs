@@ -1,0 +1,405 @@
+//! Writes a CMake file that gets a library and builds it, from the same recipe that the
+//! app uses. Such a file works in every CMake project, also without the app.
+
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+use crate::make::c_linkage;
+use crate::pattern::fits;
+use crate::recipe::{Build, Recipe, Site, Source, with_needs};
+
+/// A library with fewer files is downloaded file by file, because its repository has a
+/// lot more than that.
+const FEW: usize = 10;
+
+/// The files for a library and those that it needs: their names, and what is in them.
+pub fn files(recipe: &'static Recipe) -> Vec<(String, String)> {
+    let all = with_needs(&[&recipe.id]).into_iter();
+    all.map(|recipe| (file_name(&recipe.id), file(recipe)))
+        .collect()
+}
+
+pub fn file_name(id: &str) -> String {
+    format!("{id}.cmake")
+}
+
+fn file(recipe: &Recipe) -> String {
+    let (id, build) = (&recipe.id, &recipe.build);
+    let mut text = format!(
+        "# {} {}, {}\n# Written by Clover Notebook. It works with every CMake from version 3.18 on.\n\
+         include_guard(GLOBAL)\nif(TARGET {id})\n    return()\nendif()\n",
+        recipe.name, recipe.version, recipe.documentation
+    );
+    for needed in &recipe.needs {
+        let _ = writeln!(text, "include(${{CMAKE_CURRENT_LIST_DIR}}/{needed}.cmake)");
+    }
+    text.push('\n');
+    text += &download(recipe);
+    let systems = [&build.windows, &build.macos, &build.linux];
+    let is_only_headers = build.sources.is_empty() && build.written.is_empty();
+    let visible = if is_only_headers {
+        "INTERFACE"
+    } else {
+        "PUBLIC"
+    };
+    if is_only_headers {
+        let _ = writeln!(text, "add_library({id} INTERFACE)");
+    } else {
+        text += &languages(build);
+        let _ = writeln!(text, "add_library({id} STATIC)");
+        text += &sources(recipe, &build.sources, "");
+        text += &written(id, &build.written, "");
+        let number = |standard: &Option<String>| match standard {
+            Some(standard) => standard.replace(|letter: char| !letter.is_ascii_digit(), ""),
+            None => "17".into(),
+        };
+        let (c, cpp) = (number(&build.c_standard), number(&build.cpp_standard));
+        let _ = writeln!(
+            text,
+            "set_target_properties({id} PROPERTIES C_STANDARD {c} CXX_STANDARD {cpp})"
+        );
+    }
+    let mut include = Vec::new();
+    if !build.c_linkage.is_empty() {
+        // Before the headers of the library, which these include.
+        for header in &build.c_linkage {
+            text += &write(id, &format!("include/{header}"), &c_linkage(header), "");
+        }
+        include.push(made(id, "include"));
+    }
+    include.extend(build.include.iter().map(|inner| inside(id, inner)));
+    // A library's own warnings are nothing that people can do something about.
+    let _ = writeln!(
+        text,
+        "target_include_directories({id} SYSTEM {visible}\n    {}\n)",
+        include.join("\n    ")
+    );
+    if !is_only_headers {
+        let inner = build.inside.iter().map(|inner| inside(id, inner));
+        // What is written for it includes its files.
+        let mut inner: Vec<_> = inner.collect();
+        if systems.iter().any(|system| !system.written.is_empty()) {
+            inner.extend(build.include.iter().map(|inner| inside(id, inner)));
+        }
+        if !inner.is_empty() {
+            let folders = inner.join("\n    ");
+            let _ = writeln!(
+                text,
+                "target_include_directories({id} PRIVATE\n    {folders}\n)"
+            );
+        }
+        let _ = writeln!(text, "target_compile_options({id} PRIVATE -w)");
+    }
+    text += &options(id, visible, &build.defines, &build.flags, "");
+    if !recipe.needs.is_empty() {
+        let _ = writeln!(
+            text,
+            "target_link_libraries({id} {visible} {})",
+            recipe.needs.join(" ")
+        );
+    }
+    let parts = systems.map(|system| {
+        let mut part = sources(recipe, &system.sources, "    ");
+        part += &written(id, &system.written, "    ");
+        part += &options(id, visible, &system.defines, &system.flags, "    ");
+        let links = links(&system.links);
+        if !links.is_empty() {
+            let _ = writeln!(part, "    target_link_libraries({id} {visible} {links})");
+        }
+        part
+    });
+    text + &by_system(&parts)
+}
+
+/// Leaves out the systems without anything special.
+fn by_system([windows, mac, others]: &[String; 3]) -> String {
+    let mut text = String::new();
+    let mut open = "if";
+    for (question, part) in [("WIN32", windows), ("APPLE", mac)] {
+        if !part.is_empty() {
+            let _ = write!(text, "{open}({question})\n{part}");
+            open = "elseif";
+        }
+    }
+    if !others.is_empty() {
+        // Without a part of their own, the other systems have to be named.
+        let question = match (windows.is_empty(), mac.is_empty()) {
+            (false, false) => "else()",
+            (true, false) => "elseif(NOT WIN32)",
+            (false, true) => "elseif(NOT APPLE)",
+            (true, true) => "if(UNIX AND NOT APPLE)",
+        };
+        let _ = write!(text, "{question}\n{others}");
+    }
+    if !text.is_empty() {
+        text += "endif()\n";
+    }
+    text
+}
+
+/// A project in C++ can use a library in C.
+fn languages(build: &Build) -> String {
+    let all = [&build.sources, &build.windows.sources, &build.linux.sources];
+    let systems = [&build.windows, &build.macos, &build.linux];
+    let written = systems.iter().flat_map(|system| system.written.keys());
+    let names = all.into_iter().flatten();
+    let names: Vec<&String> = names.chain(build.written.keys()).chain(written).collect();
+    let mac = build.macos.sources.iter().chain(build.macos.written.keys());
+    let mut text = String::new();
+    if names.iter().any(|name| name.ends_with(".c")) {
+        text += "enable_language(C)\n";
+    }
+    if names
+        .iter()
+        .any(|name| name.ends_with(".cpp") || name.ends_with(".cc"))
+    {
+        text += "enable_language(CXX)\n";
+    }
+    if { mac }.any(|name| name.ends_with(".m")) {
+        text += "if(APPLE)\n    enable_language(OBJC)\nendif()\n";
+    }
+    text
+}
+
+fn inside(id: &str, path: &str) -> String {
+    match path {
+        "." => format!("${{{id}_SOURCE_DIR}}"),
+        path => format!("${{{id}_SOURCE_DIR}}/{path}"),
+    }
+}
+
+/// Where the files are that no download has.
+fn made(id: &str, name: &str) -> String {
+    format!("${{CMAKE_BINARY_DIR}}/_deps/{id}-made/{name}")
+}
+
+fn write(id: &str, name: &str, content: &str, indent: &str) -> String {
+    // It only writes when something is different, so nothing is built again.
+    format!(
+        "{indent}file(CONFIGURE OUTPUT {} CONTENT [=[\n{content}]=] @ONLY)\n",
+        made(id, name)
+    )
+}
+
+fn written(id: &str, files: &BTreeMap<String, String>, indent: &str) -> String {
+    let mut text = String::new();
+    for (name, content) in files {
+        text += &write(id, name, content, indent);
+        let place = made(id, name);
+        let _ = writeln!(text, "{indent}target_sources({id} PRIVATE {place})");
+    }
+    text
+}
+
+/// Macros for programs too, and what is only for the files of the library.
+fn options(id: &str, visible: &str, defines: &[String], flags: &[String], indent: &str) -> String {
+    let mut text = String::new();
+    if !defines.is_empty() {
+        let all = defines.join(" ");
+        let _ = writeln!(
+            text,
+            "{indent}target_compile_definitions({id} {visible} {all})"
+        );
+    }
+    let macros: Vec<_> = flags
+        .iter()
+        .filter_map(|flag| flag.strip_prefix("-D"))
+        .collect();
+    if !macros.is_empty() {
+        let all = macros.join(" ");
+        let _ = writeln!(
+            text,
+            "{indent}target_compile_definitions({id} PRIVATE {all})"
+        );
+    }
+    let others: Vec<_> = flags
+        .iter()
+        .filter(|flag| !flag.starts_with("-D"))
+        .collect();
+    for flag in others {
+        let _ = writeln!(text, "{indent}target_compile_options({id} PRIVATE {flag})");
+    }
+    text
+}
+
+/// CMake writes them for the linker of the system.
+fn links(links: &[String]) -> String {
+    let mut all = Vec::new();
+    let mut words = links.iter();
+    while let Some(word) = words.next() {
+        match (word.as_str(), word.strip_prefix("-l")) {
+            ("-framework", _) => {
+                let name = words.next().map(String::as_str).unwrap_or_default();
+                all.push(format!("\"-framework {name}\""));
+            }
+            (_, Some(name)) => all.push(name.to_owned()),
+            _ => all.push(word.clone()),
+        }
+    }
+    all.join(" ")
+}
+
+fn sources(recipe: &Recipe, patterns: &[String], indent: &str) -> String {
+    let id = &recipe.id;
+    let kept = kept(&recipe.source, patterns);
+    if kept.is_empty() {
+        return String::new();
+    }
+    let places: Vec<_> = kept.iter().map(|path| inside(id, path)).collect();
+    let between = format!("\n{indent}    ");
+    let places = places.join(&between);
+    if !kept.iter().any(|path| path.contains('*')) {
+        return format!("{indent}target_sources({id} PRIVATE{between}{places}\n{indent})\n");
+    }
+    let mut text = format!("{indent}file(GLOB {id}_files{between}{places}\n{indent})\n");
+    for unwanted in &recipe.source.leave_out {
+        if !unwanted.contains('*') && kept.iter().any(|kept| fits(kept, unwanted)) {
+            let unwanted = inside(id, unwanted);
+            let _ = writeln!(text, "{indent}list(REMOVE_ITEM {id}_files {unwanted})");
+        }
+    }
+    let _ = writeln!(text, "{indent}target_sources({id} PRIVATE ${{{id}_files}})");
+    text
+}
+
+/// The recipe chooses sources from the files that it kept, but CMake has all of them.
+fn kept(source: &Source, patterns: &[String]) -> Vec<String> {
+    let mut found = Vec::new();
+    for pattern in patterns {
+        if !pattern.contains('*') {
+            found.push(pattern.clone());
+            continue;
+        }
+        if !source.files.is_empty() {
+            let files = source.files.iter().filter(|file| fits(pattern, file));
+            found.extend(files.cloned());
+            continue;
+        }
+        if source.keep.iter().any(|keep| fits(keep, pattern)) {
+            found.push(pattern.clone());
+            continue;
+        }
+        let split = |path: &str| {
+            let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+            (folder.to_owned(), name.to_owned())
+        };
+        let ending = &pattern[pattern.rfind('.').unwrap_or(pattern.len())..];
+        let narrower = source.keep.iter().filter_map(|keep| {
+            if split(keep).0 != split(pattern).0 {
+                return None;
+            }
+            // `window.*` and `window*` can also be headers.
+            let start = keep.strip_suffix(".*").or_else(|| keep.strip_suffix('*'));
+            match start {
+                Some(start) if keep.ends_with(".*") => Some(format!("{start}{ending}")),
+                Some(start) => Some(format!("{start}*{ending}")),
+                None => fits(pattern, keep).then(|| keep.clone()),
+            }
+        });
+        found.extend(narrower);
+    }
+    found
+}
+
+fn download(recipe: &Recipe) -> String {
+    let (id, source) = (&recipe.id, &recipe.source);
+    let Source {
+        repository, commit, ..
+    } = source;
+    let mut text = if !source.files.is_empty() && source.files.len() < FEW {
+        let files = source.files.join("\n    ");
+        let folder = format!("{id}-{}", &commit[..commit.len().min(12)]);
+        format!(
+            "set({id}_SOURCE_DIR ${{CMAKE_BINARY_DIR}}/_deps/{folder})\n\
+             foreach(file IN ITEMS\n    {files}\n)\n\
+             \x20   set(place ${{{id}_SOURCE_DIR}}/${{file}})\n\
+             \x20   if(NOT EXISTS ${{place}})\n\
+             \x20       file(DOWNLOAD\n\
+             \x20           https://raw.githubusercontent.com/{repository}/{commit}/${{file}}\n\
+             \x20           ${{place}}.part STATUS status\n\
+             \x20       )\n\
+             \x20       if(NOT status MATCHES \"^0;\")\n\
+             \x20           message(FATAL_ERROR \"{} can't be downloaded: ${{status}}\")\n\
+             \x20       endif()\n\
+             \x20       file(RENAME ${{place}}.part ${{place}})\n\
+             \x20   endif()\n\
+             endforeach()\n",
+            recipe.name
+        )
+    } else {
+        let address = match source.site {
+            Site::GitHub => format!("https://github.com/{repository}/archive/{commit}.tar.gz"),
+            Site::GitLab => {
+                format!("https://gitlab.com/{repository}/-/archive/{commit}/{id}.tar.gz")
+            }
+        };
+        format!(
+            "if(POLICY CMP0135)\n    cmake_policy(SET CMP0135 NEW)\nendif()\ninclude(FetchContent)\nFetchContent_Declare({id}\n    URL {address}\n    \
+             # It is built below, in the same way on every computer.\n    \
+             SOURCE_SUBDIR not-its-own-cmake-files\n)\nFetchContent_MakeAvailable({id})\n"
+        )
+    };
+    for (new, old) in &source.copies {
+        let _ = writeln!(
+            text,
+            "configure_file({} {} COPYONLY)",
+            inside(id, old),
+            inside(id, new)
+        );
+    }
+    text.push('\n');
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::recipe::{all, find};
+
+    fn text(id: &str) -> String {
+        file(find(id).unwrap())
+    }
+
+    #[test]
+    fn builds_only_what_the_recipe_keeps() {
+        let imgui = text("imgui");
+        assert!(imgui.contains("/backends/imgui_impl_glfw.cpp\n"), "{imgui}");
+        assert!(imgui.contains("/backends/imgui_impl_opengl3*.cpp\n"));
+        assert!(!imgui.contains("backends/*"));
+        assert!(imgui.contains("target_link_libraries(imgui PUBLIC glfw)"));
+        let fmt = text("fmt");
+        assert!(
+            fmt.contains("/src/format.cc") && !fmt.contains("src/*"),
+            "{fmt}"
+        );
+        assert!(
+            text("libpng")
+                .contains("list(REMOVE_ITEM libpng_files ${libpng_SOURCE_DIR}/pngtest.c)")
+        );
+    }
+
+    #[test]
+    fn knows_the_systems() {
+        let glfw = text("glfw");
+        assert!(glfw.contains("\"-framework Cocoa\""), "{glfw}");
+        assert!(glfw.contains("if(APPLE)\n    enable_language(OBJC)"));
+        assert!(glfw.contains("if(WIN32)\n") && glfw.contains("elseif(APPLE)\n"));
+        assert!(text("json").contains("add_library(json INTERFACE)"));
+        assert!(text("kann").contains("if(UNIX AND NOT APPLE)\n"));
+        assert!(text("asio").contains("elseif(NOT APPLE)\n"));
+    }
+
+    #[test]
+    fn every_library_has_a_file() {
+        for recipe in all() {
+            let files = files(recipe);
+            assert_eq!(files.len(), with_needs(&[&recipe.id]).len());
+            let (name, text) = files.last().unwrap();
+            assert_eq!(*name, format!("{}.cmake", recipe.id));
+            for pair in ["()", "[]", "{}"] {
+                let count = |at: usize| text.matches(&pair[at..=at]).count();
+                assert_eq!(count(0), count(1), "{pair} in {text}");
+            }
+        }
+    }
+}

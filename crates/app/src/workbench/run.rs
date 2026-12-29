@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
+use clover_cells::alone;
 use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
 use clover_cmake::listed::Listed;
@@ -23,6 +24,7 @@ use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::headers;
 use clover_toolchain::language;
 use clover_toolchain::options::Options;
+use clover_toolchain::part;
 use clover_toolchain::reports::Reporter;
 use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
@@ -159,9 +161,10 @@ impl Runner {
     }
 }
 
-/// The tests that CMake wrote down for one build, and what starts them.
+/// The tests that CMake or Meson wrote down for one build, and what starts them.
 pub(super) struct ListedTests {
-    pub ctest: PathBuf,
+    /// CTest or Meson.
+    pub starter: PathBuf,
     /// Where they were built.
     pub place: PathBuf,
     pub configuration: String,
@@ -187,7 +190,9 @@ pub(super) struct Plan {
     pub profiler: Option<Profiler>,
     /// The program writes down its mistakes.
     pub reporter: Option<Reporter>,
-    /// What the project lists for CTest, of this build.
+    /// The program can show charts, pictures and sound.
+    pub draws: bool,
+    /// What the project lists, of this build.
     pub listed: Option<ListedTests>,
     /// When all files were saved for this build.
     pub saved: SystemTime,
@@ -215,6 +220,7 @@ impl Plan {
             recorder: None,
             profiler: None,
             reporter: None,
+            draws: false,
             listed: None,
             saved: SystemTime::now(),
         };
@@ -264,6 +270,17 @@ impl Plan {
             .map_err(|error| format!("The last reports of the checks can't be removed: {error}"))?;
         self.environment.extend(variables);
         Ok(Some(Checking::new(reporter, root, files)))
+    }
+
+    /// Gives the program a place for what it draws, if it was built for that. Without
+    /// one it only draws nothing.
+    pub fn draw(&mut self) {
+        if self.draws
+            && let Ok(path) = alone::prepare()
+        {
+            let path = path.to_string_lossy().into_owned();
+            self.environment.insert(alone::VARIABLE.to_owned(), path);
+        }
     }
 
     /// Folders that a program needs in `PATH` to find its libraries.
@@ -318,6 +335,20 @@ pub(super) fn profiler_for(
 pub(super) fn note_memory(main: &Path, options: &mut Options, compiler: &Compiler) {
     let output = output_folder(main, options, compiler.boxed);
     options.heap = clover_debug::heap::object(compiler, &output).ok();
+}
+
+/// What lets programs of this compiler draw in the app. Without it, the headers save a
+/// web page, as everywhere else.
+fn drawings_for(compiler: &Compiler) -> Option<PathBuf> {
+    // Programs in the safe box only reach the folder of the project.
+    if compiler.boxed {
+        return None;
+    }
+    let mut hasher = DefaultHasher::new();
+    (&compiler.c, &compiler.version, &compiler.target).hash(&mut hasher);
+    let name = format!("drawings-{:016x}", hasher.finish());
+    let folder = places::cache().join("parts").join(name);
+    part::object(compiler, &folder, "drawings", alone::SOURCE, &[]).ok()
 }
 
 impl Workbench {
@@ -608,6 +639,13 @@ impl Workbench {
                 Err(why) => return failed(why, window, cx),
             }
         }
+        options.drawings = drawings_for(&compiler);
+        plan.draws = options.drawings.is_some();
+        if goal == Goal::Test {
+            // Tests have no place for it, and need no words about that.
+            let name = alone::VARIABLE.to_owned();
+            plan.environment.entry(name).or_default();
+        }
         for (name, value) in options.environment(&compiler) {
             plan.environment
                 .entry(name.to_owned())
@@ -760,10 +798,7 @@ impl Workbench {
             }
             Ok(Outcome::Failed { problems, .. }) => {
                 self.show_panel(Panel::Problems, cx);
-                // A project of CMake gets its libraries through CMake.
-                if plan.target.built_as.is_none()
-                    && !self.misses_tool(&plan.target, goal, window, cx)
-                {
+                if !self.misses_tool(&plan.target, goal, window, cx) {
                     self.offer_library(&problems, plan.target, goal, window, cx);
                 }
             }
@@ -989,6 +1024,7 @@ impl Workbench {
             Ok(checking) => checking,
             Err(problem) => return failed(problem, window, cx),
         };
+        plan.draw();
         let search = plan.library_folders();
         let title = plan.title;
         let (program, mut arguments) = plan.compiler.launch(&program, &plan.environment);

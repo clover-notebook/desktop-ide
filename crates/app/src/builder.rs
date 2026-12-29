@@ -142,9 +142,10 @@ impl Setup {
     }
 
     /// What starts the tests that the project lists.
-    pub fn ctest(&self) -> Option<PathBuf> {
+    pub fn test_starter(&self) -> Option<PathBuf> {
         match self {
             Self::CMake(setup) => Some(setup.tools.ctest()),
+            Self::Meson(setup) => Some(setup.tools.meson.clone()),
             _ => None,
         }
     }

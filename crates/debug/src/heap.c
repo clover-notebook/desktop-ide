@@ -71,10 +71,14 @@ static void drop(void *memory) {
 }
 
 /* The functions of the C library get these in front of them. On a Mac, the linker can't
-   do that, but what a program defines itself is only used by the program. */
+   do that, but what a program defines itself is only used by the program. They are weak, so
+   that a program can have its own, and hidden, because the system would put its own strdup
+   in the place of a weak one that it sees. */
 #ifdef __APPLE__
 #include <dlfcn.h>
-#define OURS(name) __attribute__((weak)) name
+#define OURS(name) __attribute__((weak, visibility("hidden"))) name
+/* These also stand in for those inside of the C++ library. */
+#define SHARED(name) __attribute__((weak)) name
 #define THEIRS(result, name, ...)                      \
     static result (*real_##name)(__VA_ARGS__);         \
     if (!real_##name)                                  \
@@ -82,6 +86,7 @@ static void drop(void *memory) {
 #define CALL(name) real_##name
 #else
 #define OURS(name) __wrap_##name
+#define SHARED(name) __wrap_##name
 #define THEIRS(result, name, ...) extern result __real_##name(__VA_ARGS__)
 #define CALL(name) __real_##name
 #endif
@@ -146,20 +151,20 @@ void *OURS(aligned_alloc)(size_t alignment, size_t size) {
 #endif
 
 #define NEW(name)                          \
-    void *OURS(name)(size_t size) {        \
+    void *SHARED(name)(size_t size) {      \
         WEAK(void *, name, size_t);        \
         void *place = CALL(name)(size);    \
         add(place, size);                  \
         return place;                      \
     }
 #define DELETE(name)                       \
-    void OURS(name)(void *place) {         \
+    void SHARED(name)(void *place) {       \
         WEAK(void, name, void *);          \
         drop(place);                       \
         CALL(name)(place);                 \
     }
 #define DELETE_SIZED(name)                      \
-    void OURS(name)(void *place, size_t size) { \
+    void SHARED(name)(void *place, size_t size) { \
         WEAK(void, name, void *, size_t);       \
         drop(place);                            \
         CALL(name)(place, size);                \

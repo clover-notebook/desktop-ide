@@ -29,6 +29,7 @@ use crate::pages::{Kind, Page, PageEvent, Shown};
 use crate::pdf_page::is_pdf;
 use crate::places;
 use crate::preferences::settings;
+use crate::spelling::{self, Words};
 use crate::todo_panel::color_tags;
 
 /// Unsaved text goes to the recovery folder this long after the last letter.
@@ -319,6 +320,9 @@ impl Document {
         crate::workbench::finding::follow(&state, cx).detach();
         if let Some(comments) = Comments::of(&self.path) {
             color_tags(&state, comments, cx);
+            spelling::follow(&state, Words::Comments(comments), cx);
+        } else if Kind::of(&self.path) == Some(Kind::Markdown) {
+            spelling::follow(&state, Words::Markdown, cx);
         }
         self.content = Content::Text(state);
     }
@@ -888,6 +892,11 @@ impl Document {
     }
 
     /// Marks what the compiler said in the code.
+    /// The text on the disk, as far as this window knows.
+    pub fn saved(&self) -> &Rope {
+        &self.saved
+    }
+
     pub fn set_problems(&mut self, problems: Vec<Diagnostic>, cx: &mut Context<Self>) {
         if self.problems.is_empty() && problems.is_empty() {
             return;

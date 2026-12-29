@@ -85,14 +85,14 @@ impl Workbench {
                 });
             lines = lines.child(row().child(words));
         }
-        for note in &problem.notes {
+        for (step, note) in problem.notes.iter().enumerate() {
             let place = self.problem_place(&note.file, note.line) + "  ";
             let place = if note.line > 0 { place } else { String::new() };
             let words = paragraph(format!("{place}{}", note.message), 12., look.muted);
             let note = note.clone();
             lines = lines.child(
                 words
-                    .id(("note", index))
+                    .id(format!("note-{index}-{step}"))
                     .hover(|style| style.underline())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();

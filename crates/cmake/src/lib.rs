@@ -13,6 +13,7 @@ pub mod run;
 pub mod script;
 pub mod sources;
 pub mod tools;
+pub mod uses;
 
 use std::path::Path;
 

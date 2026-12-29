@@ -43,6 +43,9 @@ pub struct ChartView {
     pointer: Option<(f64, f64)>,
     place: Bounds<Pixels>,
     drawn: Option<Wanted>,
+    /// The picture lacks what came since.
+    is_outdated: bool,
+    is_drawing: bool,
     picture: Option<Arc<RenderImage>>,
     _drawing: Task<()>,
 }
@@ -123,8 +126,19 @@ impl ChartView {
             pointer: None,
             place: Bounds::default(),
             drawn: None,
+            is_outdated: false,
+            is_drawing: false,
             picture: None,
             _drawing: Task::ready(()),
+        }
+    }
+
+    /// Shows more of it. What someone hid stays hidden.
+    pub fn change(&mut self, chart: Chart, cx: &mut Context<Self>) {
+        if *self.chart != chart {
+            self.chart = Arc::new(chart);
+            self.is_outdated = true;
+            cx.notify();
         }
     }
 
@@ -146,18 +160,26 @@ impl ChartView {
             hidden: self.hidden.clone(),
         };
         let has_room = wanted.size.width > 120. && wanted.size.height > 80.;
-        if !has_room || self.drawn.as_ref() == Some(&wanted) {
+        let is_same = self.drawn.as_ref() == Some(&wanted);
+        // A chart that grows all the time would never be finished if each change began
+        // a new picture.
+        if !has_room || is_same && (!self.is_outdated || self.is_drawing) {
             return;
         }
+        self.is_outdated = false;
+        self.is_drawing = true;
         self.drawn = Some(wanted.clone());
         let (chart, renderer) = (self.chart.clone(), cx.svg_renderer());
         let work = cx
             .background_executor()
             .spawn(async move { draw(&chart, &wanted, &renderer) });
         self._drawing = cx.spawn(async move |this, cx| {
-            let Ok(picture) = work.await else { return };
+            let picture = work.await;
             let _ = this.update(cx, |this, cx| {
-                if let Some(last) = this.picture.replace(picture) {
+                this.is_drawing = false;
+                if let Ok(picture) = picture
+                    && let Some(last) = this.picture.replace(picture)
+                {
                     cx.drop_image(last, None);
                 }
                 cx.notify();

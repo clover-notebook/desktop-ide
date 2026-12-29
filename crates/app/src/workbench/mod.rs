@@ -9,18 +9,23 @@ mod blocks;
 mod bookmarks;
 mod builder;
 mod checks;
+mod cmake_libraries;
 mod code;
 mod code_map;
 mod commands;
+mod comments;
 mod commits;
 mod compare;
+mod conflicts;
 mod coverage;
 mod debug;
+mod deeper;
 mod drawing;
-mod export;
+pub(crate) mod export;
 mod files;
 pub mod finding;
 mod git;
+mod git_places;
 mod github;
 mod hierarchy;
 mod history;
@@ -30,10 +35,12 @@ pub mod macros;
 mod moving;
 mod new_code;
 mod new_project;
+mod new_test;
 mod notebook;
 mod outline;
 mod own_libraries;
 mod page;
+mod printing;
 mod problems;
 mod profiler;
 mod programs;
@@ -41,7 +48,9 @@ mod refactoring;
 mod run;
 mod signature;
 mod snippets;
+mod sync;
 mod tabs;
+pub use tabs::editor_menu;
 pub mod tasks;
 mod testing;
 mod todos;
@@ -58,6 +67,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clover_cells::file::is_notebook;
+use clover_github::links::is_for_app;
 use clover_settings::commands::Command;
 use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
@@ -91,6 +101,7 @@ use crate::libraries::{Libraries, Moved, OwnChanged};
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
 use crate::look::{c, look, zoom};
+use crate::merge_page::MergePage;
 use crate::notebook::{cell_of, file_of};
 use crate::outline::Outline as OutlinePanel;
 use crate::pages::Shown;
@@ -102,6 +113,7 @@ use crate::search_panel::{SearchEvent, SearchPanel};
 use crate::session::Session;
 use crate::settings_view::SettingsView;
 use crate::start_page::{StartEvent, StartPage};
+use crate::sync::Sync;
 use crate::terminal_view::TerminalView;
 use crate::test_signs::TestSigns;
 use crate::tests_panel::TestsPanel;
@@ -139,6 +151,7 @@ pub enum Tab {
     CodeMap(Entity<CodeMap>),
     Blocks(Entity<BlocksPage>),
     Drawing(Entity<DrawingPage>),
+    Merge(Entity<MergePage>),
 }
 
 impl Tab {
@@ -153,6 +166,7 @@ impl Tab {
             | Self::CodeMap(_)
             | Self::Blocks(_)
             | Self::Drawing(_)
+            | Self::Merge(_)
             | Self::Topic(_) => None,
         }
     }
@@ -232,6 +246,7 @@ pub struct Workbench {
     outlined: outline::Outlined,
     todo_panel: Entity<TodoPanel>,
     todos: todos::Todos,
+    deeper: deeper::Deeper,
     mapped: code_map::Mapped,
     shown_as_blocks: Option<blocks::Shown>,
     history: Entity<HistoryPanel>,
@@ -278,6 +293,7 @@ pub struct Workbench {
     git_panel: Entity<GitPanel>,
     github: Entity<GitHub>,
     github_panel: Entity<GitHubPanel>,
+    sync: Entity<Sync>,
     /// Pages of pull requests and issues that are open or have words nobody sent.
     topic_pages: Vec<Entity<TopicPage>>,
     /// Editors that show breakpoints.
@@ -318,7 +334,9 @@ impl Workbench {
         let session = Session::load(&Self::session_path());
         let (account, copies) = (session.github.clone(), session.copies.clone());
         let github = cx.new(|cx| GitHub::new(git.clone(), account, copies, cx));
-        let github_panel = cx.new(|cx| GitHubPanel::new(github.clone(), git.clone(), window, cx));
+        let sync = cx.new(|cx| Sync::new(github.clone(), cx));
+        let github_panel =
+            cx.new(|cx| GitHubPanel::new(github.clone(), git.clone(), sync.clone(), window, cx));
         let debugger = cx.new(|_| {
             Debugger::new(
                 session.breakpoints.clone(),
@@ -359,6 +377,7 @@ impl Workbench {
             cx.subscribe_in(&git_panel, window, Self::on_git_panel),
             cx.subscribe_in(&github, window, Self::on_github),
             cx.subscribe_in(&github_panel, window, Self::on_github_panel),
+            cx.subscribe_in(&sync, window, Self::on_sync),
             cx.subscribe_in(&builder, window, Self::on_builder),
             cx.observe(&builder, |_, _, cx| cx.notify()),
             cx.subscribe_in(&code, window, Self::on_code),
@@ -428,6 +447,7 @@ impl Workbench {
                 if window.is_window_active() {
                     this.refresh_documents(window, cx);
                     this.git.update(cx, |git, cx| git.refresh(cx));
+                    this.sync.update(cx, Sync::now);
                 }
             }),
         ];
@@ -455,6 +475,7 @@ impl Workbench {
             outline,
             todo_panel,
             todos: Default::default(),
+            deeper: Default::default(),
             mapped: Default::default(),
             shown_as_blocks: None,
             hierarchy,
@@ -500,6 +521,7 @@ impl Workbench {
             git_panel,
             github,
             github_panel,
+            sync,
             topic_pages: Vec::new(),
             marked: HashSet::new(),
             changes: HashMap::new(),
@@ -602,6 +624,9 @@ impl Workbench {
             return window.focus(&map.focus_handle(cx), cx);
         }
         if let Some(Tab::Drawing(page)) = self.active_tab() {
+            return window.focus(&page.focus_handle(cx), cx);
+        }
+        if let Some(Tab::Merge(page)) = self.active_tab() {
             return window.focus(&page.focus_handle(cx), cx);
         }
         if let Some(Tab::Blocks(page)) = self.active_tab() {
@@ -1072,8 +1097,12 @@ pub fn open_when_asked(
         .spawn(cx, async move |cx| {
             while let Ok(urls) = asked.recv().await {
                 let _ = workbench.update_in(cx, |this, window, cx| {
-                    for path in urls.iter().filter_map(|url| path_of(url)) {
-                        this.open_path(&path, window, cx);
+                    for url in &urls {
+                        if is_for_app(url) {
+                            this.open_link_from_outside(url, window, cx);
+                        } else if let Some(path) = path_of(url) {
+                            this.open_path(&path, window, cx);
+                        }
                     }
                 });
             }
@@ -1083,7 +1112,9 @@ pub fn open_when_asked(
 
 /// The path in an address such as `file:///Users/ada/my%20list.c`.
 fn path_of(url: &str) -> Option<PathBuf> {
-    url::Url::parse(url).ok()?.to_file_path().ok()
+    let url = url::Url::parse(url).ok()?;
+    // `C:/list.c` looks like an address too.
+    (url.scheme() == "file").then(|| url.to_file_path().ok())?
 }
 
 /// The words of a button for a command that depends on the state.
@@ -1106,6 +1137,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::Memory => this.panel == Some(Panel::Memory),
         Command::MachineCode => this.panel == Some(Panel::Machine),
         Command::ToggleWrap => settings.editor.wrap,
+        Command::ToggleSpelling => settings.spelling.check,
         Command::ToggleVim => settings.editor.vim,
         Command::RecordMacro => Workbench::is_recording_macro(cx),
         Command::ToggleMinimap => settings.editor.minimap,

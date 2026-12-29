@@ -47,6 +47,9 @@ static void write_all(const char *text, int length) {
     }
 }
 
+/* Cells that ran before draw nothing again. */
+static int clover_draws(void) { return clover_step >= clover_replayed; }
+
 static void report(char what, long long value) {
     char text[64];
     write_all(text, snprintf(text, sizeof text, "\033]clover;%c;%lld\a", what, value));

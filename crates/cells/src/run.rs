@@ -320,7 +320,7 @@ impl Listener {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Word {
+pub(crate) enum Word {
     Step(usize),
     Time(i64),
     Text(String),
@@ -332,7 +332,7 @@ const START: &[u8] = b"\x1b]clover;";
 
 /// Separates what the program writes from what our part of it tells.
 #[derive(Default)]
-struct Words {
+pub(crate) struct Words {
     rest: Vec<u8>,
     /// So much of it is known to have no end of a mark. A picture has millions of
     /// letters and comes in small parts.
@@ -340,7 +340,7 @@ struct Words {
 }
 
 impl Words {
-    fn read(&mut self, bytes: &[u8]) -> Vec<Word> {
+    pub(crate) fn read(&mut self, bytes: &[u8]) -> Vec<Word> {
         self.rest.extend_from_slice(bytes);
         let mut found = Vec::new();
         loop {

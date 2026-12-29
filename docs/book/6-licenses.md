@@ -17,7 +17,7 @@ Very little. All the parts we include are free for any use, also commercial, wit
 | Apache 2.0 with LLVM exception | Clang, LLD, clangd, LLDB, libc++, Wasmtime                     | The same, and nothing at all for programs you compile              |
 | Unicode, CC0, Boost            | Small packages                                                 | Keep the notice, or nothing                                        |
 | LGPL 2.1                       | About 90 Windows headers from Wine                             | They stay unchanged. Programs that use them are free               |
-| MPL 2.0                        | Three parts that read CSS for diagrams, two tools for building | Link to their source, publish changes to their files. We make none |
+| MPL 2.0                        | Three parts that read CSS for diagrams, the spell checker and its French dictionary, two tools for building | Link to their source, publish changes to their files. We make none |
 | SIL Open Font License          | The fonts for code, texts and formulas                         | Keep the notice and the name of the font                           |
 
 ## Rules we set

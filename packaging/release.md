@@ -19,18 +19,20 @@ The first version of the Clover Notebook app for Windows, macOS and Linux. It is
 
 - **Write and run C and C++** from C90 to C23 and C++98 to C++26. On Windows the compiler is included. macOS and Linux use the Clang or GCC of the system.
 - **Notebooks** with charts, pictures and sound, the same files as on [ide.clover-notebook.net](https://ide.clover-notebook.net).
-- **A debugger**, tests, coverage, a profiler and checks for memory mistakes.
+- **A debugger that draws the memory** of your program at each step, with tests, coverage, a profiler and checks for memory mistakes.
 - **Projects** with CMake, Make or Meson, or with nothing at all: it finds the source files by itself.
-- **Libraries with one button**, such as raylib, SQLite and Dear ImGui.
-- **Git**, with the history as a graph, and changes marked in the code.
-- **Help while you write**: completion, rename, new functions from selected code, moving code to other files, advice.
+- **Libraries with one button**, such as raylib, SQLite and Dear ImGui, also in CMake projects.
+- **Code as blocks**, which you can drag and change, and **a map** of what calls what. Both follow your text.
+- **Git and GitHub**: sign in once, pick a repository from a list, with the history as a graph, changes marked in the code, and conflicts solved side by side.
+- **Help while you write**: completion, rename, new functions from selected code, moving code to other files, advice, spelling in comments, and a search for mistakes on every way through a program.
+- **Printing** with four designs, as a PDF, a web page or pictures.
+- **The same files and settings on several computers**, through a private repository of yours on GitHub.
 - 13 themes, liquid glass, Vim keys, your own shortcuts. All of it can be turned off.
 
 If Windows blocks the programs that you make, the **safe box** in the menu beside Run still runs most of them.
 
 ## Not there yet
 
-- Signing in to GitHub in the browser. A key works.
 - The interface is in English only.
 - Updates: the app says when there is a new version, and you install it by hand.
 

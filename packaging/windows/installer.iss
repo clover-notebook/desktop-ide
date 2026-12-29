@@ -50,6 +50,11 @@ Name: "{autoprograms}\Clover Notebook"; Filename: "{app}\clover-notebook.exe"
 Name: "{autodesktop}\Clover Notebook"; Filename: "{app}\clover-notebook.exe"; Tasks: desktopicon
 
 [Registry]
+; Links that start with clover-notebook: open the app. Browsers ask before.
+Root: HKA; Subkey: "Software\Classes\clover-notebook"; ValueType: string; ValueData: "URL:Clover Notebook"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\clover-notebook"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\clover-notebook\DefaultIcon"; ValueType: string; ValueData: "{app}\clover-notebook.exe,0"
+Root: HKA; Subkey: "Software\Classes\clover-notebook\shell\open\command"; ValueType: string; ValueData: """{app}\clover-notebook.exe"" ""%1"""
 ; Only an offer: the program that opens these files today stays the one that does.
 Root: HKA; Subkey: "Software\Classes\Applications\clover-notebook.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Clover Notebook"; Flags: uninsdeletekey; Tasks: openwith
 Root: HKA; Subkey: "Software\Classes\Applications\clover-notebook.exe\shell\open\command"; ValueType: string; ValueData: """{app}\clover-notebook.exe"" ""%1"""; Tasks: openwith

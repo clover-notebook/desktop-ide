@@ -188,7 +188,7 @@ impl Cells {
     }
 }
 
-fn source(path: PathBuf, text: String) -> Source {
+pub(super) fn source(path: PathBuf, text: String) -> Source {
     let language = language::of_source(&path);
     let language = language.unwrap_or_else(|| language::of_header(&path, &text));
     Source {

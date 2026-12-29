@@ -21,6 +21,8 @@ use crate::git::Git;
 const SAFE: &str = "https://clover-notebook.net/desktop/github";
 /// Between two looks at how far a download is.
 const BLINK: Duration = Duration::from_millis(100);
+/// Between two looks at whether the key ends soon.
+const CHECK_KEYS: Duration = Duration::from_secs(60);
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum State {
@@ -124,6 +126,17 @@ impl GitHub {
         if let Some(account) = account {
             this.open_safe(account, cx);
         }
+        // Git asks for a key from elsewhere, where the safe can't be read.
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(CHECK_KEYS).await;
+                let Ok(renewing) = this.update(cx, |this, cx| this.renew_in_time(cx)) else {
+                    return;
+                };
+                renewing.await;
+            }
+        })
+        .detach();
         this
     }
 
@@ -177,6 +190,34 @@ impl GitHub {
                 }
             });
         }));
+    }
+
+    /// Takes the keys of the safe if another window of the app has renewed them there.
+    fn read_safe_again(&self, cx: &mut Context<Self>) -> Task<()> {
+        let Some(login) = self.account.as_ref().map(|account| account.login.clone()) else {
+            return Task::ready(());
+        };
+        let keeper = self.keeper.clone();
+        let reading = cx.read_credentials(SAFE);
+        cx.background_executor().spawn(async move {
+            if let Ok(Some((name, bytes))) = reading.await
+                && name == login
+                && let Ok(keys) = serde_json::from_slice(&bytes)
+            {
+                keeper.adopt(keys);
+            }
+        })
+    }
+
+    fn renew_in_time(&mut self, cx: &mut Context<Self>) -> Task<()> {
+        if !self.keeper.needs_renewal() {
+            return Task::ready(());
+        }
+        // Whoever needs the key next hears of a problem.
+        let asking = self.ask(|keeper| keeper.key().map(|_| ()), cx);
+        cx.background_executor().spawn(async move {
+            let _ = asking.await;
+        })
     }
 
     fn welcome(&mut self, account: Account, keys: Keys, cx: &mut Context<Self>) {
@@ -346,12 +387,23 @@ impl GitHub {
         cx: &mut Context<Self>,
     ) -> Task<Result<T, Problem>> {
         let keeper = self.keeper.clone();
-        let work = cx
-            .background_executor()
-            .spawn(async move { question(&keeper) });
+        let is_old = keeper.needs_renewal();
+        let reading = is_old.then(|| self.read_safe_again(cx));
+        let work = cx.background_executor().spawn(async move {
+            if let Some(reading) = reading {
+                reading.await;
+            }
+            question(&keeper)
+        });
         cx.spawn(async move |this, cx| {
             let answer = work.await;
-            let _ = this.update(cx, |this, cx| this.save_new_keys(cx));
+            let _ = this.update(cx, |this, cx| {
+                this.save_new_keys(cx);
+                if matches!(answer, Err(Problem::Key)) {
+                    // Two windows can ask at the same moment. The next question works then.
+                    this.read_safe_again(cx).detach();
+                }
+            });
             answer
         })
     }

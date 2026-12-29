@@ -84,7 +84,7 @@ enum Which {
 enum Debugged {
     /// With what makes a framework run only one test.
     Filter(String),
-    /// As the project lists it for CTest.
+    /// As the project lists it.
     Listed(Test),
 }
 
@@ -174,7 +174,7 @@ impl Workbench {
             .update(cx, |panel, cx| panel.set_tests(root, found, cx));
     }
 
-    /// Adds what a project of CMake lists for CTest, each test only once: those of a
+    /// Adds what a project of CMake or Meson lists, each test only once: those of a
     /// framework are better known one by one from the code.
     fn with_listed(&self, mut found: Vec<(PathBuf, Found)>, cx: &App) -> Vec<(PathBuf, Found)> {
         let root = self.folder.clone().unwrap_or_default();
@@ -184,6 +184,10 @@ impl Workbench {
         let has_framework = |file: &PathBuf| {
             let mut known = found.iter();
             known.any(|(path, found)| path == file && found.framework != Framework::Plain)
+        };
+        let framework = match self.builder.read(cx).system() {
+            Some(System::Meson) => Framework::Meson,
+            _ => Framework::CTest,
         };
         let mut listed: Vec<(PathBuf, Found)> = Vec::new();
         let mut started = HashSet::new();
@@ -206,7 +210,7 @@ impl Workbench {
                 Some((_, found)) => found.tests.push(test_found),
                 None => {
                     let found = Found {
-                        framework: Framework::CTest,
+                        framework,
                         tests: vec![test_found],
                     };
                     listed.push((test.file.clone(), found));
@@ -221,7 +225,7 @@ impl Workbench {
     }
 
     /// Reads only files that changed since the last time.
-    fn find_tests(&mut self, cx: &mut Context<Self>) -> Task<Vec<(PathBuf, Found)>> {
+    pub(super) fn find_tests(&mut self, cx: &mut Context<Self>) -> Task<Vec<(PathBuf, Found)>> {
         self.testing.looked_at = Some(self.files.clone());
         let files = self.files.clone();
         let root = self.folder.clone().unwrap_or_default();
@@ -448,7 +452,7 @@ impl Workbench {
     fn target_of_tests(&self, file: &Path, cx: &App) -> Target {
         let mut files = self.tests.read(cx).files().iter();
         let found = files.find(|(path, _)| path == file);
-        if let Some((_, found)) = found.filter(|(_, it)| it.framework == Framework::CTest) {
+        if let Some((_, found)) = found.filter(|(_, it)| it.framework.is_listed()) {
             return self.target_of_listed(&found.tests, cx);
         }
         match self.folder.as_ref().zip(self.target_of(file, cx)) {
@@ -457,7 +461,7 @@ impl Workbench {
         }
     }
 
-    /// The one program that these tests of CTest start, or everything.
+    /// The one program that these listed tests start, or everything.
     fn target_of_listed(&self, tests: &[Test], cx: &App) -> Target {
         let mut names = tests.iter().map(|test| self.program_of_listed(test, cx));
         let first = names.next().flatten();
@@ -498,8 +502,8 @@ impl Workbench {
             let target = self.target_of_tests(&file, cx);
             // All of a file aren't all of a program with several files.
             let is_all = matches!(which, Which::All);
-            let is_listed = found.framework == Framework::CTest;
-            // CTest also knows tests that the panel leaves out.
+            let is_listed = found.framework.is_listed();
+            // The project can also list tests that the panel leaves out.
             let is_chosen = !is_all || is_listed;
             let tests = is_chosen.then(|| tests.unwrap_or(found.tests.clone()));
             if is_listed {
@@ -643,7 +647,7 @@ impl Workbench {
         let Some(job) = self.current_job(&plan.target, cx) else {
             return;
         };
-        if job.framework == Framework::CTest {
+        if job.framework.is_listed() {
             return self.start_listed(job, plan, window, cx);
         }
         let root = self.folder.clone().unwrap_or(plan.folder.clone());
@@ -667,7 +671,7 @@ impl Workbench {
         self.start_job(job, launch, window, cx);
     }
 
-    /// CTest starts the programs, with what the project says about each.
+    /// CTest or Meson starts the programs, with what the project says about each.
     fn start_listed(
         &mut self,
         job: Job,
@@ -676,7 +680,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(listed) = plan.listed.take() else {
-            let words = "CMake didn't say how to start these tests.".to_owned();
+            let words = "The project didn't say how to start these tests.".to_owned();
             return self.end_job(&job, vec![without_place(words)], window, cx);
         };
         let chosen: Vec<&Test> = job.chosen.iter().flatten().collect();
@@ -693,17 +697,22 @@ impl Workbench {
             Err(problem) => return self.end_job(&job, vec![without_place(problem)], window, cx),
         };
         let mut arguments = job.framework.arguments(Some(&chosen));
-        if !listed.configuration.is_empty() {
+        if job.framework == Framework::CTest && !listed.configuration.is_empty() {
             arguments.extend(["-C".to_owned(), listed.configuration]);
         }
         let search = plan.library_folders();
         // Colors would hide the results from us.
-        let plain = ("CLICOLOR_FORCE".to_owned(), "0".to_owned());
+        let plain = [
+            ("CLICOLOR_FORCE", "0"),
+            // Python would write in the old letters of Windows.
+            ("PYTHONIOENCODING", "utf-8"),
+        ];
+        let plain = plain.map(|(name, value)| (name.to_owned(), value.to_owned()));
         let launch = Launch {
-            program: listed.ctest,
+            program: listed.starter,
             arguments: arguments.into_iter().map(Into::into).collect(),
             folder: listed.place,
-            environment: plan.environment.into_iter().chain([plain]).collect(),
+            environment: plan.environment.into_iter().chain(plain).collect(),
             search,
         };
         self.start_job(job, launch, window, cx);
@@ -883,7 +892,7 @@ impl Workbench {
         let framework = files
             .clone()
             .find_map(|(path, found)| (path == file).then_some(found.framework));
-        let is_listed = framework == Some(Framework::CTest);
+        let is_listed = framework.is_some_and(Framework::is_listed);
         let filter = framework.and_then(|framework| framework.filter(&[test]));
         let (target, debugged) = if is_listed {
             let Some(program) = self.program_of_listed(test, cx) else {

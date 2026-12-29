@@ -1,10 +1,13 @@
 //! The panel of Git: the branch, what changed, and the next commit.
 
+mod places;
+
 use std::ops::Range;
 use std::path::PathBuf;
 
 use clover_git::branches::Branch;
 use clover_git::status::{Change, Doing, Kind, Status};
+use clover_git::worktrees::Worktree;
 use clover_settings::commands::Command;
 use clover_settings::themes::Color;
 use clover_workspace::compare;
@@ -49,6 +52,14 @@ pub enum GitPanelEvent {
     Merge(String),
     BringBack(usize),
     DropAside(usize, String),
+    /// Gives a branch a folder of its own.
+    OpenBeside(Branch),
+    /// Opens another folder of this repository, or a repository inside of it.
+    OpenFolder(PathBuf),
+    RemoveFolder(Worktree),
+    /// Those that aren't there anymore.
+    ForgetFolders,
+    BringSubmodules(Vec<String>),
     Stop,
 }
 
@@ -66,6 +77,8 @@ pub struct GitPanel {
     branches: bool,
     filter: Entity<InputState>,
     aside: bool,
+    /// Whether someone opened or closed the list of repositories inside of this one.
+    submodules: Option<bool>,
     scroll: UniformListScrollHandle,
     _events: [Subscription; 3],
 }
@@ -115,6 +128,7 @@ impl GitPanel {
             branches: false,
             filter,
             aside: false,
+            submodules: None,
             scroll: UniformListScrollHandle::new(),
             _events: events,
         }
@@ -131,10 +145,23 @@ impl GitPanel {
 
     fn switch(&mut self, branch: Branch, cx: &mut Context<Self>) {
         self.branches = false;
-        if !branch.is_current {
+        if let Some(folder) = self.folder_with(&branch, cx) {
+            // Git has each branch in one folder only.
+            cx.emit(GitPanelEvent::OpenFolder(folder));
+        } else if !branch.is_current {
             cx.emit(GitPanelEvent::Switch(branch));
         }
         cx.notify();
+    }
+
+    /// Another folder that has this branch.
+    fn folder_with(&self, branch: &Branch, cx: &App) -> Option<PathBuf> {
+        let mut folders = self.git.read(cx).picture().folders.iter();
+        let found = folders.find(|folder| {
+            let is_other = !folder.is_here && !folder.is_gone && !branch.is_remote;
+            is_other && folder.branch.as_ref() == Some(&branch.name)
+        })?;
+        Some(found.folder.clone())
     }
 
     /// The branches that fit what was typed, and how many more there are.
@@ -352,6 +379,7 @@ impl GitPanel {
         if more > 0 {
             list = list.child(note(&format!("And {more} more. Type to find them."), cx));
         }
+        list = list.children(self.render_folders(cx));
         list.into_any_element()
     }
 
@@ -363,10 +391,13 @@ impl GitPanel {
     ) -> AnyElement {
         let look = look(cx).clone();
         let hover = c(look.hover);
+        let is_elsewhere = self.folder_with(&branch, cx).is_some();
         let sign = if branch.is_current {
             icon("check", 14., look.accent)
         } else if branch.is_remote {
             icon("cloud-upload", 14., look.hint)
+        } else if is_elsewhere {
+            icon("folder", 14., look.hint)
         } else {
             icon("git-branch", 14., look.hint)
         };
@@ -404,6 +435,19 @@ impl GitPanel {
                 };
                 let mut menu = menu;
                 if !branch.is_current {
+                    let (this, beside) = (this.clone(), branch.clone());
+                    if !is_elsewhere {
+                        menu =
+                            menu.item(PopupMenuItem::new("Open in a folder of its own").on_click(
+                                move |_, _, cx| {
+                                    this.update(cx, |this, cx| {
+                                        this.branches = false;
+                                        cx.emit(GitPanelEvent::OpenBeside(beside.clone()));
+                                        cx.notify();
+                                    });
+                                },
+                            ));
+                    }
                     menu = menu.item(item(
                         "Merge into the current branch".into(),
                         GitPanelEvent::Merge,
@@ -428,7 +472,7 @@ impl GitPanel {
         let doing = status.doing?;
         let look = look(cx).clone();
         let words = if status.has_conflicts() {
-            "Both sides changed the files with “!”. Open each and keep the lines that are right, or choose a side with a right click. Then tick the file."
+            "Both sides changed the files with “!”. Click each to put both together, or choose a side with a right click."
         } else if doing == Doing::Merge {
             "All conflicts are solved. Commit to finish."
         } else {
@@ -539,7 +583,9 @@ impl GitPanel {
             .on_click(cx.listener(move |_, on: &bool, _, cx| {
                 cx.emit(GitPanelEvent::Choose(vec![chosen.clone()], *on));
             }));
+        // Git counts the noted commit of a submodule as one line.
         let lines = picture.lines.get(&change.name);
+        let lines = lines.filter(|_| change.submodule.is_none());
         let lines = lines.map(|(added, removed)| compare::Change {
             added: *added,
             removed: *removed,
@@ -613,7 +659,8 @@ impl GitPanel {
             .child(undo)
             .on_click(cx.listener(move |_, event: &ClickEvent, _, cx| {
                 // A second click goes on in the file itself.
-                if event.click_count() > 1 && kind != Kind::Deleted {
+                let has_text = kind != Kind::Deleted && clicked.submodule.is_none();
+                if event.click_count() > 1 && has_text {
                     cx.emit(GitPanelEvent::Open(clicked.path.clone()));
                 } else {
                     cx.emit(GitPanelEvent::Compare(clicked.clone()));
@@ -637,7 +684,7 @@ impl GitPanel {
                         }))
                         .separator();
                 }
-                if kind != Kind::Deleted {
+                if kind != Kind::Deleted && change.submodule.is_none() {
                     menu = menu.item(item("Open the file", |change| {
                         GitPanelEvent::Open(change.path)
                     }));
@@ -862,6 +909,7 @@ impl Render for GitPanel {
             .children(self.render_doing(status, cx))
             .child(self.render_heading(status, cx))
             .child(self.render_changes(status, cx))
+            .children(self.render_submodules(cx))
             .children(self.render_aside(cx))
             .child(self.render_commit(status, cx))
     }

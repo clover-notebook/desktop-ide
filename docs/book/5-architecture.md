@@ -48,6 +48,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `make`      | Asks Make what a Makefile builds, and lets it build                                                | 0.1   |
 | `meson`     | Asks Meson what a project builds, and lets Ninja build it                                          | 0.1   |
 | `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1   |
+| `comments`  | Spelling in comments and Markdown, and comments for Doxygen                                        | 0.7   |
 | `pdf`       | Draws PDF files and reads their text, links and chapters                                           | 0.7   |
 | `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1   |
 | `language`  | Talks to clangd                                                                                    | 0.1   |
@@ -55,6 +56,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `wire`      | The form of the messages that clangd and LLDB share                                                | 0.3   |
 | `git`       | Runs the Git of the computer: changes, commits, branches, servers                                  | 0.4   |
 | `github`    | Talks to GitHub: signing in, repositories, pull requests, issues                                   | 0.4   |
+| `sync`      | Keeps folders and settings the same on several computers                                           | 0.4   |
 | `cells`     | Notebooks: their file, the program made of the cells, running it, charts, pictures and sound       | 0.5   |
 | `tests`     | Finds tests in the code, runs them and reads the results                                           | 0.6   |
 | `snippets`  | Pieces of code that a short word writes, their places to fill in, and files of VS Code with them   | 0.7   |

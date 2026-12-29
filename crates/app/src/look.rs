@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
+use clover_page::{Style, Styles};
 use clover_settings::Settings;
 use clover_settings::settings::Motion;
 use clover_settings::themes::{Color, Palette};
-use gpui_kit::component::highlighter::{HighlightTheme, HighlightThemeStyle};
-use gpui_kit::component::{Theme, ThemeMode};
+use gpui_kit::component::highlighter::{HighlightTheme, HighlightThemeStyle, SyntaxHighlighter};
+use gpui_kit::component::{Rope, Theme, ThemeMode};
 use gpui_kit::*;
 use serde_json::json;
 
@@ -181,7 +182,6 @@ pub fn apply(settings: &Settings, cx: &mut App) {
     cx.set_global(look);
 }
 
-/// The colors of code, by the names of Tree-sitter.
 /// The colors of code in a theme, also in one that the window doesn't use.
 pub fn highlight(p: &Palette, dark: bool) -> Option<HighlightTheme> {
     let hex = |color: Color| format!("#{:08x}", color.0);
@@ -247,6 +247,24 @@ pub fn highlight(p: &Palette, dark: bool) -> Option<HighlightTheme> {
     Some(theme)
 }
 
+/// The colors of a text of code, which doesn't have to be in an editor.
+pub fn colored(language: &str, text: &str, theme: &HighlightTheme) -> Styles {
+    let mut highlighter = SyntaxHighlighter::new(language);
+    highlighter.update(None, &Rope::from_str(text), None);
+    let styles = highlighter.styles(&(0..text.len()), theme).into_iter();
+    let found = styles.filter_map(|(range, style)| {
+        let style = Style {
+            color: u32::from(Rgba::from(style.color?)) >> 8,
+            is_italic: style.font_style == Some(FontStyle::Italic),
+            is_bold: style
+                .font_weight
+                .is_some_and(|weight| weight >= FontWeight::BOLD),
+        };
+        Some((range, style))
+    });
+    found.collect()
+}
+
 #[cfg(test)]
 mod tests {
     use core::prelude::v1::test;
@@ -254,6 +272,35 @@ mod tests {
     use gpui_kit::gpui::Hsla;
 
     use super::{glass, highlight};
+
+    /// While a dialog opens over an element, the mouse leaves it in the middle of a
+    /// picture. If that decides whether the element has a place, GPUI ends the app.
+    #[test]
+    fn the_mouse_only_decides_what_can_be_seen() {
+        let mut folders = vec![std::path::PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src"
+        ))];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                for (place, _) in text.match_indices("hover(") {
+                    let rest = &text[place..];
+                    let style = &rest[..rest.find('\n').unwrap_or(rest.len())];
+                    let moves = ["hidden", "flex", "block", "grid"]
+                        .map(|name| [format!(".{name}()"), format!("::{name})")])
+                        .concat();
+                    let is_fine = !moves.iter().any(|name| style.contains(name));
+                    assert!(is_fine, "{}: {style}", path.display());
+                }
+            }
+        }
+    }
 
     #[test]
     fn glass_keeps_its_color_and_the_amount_of_it() {

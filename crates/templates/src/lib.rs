@@ -114,6 +114,9 @@ pub fn files(wish: &Wish) -> Vec<(String, String)> {
     files
 }
 
+/// What tests without a framework need: a header with `CHECK`, called `check.h`.
+pub const CHECK: &str = include_str!("../files/check.h");
+
 /// The programs and libraries, for the menu beside Run.
 fn project(wish: &Wish, names: &Names, files: &[(String, String)]) -> Option<String> {
     let program = |name: &str, main: &str| Program {

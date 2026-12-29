@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clover_cmake::model::{Configuration, Kind, Model, Target};
@@ -10,6 +10,8 @@ use clover_toolchain::paths::joined;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+
+use crate::listed;
 
 const TARGETS: &str = "meson-info/intro-targets.json";
 const FILES: &str = "meson-info/intro-buildsystem_files.json";
@@ -32,13 +34,16 @@ pub fn read(place: &Path, kind: &str) -> io::Result<Model> {
         }
     }
     let targets = targets.into_iter().map(|target| target.describe(place));
+    let files: Vec<PathBuf> = files.iter().map(|file| joined(place, file)).collect();
+    // Without them, everything else is still right.
+    let tests = load(&place.join(listed::TESTS)).unwrap_or_default();
     Ok(Model {
         configurations: vec![Configuration {
             name: kind.to_owned(),
             targets: targets.collect(),
-            tests: Vec::new(),
+            tests: listed::describe(tests, place, &files),
         }],
-        files: files.iter().map(|file| joined(place, file)).collect(),
+        files,
         commands: Arc::new(commands),
     })
 }

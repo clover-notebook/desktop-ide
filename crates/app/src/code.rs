@@ -3,8 +3,11 @@
 
 pub mod build_files;
 mod cells;
+mod comments;
+mod deeper;
 pub mod hierarchy;
 pub mod layout;
+mod macros;
 pub mod moving;
 pub mod signature;
 mod survey;
@@ -18,6 +21,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use clover_comments::doxygen;
 use clover_debug::expression;
 use clover_language::format::{self, Style};
 use clover_language::hierarchy::Signs;
@@ -44,6 +48,7 @@ use crate::notebook::{self, NotebookView};
 use crate::places;
 use crate::preferences::settings;
 use crate::snippets;
+use crate::spelling;
 use cells::Sheet;
 pub use cells::Sheets;
 
@@ -592,7 +597,10 @@ impl Code {
             lsp.show_document = helper
                 .as_ref()
                 .map(|helper| Rc::new(shows(helper.code.clone())) as _);
-            lsp.code_action_providers = helper.into_iter().map(|helper| helper as _).collect();
+            // The one for spelling belongs to every text.
+            let providers = &mut lsp.code_action_providers;
+            providers.retain(|other| other.id() == spelling::ID);
+            providers.extend(helper.map(|helper| helper as Rc<dyn CodeActionProvider>));
             lsp.completion_menu.max_width = px(560.);
             // clangd also finds a name by its middle or by some of its letters.
             lsp.set_completion_highlighter(Rc::new(highlight));
@@ -1221,6 +1229,9 @@ impl CompletionProvider for Helper {
         cx: &mut App,
     ) -> Task<anyhow::Result<CompletionResponse>> {
         let nothing = || Task::ready(Ok(CompletionResponse::Array(Vec::new())));
+        if let Some(commands) = comments::commands(text, offset) {
+            return Task::ready(Ok(CompletionResponse::Array(commands)));
+        }
         let row = text.offset_to_position(offset).line as usize;
         let before = text.slice(text.line_start_offset(row)..offset).to_string();
         let by_hand = asked.trigger_kind == CompletionTriggerKind::INVOKED;
@@ -1268,8 +1279,24 @@ impl CompletionProvider for Helper {
         let mut typed = new_text.chars();
         // Text that was pasted isn't a question. The rest needs the text before it.
         matches!((typed.next(), typed.next()), (Some(char), None)
-            if char.is_alphanumeric() || "_.>:<\"/".contains(char))
+            if char.is_alphanumeric() || "_.>:<\"/@\\".contains(char))
     }
+}
+
+/// Someone asks with the keyboard. This counts whatever the mouse may show.
+struct IsAsked;
+
+impl Global for IsAsked {}
+
+/// Shows beside the cursor what the mouse would show there.
+pub fn explain_at_cursor(editor: &Entity<EditorState>, window: &mut Window, cx: &mut App) {
+    cx.set_global(IsAsked);
+    editor.update(cx, |editor, cx| editor.show_hover(window, cx));
+    cx.remove_global::<IsAsked>();
+}
+
+fn may_explain(cx: &App) -> bool {
+    cx.has_global::<IsAsked>() || settings(cx).editor.hover_info
 }
 
 impl HoverProvider for Helper {
@@ -1280,8 +1307,11 @@ impl HoverProvider for Helper {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<anyhow::Result<Option<Hover>>> {
-        if debug_marks::is_beside_code(cx) {
+        if debug_marks::is_beside_code(cx) && !cx.has_global::<IsAsked>() {
             return Task::ready(Ok(None));
+        }
+        if let Some(comment) = comments::shown(text, offset).filter(|_| may_explain(cx)) {
+            return Task::ready(Ok(Some(comment)));
         }
         let value = self.value_at(text, offset, cx);
         let explained = self.explain(text, offset, cx);
@@ -1328,7 +1358,7 @@ impl Helper {
         offset: usize,
         cx: &mut App,
     ) -> Task<anyhow::Result<Option<Hover>>> {
-        if !settings(cx).editor.hover_info {
+        if !may_explain(cx) {
             return Task::ready(Ok(None));
         }
         let Some(asked) = self.at(text, offset, cx) else {
@@ -1393,6 +1423,7 @@ fn short_explanation(words: &str) -> String {
         }
     }
     let header = header.replacen("provided by", "From", 1);
+    let comment = doxygen::to_markdown(&comment);
     [code.trim(), comment.trim(), &header]
         .into_iter()
         .filter(|part| !part.is_empty())
@@ -1519,7 +1550,7 @@ impl Helper {
 }
 
 /// The menu is as wide as its first line, which would cut longer ones below.
-fn make_room(actions: &mut [CodeAction]) {
+pub fn make_room(actions: &mut [CodeAction]) {
     let width = |action: &CodeAction| action.title.chars().count();
     let widest = actions.iter().map(width).max().unwrap_or(0);
     if let Some(first) = actions.first_mut() {

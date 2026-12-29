@@ -10,6 +10,8 @@ use clover_git::branches::Branch;
 use clover_git::changes::Lines;
 use clover_git::program::{Door, Problem, Repository, find, root_around};
 use clover_git::status::{Kind, Status};
+use clover_git::submodules::Submodule;
+use clover_git::worktrees::Worktree;
 use gpui_kit::{prelude::*, *};
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -40,6 +42,10 @@ pub struct Picture {
     pub has_server: bool,
     /// The names of the servers here, and their addresses.
     pub servers: Vec<(String, String)>,
+    /// The folders of this repository, if it has several.
+    pub folders: Vec<Worktree>,
+    /// Repositories inside of this one.
+    pub submodules: Vec<Submodule>,
     kinds: HashMap<PathBuf, Kind>,
 }
 
@@ -305,7 +311,17 @@ fn draw(repository: &Repository) -> Result<Picture, Problem> {
         let address = repository.address(&name)?;
         Some((name, address))
     });
+    let mut folders = if repository.may_have_worktrees() {
+        repository.worktrees()?
+    } else {
+        Vec::new()
+    };
+    if folders.len() < 2 {
+        folders.clear();
+    }
     Ok(Picture {
+        folders,
+        submodules: repository.submodules(&status)?,
         servers: servers.collect(),
         branches: repository.branches()?,
         aside: if status.put_aside > 0 {
@@ -356,6 +372,7 @@ mod tests {
             before: None,
             chosen: None,
             open: Some(kind),
+            submodule: None,
         };
         let status = Status {
             changes: vec![

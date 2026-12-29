@@ -2,11 +2,14 @@
 //! and how they are built. They are downloaded once, checked against a fingerprint
 //! and compiled once for each compiler. After that they work offline.
 
+pub mod cmake;
 mod fetch;
 mod make;
 pub mod own;
 mod pattern;
 pub mod recipe;
+
+pub use make::check;
 
 use std::fmt;
 use std::io;

@@ -28,6 +28,10 @@ accepted = ["MPL-2.0"]
 [dtoa-short]
 accepted = ["MPL-2.0"]
 
+# Checks spelling.
+[spellbook]
+accepted = ["MPL-2.0"]
+
 # Only a part that runs while building uses it, so listing it is more than we must.
 [option-ext]
 accepted = ["MPL-2.0"]

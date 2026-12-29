@@ -273,7 +273,14 @@ pub fn rule(problem: &Diagnostic) -> Option<&str> {
 /// The page that explains a rule.
 pub fn page(rule: &str) -> Option<String> {
     let known = Topic::ALL.map(Topic::start).into_iter();
-    let known = known.chain(["misc-", "concurrency-", "google-", "llvm-", "hicpp-"]);
+    let known = known.chain([
+        "misc-",
+        "concurrency-",
+        "google-",
+        "llvm-",
+        "hicpp-",
+        "clang-analyzer-",
+    ]);
     let start = { known }.find(|start| rule.starts_with(start))?;
     let (group, name) = rule.split_at(start.len());
     let group = group.trim_end_matches('-');

@@ -12,6 +12,7 @@ use super::refactoring::Change;
 use super::run::Goal;
 use super::{Panel, Side, Tab, Workbench};
 use crate::ask::{self, tell};
+use crate::code::explain_at_cursor;
 use crate::edits;
 use crate::look::{look, u, zoom};
 use crate::pages::Shown;
@@ -55,6 +56,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(SaveZip),
                 Some(ExportPage),
                 Some(Print),
+                Some(PrintDesign),
                 None,
                 Some(CloseTab),
                 Some(ReopenTab),
@@ -76,6 +78,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(Complete),
                 Some(ShowParameters),
+                Some(Explain),
                 Some(Rename),
                 Some(ShowFixes),
                 Some(Format),
@@ -95,11 +98,13 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(InsertSnippet),
                 Some(Surround),
                 Some(NewSnippet),
+                Some(DocumentFunction),
                 None,
                 Some(RecordMacro),
                 Some(PlayMacro),
                 Some(PlayMacroOften),
                 None,
+                Some(ToggleSpelling),
                 Some(ToggleVim),
             ],
         ),
@@ -154,6 +159,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(CallHierarchy),
                 Some(TypeHierarchy),
                 Some(TypeLayout),
+                Some(ExplainMacro),
                 Some(CodeMap),
                 Some(Blocks),
                 Some(IncludeHierarchy),
@@ -188,12 +194,14 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(BuildAll),
                 Some(CheckProject),
+                Some(LookDeeper),
                 Some(ReadCMake),
                 None,
                 Some(RunTask),
                 Some(RepeatTask),
                 Some(ChangeTask),
                 None,
+                Some(NewTest),
                 Some(RunTests),
                 Some(RunTestsCovered),
                 Some(RunFailedTests),
@@ -249,6 +257,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(Commits),
                 Some(Branches),
                 Some(NewBranch),
+                Some(NewBranchBeside),
                 None,
                 Some(NextChange),
                 Some(PreviousChange),
@@ -260,6 +269,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(LineAuthors),
                 Some(UndoFile),
                 Some(PutAside),
+                Some(SolveConflicts),
+                Some(AddSubmodule),
                 None,
                 Some(PullRequests),
                 Some(Issues),
@@ -267,6 +278,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(NewIssue),
                 Some(CopyPage),
                 Some(Publish),
+                Some(Sync),
             ],
         ),
         menu(
@@ -357,6 +369,7 @@ impl Workbench {
             }
             Command::NewFile => self.new_program(false, window, cx),
             Command::NewCode => self.new_code(None, window, cx),
+            Command::NewTest => self.new_test(window, cx),
             Command::NewNotebook => self.new_untitled("ccnb", "", window, cx),
             Command::NewCppNotebook => self.new_untitled("cppcnb", "", window, cx),
             Command::CompareFile | Command::CompareClipboard | Command::CompareSaved => {
@@ -553,6 +566,8 @@ impl Workbench {
             Command::ShowBytes => self.toggle_bytes(window, cx),
             Command::SplitEditor => self.split(window, cx),
             Command::ToggleWrap => change(cx, |values| values.editor.wrap ^= true),
+            Command::DocumentFunction => self.document_function(window, cx),
+            Command::ToggleSpelling => change(cx, |values| values.spelling.check ^= true),
             Command::ToggleVim => change(cx, |values| values.editor.vim ^= true),
             Command::ToggleMinimap => change(cx, |values| values.editor.minimap ^= true),
             Command::ZoomIn | Command::ZoomOut | Command::ZoomReset => {
@@ -622,6 +637,7 @@ impl Workbench {
             Command::CleanBuild => self.clean_build(window, cx),
             Command::BuildAll => self.build_all(window, cx),
             Command::CheckProject => self.check_project(window, cx),
+            Command::LookDeeper => self.look_deeper(window, cx),
             Command::ReadCMake => self.read_project(window, cx),
             Command::ProgramOptions => self.program_options(window, cx),
             Command::ProjectSettings => self.project_settings(window, cx),
@@ -657,6 +673,7 @@ impl Workbench {
             | Command::Issues
             | Command::NewPullRequest
             | Command::NewIssue => self.run_topic_command(command, window, cx),
+            Command::Sync => self.show_sync(window, cx),
             Command::GitHubPanel | Command::Publish => self.run_github_command(command, window, cx),
             Command::GitPanel
             | Command::Commit
@@ -675,7 +692,10 @@ impl Workbench {
             | Command::PreviousChange
             | Command::ChooseChange
             | Command::UndoChange
-            | Command::PutAside => self.run_git_command(command, window, cx),
+            | Command::PutAside
+            | Command::NewBranchBeside
+            | Command::AddSubmodule
+            | Command::SolveConflicts => self.run_git_command(command, window, cx),
             Command::RunCell
             | Command::RunCellAndNext
             | Command::RunThrough
@@ -692,6 +712,7 @@ impl Workbench {
             Command::ExportPage | Command::Print | Command::SaveAsSource => {
                 self.run_export_command(command, window, cx);
             }
+            Command::PrintDesign => self.print_with_design(window, cx),
             Command::LookForUpdates => self.look_now(window, cx),
             Command::Licenses => match places::licenses() {
                 Some(page) => cx.open_with_system(&page),
@@ -723,6 +744,7 @@ impl Workbench {
             Command::TypeHierarchy => self.show_types(window, cx),
             Command::CodeMap => self.show_code_map(window, cx),
             Command::Blocks => self.show_blocks(window, cx),
+            Command::ExplainMacro => self.explain_macro(window, cx),
             Command::TypeLayout => self.show_layout(window, cx),
             Command::IncludeHierarchy => self.show_includes(window, cx),
             Command::ShowParameters => {
@@ -730,6 +752,15 @@ impl Workbench {
                 if let Some(document) = self.active_document() {
                     let document = document.downgrade();
                     self.hints.update(cx, |hints, cx| hints.ask(&document, cx));
+                }
+            }
+            Command::Explain => {
+                self.focus_editor(window, cx);
+                let editor = self
+                    .active_document()
+                    .and_then(|document| document.read(cx).editor_in_use(cx));
+                if let Some(editor) = editor {
+                    explain_at_cursor(&editor, window, cx);
                 }
             }
             Command::Format => self.format_code(window, cx),

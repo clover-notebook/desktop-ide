@@ -16,9 +16,20 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
-  test:
+  # Beside the tests, because it compiles everything once more. There are too few Macs
+  # for that.
+  lint:
+    if: inputs.system != 'macos-latest'
     runs-on: ${{ inputs.system }}
     timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked
+
+  test:
+    runs-on: ${{ inputs.system }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
@@ -44,7 +55,8 @@ jobs:
         run: |
           pipx install meson==1.13.1
           pipx install ninja==1.13.2
-      - run: cargo clippy --workspace --all-targets --locked
+      - if: runner.os == 'macOS'
+        run: cargo clippy --workspace --all-targets --locked
       - run: cargo test --workspace --locked --no-fail-fast
       # CMake and Ninja from the internet, which the app offers to download.
       - run: cargo test --locked -p clover-cmake --lib -- --ignored

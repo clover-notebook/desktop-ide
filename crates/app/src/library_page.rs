@@ -149,6 +149,8 @@ pub struct LibraryPage {
     scroll: ScrollHandle,
     /// The name of the open folder.
     pub project: Option<String>,
+    /// CMake builds the project, so it also has to get the libraries.
+    pub has_cmake: bool,
     /// The libraries of the project, with the versions that it was made with.
     pub chosen: BTreeMap<String, String>,
     /// How wide the page was when it was drawn last.
@@ -177,6 +179,7 @@ impl LibraryPage {
             picked: BTreeSet::new(),
             scroll: ScrollHandle::new(),
             project: None,
+            has_cmake: false,
             chosen: BTreeMap::new(),
             width: px(0.),
             _events: events,
@@ -281,6 +284,23 @@ impl LibraryPage {
                 )),
             );
         Some(bar)
+    }
+
+    pub fn set_project(
+        &mut self,
+        project: Option<String>,
+        chosen: BTreeMap<String, String>,
+        has_cmake: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if has_cmake {
+            // Nothing can be chosen there, so nobody could undo it.
+            self.picked.clear();
+        }
+        self.project = project;
+        self.chosen = chosen;
+        self.has_cmake = has_cmake;
+        cx.notify();
     }
 
     /// Shows the libraries that the person added.
@@ -448,7 +468,7 @@ impl LibraryPage {
                 .into_any_element();
         }
         let id = |what: &str| SharedString::from(format!("{what}-{}", recipe.id));
-        if !is_here {
+        if !is_here && !self.has_cmake {
             let name = recipe.name.clone();
             let pick = Checkbox::new(id("pick"))
                 .checked(is_picked)
@@ -476,6 +496,11 @@ impl LibraryPage {
                     icon_button(id("remove"), "x", "Take it out of this project", cx)
                         .on_click(emit(LibraryEvent::Remove)),
                 )
+        } else if self.has_cmake {
+            row().child(
+                main_button(id("add"), "plus", "Add to the project", cx)
+                    .on_click(emit(LibraryEvent::Add)),
+            )
         } else if is_here {
             let words = "Name it in this project, so that others get it too, and include it in the open file";
             let add = self.project.is_some().then(|| {
@@ -854,6 +879,9 @@ impl Render for LibraryPage {
         let detail = match &self.project {
             _ if self.group == Group::Added => {
                 "Programs use them as soon as they include one of their headers.".to_owned()
+            }
+            _ if self.has_cmake => {
+                "CMake builds this project. One button adds a library to its CMake files, for the program that you are working on.".to_owned()
             }
             _ => "Install one, or choose several and install them together. After that, every program on this computer can include them.".to_owned(),
         };

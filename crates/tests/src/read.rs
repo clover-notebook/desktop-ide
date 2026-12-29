@@ -7,6 +7,7 @@ use clover_run::ending::Ending;
 
 use crate::boost::{self, Line};
 use crate::ctest;
+use crate::meson::{self, Meson};
 use crate::xml::{self, Piece};
 use crate::{Failure, Framework, Report, State};
 
@@ -34,6 +35,7 @@ enum Form {
     Xml(Box<Xml>),
     Boost(Boost),
     CTest(CTest),
+    Meson(Meson),
 }
 
 #[derive(Default)]
@@ -71,6 +73,7 @@ impl Reader {
                 Framework::Catch2 | Framework::Doctest => Form::Xml(Box::default()),
                 Framework::Boost => Form::Boost(Boost::default()),
                 Framework::CTest => Form::CTest(CTest::default()),
+                Framework::Meson => Form::Meson(Meson::default()),
                 lines => Form::Lines(lines),
             },
             current: None,
@@ -90,6 +93,7 @@ impl Reader {
             },
             Form::Boost(_) => self.read_boost(line),
             Form::CTest(_) => self.read_ctest(line),
+            Form::Meson(_) => self.read_meson(line),
             Form::Xml(xml) => {
                 for piece in xml.reader.read(line) {
                     self.read_piece(piece);
@@ -292,14 +296,7 @@ impl Reader {
                 }
             }
             ctest::Line::Ends(state, time, why) => {
-                if let Some((report, why)) = self.current.as_mut().zip(why) {
-                    let places = report.output.lines().filter_map(place_in);
-                    report.failures.extend(places);
-                    report.failures.push(Failure {
-                        message: why,
-                        ..Failure::default()
-                    });
-                }
+                self.explain_end(why);
                 self.end(state, time);
             }
             // It says why it can't start one, for example.
@@ -308,6 +305,37 @@ impl Reader {
                     self.write(line);
                 }
             }
+        }
+    }
+
+    fn read_meson(&mut self, line: &str) {
+        let Form::Meson(state) = &mut self.form else {
+            return;
+        };
+        match state.read(line) {
+            meson::Line::Starts(name) => self.start(name),
+            meson::Line::Text(text) => self.write(text),
+            meson::Line::Ends(state, time, why) => {
+                self.explain_end(why);
+                self.end(state, time);
+            }
+            meson::Line::Other => {
+                if self.current.is_none() {
+                    self.write(line);
+                }
+            }
+        }
+    }
+
+    /// Why a test failed, after the places that it named itself.
+    fn explain_end(&mut self, why: Option<String>) {
+        if let Some((report, why)) = self.current.as_mut().zip(why) {
+            let places = report.output.lines().filter_map(place_in);
+            report.failures.extend(places);
+            report.failures.push(Failure {
+                message: why,
+                ..Failure::default()
+            });
         }
     }
 
@@ -676,6 +704,77 @@ mod tests {
         assert_eq!(place_in("at 12:30:11 it ended"), None);
         let (reports, _) = read(Framework::Plain, lines[0], &Ending::default());
         assert_eq!(reports[0].state, State::Passed);
+    }
+
+    #[test]
+    fn reads_meson() {
+        let new = "ninja: no work to do.
+1/6 reef:shallow water    RUNNING       
+>>> TIDE=low /b/tests/shallow 3
+――――――――――――――――――― ✀  ―――――――――――――――――――
+depth 6 low
+1/6 reef:shallow water    OK    1.00s
+―――――――――――――――――――――――――――――――――――――――――
+1/6 reef:shallow water    OK              0.02s
+
+2/6 levels - reef:level 4 RUNNING       
+>>> /b/tests/shallow 4
+――――――――――――――――――― ✀  ―――――――――――――――――――
+―――――――――――――――――――――――――――――――――――――――――
+2/6 levels - reef:level 4 EXPECTEDFAIL    0.00s   exit status 1
+
+3/6 reef:fails            RUNNING       
+>>> /b/tests/bad 'a b'
+――――――――――――――――――― ✀  ―――――――――――――――――――
+tests/bad.c:7: it leaks
+no end―――――――――――――――――――――――――――――――――――――――――
+3/6 reef:fails            FAIL            0.00s   exit status 1
+
+4/6 reef:crashes          RUNNING       
+4/6 reef:crashes          FAIL            0.00s   killed by signal 6 SIGABRT
+
+5/6 reef:slow             RUNNING       
+5/6 reef:slow             TIMEOUT         1.00s   killed by signal 15 SIGTERM
+
+6/6 reef:skipped          RUNNING       
+6/6 reef:skipped          SKIP            0.00s   exit status 77
+
+
+Summary of Failures:
+
+3/6 reef:fails            FAIL            0.00s   exit status 1
+";
+        // Meson 1.8 has the suites elsewhere.
+        let old = new
+            .replace("levels - reef:level 4", "reef:levels / level 4")
+            .replace("reef:fails", "reef / fails");
+        for text in [new, old.as_str()] {
+            let (reports, _) = read(Framework::Meson, text, &Ending::of(Some(1), None));
+            let states: Vec<_> = reports
+                .iter()
+                .map(|it| (it.name.as_str(), it.state))
+                .collect();
+            assert_eq!(
+                states,
+                [
+                    ("shallow water", State::Passed),
+                    ("level 4", State::Passed),
+                    ("fails", State::Failed),
+                    ("crashes", State::Failed),
+                    ("slow", State::Failed),
+                    ("skipped", State::Skipped),
+                ]
+            );
+            assert_eq!(reports[0].time, Some(Duration::from_millis(20)));
+            assert_eq!(
+                reports[0].output,
+                "depth 6 low\n1/6 reef:shallow water    OK    1.00s"
+            );
+            assert_eq!(reports[2].output, "tests/bad.c:7: it leaks\nno end");
+            assert_eq!(reports[2].failures[0].line, 7);
+            assert!(reports[3].failures[0].message.contains("assert"));
+            assert!(reports[4].failures[0].message.contains("longer"));
+        }
     }
 
     #[test]

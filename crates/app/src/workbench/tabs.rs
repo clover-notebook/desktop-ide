@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use clover_settings::commands::Command;
-use gpui_kit::component::input::{self, Editor};
+use gpui_kit::component::input::{self, Editor, EditorState};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
@@ -67,6 +67,7 @@ impl Workbench {
             Some(Tab::CodeMap(view)) => view.clone().into_any_element(),
             Some(Tab::Blocks(view)) => view.clone().into_any_element(),
             Some(Tab::Drawing(view)) => view.clone().into_any_element(),
+            Some(Tab::Merge(view)) => view.clone().into_any_element(),
             Some(Tab::Topics(view)) => view.clone().into_any_element(),
             Some(Tab::Topic(view)) => view.clone().into_any_element(),
             Some(Tab::Commits(view)) => view.clone().into_any_element(),
@@ -102,6 +103,7 @@ impl Workbench {
                 Tab::Topic(page) => (page.read(cx).name(), page.read(cx).has_words(cx)),
                 Tab::CodeMap(_) => ("Code map".to_owned(), false),
                 Tab::Drawing(_) => ("Memory".to_owned(), false),
+                Tab::Merge(page) => (page.read(cx).name(), false),
                 Tab::Blocks(page) => (page.read(cx).title(), false),
                 Tab::Libraries(_) => ("Libraries".to_owned(), false),
                 Tab::Settings(_) => ("Settings".to_owned(), false),
@@ -180,6 +182,7 @@ impl Workbench {
             }
             Tab::CodeMap(_) => icon("workflow", 14., look.muted).into_any_element(),
             Tab::Drawing(_) => icon("waypoints", 14., look.muted).into_any_element(),
+            Tab::Merge(_) => icon("git-merge", 14., look.muted).into_any_element(),
             Tab::Blocks(_) => icon("blocks", 14., look.muted).into_any_element(),
             Tab::Libraries(_) => icon("boxes", 14., look.muted).into_any_element(),
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
@@ -206,19 +209,27 @@ impl Workbench {
             .hover(move |style| style.bg(hover))
             .map(|button| {
                 if dirty {
-                    // A dot for unsaved text, which turns into the cross.
+                    // A dot for unsaved text, which turns into the cross. Both keep
+                    // their place: the window toolkit ends the app when the mouse
+                    // decides whether something has one.
                     button
+                        .relative()
                         .child(
                             div()
                                 .size(u(8.))
                                 .rounded_full()
                                 .bg(c(look.soft))
-                                .group_hover("close", |style| style.hidden()),
+                                .group_hover("close", |style| style.invisible()),
                         )
                         .child(
                             div()
-                                .hidden()
-                                .group_hover("close", |style| style.flex())
+                                .absolute()
+                                .inset_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .invisible()
+                                .group_hover("close", |style| style.visible())
                                 .child(icon("x", 13., look.fg)),
                         )
                 } else {
@@ -364,7 +375,8 @@ impl Workbench {
                     .aria_label(read.name())
                     .context_menu({
                         let is_code = matches!(read.language, "c" | "cpp");
-                        move |menu, _, _| editor_menu(menu, is_code)
+                        let editor = editor.clone();
+                        move |menu, _, cx| editor_menu(menu, &editor, is_code, cx)
                     });
                 let path = read.path_of_code().map(ToOwned::to_owned);
                 let here = self.debugger.read(cx).here();
@@ -732,15 +744,22 @@ impl Workbench {
     }
 }
 
-/// What a right click in code offers.
-fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
+/// What a right click in a text or a cell offers.
+pub fn editor_menu(
+    menu: NativeMenu,
+    editor: &Entity<EditorState>,
+    is_code: bool,
+    cx: &App,
+) -> NativeMenu {
     let ours = |menu: NativeMenu, commands: &[Command]| {
         commands.iter().fold(menu, |menu, command| {
             menu.menu(command.label(), Box::new(Do(*command)))
         })
     };
-    let menu = if is_code {
-        ours(
+    let menu = match crate::spelling::menu(menu, editor, cx) {
+        // A word of a comment has no definition or references.
+        Ok(menu) => menu,
+        Err(menu) if is_code => ours(
             menu,
             &[
                 Command::GoToDefinition,
@@ -755,9 +774,8 @@ fn editor_menu(menu: NativeMenu, is_code: bool) -> NativeMenu {
                 Command::Format,
             ],
         )
-        .separator()
-    } else {
-        menu
+        .separator(),
+        Err(menu) => menu,
     };
     menu.menu("Cut", Box::new(input::Cut))
         .menu("Copy", Box::new(input::Copy))

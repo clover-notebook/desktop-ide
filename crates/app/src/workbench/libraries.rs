@@ -15,12 +15,13 @@ use clover_toolchain::options::Options;
 use gpui_kit::{prelude::*, *};
 
 use super::run::{Goal, Target};
-use super::{Tab, Workbench};
+use super::{Tab, Workbench, cmake_libraries};
 use crate::ask::{Answer, ask, failed, tell};
+use crate::builder::System;
 use crate::edits::Edit;
 use crate::library_page::{LibraryEvent, LibraryPage};
 
-const NO_COMPILER: &str = "Libraries are built for a compiler, and there is none on this computer yet. Run a program first: Clover Notebook then says how to get one.";
+pub(super) const NO_COMPILER: &str = "Libraries are built for a compiler, and there is none on this computer yet. Run a program first: Clover Notebook then says how to get one.";
 
 impl Workbench {
     /// Brings the page to the front, with only the libraries that fit some words.
@@ -58,14 +59,20 @@ impl Workbench {
             let name = folder.file_name().unwrap_or(folder.as_os_str());
             name.to_string_lossy().into_owned()
         });
-        // Whoever changes something gets to know that the file is damaged.
-        let chosen = self.folder.as_deref().map(clover_project::load);
-        let chosen = chosen.and_then(Result::ok).unwrap_or_default().libraries;
+        let has_cmake = self.is_cmake_project(cx);
+        let chosen = match &self.folder {
+            Some(folder) if has_cmake => cmake_libraries::used(folder),
+            Some(folder) => {
+                // Whoever changes something gets to know that the file is damaged.
+                let project = clover_project::load(folder);
+                project.unwrap_or_default().libraries
+            }
+            None => Default::default(),
+        };
         self.library_page.update(cx, |page, cx| {
-            if page.project != name || page.chosen != chosen {
-                page.project = name;
-                page.chosen = chosen;
-                cx.notify();
+            let is_same = page.project == name && page.has_cmake == has_cmake;
+            if !is_same || page.chosen != chosen {
+                page.set_project(name, chosen, has_cmake, cx);
             }
         });
     }
@@ -78,6 +85,12 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         match event {
+            LibraryEvent::Add(library) if self.is_cmake_project(cx) => {
+                self.add_cmake_library(library, None, None, window, cx);
+            }
+            LibraryEvent::Remove(library) if self.is_cmake_project(cx) => {
+                self.remove_cmake_library(library, window, cx);
+            }
             LibraryEvent::Add(library) => self.add_library(library, None, window, cx),
             LibraryEvent::Install(libraries) => {
                 self.install_libraries(libraries.clone(), window, cx);
@@ -284,19 +297,44 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let errors = problems.iter().filter(|it| it.severity == Severity::Error);
-        let missing = errors.filter_map(|problem| missing_header(&problem.message));
-        let missing: Vec<&str> = missing.collect();
-        if self.explain_own_library(&missing, window, cx) {
+        let missing =
+            errors.filter_map(|problem| Some((&problem.file, missing_header(&problem.message)?)));
+        let missing: Vec<(&PathBuf, &str)> = missing.collect();
+        let headers: Vec<&str> = missing.iter().map(|(_, header)| *header).collect();
+        if self.explain_own_library(&headers, window, cx) {
             return;
         }
-        let known = missing.into_iter().filter_map(recipe::with_header);
-        let Some(library) = known.into_iter().next() else {
+        let known = |(file, header): &(&PathBuf, &str)| {
+            Some(((*file).clone(), recipe::with_header(header)?))
+        };
+        let Some((file, library)) = missing.iter().find_map(known) else {
             return;
         };
+        let tool = self.builder.read(cx).system().filter(|system| {
+            // The app builds everything else itself.
+            target.built_as.is_some() && *system != System::List
+        });
         let is_in_project = self
             .folder
             .as_ref()
             .is_some_and(|folder| target.main.starts_with(folder));
+        let needs = format!("This program needs {}", library.name);
+        if let Some(tool) = tool.filter(|tool| *tool != System::CMake) {
+            let name = tool.name();
+            let words = format!(
+                "{} {name} builds this project, so its file has to say where {} comes from. Clover Notebook can only write that for CMake.",
+                library.summary, library.name
+            );
+            let page = Answer::new("Open its page", |_, cx| cx.open_url(&library.documentation));
+            return ask(
+                needs,
+                words,
+                vec![Answer::close("Close").main(), page],
+                window,
+                cx,
+            );
+        }
+        let is_cmake = tool.is_some();
         let act = match (is_in_project, goal) {
             (true, Goal::Build) => "Add and build",
             (true, _) => "Add and run",
@@ -304,6 +342,9 @@ impl Workbench {
             (false, _) => "Get and run",
         };
         let detail = match is_in_project {
+            _ if is_cmake => {
+                "One button adds it to the CMake files of the project. CMake then downloads it and builds it with your program."
+            }
             true => {
                 "One button downloads it, builds it for this computer and adds it to the project."
             }
@@ -320,7 +361,7 @@ impl Workbench {
         let this = cx.entity();
         let page = cx.entity();
         ask(
-            format!("This program needs {}", library.name),
+            needs,
             detail,
             vec![
                 Answer::close("Cancel"),
@@ -331,7 +372,14 @@ impl Workbench {
                 }),
                 Answer::new(act, move |window, cx| {
                     let then = Some((target.clone(), goal));
-                    this.update(cx, |this, cx| this.add_library(library, then, window, cx));
+                    this.update(cx, |this, cx| {
+                        if is_cmake {
+                            let needs_it = this.cmake_target_of(&file, cx);
+                            this.add_cmake_library(library, needs_it, then, window, cx);
+                        } else {
+                            this.add_library(library, then, window, cx);
+                        }
+                    });
                 })
                 .main(),
             ],

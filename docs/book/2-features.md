@@ -48,6 +48,7 @@ The base has to be excellent, because everything stands on it.
 | CMake projects: their programs, presets, Debug and Release, mistakes, and the options of each file in the editor            | V C   | done    |
 | CMake and Ninja with one button, for computers that don't have them                                                         | N     | done    |
 | Suggestions, explanations and jumps in CMake files                                                                          | V C   | done    |
+| The same libraries in CMake projects, written into their files                                                              | N     | done    |
 | Projects with a Makefile: their programs, options, builds and mistakes. Needs GNU Make                                      | C     | done    |
 | Meson projects: their programs, Debug and Release, builds and mistakes. Needs Meson and Ninja                               | C     | done    |
 | Projects of other build tools, through their list of commands (`compile_commands.json`)                                     | V C   | done    |
@@ -60,7 +61,6 @@ The base has to be excellent, because everything stands on it.
 
 | Feature                                                                                  | From |
 | ---------------------------------------------------------------------------------------- | ---- |
-| New test                                                                                 | C    |
 | Thousands more through vcpkg, from the same search                                       | V N  |
 | Open work from the web IDE                                                               | N    |
 | The compiler of Visual Studio, and the one in WSL                                        | V C  |
@@ -101,13 +101,13 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | The history as a graph, and what each commit changed                             | W V C | done  |
 | New branch from a commit, bring its change here, undo it, take back the last one | V C   | done  |
 | Conflicts: take one side, or edit the file                                       | V C   | done  |
-| Conflicts solved with three versions in view                                     | V C   | open  |
+| Conflicts solved with three versions in view                                     | V C   | done  |
 | Colors in the files panel for what is new or changed                             | V C   | done  |
 | Sign in to GitHub in the browser. The key stays in the system's own safe         | W V C | done  |
 | Open or create a repository from a list, never an address                        | W     | done  |
 | Pull requests and issues: read, review, open, merge                              | V C   | done  |
-| Worktrees and submodules                                                         | V C   | open  |
-| Sync workspaces and settings between computers, through your private repository  | W V   | open  |
+| Worktrees and submodules                                                         | V C   | done  |
+| Sync workspaces and settings between computers, through your private repository  | W V   | done  |
 
 ## 0.5 Notebooks
 
@@ -120,7 +120,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Cells in the search and replace of the whole project             | W V  | done  |
 | Formulas and diagrams in notes                                   | W    | done  |
 | Charts, pictures and sound from a cell                           | W    | done  |
-| Charts, pictures and sound from any other program                | W    | open  |
+| Charts, pictures and sound from any other program                | W    | done  |
 | Completion, Rename and Go to definition in cells                 | W V  | done  |
 | Debug a cell                                                     | V    | done  |
 | Export to PDF, web page or source file                           | W V  | done  |
@@ -132,12 +132,13 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | -------------------------------------------------------------------------- | ----- | ----- |
 | Tests panel: GoogleTest, Catch2, doctest, Boost.Test, Unity and programs   | W V C | done  |
 | A button beside each test in the code, which then says how it went         | V C   | done  |
-| Tests that a CMake project lists for CTest                                 | V C   | done  |
+| Tests that a CMake or Meson project lists itself                           | V C   | done  |
+| New test, for the code in front, in the framework that the project uses    | C     | done  |
 | Coverage in the editor, for programs, tests and notebooks                  | W V C | done  |
 | Profiler, with flame graph                                                 | W C   | done  |
 | Memory mistakes, races and undefined behavior, shown at the right line     | C     | done  |
 | Clang-Tidy checks with quick fixes, and a check of the whole project       | V C   | done  |
-| The slow Clang-Tidy checks, which follow every way through a program       | V C   |       |
+| The slow Clang-Tidy checks, which follow every way through a program       | V C   | done  |
 | Extract a function or a variable, inline one, create missing functions     | V C   | done  |
 | Change the parameters of a function everywhere it is used                  | V C   | done  |
 | Move code between files                                                    | V C   | done  |
@@ -146,17 +147,17 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | To do panel: comments with TODO, FIXME and BUG                             | W C   | done  |
 | Code map: a drawing of what calls and uses what, for files, notebooks and projects | W C   | done  |
 | Visual editor: C and C++ as blocks, which change the text at once           | W C   | done  |
-| Result of macros and `constexpr`, step by step                             | C     |       |
+| Result of macros and `constexpr`, step by step                             | C     | done  |
 
 ## 0.7 Every file and every language
 
 | Feature                                                              | From |
 | -------------------------------------------------------------------- | ---- |
 | Viewers for PDF, pictures, Markdown, JSON, CSV and bytes. Done       | W V  |
-| Designs for printed code, with borders, titles and a first page      | W    |
+| Designs for printed code, with borders, titles and a first page. Done | W    |
 | Projects as one ZIP file, links that open code: done                 | W    |
 | The interface in the 11 languages of the web IDE, also right to left | W    |
-| Spelling in comments, Doxygen comments and preview                   | V C  |
+| Spelling in comments, Doxygen comments and preview. Done             | V C  |
 | Bookmarks with notes. Done                                           | V C  |
 | Compare any two files, or a file with what you copied. Done          | V C  |
 | Snippets, also your own and those of VS Code. Done                   | V C  |

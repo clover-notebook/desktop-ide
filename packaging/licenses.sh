@@ -52,6 +52,8 @@ assets=$root/crates/app/assets
   add "Atkinson Hyperlegible Mono" "SIL Open Font License" "$assets/fonts/AtkinsonHyperlegibleMono-OFL.txt"
   add "KaTeX fonts, for formulas" "SIL Open Font License" "$assets/fonts/KaTeX-OFL.txt"
   add "Foxit fonts, for PDF files that lack their own" "BSD License" "$root/packaging/foxit-fonts-license.txt"
+  add "English dictionaries, for spelling" "MIT and BSD Licenses" "$root/crates/comments/data/en.license.txt"
+  add "French dictionary, for spelling" "Mozilla Public License 2.0" "$root/crates/comments/data/fr.license.txt"
   add "Lucide" "ISC License" "$assets/icons/LICENSE"
 } > "$work/more.html"
 awk -v more="$work/more.html" '/<!-- more -->/ { while ((getline line < more) > 0) print line; next } { print }' "$work/parts.html" > "$page"

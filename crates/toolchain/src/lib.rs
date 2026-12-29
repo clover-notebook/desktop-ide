@@ -2,14 +2,17 @@
 //! from the source files it needs and reading what the compiler says.
 
 pub mod advice;
+pub mod analysis;
 pub mod build;
 pub mod compiler;
 pub mod diagnostics;
 pub mod headers;
 pub mod language;
+pub mod macros;
 mod objects;
 pub mod options;
 mod outline;
+pub mod part;
 pub mod paths;
 pub mod process;
 pub mod reports;

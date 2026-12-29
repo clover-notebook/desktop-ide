@@ -239,7 +239,7 @@ impl Session {
         process: u32,
         on_event: impl Fn(Event) + Send + 'static,
     ) -> io::Result<Self> {
-        let start = json!({ "pid": process, "enableAutoVariableSummaries": true });
+        let start = json!({ "pid": process, "enableAutoVariableSummaries": true, "preRunCommands": before_run() });
         Self::open(debugger, "attach", start, on_event)
     }
 
@@ -557,7 +557,18 @@ fn start_message(launch: &Launch) -> Json {
         // need functions of the program, this runs none of its code.
         "enableAutoVariableSummaries": true,
         "stopOnEntry": false,
+        "preRunCommands": before_run(),
     })
+}
+
+/// Commands of LLDB before a program starts or is joined.
+fn before_run() -> &'static [&'static str] {
+    if cfg!(windows) {
+        return &[];
+    }
+    // The program would stop each time its terminal gets another size. The question
+    // mark keeps the answer out of the console.
+    &["?process handle SIGWINCH --stop false --notify false --pass true"]
 }
 
 #[derive(Debug, Deserialize)]

@@ -1,7 +1,13 @@
-/* The functions of plot.h, picture.h and sound.h in a notebook. They only send their
+/* The functions of plot.h, picture.h and sound.h in the app. They only send their
  * data to the app, where recorder.rs checks and collects it. A program can have a
  * function of its own with the same name, so these give way. */
-#define GIVES_WAY __attribute__((weak))
+#if defined(__MINGW32__) && !defined(__clang__)
+/* The linker of GCC for Windows doesn't find weak functions. It gets the file drawings.ld,
+ * which gives these the missing names. */
+#define OURS(name) clover_##name
+#else
+#define OURS(name) __attribute__((weak)) name
+#endif
 
 typedef struct {
     char text[4096];
@@ -51,11 +57,15 @@ static void clover_add_text(clover_message *out, const char *text) {
     clover_add(out, "", 1);
 }
 
-/* Cells that ran before draw nothing again. */
+/* One at a time, also with several threads. */
+static volatile char clover_busy;
+
 static int clover_begin(clover_message *out, char what) {
     char start[] = "\033]clover;?;";
-    if (clover_step < clover_replayed) return 0;
+    if (!clover_draws()) return 0;
     fflush(stdout);
+    while (__atomic_test_and_set(&clover_busy, __ATOMIC_ACQUIRE)) {
+    }
     out->length = out->count = 0;
     start[9] = what;
     clover_letters(out, start, 11);
@@ -66,9 +76,10 @@ static void clover_send(clover_message *out) {
     if (out->count) clover_group(out);
     clover_letters(out, "\a", 1);
     write_all(out->text, out->length);
+    __atomic_clear(&clover_busy, __ATOMIC_RELEASE);
 }
 
-GIVES_WAY void plot(const char *series, double x, double y) {
+void OURS(plot)(const char *series, double x, double y) {
     clover_message out;
     if (!clover_begin(&out, 'P')) return;
     clover_add(&out, &x, sizeof x);
@@ -77,7 +88,7 @@ GIVES_WAY void plot(const char *series, double x, double y) {
     clover_send(&out);
 }
 
-GIVES_WAY void plot_chart(const char *title, const char *x_axis, const char *y_axis) {
+void OURS(plot_chart)(const char *title, const char *x_axis, const char *y_axis) {
     clover_message out;
     if (!clover_begin(&out, 'H')) return;
     clover_add_text(&out, title);
@@ -86,7 +97,7 @@ GIVES_WAY void plot_chart(const char *title, const char *x_axis, const char *y_a
     clover_send(&out);
 }
 
-GIVES_WAY void plot_bar(const char *series, const char *label, double value) {
+void OURS(plot_bar)(const char *series, const char *label, double value) {
     clover_message out;
     if (!clover_begin(&out, 'B')) return;
     clover_add(&out, &value, sizeof value);
@@ -95,7 +106,7 @@ GIVES_WAY void plot_bar(const char *series, const char *label, double value) {
     clover_send(&out);
 }
 
-GIVES_WAY void plot_histogram(const char *series, double value) {
+void OURS(plot_histogram)(const char *series, double value) {
     clover_message out;
     if (!clover_begin(&out, 'S')) return;
     clover_add(&out, &value, sizeof value);
@@ -103,7 +114,7 @@ GIVES_WAY void plot_histogram(const char *series, double value) {
     clover_send(&out);
 }
 
-GIVES_WAY void plot_bins(int count) {
+void OURS(plot_bins)(int count) {
     clover_message out;
     if (!clover_begin(&out, 'N')) return;
     clover_add(&out, &count, sizeof count);
@@ -112,7 +123,7 @@ GIVES_WAY void plot_bins(int count) {
 
 /* Data is only read once its size makes sense. Without data, the app says what is
  * wrong and ends the program. */
-GIVES_WAY void plot_heatmap(const char *name, const double *values, int rows, int columns) {
+void OURS(plot_heatmap)(const char *name, const double *values, int rows, int columns) {
     clover_message out;
     if (!clover_begin(&out, 'M')) return;
     clover_add(&out, &rows, sizeof rows);
@@ -123,7 +134,7 @@ GIVES_WAY void plot_heatmap(const char *name, const double *values, int rows, in
     clover_send(&out);
 }
 
-GIVES_WAY void show_picture(const char *title, const unsigned char *pixels, int width, int height,
+void OURS(show_picture)(const char *title, const unsigned char *pixels, int width, int height,
                             int channels) {
     clover_message out;
     if (!clover_begin(&out, 'I')) return;
@@ -137,7 +148,7 @@ GIVES_WAY void show_picture(const char *title, const unsigned char *pixels, int 
     clover_send(&out);
 }
 
-GIVES_WAY void play_sound(const char *title, const float *samples, int frames, int channels,
+void OURS(play_sound)(const char *title, const float *samples, int frames, int channels,
                           int rate) {
     clover_message out;
     if (!clover_begin(&out, 'A')) return;

@@ -15,6 +15,7 @@ use gpui_kit::*;
 use super::Workbench;
 use crate::ask::{ask_words, failed, tell};
 use crate::code::{Asked, ask_changes};
+use crate::macro_form;
 
 /// No program has it, so it tells whether a change is possible before anyone thinks
 /// of a better name.
@@ -64,6 +65,40 @@ impl Scene {
 }
 
 impl Workbench {
+    /// Shows what the macro at the cursor becomes, or everything that is selected.
+    pub(super) fn explain_macro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.active_document() else {
+            return;
+        };
+        let Some(editor) = document.read(cx).editor_in_use(cx) else {
+            return tell("Put the cursor on a name first.", window, cx);
+        };
+        let text = editor.read(cx).text().clone();
+        let answer = self
+            .code
+            .update(cx, |code, cx| code.explain_macro(&document, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.await;
+            let _ = this.update_in(cx, |_, window, cx| match answer {
+                Err(why) => tell(why, window, cx),
+                Ok(answer) => {
+                    let range = answer.range.clone();
+                    let put = move |code: String, window: &mut Window, cx: &mut App| {
+                        editor.update(cx, |editor, cx| {
+                            if *editor.text() != text {
+                                return tell("The code changed meanwhile. Ask again.", window, cx);
+                            }
+                            editor.set_selected_range(range.clone(), cx);
+                            editor.replace(code, window, cx);
+                        });
+                    };
+                    macro_form::open(answer, put, window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn refactor(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = self.active_document() else {
             return;

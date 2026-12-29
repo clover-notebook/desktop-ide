@@ -68,6 +68,8 @@ Today even CLion asks you to [set up vcpkg and edit the CMake file yourself](htt
 
 If a program includes a library that isn't there yet, **Run** says so and offers to get it and to note it in the project. A header of the project with the same name always wins.
 
+**In a CMake project**, the library goes into the files of the project, because CMake doesn't know ours. The app writes `cmake/fmt.cmake`, includes it in the main `CMakeLists.txt` and adds `fmt` to the program that needs it. CMake then downloads the same files with the same fingerprint, so the project also builds without this app, and on a server. The files belong to you, and removing the library takes all of it out again. Make and Meson have no common way for this, so there the app says what is missing and opens the page of the library.
+
 A noted library has its version beside it, so the project builds the same on another computer. A library is downloaded once, then works offline.
 
 Libraries can take a lot of space, so they and the downloaded tools can be in any folder on any disk. When someone chooses another one, the app copies everything there first, switches, and only then deletes the old files. If the disk is full, all stays as it was.

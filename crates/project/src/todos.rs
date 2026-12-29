@@ -67,6 +67,14 @@ impl Comments {
         let is_build = builds.contains(&name) || ending == "cmake" || ending == "mk";
         is_build.then_some(Self::Hash)
     }
+
+    /// All comments of a text, with their signs.
+    pub fn ranges(self, text: &str) -> Vec<Range<usize>> {
+        match self {
+            Self::C => comments_of_c(text),
+            Self::Hash => comments_with_hash(text),
+        }
+    }
 }
 
 /// All tags in the comments of a text.
@@ -77,11 +85,7 @@ pub fn find(text: &str, comments: Comments) -> Vec<Todo> {
     }
     let mut all = Vec::new();
     let (mut line, mut counted) = (0, 0);
-    let ranges = match comments {
-        Comments::C => comments_of_c(text),
-        Comments::Hash => comments_with_hash(text),
-    };
-    for range in ranges {
+    for range in comments.ranges(text) {
         let comment = &text[range.clone()];
         let tags: Vec<_> = tags_in(comment).collect();
         for (index, (tag, found)) in tags.iter().enumerate() {

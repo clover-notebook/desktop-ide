@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::program::{Problem, Repository};
 use crate::status::{Change, Doing, Kind, Status};
@@ -13,6 +14,17 @@ const LARGEST_COUNTED: u64 = 1024 * 1024;
 
 /// How many lines a file has more than in the last commit, and how many it lacks.
 pub type Lines = HashMap<String, (usize, usize)>;
+
+/// The two sides of a conflict, whole files.
+pub struct Sides {
+    /// Those above the middle of each conflict.
+    pub first: Vec<u8>,
+    pub second: Vec<u8>,
+    /// Both together, with marks around each conflict.
+    pub merged: Vec<u8>,
+    /// A rebase puts my commits on top of the others, so mine come second there.
+    pub is_first_mine: bool,
+}
 
 impl Repository {
     /// Puts all of these files in the next commit.
@@ -120,6 +132,48 @@ impl Repository {
         }
         self.with_names(&["checkout", "-q", side], names())?;
         self.with_names(&["add"], names())
+    }
+
+    /// Both sides of a file that has a conflict, or nothing if one side deleted it or
+    /// the conflict is solved.
+    pub fn sides(&self, change: &Change, doing: Option<Doing>) -> Result<Option<Sides>, Problem> {
+        let of_stage = |stage: &str| {
+            let place = format!("{stage}{}", change.name);
+            let is_there = self.run(&["cat-file", "-e", &place]).is_ok();
+            is_there
+                .then(|| self.run(&["cat-file", "--filters", &place]))
+                .transpose()
+        };
+        let (Some(first), Some(second)) = (of_stage(":2:")?, of_stage(":3:")?) else {
+            return Ok(None);
+        };
+        Ok(Some(Sides {
+            merged: self.merged(change)?,
+            is_first_mine: doing != Some(Doing::Rebase),
+            first,
+            second,
+        }))
+    }
+
+    /// The file as Git left it. It writes this only into a folder, so that is another one
+    /// than that of the person.
+    fn merged(&self, change: &Change) -> Result<Vec<u8>, Problem> {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("clover-merge-{}-{number}", std::process::id());
+        let folder = self.data.join(name);
+        fs::create_dir(&folder)?;
+        let mut arguments: Vec<OsString> = ["-c", "rerere.enabled=false", "--literal-pathspecs"]
+            .map(OsString::from)
+            .into();
+        arguments.push("--work-tree".into());
+        arguments.push(folder.clone().into());
+        arguments.extend(["checkout", "-q", "-m", "--", &change.name].map(OsString::from));
+        let merged = self
+            .run(&arguments)
+            .and_then(|_| Ok(fs::read(folder.join(&change.name))?));
+        let _ = fs::remove_dir_all(&folder);
+        merged
     }
 
     /// Whether Git knows whose name to write into a commit.

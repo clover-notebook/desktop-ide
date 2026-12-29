@@ -52,13 +52,14 @@ impl Workbench {
     pub(super) fn start_debugging(
         &mut self,
         program: PathBuf,
-        plan: Plan,
+        mut plan: Plan,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(debugger) = lldb::find(&plan.compiler) else {
             return explain_missing_debugger(window, cx);
         };
+        plan.draw();
         let search = plan.library_folders();
         let launch = Launch {
             program,
@@ -412,10 +413,11 @@ impl Workbench {
         self.move_breakpoints(document, cx);
     }
 
-    pub(super) fn move_breakpoints(&self, document: &Entity<Document>, cx: &mut Context<Self>) {
+    pub(super) fn move_breakpoints(&mut self, document: &Entity<Document>, cx: &mut Context<Self>) {
         self.move_coverage(document, cx);
         self.move_profile(document, cx);
         self.move_bookmarks(document, cx);
+        self.move_deeper_mistakes(document, cx);
         let document = document.read(cx);
         if let Some(view) = document.notebook() {
             let (path, view) = (document.path.clone(), view.clone());

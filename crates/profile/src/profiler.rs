@@ -3,11 +3,9 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 
 use clover_toolchain::compiler::Compiler;
-use clover_toolchain::language::Language;
-use clover_toolchain::process;
+use clover_toolchain::part;
 
 use crate::{Profile, read};
 
@@ -36,33 +34,9 @@ impl Profiler {
             object: Self::object_in(output),
             record: folder.join("samples"),
         };
-        let failed =
-            |why: &str| format!("What measures the program can't be built. {}", why.trim());
-        fs::create_dir_all(&folder).map_err(|error| failed(&error.to_string()))?;
-        let source = folder.join("sampler.c");
-        let is_known = profiler.object.is_file()
-            && fs::read_to_string(&source).is_ok_and(|known| known == SAMPLER);
-        if is_known {
-            return Ok(profiler);
-        }
-        let _ = fs::remove_file(&profiler.object);
-        fs::write(&source, SAMPLER).map_err(|error| failed(&error.to_string()))?;
-        let mut command = compiler.command(Language::C);
-        command
-            .args(["-std=gnu11", "-O2", "-w", "-fPIC", "-c"])
-            .arg(&source)
-            .arg("-o")
-            .arg(&profiler.object);
-        match process::run(command, &AtomicBool::new(false)) {
-            Ok(Some(done)) if done.status.success() => Ok(profiler),
-            Ok(done) => {
-                let _ = fs::remove_file(&profiler.object);
-                let errors = done.map_or(String::new(), |done| done.errors);
-                let first = errors.lines().find(|line| line.contains("error"));
-                Err(failed(first.unwrap_or(&errors)))
-            }
-            Err(error) => Err(failed(&error.to_string())),
-        }
+        part::object(compiler, &folder, "sampler", SAMPLER, &[])
+            .map_err(|why| format!("What measures the program can't be built. {why}"))?;
+        Ok(profiler)
     }
 
     /// Forgets the last run. The variables are for the start of the program.
