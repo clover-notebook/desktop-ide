@@ -14,11 +14,11 @@ The first version of the Clover Notebook app for Windows, macOS and Linux. It is
 | Fedora, openSUSE | the `.rpm` |
 | Other Linux systems | the `.tar.xz` |
 
-**It isn't signed yet**, so your system warns when you open it. Windows: *More info*, then *Run anyway*. macOS: *System Settings > Privacy & Security > Open Anyway*. If Smart App Control of Windows is on, it blocks the installer and has no exception for one program.
+**It isn't signed yet**, so your system warns when you open it. Windows: *More info*, then *Run anyway*. macOS: *System Settings > Privacy & Security > Open Anyway*, or *System Preferences > Security & Privacy* on macOS 12. If Smart App Control of Windows is on, it blocks the installer and has no exception for one program.
 
 ## What it can do
 
-- **Write and run C and C++** from C90 to C23 and C++98 to C++26. On Windows the compiler is included. macOS and Linux use the Clang or GCC of the system.
+- **Write and run C and C++** from C90 to C23 and C++98 to C++26. The compiler and the debugger are ready as soon as the app is installed. On Linux, they are packages of your system that are installed with the app.
 - **Notebooks** with charts, pictures and sound, the same files as on [ide.clover-notebook.net](https://ide.clover-notebook.net).
 - **A debugger that draws the memory** of your program at each step, with tests, coverage, a profiler and checks for memory mistakes.
 - **Projects** with CMake, Make or Meson, or with nothing at all: it finds the source files by itself.
