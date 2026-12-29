@@ -14,7 +14,7 @@ Celeste owns the project and makes the product decisions. If Celeste's request c
 
 ## What this is
 
-A free, open source (MIT) IDE for C, C++ and notebooks on Windows, macOS and Linux, written in Rust. It should feel like CLion or VS Code with the compiler already inside. It is for people building real programs and **not a learning product**. [The book](docs/book/README.md) has the plan: screens, features by version, the compiler, blocked programs, architecture and licenses. Read the chapter about your work first.
+A free, open source (MIT) IDE for C, C++ and notebooks on Windows, macOS and Linux, written in Rust. It should feel like CLion or VS Code with the compiler already inside. It is for people building real programs and **not a learning product**. [The book](docs/book/README.md) has the plan: screens, features by version, the compiler, blocked programs, architecture and licenses. Read the chapter about your work first. [README.md](README.md) is the shop window: short and visual, for people who have never heard of the app. Details belong in the book, and what differs between the systems in `docs/windows.md`, `docs/mac.md` and `docs/linux.md`.
 
 The web IDE is [website-ide](https://github.com/clover-notebook/website-ide). Both share themes, file formats and behavior, so look there before you design something that it already has.
 
