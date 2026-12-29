@@ -1511,6 +1511,7 @@
   "Save the file first. Its options are kept beside it.": "先にファイルを保存してください。オプションはその隣に保存されます。",
   "Save the map as a picture (SVG)": "マップを画像として保存 (SVG)",
   "Save the project as a ZIP file…": "プロジェクトを ZIP ファイルとして保存…",
+  "Save this step as a picture (SVG)": "このステップを画像として保存 (SVG)",
   "Save {name}?": "{name} を保存しますか？",
   "Save…": "保存…",
   "Saving": "保存",

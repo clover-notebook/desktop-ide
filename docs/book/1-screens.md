@@ -73,7 +73,7 @@ A program can also stop when a function is called, wherever that happens, and wh
 
 ![The memory of a variable that just changed](../pictures/memory.webp)
 
-**Memory as a drawing** shows functions with their variables, and arrows from each pointer to what it leads to. Freed memory is red, and a yellow frame means that nothing leads to a piece of memory any more, so nobody can free it. **Record a run step by step** goes through the whole program by itself. Then the timeline goes back and forth or plays, and the line of each step is marked in the code. It also works in notebooks, and each stop while debugging becomes a step too.
+**Memory as a drawing** shows functions with their variables, and arrows from each pointer to what it leads to. Freed memory is red, and a yellow frame means that nothing leads to a piece of memory any more, so nobody can free it. **Record a run step by step** goes through the whole program by itself. Then the timeline goes back and forth or plays, and the line of each step is marked in the code. Each step can be saved as a picture. It also works in notebooks, and each stop while debugging becomes a step too.
 
 ![A list in the memory, with a timeline above it](../pictures/drawing.webp)
 

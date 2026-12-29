@@ -1,6 +1,8 @@
 //! Draws the functions, values and arrows that are in view.
 
-use clover_debug::drawn::layout::{Arrow, Card, CardKind, Item, Look as Kind, SIZE, SMALL};
+use clover_debug::drawn::layout::{
+    Arrow, Card, CardKind, Item, Look as Kind, SIZE, SMALL, SMALL_LETTER,
+};
 use clover_settings::themes::Color;
 use gpui_kit::*;
 
@@ -101,7 +103,7 @@ fn draw_title(card: &Card, look: &Look, view: &View, window: &mut Window, cx: &m
     write(card.title.clone(), at, room, &bold, view, window, cx);
     let small = words(SMALL, look.muted, FontWeight::NORMAL);
     // The size that the arrangement also counted with.
-    let long = card.about.chars().count() as f32 * 6.4;
+    let long = card.about.chars().count() as f32 * SMALL_LETTER;
     let at = (card.x + card.width - PAD - long, card.y + 10.);
     write(card.about.clone(), at, long + 6., &small, view, window, cx);
 }
@@ -163,7 +165,7 @@ fn draw_item(
     };
     let (indent, top) = match item.look {
         Kind::Index => {
-            let long = item.text.chars().count() as f32 * 6.4;
+            let long = item.text.chars().count() as f32 * SMALL_LETTER;
             ((item.width - long) / 2., 0.)
         }
         Kind::Name => (0., (item.height - SIZE * 1.35) / 2.),

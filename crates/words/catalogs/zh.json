@@ -1511,6 +1511,7 @@
   "Save the file first. Its options are kept beside it.": "请先保存文件。其选项保存在文件旁边。",
   "Save the map as a picture (SVG)": "将代码图保存为图片 (SVG)",
   "Save the project as a ZIP file…": "将项目保存为 ZIP 文件…",
+  "Save this step as a picture (SVG)": "将此步骤保存为图片 (SVG)",
   "Save {name}?": "保存 {name}？",
   "Save…": "保存…",
   "Saving": "保存",

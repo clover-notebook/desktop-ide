@@ -4,6 +4,7 @@
 mod collect;
 pub mod layout;
 mod read;
+pub mod svg;
 
 use std::path::PathBuf;
 

@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use clover_debug::drawn::layout::{CardKind, Drawing, Item, arrange};
+use clover_debug::drawn::svg::{Colors, svg};
 use clover_words::{plural, t};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{prelude::*, *};
@@ -16,6 +17,7 @@ use crate::debugger::Debugger;
 use crate::debugger::recording::{MOST_STEPS, Progress};
 use crate::look::{c, look, u, zoom};
 use crate::notebook::{cell_of, file_of};
+use crate::save_file::save_file;
 use crate::sheet::Sheet;
 use crate::widgets::{column, hint, icon, icon_button, main_button, paragraph, row, text};
 
@@ -338,6 +340,48 @@ impl DrawingPage {
         Some((place, code.trim().to_owned()))
     }
 
+    /// Saves the step that is shown as a picture, in the colors of the window.
+    fn save(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let steps = &self.debugger.read(cx).recording().steps;
+        let (Some(step), Some((place, code))) = (steps.get(self.step), self.place(cx)) else {
+            return;
+        };
+        let file = file_of(&step.file).to_owned();
+        let look = look(cx);
+        let css = |color: clover_settings::themes::Color| color.css();
+        let colors = Colors {
+            background: css(look.bg),
+            card: css(look.panel),
+            field: css(look.field),
+            line: css(look.line),
+            text: css(look.fg),
+            soft: css(look.soft),
+            muted: css(look.muted),
+            accent: css(look.accent),
+            pointer: css(look.func),
+            value: css(look.number),
+            string: css(look.string),
+            warning: css(look.warn),
+            bad: css(look.bad),
+        };
+        let number = self.step + 1;
+        let count = t!("Step {step} of {count}", step = number, count = self.count);
+        let title = format!("{place}  {code}");
+        let stem = file.file_stem().unwrap_or_default().to_string_lossy();
+        let name = format!("{stem} {number}");
+        let folder = file.parent().unwrap_or(Path::new("")).to_owned();
+        let picture = svg(&self.drawing, title.trim(), &count, &colors);
+        save_file(
+            &name,
+            "memory",
+            "svg",
+            &folder,
+            move |_| Ok(picture.into_bytes()),
+            window,
+            cx,
+        );
+    }
+
     fn render_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
         let is_going = self.was_going;
@@ -422,6 +466,13 @@ impl DrawingPage {
             cx,
         )
         .on_click(cx.listener(|_, _, _, cx| cx.emit(DrawingEvent::Record)));
+        let save = icon_button(
+            "drawing-save",
+            "download",
+            t("Save this step as a picture (SVG)"),
+            cx,
+        )
+        .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)));
         let place = self.place(cx).map(|(place, code)| {
             row()
                 .id("drawing-place")
@@ -466,7 +517,8 @@ impl DrawingPage {
                     )
                     .child(text(count, 12.5, look.muted).flex_none())
                     .child(speed)
-                    .child(again),
+                    .child(again)
+                    .when(!is_going, |bar| bar.child(save)),
             )
             .children(place)
     }
