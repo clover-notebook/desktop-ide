@@ -89,6 +89,7 @@ impl Workbench {
         // Text that was never saved comes back whatever the settings say.
         for unsaved in cx.global::<Stores>().recovery.all() {
             if unsaved.path.starts_with(Self::untitled_folder()) {
+                self.pane = 0;
                 let document = Document::untitled(unsaved.path, &unsaved.text, window, cx);
                 self.add_document(document, window, cx);
             } else if unsaved.path.is_file() {
@@ -155,8 +156,6 @@ impl Workbench {
             self.pane = self.panes.len() - 1;
             self.show_code_map(window, cx);
         }
-        // New files, which come after this, belong there.
-        self.pane = 0;
         // The one where someone worked comes last, and gets the keyboard.
         let is_beside = |path: &PathBuf| open.beside.contains(path);
         let works_beside = open.active.as_ref().is_some_and(is_beside)
