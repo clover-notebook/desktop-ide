@@ -2590,6 +2590,7 @@
   "larger or the same": "maior ou igual",
   "larger than": "maior que",
   "line {line}": "linha {line}",
+  "macOS may be asking for your password now, so that programs can be debugged. Its window can be behind this one.": "O macOS pode estar pedindo sua senha agora para permitir a depuração de programas. A janela dele pode estar atrás desta.",
   "moved": "movido",
   "moved, changed": "movido, alterado",
   "never": "nunca",

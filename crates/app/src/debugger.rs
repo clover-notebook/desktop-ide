@@ -37,6 +37,14 @@ const PARTS_IN_A_HINT: usize = 8;
 const SHORT: Duration = Duration::from_millis(250);
 const LONGEST_CONSOLE: usize = 1000;
 
+/// macOS wants the person's password before a debugger that isn't Apple's looks into a
+/// program. Its window can be behind ours, and until then nothing happens. After this
+/// time without a sign of the program, it's most likely waiting for that.
+const QUESTION: Option<Duration> = match cfg!(target_os = "macos") {
+    true => Some(Duration::from_secs(3)),
+    false => None,
+};
+
 /// What the names of groups start with, so that they can't be variables.
 pub const LOCALS: &str = "locals";
 pub const REGISTERS: &str = "Registers";
@@ -58,6 +66,8 @@ pub enum DebuggerEvent {
     /// There are new values for this file.
     Values(PathBuf),
     Failed(String),
+    /// The system may be asking the person whether programs can be debugged.
+    MayAsk,
     /// The condition of a breakpoint doesn't work, so the program stopped.
     BadCondition,
     Ended,
@@ -139,6 +149,9 @@ struct Run {
     looking: Option<Task<()>>,
     clearing: Option<Task<()>>,
     _listening: Task<()>,
+    /// Waits for the time when the system may be asking something. `None` once the
+    /// debugger has the program.
+    asking: Option<Task<()>>,
     has_joined: bool,
     /// Functions that this program doesn't have.
     missing: HashSet<String>,
@@ -323,6 +336,12 @@ impl Debugger {
                 }
             }
         });
+        let asking = QUESTION.map(|time| {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(time).await;
+                let _ = this.update(cx, |_, cx| cx.emit(DebuggerEvent::MayAsk));
+            })
+        });
         self.run = Some(Run {
             session: Rc::new(session),
             state: State::Starting,
@@ -331,6 +350,7 @@ impl Debugger {
             looking: None,
             clearing: None,
             _listening: listening,
+            asking,
             has_joined,
             missing: HashSet::new(),
             follows: false,
@@ -345,6 +365,7 @@ impl Debugger {
         let Some(run) = &mut self.run else { return };
         match event {
             Event::Ready => {
+                run.asking = None;
                 run.session.stop_at_exceptions(self.at_exceptions);
                 let mut files: Vec<_> = self.all_places().map(|place| place.file.clone()).collect();
                 files.sort();

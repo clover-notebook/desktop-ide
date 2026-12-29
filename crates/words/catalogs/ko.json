@@ -2580,6 +2580,7 @@
   "larger or the same": "크거나 같음",
   "larger than": "보다 큼",
   "line {line}": "{line}번째 줄",
+  "macOS may be asking for your password now, so that programs can be debugged. Its window can be behind this one.": "프로그램 디버깅을 허용하기 위해 macOS가 지금 암호를 묻고 있을 수 있습니다. 그 창이 이 창 뒤에 있을 수 있습니다.",
   "moved": "이동됨",
   "moved, changed": "이동됨, 변경됨",
   "never": "없음",

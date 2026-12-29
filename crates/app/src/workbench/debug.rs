@@ -18,7 +18,7 @@ use gpui_kit::{prelude::*, *};
 use super::notebook::Started;
 use super::run::{Goal, Plan};
 use super::{Panel, Side, Workbench};
-use crate::ask::{Answer, ask, ask_words, failed, tell};
+use crate::ask::{Answer, ask, ask_words, failed, tell, warn};
 use crate::bookmarks;
 use crate::breakpoint_form;
 use crate::coverage;
@@ -280,6 +280,14 @@ impl Workbench {
                 };
                 failed(words, window, cx);
             }
+            DebuggerEvent::MayAsk => warn(
+                t(
+                    "macOS may be asking for your password now, so that programs can be debugged. \
+                     Its window can be behind this one.",
+                ),
+                window,
+                cx,
+            ),
             DebuggerEvent::BadCondition => failed(
                 t(
                     "The condition of a breakpoint can't be checked, so the program stopped there. \
