@@ -435,7 +435,8 @@ fn with_cmake(project: &Path) -> Result<String, String> {
     let built = project.join("built");
     let run = |command: &mut Command| {
         let output = command.env("LC_ALL", "C.UTF-8").output().unwrap();
-        let words = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        // Windows ends the lines of a program with two signs.
+        let words = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
         match output.status.success() {
             true => Ok(words(&output.stdout)),
             false => Err(words(&output.stdout) + &words(&output.stderr)),
