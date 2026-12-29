@@ -11,6 +11,16 @@ on:
       - crates/libraries/**
       - .github/actions/mac-*/**
       - .github/workflows/mac-compiler.yml
+  # A pull request can use what was kept for main, but not what another one kept. Without
+  # this, each would build it again, which takes an hour.
+  push:
+    branches: [main]
+    paths:
+      - scripts/*mac-*
+      - packaging/macos/apple-public-source-license.txt
+      - crates/libraries/**
+      - .github/actions/mac-*/**
+      - .github/workflows/mac-compiler.yml
 
 permissions:
   contents: read

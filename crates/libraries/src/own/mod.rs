@@ -4,6 +4,7 @@
 //! include one of its headers, so projects don't have to name it. Those of the catalog
 //! that are on this computer work in the same way, so `prepare` here looks for both.
 
+pub mod cmake;
 mod manifest;
 mod place;
 mod read;
@@ -419,7 +420,7 @@ impl OwnShelf {
         let mut ids = ids.to_vec();
         let in_main = read::includes(program.main);
         for name in &names {
-            let known = recipe::with_header(name).filter(|recipe| catalog.has(recipe));
+            let known = recipe::with_header(name).filter(|recipe| catalog.is_downloaded(recipe));
             let Some(recipe) = known else { continue };
             let id = recipe.id.as_str();
             if ids.contains(&id) || used.iter().any(|own| own.header(name).is_some()) {

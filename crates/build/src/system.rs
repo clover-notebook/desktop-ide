@@ -1,4 +1,5 @@
-//! The projects that CMake, Meson or Make builds: what they are made of, and building them.
+//! The projects that CMake, Meson or Make builds, and those of other IDEs: what they are
+//! made of, and building them.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -7,11 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{LazyLock, RwLock};
 
-use clover_cmake::model::Model;
+use clover_cmake::model::{Model, Target};
 use clover_cmake::own;
 use clover_cmake::presets::{self, Preset};
 use clover_cmake::project::{self, Choice, Outcome};
 use clover_cmake::tools::{self, Tools};
+use clover_ides::Ide;
 use clover_make::list;
 use clover_profile::Profiler;
 use clover_toolchain::build::Turns;
@@ -59,6 +61,8 @@ pub enum System {
     CMake,
     Meson,
     Make,
+    /// A project of Code::Blocks or Visual Studio. The app reads it and builds it.
+    Other(Ide),
     /// Nothing that we can start, but a list says how each file is compiled.
     List,
 }
@@ -76,10 +80,16 @@ impl System {
         if clover_make::is_project(folder) && MAKE.is_some() {
             return Some(Self::Make);
         }
-        list::file_of(folder).map(|_| Self::List)
+        let ide = Ide::of(folder).map(Self::Other);
+        ide.or_else(|| list::file_of(folder).map(|_| Self::List))
     }
 
-    /// The same, for what can also build the programs of the folder.
+    /// Whether the app builds everything in such a project by itself.
+    pub fn is_only_read(self) -> bool {
+        matches!(self, Self::Other(_) | Self::List)
+    }
+
+    /// The same, for what also knows the programs of the folder.
     pub fn that_builds(folder: &Path) -> Option<Self> {
         Self::of(folder).filter(|system| *system != Self::List)
     }
@@ -89,6 +99,7 @@ impl System {
             Self::CMake => "CMake",
             Self::Meson => "Meson",
             Self::Make => "Make",
+            Self::Other(ide) => ide.name(),
             Self::List => "Clover Notebook",
         }
     }
@@ -98,6 +109,7 @@ impl System {
             Self::CMake => clover_cmake::is_part(file),
             Self::Meson => clover_meson::is_part(file),
             Self::Make => clover_make::is_part(file),
+            Self::Other(ide) => ide.is_part(file),
             Self::List => list::is_part(file),
         }
     }
@@ -278,7 +290,7 @@ impl Wanted {
             }
             System::Meson => meson_setup(&wanted, extra).map(Setup::Meson),
             System::Make => make_setup(&wanted).map(Setup::Make),
-            System::List => None,
+            System::Other(_) | System::List => None,
         }
     }
 }
@@ -416,8 +428,8 @@ pub fn known(wanted: &Wanted) -> Option<(Option<Tools>, Model)> {
             Some((Some(tools), model))
         }
         System::Meson => Some((None, meson_setup(wanted, Extra::Nothing)?.model().ok()?)),
-        // The first leaves nothing behind that could tell, and the second is quick.
-        System::Make | System::List => None,
+        // The first leaves nothing behind that could tell, and the others are quick.
+        System::Make | System::Other(_) | System::List => None,
     }
 }
 
@@ -426,11 +438,17 @@ pub fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answ
         System::CMake => None,
         System::Meson => meson_setup(wanted, Extra::Nothing).map(Setup::Meson),
         System::Make => make_setup(wanted).map(Setup::Make),
-        System::List => {
+        System::Other(_) | System::List => {
+            let outcome = match wanted.system {
+                System::Other(ide) => {
+                    ide.read(&wanted.folder, &wanted.compiler, kind_of(&wanted.choice))?
+                }
+                _ => list::read(&wanted.folder)?,
+            };
             return Ok(Answer {
                 tools: None,
                 presets: Vec::new(),
-                outcome: Some(list::read(&wanted.folder)?),
+                outcome: Some(outcome),
             });
         }
     };
@@ -464,6 +482,18 @@ pub fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answ
     let setup = setup(wanted, tools, Extra::Nothing);
     answer.outcome = Some(turns.take(&setup.place, || setup.read(stop))?);
     Ok(answer)
+}
+
+/// The file of a program with `main`, for the web IDE and for people who look.
+pub fn main_of(target: &Target) -> Option<PathBuf> {
+    let mains = ["main(", "main (", "WinMain("];
+    let has_main = |file: &&PathBuf| {
+        let bytes = std::fs::read(file).unwrap_or_default();
+        let text = String::from_utf8_lossy(&bytes);
+        mains.iter().any(|main| text.contains(main))
+    };
+    let found = target.sources.iter().find(has_main);
+    found.or(target.sources.first()).cloned()
 }
 
 fn first_line(words: &str) -> String {

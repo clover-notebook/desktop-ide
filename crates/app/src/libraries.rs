@@ -105,6 +105,10 @@ impl Libraries {
         self.own.iter().find(|own| own.entry.name == name)
     }
 
+    pub fn own_shelf(&self) -> &OwnShelf {
+        &self.own_shelf
+    }
+
     pub fn is_copy(&self, own: &Own) -> bool {
         own.is_copy(&self.own_shelf)
     }

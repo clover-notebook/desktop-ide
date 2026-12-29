@@ -56,6 +56,7 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | Projects with a Makefile: their programs, options, builds and mistakes. Needs GNU Make                                                 | C     | done  |
 | Meson projects: their programs, Debug and Release, builds and mistakes. Needs Meson and Ninja                                          | C     | done  |
 | Projects of other build tools, through their list of commands (`compile_commands.json`)                                                | V C   | done  |
+| Projects of Code::Blocks and Visual Studio as they are: their programs, options and libraries of their own                             | N     | done  |
 | **Popular libraries with one button**, with an example and documentation for each                                                      | N     | done  |
 | Your own libraries, from a folder, a ZIP file or GitHub                                                                                | W     | done  |
 | Several libraries at once, ready for every project                                                                                     | N     | done  |

@@ -1282,7 +1282,9 @@ dependencies = [
 name = "clover-build"
 version = "0.1.0"
 dependencies = [
+ "clover-cells",
  "clover-cmake",
+ "clover-ides",
  "clover-libraries",
  "clover-make",
  "clover-meson",
@@ -1318,7 +1320,9 @@ name = "clover-cli"
 version = "0.1.0"
 dependencies = [
  "clover-build",
+ "clover-cells",
  "clover-cmake",
+ "clover-ides",
  "clover-libraries",
  "clover-make",
  "clover-meson",
@@ -1412,6 +1416,19 @@ dependencies = [
  "serde_json",
  "ureq",
  "url",
+]
+
+[[package]]
+name = "clover-ides"
+version = "0.1.0"
+dependencies = [
+ "clover-cmake",
+ "clover-make",
+ "clover-toolchain",
+ "clover-words",
+ "roxmltree",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -1514,6 +1531,7 @@ dependencies = [
  "clover-formats",
  "clover-git",
  "clover-github",
+ "clover-ides",
  "clover-language",
  "clover-libraries",
  "clover-make",

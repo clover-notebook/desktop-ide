@@ -35,7 +35,7 @@ pub use chart_view::ChartView;
 use finding::Finder;
 pub use media_view::{PictureView, SoundView};
 use running::Run;
-pub use running::{cell_name, cell_number, cell_of, messages, set_options};
+pub use running::{cell_name, cell_number, cell_of};
 pub use texts::{change, file_of, place_name, text_name, with_cells};
 
 /// What is drawn beyond the visible part, so that scrolling is smooth.

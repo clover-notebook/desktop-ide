@@ -87,10 +87,12 @@ impl Workbench {
     ) {
         match event {
             LibraryEvent::Add(library) if self.is_cmake_project(cx) => {
+                let library = cmake_libraries::Library::Known(library);
                 self.add_cmake_library(library, None, None, window, cx);
             }
             LibraryEvent::Remove(library) if self.is_cmake_project(cx) => {
-                self.remove_cmake_library(library, window, cx);
+                let (id, name) = (library.id.clone(), library.name.clone());
+                self.remove_cmake_library(id, name, window, cx);
             }
             LibraryEvent::Add(library) => self.add_library(library, None, window, cx),
             LibraryEvent::Install(libraries) => {
@@ -321,16 +323,21 @@ impl Workbench {
         if self.explain_own_library(&headers, window, cx) {
             return;
         }
+        let tool = self.builder.read(cx).system().filter(|system| {
+            // The app builds everything else itself.
+            target.built_as.is_some() && !system.is_only_read()
+        });
+        if tool == Some(System::CMake)
+            && self.offer_own_library(&missing, &target, goal, window, cx)
+        {
+            return;
+        }
         let known = |(file, header): &(&PathBuf, &str)| {
             Some(((*file).clone(), recipe::with_header(header)?))
         };
         let Some((file, library)) = missing.iter().find_map(known) else {
             return;
         };
-        let tool = self.builder.read(cx).system().filter(|system| {
-            // The app builds everything else itself.
-            target.built_as.is_some() && *system != System::List
-        });
         let is_in_project = self
             .folder
             .as_ref()
@@ -398,6 +405,7 @@ impl Workbench {
                     this.update(cx, |this, cx| {
                         if is_cmake {
                             let needs_it = this.cmake_target_of(&file, cx);
+                            let library = cmake_libraries::Library::Known(library);
                             this.add_cmake_library(library, needs_it, then, window, cx);
                         } else {
                             this.add_library(library, then, window, cx);

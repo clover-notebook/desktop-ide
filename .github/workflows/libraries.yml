@@ -64,3 +64,5 @@ jobs:
         run: pipx install ninja==1.13.2
         shell: bash
       - run: cargo test --locked -p clover-libraries --test cmake -- --ignored --nocapture
+      # And libraries of the person there.
+      - run: cargo test --locked -p clover-libraries --test own -- --ignored --exact works_in_a_cmake_project

@@ -332,7 +332,9 @@ impl Render for Bookmarks {
             );
         }
         if is_empty {
-            let words = t("No bookmarks yet. Put the cursor in a line and choose Go > Bookmark.");
+            let words = t(
+                "No bookmarks yet. Put the cursor in a line and choose Go > Bookmarks > Bookmark.",
+            );
             list = list.child(paragraph(words, 12.5, look.muted).px(u(16.)));
         }
         list.py(u(6.))

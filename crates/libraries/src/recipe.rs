@@ -195,6 +195,11 @@ impl Build {
     pub fn has_made_headers(&self) -> bool {
         !self.c_linkage.is_empty() || !self.forwards.is_empty()
     }
+
+    /// Nothing has to be compiled for it.
+    pub fn is_only_headers(&self) -> bool {
+        self.sources.is_empty() && self.written.is_empty()
+    }
 }
 
 /// What differs between the systems.

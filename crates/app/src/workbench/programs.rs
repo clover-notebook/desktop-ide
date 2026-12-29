@@ -231,7 +231,7 @@ impl Workbench {
             Err(problem) => return failed(problem, window, cx),
         };
         let tool = self.builder.read(cx).system();
-        let tool = tool.filter(|&tool| tool != System::List).map(System::name);
+        let tool = tool.filter(|tool| !tool.is_only_read()).map(System::name);
         let this = cx.weak_entity();
         let done = move |cx: &mut App| {
             let _ = this.update(cx, |this, cx| this.list_files(cx));

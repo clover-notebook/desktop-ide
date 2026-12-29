@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clover_github::links::is_for_app;
+use clover_ides::Ide;
 use clover_settings::commands::Command;
 use clover_toolchain::language::Language;
 use clover_words::{plural, t};
@@ -57,6 +58,13 @@ impl Workbench {
         }
         let side = (!self.session.is_side_closed).then_some(self.session.side);
         let reopen = settings(cx).files.reopen;
+        let mut opens_project = false;
+        if let [path] = &mut asked[..]
+            && let Some(folder) = self.project_to_open(path)
+        {
+            *path = folder;
+            opens_project = true;
+        }
         let folder = match asked.iter().find(|path| path.is_dir()) {
             Some(folder) => Some(folder.clone()),
             // A link shows something else, so nothing of the last time comes before it.
@@ -72,7 +80,12 @@ impl Workbench {
             None if asked.is_empty() && link.is_none() && reopen => self.reopen_tabs(window, cx),
             None => {}
         }
-        self.side = side;
+        // Of a project that is opened for the first time, the files are the best start.
+        self.side = if opens_project {
+            Some(Side::Files)
+        } else {
+            side
+        };
         // Text that was never saved comes back whatever the settings say.
         for unsaved in cx.global::<Stores>().recovery.all() {
             if unsaved.path.starts_with(Self::untitled_folder()) {
@@ -380,9 +393,19 @@ impl Workbench {
             self.open_folder(path, window, cx);
         } else if is_zip(path) {
             self.open_zip(path, window, cx);
+        } else if let Some(folder) = self.project_to_open(path) {
+            self.open_folder(&folder, window, cx);
         } else {
             self.open_file(path, window, cx);
         }
+    }
+
+    /// The folder to open for a project file of Code::Blocks or Visual Studio. One of the
+    /// folder that is open already is wanted as a text.
+    fn project_to_open(&self, path: &Path) -> Option<PathBuf> {
+        let is_open = (self.folder.as_ref()).is_some_and(|folder| path.starts_with(folder));
+        let folder = Ide::folder_of(path).filter(|_| !is_open && path.is_file())?;
+        Some(folder.to_owned())
     }
 
     pub(super) fn open_file(

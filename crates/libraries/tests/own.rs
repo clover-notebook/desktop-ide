@@ -429,3 +429,141 @@ fn libraries_of_github_work() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }
+
+/// Builds a project whose only knowledge of the libraries is what we write for CMake.
+fn with_cmake(project: &Path) -> Result<String, String> {
+    let built = project.join("built");
+    let run = |command: &mut Command| {
+        let output = command.env("LC_ALL", "C.UTF-8").output().unwrap();
+        // Windows ends the lines of a program with two signs.
+        let words = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+        match output.status.success() {
+            true => Ok(words(&output.stdout)),
+            false => Err(words(&output.stdout) + &words(&output.stderr)),
+        }
+    };
+    let cmake = || {
+        let mut command = Command::new("cmake");
+        if let Some(toolchain) = std::env::var_os("CLOVER_TOOLCHAIN") {
+            let bin = Path::new(&toolchain).join("bin");
+            command
+                .env("CC", bin.join("clang"))
+                .env("CXX", bin.join("clang++"));
+        }
+        command
+    };
+    let mut configure = cmake();
+    configure
+        .arg("-S")
+        .arg(project)
+        .arg("-B")
+        .arg(&built)
+        .args(["-G", "Ninja", "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF"]);
+    run(&mut configure)?;
+    run(cmake().arg("--build").arg(&built))?;
+    run(&mut Command::new(built.join("app")))
+}
+
+#[test]
+#[ignore = "needs CMake and Ninja"]
+fn works_in_a_cmake_project() {
+    use clover_libraries::own::cmake;
+
+    let computer = Computer::new().unwrap();
+    // One that needs another, with a value that has to be in quotes.
+    computer.write("base one/base.h", "int base(void);\n");
+    computer.write(
+        "base one/base.c",
+        "#include \"base.h\"\nint base(void) { return 4; }\n",
+    );
+    computer.write(
+        "vec/clover-library.json",
+        r#"{ "name": "vec", "version": "1.2", "standard": "c89",
+             "defines": { "VEC_TEXT": "\"a b\"" } }"#,
+    );
+    computer.write(
+        "vec/include/vec.h",
+        "#ifdef __cplusplus\nextern \"C\" {\n#endif\nint vec(void);\n#ifdef __cplusplus\n}\n#endif\n",
+    );
+    computer.write(
+        "vec/src/vec é.c",
+        "#include \"vec.h\"\n#include \"base.h\"\nint vec(void) { return base() + 1; }\n",
+    );
+    computer.add("base one");
+    // Two headers with the code inside. Only one of them works here.
+    for (name, line) in [("good", ""), ("bad", "#error not here\n")] {
+        let upper = name.to_uppercase();
+        computer.write(
+            &format!("single/{name}.h"),
+            &format!(
+                "#ifndef {upper}_H\n#define {upper}_H\nint {name}(void);\n#endif\n\
+                 #ifdef {upper}_IMPLEMENTATION\n{line}int {name}(void) {{ return 7; }}\n#endif\n"
+            ),
+        );
+    }
+    let single = computer.add("single");
+    let vec = computer.add("vec");
+    let project = computer.folder.path().join("projet é");
+    computer.write(
+        "projet é/main.cpp",
+        "#include <cstdio>\n#include \"vec.h\"\nextern \"C\" {\n#include \"good.h\"\n}\n\
+         int main() { std::printf(\"%d %d %s\\n\", vec(), good(), VEC_TEXT); }\n",
+    );
+    computer.write(
+        "projet é/CMakeLists.txt",
+        "cmake_minimum_required(VERSION 3.18...4.0)\nproject(app LANGUAGES CXX)\n\
+         include(cmake/vec.cmake)\ninclude(cmake/single.cmake)\n\
+         add_executable(app main.cpp)\ntarget_link_libraries(app PRIVATE vec single)\n",
+    );
+    let all = computer.own.all().unwrap();
+    for own in [&vec, &single] {
+        let found = cmake::pieces(own, &all, &computer.own, &project).unwrap();
+        for piece in found.unwrap().0 {
+            assert!(piece.copied.is_none());
+            computer.write(&format!("projet é/cmake/{}.cmake", piece.id), &piece.text);
+        }
+    }
+    assert_eq!(with_cmake(&project), Ok("5 7 a b\n".into()));
+
+    // It says what to do when the folder is gone.
+    fs::rename(
+        computer.folder.path().join("vec"),
+        computer.folder.path().join("away"),
+    )
+    .unwrap();
+    let problem = with_cmake(&project).unwrap_err();
+    assert!(problem.contains("vec_FOLDER"), "{problem}");
+}
+
+#[test]
+fn copies_its_files_into_a_project() {
+    use clover_libraries::own::cmake;
+
+    let Some(computer) = Computer::new() else {
+        return;
+    };
+    let archive = clover_workspace::zip::zip(&[
+        ("greet-main/greet.h", "int greet(void);\n"),
+        ("greet-main/greet.c", "int greet(void) { return 1; }\n"),
+    ]);
+    let path = computer.folder.path().join("greet-main.zip");
+    fs::write(&path, archive).unwrap();
+    let own = computer.own.add(From::Zip(path), &Watch::default());
+    let own = own.unwrap();
+    let project = computer.folder.path().join("project");
+    fs::create_dir(&project).unwrap();
+    let all = computer.own.all().unwrap();
+    let found = cmake::pieces(&own, &all, &computer.own, &project).unwrap();
+    let piece = found.unwrap().0.remove(0);
+    let private = computer.folder.path().to_string_lossy().into_owned();
+    assert!(!piece.text.contains(&private), "{}", piece.text);
+
+    cmake::copy(piece.copied.as_ref().unwrap(), &project).unwrap();
+    let file = project.join("vendor").join(&piece.id).join("greet.c");
+    assert!(file.is_file());
+    assert!(cmake::is_untouched(&project, &piece.id, &piece.text));
+    fs::write(&file, "int greet(void) { return 2; }\n").unwrap();
+    assert!(!cmake::is_untouched(&project, &piece.id, &piece.text));
+    cmake::delete(&project, &piece.id).unwrap();
+    assert!(!project.join("vendor").exists());
+}

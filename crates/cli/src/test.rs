@@ -80,6 +80,7 @@ pub fn run(job: &Job, system: Option<System>) -> Result<ExitCode, String> {
                     program: job.project.program_of(root, main).map(|it| it.name.clone()),
                     main: main.clone(),
                 },
+                None,
             ),
         };
         let problem = match built {

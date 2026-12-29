@@ -9,11 +9,10 @@ use clover_cells::media::Picture;
 use clover_cells::plan::{Plan, Step, Which};
 use clover_cells::recorder::Drawn;
 use clover_cells::run::{self, Event, Running};
-use clover_cells::session::{self, Session};
+use clover_cells::session::Session;
 use clover_cells::{charts, media};
 use clover_run::ending::Ending;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
-use clover_toolchain::options::Options;
 use clover_words::t;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
@@ -60,20 +59,6 @@ impl Run {
 pub fn cell_name(index: usize, is_cpp: bool) -> String {
     let extension = if is_cpp { "cpp" } else { "c" };
     format!("cell-{}.{extension}", index + 1)
-}
-
-/// What is different for the program of a notebook, whoever reads or compiles it.
-pub fn set_options(options: &mut Options, notebook: &Path, folder: &Path) {
-    options.defines.push(session::IN_NOTEBOOK.to_owned());
-    // What people chose themselves comes later, and so it wins.
-    options
-        .extra
-        .splice(0..0, session::QUIET.map(str::to_owned));
-    // The program is elsewhere, but looks for headers from here.
-    let beside = notebook.parent().unwrap_or(Path::new(""));
-    for folder in [beside, folder] {
-        options.extra.push(format!("-iquote{}", folder.display()));
-    }
 }
 
 /// Whether code seems to read what people type. A guess: only the program knows.
@@ -624,46 +609,10 @@ fn explain(ending: &run::Ending, mode: Mode) -> String {
     format!("{}.{}{after}", ended.title(), reason.unwrap_or_default())
 }
 
-/// Turns the messages of the compiler into ones about the cells. Those about cells
-/// that ran before are left out, unless they are why the build failed.
-pub fn messages(
-    problems: Vec<Diagnostic>,
-    plan: &Plan,
-    notebook: &std::path::Path,
-) -> Vec<Diagnostic> {
-    let ours = |mut problem: Diagnostic| {
-        problem.message = session::plain_message(&problem.message);
-        let name = problem.file.file_name().unwrap_or_default().to_owned();
-        if let Some(step) = plan.step_of(&name.to_string_lossy()) {
-            problem.file = notebook.join(name);
-            return (problem, Some(step));
-        }
-        (problem, None)
-    };
-    let mut result = Vec::new();
-    for problem in problems {
-        let (mut problem, step) = ours(problem);
-        let is_past = step.is_some_and(|step| step < plan.replayed);
-        if is_past && problem.severity != Severity::Error {
-            continue;
-        }
-        problem.notes = std::mem::take(&mut problem.notes)
-            .into_iter()
-            .map(|note| ours(note).0)
-            .collect();
-        result.push(problem);
-    }
-    result
-}
-
 #[cfg(test)]
 mod tests {
-    use core::prelude::v1::test;
-    use std::path::Path;
-
-    use clover_cells::file::Kind;
-
     use super::*;
+    use core::prelude::v1::test;
 
     #[test]
     fn finds_the_cell_in_a_name() {
@@ -671,43 +620,6 @@ mod tests {
         assert_eq!(cell_number(&cell_name(11, true)), Some(12));
         assert_eq!(cell_number("cell-3.h"), None);
         assert_eq!(cell_number("execution-3.c"), None);
-    }
-
-    #[test]
-    fn leaves_out_warnings_about_the_past() {
-        let step = |cell: u64, source: &str| Step {
-            cell,
-            kind: Kind::Code,
-            source: source.into(),
-        };
-        let cells = [step(1, "int a;"), step(2, "clock();")];
-        let past = &cells[..1];
-        let plan = Plan::new(&cells, Which::One(1), Mode::Free, past, false).unwrap();
-        let about = |file: &str, severity, message: &str| Diagnostic {
-            severity,
-            file: format!("/cache/{file}").into(),
-            line: 1,
-            ..Diagnostic::about_program(message.into())
-        };
-        let problems = vec![
-            about("cell-1.c", Severity::Warning, "unused a"),
-            about("cell-1.c", Severity::Error, "bad a"),
-            about("cell-2.c", Severity::Warning, "call to clover_taken_clock"),
-            about("list.h", Severity::Warning, "other"),
-        ];
-        let found = messages(problems, &plan, Path::new("/x/a.ccnb"));
-        let found: Vec<_> = found
-            .iter()
-            .map(|problem| (problem.file.as_path(), problem.message.as_str()))
-            .collect();
-        assert_eq!(
-            found,
-            [
-                (Path::new("/x/a.ccnb/cell-1.c"), "bad a"),
-                (Path::new("/x/a.ccnb/cell-2.c"), "call to clock"),
-                (Path::new("/cache/list.h"), "other"),
-            ]
-        );
     }
 
     #[test]

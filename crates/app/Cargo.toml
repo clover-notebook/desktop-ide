@@ -18,6 +18,7 @@ clover-formats.workspace = true
 clover-git.workspace = true
 clover-github.workspace = true
 clover-libraries.workspace = true
+clover-ides.workspace = true
 clover-language.workspace = true
 clover-make.workspace = true
 clover-meson.workspace = true

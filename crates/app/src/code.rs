@@ -52,7 +52,7 @@ use gpui_kit::{prelude::*, *};
 use crate::debug_marks;
 use crate::debugger::Debugger;
 use crate::document::Document;
-use crate::notebook::{self, NotebookView};
+use crate::notebook::NotebookView;
 use crate::places;
 use crate::preferences::settings;
 use crate::snippets;
@@ -795,7 +795,7 @@ impl Code {
             {
                 let folder = setup.folder.clone().unwrap_or_else(places::home);
                 let mut options = setup.options.clone();
-                notebook::set_options(&mut options, path, &folder);
+                clover_build::notebook::set_options(&mut options, path, &folder);
                 let compiler = &setup.compiler;
                 database::tell(&server, compiler, &options, &folder, &open.place);
             }

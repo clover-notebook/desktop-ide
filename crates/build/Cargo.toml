@@ -11,8 +11,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+clover-cells.workspace = true
 clover-cmake.workspace = true
 clover-libraries.workspace = true
+clover-ides.workspace = true
 clover-make.workspace = true
 clover-meson.workspace = true
 clover-profile.workspace = true

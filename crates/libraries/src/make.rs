@@ -126,13 +126,15 @@ fn install_command(system: &System) -> Option<String> {
     })
 }
 
+/// How the folder of each compiler starts.
+const BUILT: &str = "built-";
+
 fn defines<'a>(build: &'a Build, compiler: &Compiler) -> impl Iterator<Item = &'a String> {
     build.defines.iter().chain(&system(build, compiler).defines)
 }
 
 fn describe(job: &Job, compiler: &Compiler, folder: &Path) -> Ready {
     let build = job.build;
-    let is_only_headers = build.sources.is_empty() && build.written.is_empty();
     let mut include = Vec::new();
     if build.has_made_headers() {
         include.push(folder.join("include"));
@@ -141,7 +143,7 @@ fn describe(job: &Job, compiler: &Compiler, folder: &Path) -> Ready {
     Ready {
         include,
         defines: defines(build, compiler).cloned().collect(),
-        archive: (!is_only_headers).then(|| folder.join(format!("lib{}.a", job.id))),
+        archive: (!build.is_only_headers()).then(|| folder.join(archive_name(job))),
         links: system(build, compiler).links.clone(),
         has_main: build.has_main,
         version: String::new(),
@@ -166,7 +168,22 @@ fn folder(job: &Job, compiler: &Compiler) -> PathBuf {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    job.place.join(format!("built-{mark}"))
+    job.place.join(format!("{BUILT}{mark}"))
+}
+
+fn archive_name(job: &Job) -> String {
+    format!("lib{}.a", job.id)
+}
+
+/// Whether some compiler made it before.
+pub fn was_made(job: &Job) -> bool {
+    if job.build.is_only_headers() {
+        return true;
+    }
+    let folders = fs::read_dir(job.place).into_iter().flatten().flatten();
+    folders
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with(BUILT))
+        .any(|entry| entry.path().join(archive_name(job)).is_file())
 }
 
 /// A library that was made before.

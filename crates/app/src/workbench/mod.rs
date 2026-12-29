@@ -33,6 +33,7 @@ mod history;
 mod libraries;
 mod links;
 pub mod macros;
+mod menus;
 mod moving;
 mod new_code;
 mod new_project;
@@ -133,7 +134,7 @@ use crate::vim::VimKeys;
 use crate::widgets::{column, in_language, row};
 use clover_cells::plan::Which;
 
-pub use commands::system_menus;
+pub use menus::show_system_menus;
 use run::Runner;
 
 /// Opens a file from a part that doesn't know the window.
@@ -394,6 +395,7 @@ impl Workbench {
             cx.observe(&git, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git_panel, window, Self::on_git_panel),
             cx.subscribe_in(&github, window, Self::on_github),
+            cx.observe(&github, |this, _, cx| this.follow_facts(cx)),
             cx.subscribe_in(&github_panel, window, Self::on_github_panel),
             cx.subscribe_in(&sync, window, Self::on_sync),
             cx.subscribe_in(&builder, window, Self::on_builder),

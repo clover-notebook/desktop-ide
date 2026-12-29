@@ -282,10 +282,7 @@ impl NotebookView {
         let block = column()
             .id(("cell", id))
             .track_focus(&self.cells[index].focus)
-            .group("cell")
-            .relative()
-            .flex_1()
-            .min_w_0()
+            .w_full()
             .rounded(u(10.))
             .border_1()
             .border_color(match (is_active, is_plain) {
@@ -301,7 +298,14 @@ impl NotebookView {
             .children(label)
             .child(content)
             .children(self.render_output(id, index, window, cx))
-            .children(self.render_input(id, window, cx))
+            .children(self.render_input(id, window, cx));
+        // A border is drawn over everything inside of it, so the buttons are beside the block.
+        let block = div()
+            .group("cell")
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .child(block)
             .child(self.render_tools(id, index, is_active, cx));
         row()
             .items_start()

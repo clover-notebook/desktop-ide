@@ -234,7 +234,14 @@ impl Shelf {
         self.place(recipe).join("files")
     }
 
+    /// Whether it was downloaded and built, with whichever compiler. A build that someone
+    /// stopped, or that failed, leaves only the files.
     pub fn has(&self, recipe: &Recipe) -> bool {
+        let (files, place) = (self.files(recipe), self.place(recipe));
+        self.is_downloaded(recipe) && make::was_made(&job(recipe, &files, &place))
+    }
+
+    pub fn is_downloaded(&self, recipe: &Recipe) -> bool {
         self.files(recipe).is_dir()
     }
 
@@ -320,11 +327,35 @@ fn joined(folder: &Path, inner: &str) -> PathBuf {
 mod tests {
     use super::*;
 
+    fn only_headers() -> &'static Recipe {
+        let mut all = recipe::all().iter();
+        all.find(|it| it.build.is_only_headers()).unwrap()
+    }
+
+    #[test]
+    fn has_a_library_only_once_it_was_built() {
+        let root = tempfile::tempdir().unwrap();
+        let shelf = Shelf::new(root.path());
+        let headers = only_headers();
+        std::fs::create_dir_all(shelf.files(headers)).unwrap();
+        assert!(shelf.has(headers));
+
+        let mut all = recipe::all().iter();
+        let built = all.find(|it| !it.build.is_only_headers()).unwrap();
+        assert!(!shelf.has(built));
+        std::fs::create_dir_all(shelf.files(built)).unwrap();
+        let folder = shelf.place(built).join("built-0123");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(!shelf.has(built), "someone stopped the build");
+        std::fs::write(folder.join(format!("lib{}.a", built.id)), "").unwrap();
+        assert!(shelf.has(built));
+    }
+
     #[test]
     fn goes_on_in_another_folder() {
         let root = tempfile::tempdir().unwrap();
         let (old, new) = (root.path().join("old"), root.path().join("new"));
-        let recipe = &recipe::all()[0];
+        let recipe = only_headers();
         let shelf = Shelf::new(&old);
         std::fs::create_dir_all(shelf.files(recipe)).unwrap();
         std::fs::create_dir_all(old.join("photos/2027")).unwrap();

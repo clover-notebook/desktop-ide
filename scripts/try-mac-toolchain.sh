@@ -70,6 +70,25 @@ int main(void) {
     return 0;
 }
 C
+# These functions have other names in programs that ask for everything of Apple.
+cat > apple.c <<'C'
+#define _DARWIN_C_SOURCE
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/select.h>
+int main(void) {
+    char path[PATH_MAX];
+    struct timeval none = {0};
+    FILE *file = fopen("apple.c", "r");
+    FILE *command = popen("true", "r");
+    if (!file || !command || !realpath("apple.c", path) || select(0, NULL, NULL, NULL, &none) != 0) return 1;
+    fclose(file);
+    pclose(command);
+    puts("other names");
+    return 0;
+}
+C
 cat > hello.cpp <<'C'
 #include <expected>
 #include <filesystem>
@@ -105,6 +124,8 @@ C
 "$bin/clang" -v 2>&1 | head -4
 try "C" "$bin/clang" -std=c17 -Wall -g hello.c -o hello -liconv -lm
 try "it runs" says "answer 42 1.414 1" ./hello
+try "everything of Apple" "$bin/clang" -Wall apple.c -o apple
+try "it runs" says "other names" ./apple
 try "C++" "$bin/clang++" -std=c++23 -Wall -g hello.cpp -o hello-cpp
 try "it runs" says "thrown 42" ./hello-cpp
 try "C++ with optimization" "$bin/clang++" -O2 -std=c++23 hello.cpp -c -o hello.o
