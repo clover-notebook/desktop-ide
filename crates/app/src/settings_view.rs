@@ -468,6 +468,12 @@ fn editor() -> SettingPage {
             |values, on| values.editor.live_problems = on,
         ))
         .item(switch(
+            t("Fade code that isn't compiled"),
+            t("What an #if or #ifdef leaves out with the options of now."),
+            |values| values.editor.fade_left_out,
+            |values, on| values.editor.fade_left_out = on,
+        ))
+        .item(switch(
             t("Give advice"),
             t("What could be better in code without mistakes, by Clang-Tidy. A project chooses more or less of it in its settings."),
             |values| values.editor.advice,

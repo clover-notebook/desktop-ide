@@ -407,6 +407,7 @@ impl Workbench {
             }),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
+                this.code.update(cx, |code, cx| code.fade_all(cx));
                 for document in this.documents() {
                     document.update(cx, |document, cx| document.apply_settings(window, cx));
                     let path = document.read(cx).path.clone();

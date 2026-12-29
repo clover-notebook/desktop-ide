@@ -8,6 +8,7 @@ mod deeper;
 mod difference;
 pub mod hierarchy;
 pub mod layout;
+mod left_out;
 mod macros;
 pub mod moving;
 pub mod signature;
@@ -124,6 +125,7 @@ struct Open {
     problems: Vec<Problem>,
     /// The line of each problem in the text that clangd has.
     lines: Vec<u32>,
+    left_out: left_out::LeftOut,
     sending: Option<Task<()>>,
 }
 
@@ -399,6 +401,7 @@ impl Code {
                 self.outer_signs = clover_language::refactor::moving::Signs::of(&capabilities);
             }
             Event::Diagnostics(found) => self.on_mistakes(found, cx),
+            Event::LeftOut(found) => self.on_left_out(found, cx),
             Event::Progress(progress) => {
                 let ProgressParamsValue::WorkDone(progress) = progress.value;
                 self.status = match progress {
@@ -551,6 +554,7 @@ impl Code {
             found: Vec::new(),
             problems: Vec::new(),
             lines: Vec::new(),
+            left_out: left_out::LeftOut::default(),
             sending: None,
         };
         bring_rules(&path, &open);

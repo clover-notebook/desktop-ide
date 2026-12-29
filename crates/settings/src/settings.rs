@@ -74,6 +74,8 @@ pub struct Editor {
     pub completion: bool,
     pub hover_info: bool,
     pub live_problems: bool,
+    /// Code that an `#if` leaves out is paler.
+    pub fade_left_out: bool,
     /// What Clang-Tidy says about code without mistakes.
     pub advice: bool,
     pub parameter_hints: bool,
@@ -244,6 +246,7 @@ impl Default for Editor {
             completion: true,
             hover_info: true,
             live_problems: true,
+            fade_left_out: true,
             advice: true,
             parameter_hints: true,
             format_on_save: false,

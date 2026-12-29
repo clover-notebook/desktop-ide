@@ -291,7 +291,7 @@ fn says_when_a_program_is_no_server() {
     let program = if cfg!(windows) { "whoami" } else { "true" };
     let server = Server::start(
         std::process::Command::new(program),
-        InitializeParams::default(),
+        serde_json::to_value(InitializeParams::default()).unwrap(),
         move |event| {
             let _ = send.send(event);
         },
@@ -593,4 +593,26 @@ fn block_on<T>(work: impl Future<Output = T>) -> T {
         }
         std::thread::sleep(Duration::from_millis(2));
     }
+}
+
+#[test]
+fn tells_what_an_if_leaves_out() {
+    let Some(project) = open() else { return };
+    let text = "#define FAST 1\n#if FAST\nint quick;\n#else\nint slow;\nint slower;\n#endif\n";
+    project.show("choice.c", "c", text);
+    let found = loop {
+        match project.events.recv_timeout(Duration::from_secs(60)) {
+            Ok(Event::LeftOut(found)) if found.text_document.uri == project.uri("choice.c") => {
+                break found;
+            }
+            Ok(Event::Ended) | Err(_) => panic!("clangd said nothing"),
+            Ok(_) => {}
+        }
+    };
+    let lines: Vec<_> = found
+        .regions
+        .iter()
+        .map(|it| (it.start.line, it.end.line))
+        .collect();
+    assert_eq!(lines, [(4, 5)]);
 }
