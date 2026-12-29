@@ -19,7 +19,7 @@ use crate::document::{Document, tabs};
 /// The text that is shown as blocks. A cell keeps its number when it moves.
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Shown {
-    file: PathBuf,
+    pub(super) file: PathBuf,
     cell: Option<u64>,
 }
 

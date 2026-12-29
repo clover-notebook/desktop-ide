@@ -632,11 +632,16 @@ impl Workbench {
         let (first, beside) = (in_pane(0), in_pane(1));
         let other = self.panes.get(1 - self.pane);
         let other = other.and_then(|pane| pane.tabs.get(pane.active)?.document());
+        let is_map = |tab: &Tab| matches!(tab, Tab::CodeMap(_));
         let open = crate::session::OpenTabs {
+            is_map_beside: self
+                .panes
+                .get(1)
+                .is_some_and(|pane| pane.tabs.iter().any(is_map)),
             code_map: self
                 .code_map()
                 .is_some()
-                .then(|| matches!(self.active_tab(), Some(Tab::CodeMap(_)))),
+                .then(|| self.active_tab().is_some_and(is_map)),
             files: files.collect(),
             active,
             twice: first

@@ -85,6 +85,14 @@ impl Workbench {
         let pane = &mut self.panes[self.pane];
         let tab = pane.tabs.remove(pane.active);
         pane.active = pane.active.min(pane.tabs.len().saturating_sub(1));
+        // Beside its blocks, the code of a file is what people want to see.
+        if let (Tab::Blocks(_), Some(shown)) = (&tab, &self.shown_as_blocks) {
+            let is_shown = |tab: &Tab| {
+                let document = tab.document();
+                document.is_some_and(|document| document.read(cx).path == shown.file)
+            };
+            pane.active = pane.tabs.iter().position(is_shown).unwrap_or(pane.active);
+        }
         let emptied = pane.tabs.is_empty();
         if self.panes.len() == 1 {
             self.panes.push(Pane::default());

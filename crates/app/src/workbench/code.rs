@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
@@ -568,12 +569,11 @@ impl Workbench {
             new_name: new.clone(),
             work_done_progress_params: Default::default(),
         });
-        let sheets = asked.sheets.clone();
         cx.spawn_in(window, async move |this, cx| {
             let answer = answer.get().await;
             let _ = this.update_in(cx, |this, window, cx| match answer {
-                Ok(Some(edit)) => match sheets.edit(edit, None) {
-                    Some(edit) => this.check_rename((old, new), edit, texts, window, cx),
+                Ok(Some(edit)) => match asked.sheets.edit(edit, None) {
+                    Some(edit) => this.check_rename(asked, (old, new), edit, texts, window, cx),
                     None => failed(
                         t!(
                             "“{old}” is also used outside of the cells, so it wasn't renamed.",
@@ -597,6 +597,7 @@ impl Workbench {
     /// looks for the word itself and asks first where that may have happened.
     fn check_rename(
         &mut self,
+        asked: Asked,
         (old, new): (String, String),
         edit: WorkspaceEdit,
         texts: u64,
@@ -607,6 +608,14 @@ impl Workbench {
             title: t!("Rename “{old}” without all of its uses?", old),
             anyway: t("Rename anyway"),
             name: old.clone(),
+            again: Some((t("Open them and rename"), {
+                let names = (old.clone(), new.clone());
+                Rc::new(move |this, window, cx| {
+                    let asked = this.code.read(cx).once_more(&asked);
+                    let (old, new) = names.clone();
+                    this.rename_to(asked, old, new, window, cx);
+                })
+            })),
         };
         let seen = edit.clone();
         let done = move |this: &mut Self, left, window: &mut Window, cx: &mut Context<Self>| {
@@ -669,6 +678,7 @@ impl Workbench {
                 };
                 let broken: Vec<_> = left.iter().filter(is_broken).collect();
                 let left = left.len();
+                let is_sound = broken.is_empty();
                 if broken.is_empty() && closed.is_empty() {
                     done(this, left, window, cx);
                     return;
@@ -685,12 +695,62 @@ impl Workbench {
                     detail.push(t!("Notebooks only change while they are open. These have the word too: {names}. Open them first if they mean the same.", names = names(closed.iter().collect())));
                 }
                 let detail = detail.join("\n\n");
-                let this = cx.entity();
+                let (this, other) = (cx.entity(), cx.entity());
                 let anyway = Answer::new(doubt.anyway, move |window, cx| {
                     this.update(cx, |this, cx| done(this, left, window, cx));
                 });
-                ask(doubt.title, detail, vec![anyway, Answer::close(t("Cancel")).main()], window, cx);
+                let mut answers = vec![anyway, Answer::close(t("Cancel"))];
+                match doubt.again {
+                    Some((words, again)) if is_sound => {
+                        let first = Answer::new(words, move |window, cx| {
+                            other.update(cx, |this, cx| {
+                                this.open_and_try_again(closed.clone(), again.clone(), window, cx);
+                            });
+                        });
+                        answers.push(first.main());
+                    }
+                    _ => {
+                        let cancel = answers.remove(1);
+                        answers.push(cancel.main());
+                    }
+                }
+                ask(doubt.title, detail, answers, window, cx);
             });
+        })
+        .detach();
+    }
+
+    /// Opens notebooks behind the tab in front, waits until clangd knows them, and goes on.
+    fn open_and_try_again(
+        &mut self,
+        notebooks: Vec<PathBuf>,
+        again: Again,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let front = (self.pane, self.panes[self.pane].active);
+        for path in &notebooks {
+            if self.open_file(path, window, cx).is_none() {
+                // It said why.
+                return;
+            }
+        }
+        self.activate(front.0, front.1, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            // One that clangd never gets ready is asked about again.
+            for _ in 0..200 {
+                let is_ready = this.read_with(cx, |this, cx| {
+                    let code = this.code.read(cx);
+                    notebooks.iter().all(|path| code.has_read(path))
+                });
+                if is_ready.unwrap_or(true) {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+            }
+            let _ = this.update_in(cx, |this, window, cx| again(this, window, cx));
         })
         .detach();
     }
@@ -1072,7 +1132,11 @@ pub(super) struct Doubt {
     pub name: String,
     pub title: String,
     pub anyway: &'static str,
+    /// Opens closed notebooks and does all of it once more: the words for that, and how.
+    pub again: Option<(&'static str, Again)>,
 }
+
+pub(super) type Again = Rc<dyn Fn(&mut Workbench, &mut Window, &mut Context<Workbench>)>;
 
 pub(super) fn files(count: usize) -> String {
     plural(count, "{count} file", "{count} files", &[])

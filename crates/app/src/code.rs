@@ -126,6 +126,8 @@ struct Open {
     /// What the program of a notebook consists of.
     sheet: Option<Sheet>,
     version: i32,
+    /// clangd said something about it, so it counts when someone asks where a name is used.
+    is_read: bool,
     sent: Rope,
     found: Vec<lsp_types::Diagnostic>,
     problems: Vec<Problem>,
@@ -497,6 +499,7 @@ impl Code {
             return;
         };
         let path = path.clone();
+        open.is_read = true;
         open.found = found.diagnostics;
         if !wants_tidy {
             // The compiler doesn't say this, so it would only surprise.
@@ -595,6 +598,7 @@ impl Code {
             uri,
             sheet,
             version: 0,
+            is_read: false,
             sent: text,
             found: Vec::new(),
             problems: Vec::new(),
@@ -887,6 +891,18 @@ impl Code {
     pub fn sheets(&self) -> Sheets {
         let sheets = self.open.values();
         Sheets::new(sheets.filter_map(|open| Some((open.place.clone(), open.sheet.clone()?))))
+    }
+
+    /// The same question once more, when other notebooks may be open.
+    pub fn once_more(&self, asked: &Asked) -> Asked {
+        Asked {
+            sheets: self.sheets(),
+            ..asked.clone()
+        }
+    }
+
+    pub fn has_read(&self, path: &Path) -> bool {
+        self.open.get(path).is_some_and(|open| open.is_read)
     }
 
     /// A question about a place in a text that clangd knows. `position` is one in the

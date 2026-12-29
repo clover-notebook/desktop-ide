@@ -52,8 +52,11 @@ download() { # address, checksum, file
 
 for ((i = 0; i < ${#parts[@]}; i += 2)); do
   download "$packages/${parts[i]}.conda" "${parts[i + 1]}" "$work/part.zip"
-  unzip -p "$work/part.zip" 'pkg-*' | zstd -dcq | tar -xf - -C "$llvm"
-  rm "$work/part.zip"
+  # Through a file, because tar stops at the end of the archive, a little before the end of
+  # what zstd writes, and a pipe that closes early sometimes ends the script.
+  unzip -p "$work/part.zip" 'pkg-*' | zstd -dcq > "$work/part.tar"
+  tar -xf "$work/part.tar" -C "$llvm"
+  rm "$work/part.zip" "$work/part.tar"
 done
 # conda names most programs with their version and has some elsewhere. CMake wants to see
 # every file, also those that this build never uses.

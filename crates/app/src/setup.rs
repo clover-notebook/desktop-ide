@@ -2,6 +2,7 @@
 //! and shows on an example what that means.
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use clover_toolchain::advice::{self, Sample};
 use clover_toolchain::language::Language;
@@ -20,6 +21,8 @@ use crate::widgets::Titled;
 use crate::widgets::code_row;
 use crate::widgets::{column, icon, main_button, paragraph, quiet_button, row, text};
 
+type Next = Rc<dyn Fn(&mut Window, &mut App)>;
+
 struct Card {
     name: SharedString,
     content: Div,
@@ -31,19 +34,31 @@ struct Card {
 const MOST_CARDS: usize = 8;
 
 pub fn open(language: Language, window: &mut Window, cx: &mut App) {
+    open_and_then(language, |_, _| {}, window, cx);
+}
+
+/// `chosen` runs once the choices are saved, and never if someone skips them.
+pub fn open_and_then(
+    language: Language,
+    chosen: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let then: Next = Rc::new(chosen);
     // Closing the window is an answer too, so it never opens by itself again.
     change(cx, |values| values.build.setup_done = true);
     let setup = cx.new(|cx| Setup::new(language, cx));
     let first = setup.read(cx).focus_of_standard();
     window.open_dialog(cx, move |dialog, _, cx| {
-        let chosen = setup.clone();
+        let (chosen, also) = (setup.clone(), then.clone());
         dialog
             .w(px(800. * zoom(cx)))
             .titled(t("Make Clover Notebook yours"))
             .child(setup.clone())
-            .footer(footer(&setup, cx))
-            .on_ok(move |_, _, cx| {
+            .footer(footer(&setup, &then, cx))
+            .on_ok(move |_, window, cx| {
                 keep(&chosen, cx);
+                also(window, cx);
                 true
             })
     });
@@ -61,9 +76,9 @@ fn keep(chosen: &Entity<Setup>, cx: &mut App) {
     });
 }
 
-fn footer(setup: &Entity<Setup>, cx: &App) -> Div {
+fn footer(setup: &Entity<Setup>, then: &Next, cx: &App) -> Div {
     let look = look(cx);
-    let setup = setup.clone();
+    let (setup, then) = (setup.clone(), then.clone());
     row()
         .w_full()
         .gap(u(8.))
@@ -84,6 +99,7 @@ fn footer(setup: &Entity<Setup>, cx: &App) -> Div {
         .child(
             main_button("start", "", t("Start coding"), cx).on_click(move |_, window, cx| {
                 keep(&setup, cx);
+                then(window, cx);
                 window.close_dialog(cx);
             }),
         )

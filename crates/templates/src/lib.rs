@@ -192,14 +192,32 @@ fn readme(wish: &Wish, names: &Names) -> String {
     format!("# {}\n\n{what}\n\n## Build it\n\n{how}\n", names.name)
 }
 
+/// Follows other choices for a project that was just made. A file that someone changed
+/// in the meantime stays as it is.
+pub fn change(folder: &Path, before: &Wish, now: &Wish) -> io::Result<()> {
+    let old = files(before);
+    for (path, text) in files(now) {
+        let was = old.iter().find(|(other, _)| *other == path);
+        let Some((_, was)) = was.filter(|(_, was)| *was != text) else {
+            continue;
+        };
+        let path = place(folder, &path);
+        if std::fs::read_to_string(&path).is_ok_and(|here| here == *was) {
+            clover_workspace::save::write(&path, text.as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
+fn place(folder: &Path, path: &str) -> PathBuf {
+    path.split('/')
+        .fold(folder.to_owned(), |all, part| all.join(part))
+}
+
 /// Writes them into a folder that is new or empty. The answer is the file to open.
 pub fn write(folder: &Path, files: &[(String, String)]) -> io::Result<PathBuf> {
-    let place = |path: &str| {
-        path.split('/')
-            .fold(folder.to_owned(), |all, part| all.join(part))
-    };
     for (path, text) in files {
-        let path = place(path);
+        let path = place(folder, path);
         std::fs::create_dir_all(path.parent().unwrap_or(folder))?;
         // Nothing of someone else is ever replaced.
         let mut file = std::fs::File::create_new(path)?;
@@ -207,5 +225,5 @@ pub fn write(folder: &Path, files: &[(String, String)]) -> io::Result<PathBuf> {
     }
     Ok(files
         .first()
-        .map_or(folder.to_owned(), |(path, _)| place(path)))
+        .map_or(folder.to_owned(), |(path, _)| place(folder, path)))
 }

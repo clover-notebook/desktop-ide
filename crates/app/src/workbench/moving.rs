@@ -107,6 +107,7 @@ impl Workbench {
             title: t!("Move “{name}” without all of its uses?", name),
             anyway: t("Move anyway"),
             name: name.rsplit("::").next().unwrap_or_default().to_owned(),
+            again: None,
         };
         let what = match names.len() {
             1 => format!("“{name}”"),

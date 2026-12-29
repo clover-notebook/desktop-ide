@@ -83,6 +83,7 @@ impl Workbench {
             ),
             anyway: t("Change anyway"),
             name: function.name.clone(),
+            again: None,
         };
         let seen = function.seen();
         let done = move |this: &mut Self, left, window: &mut Window, cx: &mut Context<Self>| {
