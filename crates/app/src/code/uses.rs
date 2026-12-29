@@ -84,11 +84,15 @@ impl Code {
                 let (start, line) = (text.line_start_offset(row), text.slice_line(row));
                 let line = line.to_string();
                 let (before, after) = line.split_at_checked(cursor - start)?;
-                if !before.ends_with(is_name) && !after.starts_with(is_name) {
-                    return None;
-                }
+                let place = if after.starts_with(is_name) {
+                    cursor
+                } else {
+                    // At the end of a name, clangd would prefer the `->` after it.
+                    let last = before.chars().next_back().filter(|char| is_name(*char))?;
+                    cursor - last.len_utf8()
+                };
                 let path = helper.document.upgrade()?.read(cx).path.clone();
-                Some((path, helper.at(&text, cursor, cx)?))
+                Some((path, helper.at(&text, place, cx)?))
             });
             let Some((path, asked)) = asked else {
                 return;

@@ -504,6 +504,10 @@ After the line of the cursor, grey words say who wrote it, when and in which com
 
 ![Who wrote each line](../pictures/authors.webp)
 
+While you read code, macros, fields and parameters have colors of their own. Every use of the name at the cursor is marked, and the places that change it a bit stronger. Before a number or a text in a call stands the name of its parameter, in grey. What an `#if` leaves out is paler. Each of these can be turned off.
+
+![Code with its names explained](../pictures/meaning.webp)
+
 ## Settings
 
 Groups on the left, search on top. Everything can also be edited as a text file and shared between computers. All the fun is in one place, with one switch to turn it off.

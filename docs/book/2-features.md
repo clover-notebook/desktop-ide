@@ -21,7 +21,7 @@ The base has to be excellent, because everything stands on it.
 | Tabs, side-by-side editors, breadcrumbs, minimap (notebooks too), focus view, zoom, back and forward, from source to header | W V C | done    |
 | Files panel: folders, drag and drop, changes made outside the app                                                           | W V   | done    |
 | Moving or renaming a file also changes the `#include` lines, the project file, CMake files and Makefiles that name it       | W C   | done    |
-| The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                                | W C N | in part |
+| The included compiler: C90 to C23, C++98 to C++26, warning levels in plain words, sanitizers                                | W C N | done    |
 | Any other Clang or GCC of the computer, also several versions side by side                                                  | V C   | done    |
 | Run, stop, build, arguments, working folder, environment variables. It finds the source files a program needs               | W C   | done    |
 | **Run with checks**: stops at a mistake with memory or arithmetic and names the line                                        | W C   | done    |
