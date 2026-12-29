@@ -15,8 +15,9 @@ limit() { perl -e 'alarm shift; exec @ARGV or exit 1' "$@"; } # seconds, command
 # Whether something started one of the programs in /usr/bin that only ask to install tools.
 asked() {
   sleep 1
-  pkill -f "Install Command Line Developer Tools"
+  pkill -9 -f "Install Command Line Developer Tools"
 }
+if asked; then echo "Something else had asked for Apple's tools before"; fi
 try() { # words, command
   if "${@:2}" > said.txt 2>&1; then echo "ok: $1"; else echo "NOT ok: $1"; head -40 said.txt; failed=1; fi
   if asked; then echo "NOT ok: macOS offered Apple's tools during this: $1"; failed=1; fi
@@ -153,6 +154,8 @@ if command -v cmake > /dev/null && command -v ninja > /dev/null; then
 fi
 try "clangd" says "clangd version" "$bin/clangd" --version
 otool=$bin/llvm-otool
+echo "Who asked for Apple's tools:"
+log show --last 10m --style compact 2> /dev/null | grep "installation request from" | cut -c 1-300
 echo "The program uses:"; "$otool" -L hello-cpp | tail -n +2
 
 cat > debug.py <<'P'

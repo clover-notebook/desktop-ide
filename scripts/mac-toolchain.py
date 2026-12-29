@@ -300,6 +300,7 @@ def get_tools(processor, folder, scratch):
         name = f"libclang_rt.{name}"
         thin(whole / own / "lib/darwin" / name, runtimes / name, processor)
     shutil.copy2(whole / "lib/libc++.a", scratch / f"libc++-{processor}.a")
+    never_ask_xcrun(folder / "lib/libclang-cpp.23.1.dylib")
     # LLVM only uses it for programs of Windows. The one of the system does the same.
     # The one of conda would bring two more libraries, one of them under the LGPL.
     if on_a_mac:
@@ -307,6 +308,18 @@ def get_tools(processor, folder, scratch):
             if not file.is_symlink():
                 run("install_name_tool", "-change", "@rpath/libxml2.16.dylib", "/usr/lib/libxml2.2.dylib", file, stderr=subprocess.DEVNULL)
                 run("codesign", "--force", "--sign", "-", file, stderr=subprocess.DEVNULL)
+
+
+def never_ask_xcrun(library):
+    """conda's Clang starts `xcrun` for every file, also when it was told where the headers
+    are. On a Mac without Apple's tools that opens a window which offers to install them,
+    and with them it would take the headers of Xcode in place of ours. With a name that no
+    program has, it finds nothing and goes on."""
+    old, new = b"\0xcrun\0", b"\0-none\0"
+    content = library.read_bytes()
+    if content.count(old) != 1:
+        sys.exit(f"{library.name} doesn't ask xcrun as it did before")
+    library.write_bytes(content.replace(old, new))
 
 
 def tool(name):
