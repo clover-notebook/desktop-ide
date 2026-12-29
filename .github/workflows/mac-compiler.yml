@@ -69,5 +69,13 @@ jobs:
       - run: zstd -dcq toolchain.tar.zst | tar -xf -
       - name: Hide Apple's tools
         run: ./scripts/hide-apple-tools.sh
+      - name: Show what macOS asks before debugging
+        run: |
+          id
+          security authorizationdb read system.privilege.taskport
+          security authorizationdb read system.privilege.taskport.debug
+          security authorizationdb read authenticate-developer
+          security authorizationdb read is-developer
+      - run: ./scripts/allow-debugging.sh
       - run: ./scripts/try-mac-toolchain.sh toolchain
         timeout-minutes: 12

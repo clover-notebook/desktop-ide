@@ -158,21 +158,7 @@ line=$(grep -n 'printf("answer' hello.c | cut -d : -f 1)
 if [ -x "$bin/lldb-dap" ]; then
   python=$(command -v python3.14 python3.13 python3.12 python3 | head -1)
   debug() { says "value 42" "$python" debug.py "$bin/lldb-dap" "$PWD/hello" "$PWD/hello.c" "$line"; }
-  # macOS lets people debug programs once they allowed it with their password, or did so
-  # for good. Nobody can type one here.
-  limit 20 DevToolsSecurity -status
   try "the debugger stops and shows a value" debug
-  if [ "$failed" = 1 ]; then
-    tail -40 debugserver.log | cut -c 1-300
-    cat lldb.log
-    limit 60 log show --last 2m --style compact --predicate \
-      'process == "taskgated" OR process == "authd" OR process == "SecurityAgent" OR process == "amfid" OR eventMessage CONTAINS "debugserver"' \
-      | tail -60 | cut -c 1-300
-    pkill debugserver
-    limit 30 sudo -n DevToolsSecurity -enable
-    limit 30 sudo -n dseditgroup -o edit -a "$USER" -t user _developer
-    try "it does once people may debug" debug
-    tail -40 debugserver.log | cut -c 1-300
-  fi
+  if [ "$failed" = 1 ]; then tail -20 debugserver.log | cut -c 1-300; cat lldb.log; fi
 fi
 exit "$failed"

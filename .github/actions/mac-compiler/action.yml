@@ -26,3 +26,5 @@ runs:
         ./scripts/mac-toolchain.py toolchain made
     - shell: bash
       run: echo "CLOVER_TOOLCHAIN=$PWD/toolchain/$(uname -m)" >> "$GITHUB_ENV"
+    - shell: bash
+      run: ./scripts/allow-debugging.sh
