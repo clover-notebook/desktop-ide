@@ -406,7 +406,13 @@ impl StartPage {
                     .child(div().flex_1())
                     .child(all.on_click(|_, window, cx| news::show(0, window, cx))),
             )
-            .child(row().flex_wrap().items_stretch().gap(u(24.)).children(cards))
+            .child(
+                row()
+                    .flex_wrap()
+                    .items_stretch()
+                    .gap(u(24.))
+                    .children(cards),
+            )
     }
 }
 

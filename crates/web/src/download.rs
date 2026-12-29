@@ -140,7 +140,7 @@ mod tests {
     fn gives_up_at_once_if_it_is_gone_or_stopped() {
         let address = server(&["404 No\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"]);
         let (agent, stop) = (crate::agent(false, None), AtomicBool::new(false));
-        let found = download(&agent, &address, &stop, |_| {}, text);
+        let found = download(&agent, &address, &stop, |_, _| {}, text);
         assert_eq!(found, Err(Failure::Gone));
 
         let address = server(&["200 OK\r\nConnection: close\r\nContent-Length: 4\r\n\r\ntext"]);

@@ -2,20 +2,20 @@
 
 The window keeps the layout of the web IDE, so nobody learns it twice. Each part has one job:
 
-| Place      | What is there                                                                                       |
-| ---------- | --------------------------------------------------------------------------------------------------- |
-| Top bar    | Menus, project, branch, search everything, what to run, Debug, **Run**                              |
-| Left bar   | Files, Search, Git, Debug, Tests, Libraries, To do, History. Account and Settings are at the bottom |
-| Side panel | The panel chosen in the left bar. A second click closes it                                          |
-| Middle     | Tabs, side by side if you want, with the minimap                                                    |
-| Bottom     | Terminal, Problems, Build, Output, Tests                                                            |
-| Status bar | Errors, compiler, position, language standard                                                       |
+| Place      | What is there                                                                                                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Top bar    | Menus, project, branch, search everything, what to run, Debug, **Run**                                                                                                  |
+| Left bar   | Files, Git, GitHub, Debug, Tests, Outline, To do, History, Libraries, Problems and Terminal, each only while it can do something. Colors and Settings are at the bottom |
+| Side panel | The panel chosen in the left bar. A second click closes it                                                                                                              |
+| Middle     | Tabs, side by side if you want, with the minimap                                                                                                                        |
+| Bottom     | Terminal, Problems, Build, Output, Tests                                                                                                                                |
+| Status bar | Errors, compiler, position, language standard                                                                                                                           |
 
-Every panel can move to another side, into its own window or away. **View > Reset layout** brings it all back.
+What you can't use right now isn't there, so nothing leads nowhere: the debugger shows with a program, the outline with a file, Git with a folder.
 
 ## Editor
 
-The menus at the top are short: what you need often, and submenus for the rest. **Search everything** finds each command by its name. What needs a GitHub account shows in the Git menu once you are signed in, and what needs a repository is gray without one.
+The menus at the top are short: what you need often, and submenus for the rest. **Search everything** finds each command by its name. A line that can't do anything right now isn't shown, and what needs a GitHub account comes once you are signed in.
 
 Menus, tooltips and other small floating windows are liquid glass: they bend and soften what is behind them. **Settings > Appearance** has a switch for it and says how transparent it is, 45% at first. Dialogs and panels stay solid. This is drawn by the graphics card, with our own addition to the toolkit.
 
@@ -35,6 +35,16 @@ The same screen in the light theme:
 
 ![The definition of a class over the code that uses it](../pictures/peek.webp)
 
+While you type, the names of your own project come first. A thin line separates them from those of libraries and the language.
+
+![Suggestions with the own names above a line](../pictures/suggestions.webp)
+
+## Files
+
+Choose several files with `Shift` and `Ctrl`, or `Cmd` on a Mac. A right click copies, cuts, duplicates or deletes all of them, and the mouse moves them to another folder. What is deleted goes to the trash.
+
+![Several files are chosen, with the menu of a right click](../pictures/several-files.webp)
+
 ## Vim keys
 
 For those who know Vim, and off until someone turns them on in the settings. They work in files and in the cells of notebooks. The status bar shows the mode and what is typed after a colon or a slash.
@@ -45,13 +55,9 @@ For those who know Vim, and off until someone turns them on in the settings. The
 
 ## Start
 
-Shown when nothing is open. Your recent projects are one click away, and the two tutorials keep their blue icons.
+Shown when nothing is open. On the left you begin something, in the middle are your recent folders and files, and on the right is everything to get to know the app. Below is what the last versions brought. The two tutorials keep their blue icons.
 
-![Start page](../pictures/start.webp)
-
-This is the page in the app, before anything was opened. The notebook tutorial is a notebook to run and change.
-
-![The start page of the app with both tutorials and the welcome card](../pictures/start-app.webp)
+![The start page with its three columns and the news](../pictures/start-app.webp)
 
 The first start offers a tour. It lights up one part of the window after the other and opens the panels it talks about. Escape ends it, and everything is as before. It stays on this page and in the Help menu.
 
@@ -340,6 +346,10 @@ Clang does this for C and C++, GCC only for C and from version 13 on. When the c
 ## Libraries
 
 Tick the libraries that you want and install them together. They are downloaded and built once, and then every program on your computer can use them: it only has to include the header, in every project and without one. The **+** on a card notes a library in the project, so that others get it too, and writes the include. When a program includes one that is missing, Run offers to get it. In a CMake project, the same button adds the library to the CMake files, for the program that you are working on.
+
+A click on a library opens a tab about it: what it is for, how programs with it look or what they print, its code, its license, and the button to install it. Its example opens from there too, and gets what it needs by itself.
+
+![The tab about raylib](../pictures/library-page.webp)
 
 ![Two libraries are chosen, and three are ready to use](../pictures/libraries.webp)
 

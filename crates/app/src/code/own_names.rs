@@ -25,7 +25,9 @@ pub enum Stamp {
 
 /// The names that the files of the project declare.
 #[derive(Clone, Default)]
-pub struct OwnNames(Arc<Mutex<HashMap<PathBuf, (Stamp, Arc<Names>)>>>);
+pub struct OwnNames(Arc<Mutex<Known>>);
+
+type Known = HashMap<PathBuf, (Stamp, Arc<Names>)>;
 
 fn read(path: &Path, text: &str) -> Names {
     let language = language::of_source(path).unwrap_or_else(|| language::of_header(path, text));
@@ -33,7 +35,7 @@ fn read(path: &Path, text: &str) -> Names {
 }
 
 impl OwnNames {
-    fn known(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, (Stamp, Arc<Names>)>> {
+    fn known(&self) -> std::sync::MutexGuard<'_, Known> {
         self.0.lock().unwrap_or_else(|error| error.into_inner())
     }
 

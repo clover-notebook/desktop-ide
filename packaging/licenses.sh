@@ -58,6 +58,7 @@ assets=$root/crates/app/assets
   fi
   echo "<h2>Libraries for your programs</h2>"
   add "plot, picture, sound and stats" "MIT" "$root/libraries/clover/LICENSE"
+  add "Logos of libraries" "Several free licenses" "$root/crates/libraries/catalog/LOGOS.md"
   echo "<h2>Fonts and icons</h2>"
   add "Inter" "SIL Open Font License" "$assets/fonts/Inter-OFL.txt"
   add "JetBrains Mono" "SIL Open Font License" "$assets/fonts/JetBrainsMono-OFL.txt"
