@@ -115,5 +115,6 @@ for file in "$place"/lib/* "$place"/bin/{lldb-dap,lldb-argdumper}; do codesign -
 codesign --force --sign - \
   --entitlements "$work/source/lldb/tools/debugserver/resources/debugserver-macosx-entitlements.plist" "$place/bin/debugserver"
 otool -L "$place"/bin/* "$place"/lib/*
-"$place/bin/lldb-dap" --version
+# Its libraries come with the compiler, so here it uses those of the build.
+DYLD_LIBRARY_PATH="$llvm/lib" "$place/bin/lldb-dap" --version
 rm -rf "$work"

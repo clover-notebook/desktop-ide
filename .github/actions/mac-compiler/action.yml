@@ -10,18 +10,14 @@ runs:
         path: toolchain
         key: mac-compiler-${{ hashFiles('scripts/mac-*', 'packaging/macos/apple-public-source-license.txt', 'crates/libraries/catalog/glfw/**', 'crates/libraries/catalog/imgui/**', 'crates/libraries/catalog/miniaudio/**', 'crates/libraries/catalog/raylib/**', 'crates/libraries/examples/for_mac.rs') }}
     # LLDB takes most of the time and changes least.
-    - id: lldb
-      if: steps.cache.outputs.cache-hit != 'true'
-      uses: actions/cache@v5
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: ./.github/actions/mac-lldb
       with:
-        path: lldb
-        key: mac-lldb-${{ hashFiles('scripts/mac-lldb.sh') }}
-    - if: steps.cache.outputs.cache-hit != 'true' && steps.lldb.outputs.cache-hit != 'true'
-      shell: bash
-      run: |
-        command -v ninja > /dev/null || brew install --quiet ninja
-        ./scripts/mac-lldb.sh lldb arm64
-        ./scripts/mac-lldb.sh lldb x86_64
+        processor: arm64
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: ./.github/actions/mac-lldb
+      with:
+        processor: x86_64
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: |

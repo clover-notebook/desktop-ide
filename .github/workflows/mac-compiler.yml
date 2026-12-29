@@ -9,7 +9,7 @@ on:
       - scripts/*mac-*
       - packaging/macos/apple-public-source-license.txt
       - crates/libraries/**
-      - .github/actions/mac-compiler/**
+      - .github/actions/mac-*/**
       - .github/workflows/mac-compiler.yml
 
 permissions:
@@ -20,7 +20,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Each kind of Mac builds its own, at the same time.
+  lldb:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos-latest, processor: arm64 }
+          - { system: macos-15-intel, processor: x86_64 }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/mac-lldb
+        with:
+          processor: ${{ matrix.processor }}
+
   make:
+    needs: lldb
     runs-on: macos-latest
     timeout-minutes: 120
     steps:
