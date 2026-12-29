@@ -4,6 +4,7 @@
 //! include one of its headers, so projects don't have to name it. Those of the catalog
 //! that are on this computer work in the same way, so `prepare` here looks for both.
 
+pub mod cmake;
 mod manifest;
 mod place;
 mod read;

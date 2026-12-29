@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use clover_cmake::{FILE_NAME, uses};
+use clover_libraries::own::{Own, OwnShelf, cmake as own_cmake};
 use clover_libraries::recipe::{self, Recipe};
 use clover_libraries::{check, cmake};
 use clover_words::t;
@@ -22,22 +23,102 @@ use crate::builder::System;
 /// What the files start with, after the name of the library. Others belong to a person.
 const OURS: &str = "# Written by Clover Notebook.";
 
-/// The libraries of a project with their versions, for the page of libraries.
+/// A library that a project can get.
+#[derive(Clone)]
+pub(super) enum Library {
+    Known(&'static Recipe),
+    /// One of the person, with all others that it can need.
+    Own(Box<Own>, Vec<Own>, OwnShelf),
+}
+
+/// A file for `cmake/`.
+struct Piece {
+    id: String,
+    text: String,
+    /// The library whose own files the project gets too.
+    copied: Option<Own>,
+}
+
+impl Library {
+    pub(super) fn id(&self) -> String {
+        match self {
+            Self::Known(recipe) => recipe.id.clone(),
+            Self::Own(own, ..) => own_cmake::id(&own.entry.name),
+        }
+    }
+
+    pub(super) fn name(&self) -> &str {
+        match self {
+            Self::Known(recipe) => &recipe.name,
+            Self::Own(own, ..) => &own.entry.name,
+        }
+    }
+
+    fn include_line(&self) -> Option<String> {
+        match self {
+            Self::Known(recipe) => Some(recipe.include_line().to_owned()),
+            Self::Own(own, ..) => own.include_line(),
+        }
+    }
+
+    fn is_cpp(&self) -> bool {
+        match self {
+            Self::Known(recipe) => recipe.is_cpp(),
+            Self::Own(own, ..) => own.state.as_ref().is_ok_and(|library| library.is_cpp),
+        }
+    }
+
+    /// What the project needs for it, and which libraries of the catalog are among that.
+    fn pieces(&self, project: &Path) -> Result<(Vec<Piece>, Vec<&'static Recipe>), String> {
+        let known = |recipes: Vec<&'static Recipe>| {
+            let mut pieces: Vec<Piece> = Vec::new();
+            for (name, text) in recipes.iter().flat_map(|recipe| cmake::files(recipe)) {
+                let id = name.trim_end_matches(".cmake").to_owned();
+                if pieces.iter().all(|piece| piece.id != id) {
+                    let copied = None;
+                    pieces.push(Piece { id, text, copied });
+                }
+            }
+            pieces
+        };
+        match self {
+            Self::Known(recipe) => Ok((known(vec![recipe]), recipe::with_needs(&[&recipe.id]))),
+            Self::Own(own, all, shelf) => {
+                let found = own_cmake::pieces(own, all, shelf, project);
+                let found = found.map_err(|error| error.to_string())?;
+                let (own, needed) = found.ok_or_else(|| t("It can't be built").to_owned())?;
+                let needed: Vec<&str> = needed.iter().map(String::as_str).collect();
+                let recipes = recipe::with_needs(&needed);
+                let mut pieces = known(recipes.clone());
+                pieces.extend(own.into_iter().map(|piece| Piece {
+                    id: piece.id,
+                    text: piece.text,
+                    copied: piece.copied,
+                }));
+                Ok((pieces, recipes))
+            }
+        }
+    }
+}
+
+/// The libraries of a project with their versions, for the page of libraries. Those of
+/// the person have none.
 pub(super) fn used(folder: &Path) -> BTreeMap<String, String> {
     let root = read(&folder.join(FILE_NAME)).unwrap_or_default();
     let known = uses::used(&root).into_iter();
-    let known = known.filter_map(|id| recipe::find(&id));
-    known
-        .map(|library| {
-            let text = read(&place(folder, &library.id)).unwrap_or_default();
-            let first = text.lines().next().unwrap_or_default();
-            let version = first
-                .strip_prefix(&format!("# {} ", library.name))
-                .and_then(|rest| rest.split_once(','))
-                .map_or(library.version.as_str(), |(version, _)| version);
-            (library.id.clone(), version.to_owned())
-        })
-        .collect()
+    let known = known.filter_map(|id| {
+        let text = read(&place(folder, &id)).unwrap_or_default();
+        let Some(library) = recipe::find(&id) else {
+            return is_ours(&text).then(|| (id, String::new()));
+        };
+        let first = text.lines().next().unwrap_or_default();
+        let version = first
+            .strip_prefix(&format!("# {} ", library.name))
+            .and_then(|rest| rest.split_once(','))
+            .map_or(library.version.as_str(), |(version, _)| version);
+        Some((id, version.to_owned()))
+    });
+    known.collect()
 }
 
 fn place(folder: &Path, id: &str) -> PathBuf {
@@ -51,15 +132,22 @@ fn is_ours(text: &str) -> bool {
 }
 
 /// Writes the files of a library and of those that it needs.
-fn write_files(folder: &Path, library: &'static Recipe) -> Result<(), String> {
-    let files = cmake::files(library);
-    let name = |name: &str| format!("{}/{name}", uses::FOLDER);
-    for (file, _) in &files {
-        let path = folder.join(uses::FOLDER).join(file);
-        if path.exists() && !read(&path).is_some_and(|text| is_ours(&text)) {
+fn write_files(folder: &Path, pieces: &[Piece]) -> Result<(), String> {
+    let name = |id: &str| format!("{}/{}", uses::FOLDER, cmake::file_name(id));
+    for piece in pieces {
+        let path = place(folder, &piece.id);
+        let before = read(&path).unwrap_or_default();
+        if path.exists() && !is_ours(&before) {
             return Err(t!(
                 "The project has a file {name} of its own already.",
-                name = name(file)
+                name = name(&piece.id)
+            ));
+        }
+        let is_untouched = |text: &str| own_cmake::is_untouched(folder, &piece.id, text);
+        if piece.copied.is_some() && !is_untouched(&before) && !is_untouched(&piece.text) {
+            return Err(t!(
+                "The files in {folder} were changed in this project, so they stay as they are. To get new ones, rename or delete that folder first.",
+                folder = format!("{}/{}", own_cmake::COPIES, piece.id)
             ));
         }
     }
@@ -70,34 +158,62 @@ fn write_files(folder: &Path, library: &'static Recipe) -> Result<(), String> {
             error
         )
     })?;
-    for (file, text) in files {
-        let path = folder.join(uses::FOLDER).join(&file);
-        if read(&path).as_ref() != Some(&text) {
-            save::write(&path, text.as_bytes()).map_err(|error| {
-                t!(
-                    "{name} can't be written: {error}",
-                    name = name(&file),
-                    error
-                )
-            })?;
+    for piece in pieces {
+        let failed = |name: String, error: std::io::Error| {
+            t!("{name} can't be written: {error}", name, error)
+        };
+        if let Some(own) = &piece.copied {
+            own_cmake::copy(own, folder)
+                .map_err(|error| failed(format!("{}/{}", own_cmake::COPIES, piece.id), error))?;
+        }
+        let path = place(folder, &piece.id);
+        if read(&path).as_ref() != Some(&piece.text) {
+            save::write(&path, piece.text.as_bytes())
+                .map_err(|error| failed(name(&piece.id), error))?;
         }
     }
     Ok(())
 }
 
-/// Deletes the files that no library of the project needs anymore.
-fn delete_files(folder: &Path, library: &Recipe) {
-    let root = read(&folder.join(FILE_NAME)).unwrap_or_default();
-    let used = uses::used(&root);
-    let used: Vec<&str> = used.iter().map(String::as_str).collect();
-    let still = recipe::with_needs(&used);
-    for old in recipe::with_needs(&[&library.id]) {
-        let path = place(folder, &old.id);
-        let is_needed = still.iter().any(|it| it.id == old.id);
-        if !is_needed && read(&path).is_some_and(|text| is_ours(&text)) {
-            // It can be written again at any time.
-            let _ = std::fs::remove_file(path);
+/// Libraries and what they need, as their files in the project say.
+fn with_needs(folder: &Path, ids: Vec<String>) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut open = ids;
+    while let Some(id) = open.pop() {
+        if found.contains(&id) {
+            continue;
         }
+        let text = read(&place(folder, &id)).unwrap_or_default();
+        if is_ours(&text) {
+            let needed = text.lines().filter_map(|line| {
+                let name = line.strip_prefix("include(${CMAKE_CURRENT_LIST_DIR}/")?;
+                name.strip_suffix(".cmake)").map(str::to_owned)
+            });
+            open.extend(needed);
+        }
+        found.push(id);
+    }
+    found
+}
+
+/// Deletes the files that no library of the project needs anymore.
+fn delete_files(folder: &Path, id: &str) {
+    let root = read(&folder.join(FILE_NAME)).unwrap_or_default();
+    let still = with_needs(folder, uses::used(&root));
+    for old in with_needs(folder, vec![id.to_owned()]) {
+        let path = place(folder, &old);
+        let Some(text) = read(&path).filter(|text| is_ours(text)) else {
+            continue;
+        };
+        if still.contains(&old) {
+            continue;
+        }
+        // Everything here can be written again at any time, but not what someone changed.
+        let has_copy = text.contains(&format!("/../{}/{old} ", own_cmake::COPIES));
+        if has_copy && own_cmake::is_untouched(folder, &old, &text) {
+            let _ = own_cmake::delete(folder, &old);
+        }
+        let _ = std::fs::remove_file(path);
     }
     // Only if nothing else is in it.
     let _ = std::fs::remove_dir(folder.join(uses::FOLDER));
@@ -134,7 +250,7 @@ impl Workbench {
     /// `target` is what needs the library, or nothing for what someone works on.
     pub(super) fn add_cmake_library(
         &mut self,
-        library: &'static Recipe,
+        library: Library,
         target: Option<String>,
         then: Option<(Target, Goal)>,
         window: &mut Window,
@@ -149,41 +265,57 @@ impl Workbench {
         let Some(target) = target.or_else(|| self.cmake_target_in_front(cx)) else {
             let words = t!(
                 "This project has several programs. Open a file of the one that needs {name}, then add it again.",
-                name = library.name
+                name = library.name()
             );
             return tell(words, window, cx);
         };
         let files = self.files.clone();
         let place = folder.clone();
         let is_for_run = then.is_some();
+        let id = library.id();
+        let wanted = library.clone();
         let work = cx.background_executor().spawn(async move {
+            let library = wanted;
+            let (pieces, recipes) = library.pieces(&place)?;
             // Before CMake says the same in many more words.
-            for needed in recipe::with_needs(&[&library.id]) {
+            for needed in recipes {
                 check(needed, &compiler).map_err(|problem| problem.to_string())?;
             }
-            let file = targets(&place, &files).into_iter().find(|it| it.name == target);
+            let targets = targets(&place, &files);
+            let is_taken = |piece: &Piece| {
+                let mut same = targets.iter().filter(|target| target.name == piece.id);
+                recipe::find(&piece.id).is_none()
+                    && same.any(|it| !read(&it.file).is_some_and(|text| is_ours(&text)))
+            };
+            if let Some(piece) = pieces.iter().find(|piece| is_taken(piece)) {
+                return Err(t!(
+                    "This project builds something with the name {name} already.",
+                    name = piece.id
+                ));
+            }
+            let file = targets.into_iter().find(|it| it.name == target);
             let root = place.join(FILE_NAME);
             let file = file.map(|target| target.file);
             let is_clear = |file: &PathBuf| {
-                let linked = read(file).and_then(|text| uses::link(&text, &target, &library.id));
-                let root = read(&root).and_then(|text| uses::include(&text, &library.id));
+                let linked = read(file).and_then(|text| uses::link(&text, &target, &id));
+                let root = read(&root).and_then(|text| uses::include(&text, &id));
                 linked.is_some() && root.is_some()
             };
             let Some(file) = file.filter(is_clear) else {
-                write_files(&place, library)?;
-                return Err(t!("It isn't clear where this project makes {target}, so the last step is yours. The file {folder}/{file} is ready. Write these two lines in your CMakeLists.txt, the first before {target} is made and the second after it:\n\ninclude({folder}/{file})\ntarget_link_libraries({target} PRIVATE {id})", target, folder = uses::FOLDER, file = cmake::file_name(&library.id), id = library.id));
+                write_files(&place, &pieces)?;
+                return Err(t!("It isn't clear where this project makes {target}, so the last step is yours. The file {folder}/{file} is ready. Write these two lines in your CMakeLists.txt, the first before {target} is made and the second after it:\n\ninclude({folder}/{file})\ntarget_link_libraries({target} PRIVATE {id})", target, folder = uses::FOLDER, file = cmake::file_name(&id), id));
             };
             let has = |path, line: &dyn Fn(&str) -> Option<String>| {
                 read(path).is_some_and(|text| line(&text).as_ref() == Some(&text))
             };
-            let is_there = has(&root, &|text| uses::include(text, &library.id))
-                && has(&file, &|text| uses::link(text, &target, &library.id));
+            let is_there = has(&root, &|text| uses::include(text, &id))
+                && has(&file, &|text| uses::link(text, &target, &id));
             if is_there && is_for_run {
                 // Adding it again would only fail again.
-                return Err(t!("{target} uses {name} already, but the compiler doesn't find this header in it. The library may have another name for it now.", target, name = library.name));
+                return Err(t!("{target} uses {name} already, but the compiler doesn't find this header in it. The library may have another name for it now.", target, name = library.name()));
             }
-            write_files(&place, library)?;
-            Ok((root, file, target))
+            write_files(&place, &pieces)?;
+            Ok((root, file, target, id))
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
@@ -192,17 +324,17 @@ impl Workbench {
                 if this.folder.as_ref() != Some(&folder) {
                     return;
                 }
-                let (root, file, target) = match result {
+                let (root, file, target, id) = match result {
                     Ok(places) => places,
                     Err(problem) => return failed(problem, window, cx),
                 };
                 let new = |path: &Path, source: &str| {
                     let mut text = source.to_owned();
                     if path == root {
-                        text = uses::include(&text, &library.id)?;
+                        text = uses::include(&text, &id)?;
                     }
                     if path == file {
-                        text = uses::link(&text, &target, &library.id)?;
+                        text = uses::link(&text, &target, &id)?;
                     }
                     (text != source).then_some(text)
                 };
@@ -217,8 +349,10 @@ impl Workbench {
                     Some((_, Goal::Test)) => this.run_failed_tests(window, cx),
                     Some((target, goal)) => this.run_target(target, goal, window, cx),
                     None => {
-                        let line = library.include_line();
-                        this.include_library(&library.name, line, library.is_cpp(), window, cx);
+                        if let Some(line) = library.include_line() {
+                            let (name, is_cpp) = (library.name(), library.is_cpp());
+                            this.include_library(name, &line, is_cpp, window, cx);
+                        }
                         this.read_project(window, cx);
                     }
                 }
@@ -230,7 +364,8 @@ impl Workbench {
 
     pub(super) fn remove_cmake_library(
         &mut self,
-        library: &'static Recipe,
+        id: String,
+        name: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -240,7 +375,7 @@ impl Workbench {
         let is_cmake = |path: &&PathBuf| path.file_name().is_some_and(|name| name == FILE_NAME);
         let files: Vec<_> = self.files.iter().filter(is_cmake).cloned().collect();
         let new = |_: &Path, source: &str| {
-            let text = uses::without(source, &library.id);
+            let text = uses::without(source, &id);
             (text != source).then_some(text)
         };
         let failures = self.change_files(&files, new, window, cx);
@@ -252,15 +387,12 @@ impl Workbench {
             if !saved.await {
                 return;
             }
-            delete_files(&folder, library);
+            delete_files(&folder, &id);
             let _ = this.update_in(cx, |this, window, cx| {
                 this.files_changed(window, cx);
                 this.read_project(window, cx);
                 tell(
-                    t!(
-                        "The project doesn't use {name} anymore.",
-                        name = library.name
-                    ),
+                    t!("The project doesn't use {name} anymore.", name),
                     window,
                     cx,
                 );
@@ -284,7 +416,12 @@ mod tests {
         let exists = |id: &str| place(folder, id).is_file();
         let [imgui, glfw] = ["imgui", "glfw"].map(|id| recipe::find(id).unwrap());
 
-        write_files(folder, imgui).unwrap();
+        let write = |recipe: &'static Recipe| {
+            let (pieces, _) = Library::Known(recipe).pieces(folder).unwrap();
+            write_files(folder, &pieces)
+        };
+
+        write(imgui).unwrap();
         assert!(exists("imgui") && exists("glfw"));
         root("project(a)\ninclude(cmake/imgui.cmake)\n");
         let versions = used(folder);
@@ -293,18 +430,14 @@ mod tests {
 
         // Another library still needs one of them.
         root("project(a)\ninclude(cmake/glfw.cmake)\n");
-        delete_files(folder, imgui);
+        delete_files(folder, &imgui.id);
         assert!(!exists("imgui") && exists("glfw"));
 
         // What a person wrote stays.
         std::fs::write(place(folder, "glfw"), "find_package(glfw3)\n").unwrap();
-        assert!(
-            write_files(folder, imgui)
-                .unwrap_err()
-                .contains("cmake/glfw.cmake")
-        );
+        assert!(write(imgui).unwrap_err().contains("cmake/glfw.cmake"));
         root("project(a)\n");
-        delete_files(folder, glfw);
+        delete_files(folder, &glfw.id);
         assert!(exists("glfw") && !exists("imgui"));
     }
 }

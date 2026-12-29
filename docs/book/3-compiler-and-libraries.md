@@ -99,6 +99,7 @@ Libraries that you wrote, and small and medium ones from GitHub, work without a 
 - **A ZIP file or a repository is copied.** One button gets the newest version from GitHub.
 - **They can need others**, yours or ours. Ours are downloaded by themselves.
 - **They aren't noted in the project**, because they are only on your computer. Someone who gets your project adds them too.
+- **In a CMake project they are**, with the same button as the popular ones. The files of a library from a ZIP file or GitHub go into the folder `vendor` of the project, so everyone has them. A folder of yours stays where it is. `cmake/vec.cmake` says where, and on another computer `cmake -D vec_FOLDER=...` names another place. Files in `vendor` that you changed are never replaced or deleted.
 
 Build steps such as `./configure` never run. Libraries that need one often work with a few names under `defines`.
 

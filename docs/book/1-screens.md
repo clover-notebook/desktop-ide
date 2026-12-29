@@ -343,7 +343,7 @@ Tick the libraries that you want and install them together. They are downloaded 
 
 ![In a CMake project, one button adds a library to its files](../pictures/cmake-libraries.webp)
 
-Under **Your libraries** are those that you add yourself: a folder with your own code, a ZIP file, or a repository of GitHub by its name. There is nothing to set up. A program uses one as soon as it includes its header, and the card says what is wrong when one can't be built.
+Under **Your libraries** are those that you add yourself: a folder with your own code, a ZIP file, or a repository of GitHub by its name. There is nothing to set up. A program uses one as soon as it includes its header, and the card says what is wrong when one can't be built. In a CMake project, one button adds it to the CMake files.
 
 ![Your own libraries, one with a mistake](../pictures/own-libraries.webp)
 

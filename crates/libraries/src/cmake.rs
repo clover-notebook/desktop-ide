@@ -23,21 +23,54 @@ pub fn file_name(id: &str) -> String {
     format!("{id}.cmake")
 }
 
+/// What a file is written from.
+pub(crate) struct Part<'a> {
+    pub id: &'a str,
+    /// Its name, version and page, in one line.
+    pub title: &'a str,
+    pub needs: &'a [String],
+    pub build: &'a Build,
+    /// Commands that say where its files are.
+    pub start: &'a str,
+    /// Only for those of the catalog. The others name their files without patterns.
+    pub source: Option<&'a Source>,
+}
+
 fn file(recipe: &Recipe) -> String {
-    let (id, build) = (&recipe.id, &recipe.build);
+    let mut start = download(recipe);
+    if COMPILED_FOR_MAC.contains(&recipe.id.as_str()) {
+        start += &compiled_for_mac(recipe);
+    }
+    let Recipe {
+        name,
+        version,
+        documentation,
+        ..
+    } = recipe;
+    write_part(&Part {
+        id: &recipe.id,
+        title: &format!("{name} {version}, {documentation}"),
+        needs: &recipe.needs,
+        build: &recipe.build,
+        start: &start,
+        source: Some(&recipe.source),
+    })
+}
+
+pub(crate) fn write_part(part: &Part) -> String {
+    let Part {
+        id, build, needs, ..
+    } = *part;
     let mut text = format!(
-        "# {} {}, {}\n# Written by Clover Notebook. It works with every CMake from version 3.18 on.\n\
+        "# {}\n# Written by Clover Notebook. It works with every CMake from version 3.18 on.\n\
          include_guard(GLOBAL)\nif(TARGET {id})\n    return()\nendif()\n",
-        recipe.name, recipe.version, recipe.documentation
+        part.title
     );
-    for needed in &recipe.needs {
+    for needed in needs {
         let _ = writeln!(text, "include(${{CMAKE_CURRENT_LIST_DIR}}/{needed}.cmake)");
     }
     text.push('\n');
-    text += &download(recipe);
-    if COMPILED_FOR_MAC.contains(&id.as_str()) {
-        text += &compiled_for_mac(recipe);
-    }
+    text += part.start;
     let systems = [&build.windows, &build.macos, &build.linux];
     let is_only_headers = build.is_only_headers();
     let visible = if is_only_headers {
@@ -51,10 +84,21 @@ fn file(recipe: &Recipe) -> String {
         text += &languages(build);
         text += language_of_the_mac(build);
         let _ = writeln!(text, "add_library({id} STATIC)");
-        text += &sources(recipe, &build.sources, "");
-        text += &written(id, &build.written, "");
+        text += &sources(part, &build.sources, "");
+        text += &match part.source {
+            Some(_) => written(id, &build.written, ""),
+            None => written_if_it_works(part),
+        };
         let number = |standard: &Option<String>| match standard {
-            Some(standard) => standard.replace(|letter: char| !letter.is_ascii_digit(), ""),
+            Some(standard) => {
+                let number = standard.replace(|letter: char| !letter.is_ascii_digit(), "");
+                // CMake only knows the newer number of two that mean the same.
+                match number.as_str() {
+                    "89" => "90".into(),
+                    "03" => "98".into(),
+                    _ => number,
+                }
+            }
             None => "17".into(),
         };
         let (c, cpp) = (number(&build.c_standard), number(&build.cpp_standard));
@@ -100,22 +144,22 @@ fn file(recipe: &Recipe) -> String {
         let _ = writeln!(text, "target_compile_options({id} PRIVATE -w)");
     }
     text += &options(id, visible, &build.defines, &build.flags, "");
-    if !recipe.needs.is_empty() {
+    if !needs.is_empty() {
         let _ = writeln!(
             text,
             "target_link_libraries({id} {visible} {})",
-            recipe.needs.join(" ")
+            needs.join(" ")
         );
     }
     let parts = systems.map(|system| {
-        let mut part = sources(recipe, &system.sources, "    ");
-        part += &written(id, &system.written, "    ");
-        part += &options(id, visible, &system.defines, &system.flags, "    ");
+        let mut text = sources(part, &system.sources, "    ");
+        text += &written(id, &system.written, "    ");
+        text += &options(id, visible, &system.defines, &system.flags, "    ");
         let links = links(&system.links);
         if !links.is_empty() {
-            let _ = writeln!(part, "    target_link_libraries({id} {visible} {links})");
+            let _ = writeln!(text, "    target_link_libraries({id} {visible} {links})");
         }
-        part
+        text
     });
     text + &by_system(&parts)
 }
@@ -193,9 +237,10 @@ fn languages(build: &Build) -> String {
     if names.iter().any(|name| name.ends_with(".c")) {
         text += "enable_language(C)\n";
     }
+    let cpp = [".cpp", ".cc", ".cxx", ".c++", ".C"];
     if names
         .iter()
-        .any(|name| name.ends_with(".cpp") || name.ends_with(".cc"))
+        .any(|name| cpp.iter().any(|ending| name.ends_with(ending)))
     {
         text += "enable_language(CXX)\n";
     }
@@ -218,9 +263,31 @@ fn indented(text: &str) -> String {
 
 fn inside(id: &str, path: &str) -> String {
     match path {
-        "." => format!("${{{id}_SOURCE_DIR}}"),
-        path => format!("${{{id}_SOURCE_DIR}}/{path}"),
+        "" | "." => format!("${{{id}_SOURCE_DIR}}"),
+        path => argument(&format!("${{{id}_SOURCE_DIR}}/{path}"), true),
     }
+}
+
+/// One word for CMake, in quotes if it needs them. `has_variable` keeps the one that a
+/// path starts with.
+pub(crate) fn argument(word: &str, has_variable: bool) -> String {
+    let (start, rest) = match word.split_once('}') {
+        Some((start, rest)) if has_variable => (format!("{start}}}"), rest),
+        _ => (String::new(), word),
+    };
+    let is_plain = |sign: char| sign.is_ascii_alphanumeric() || "_./+-*=:,<>%&|!~".contains(sign);
+    if !rest.is_empty() && rest.chars().all(is_plain) {
+        return word.to_owned();
+    }
+    let mut text = format!("\"{start}");
+    for sign in rest.chars() {
+        if "\\\"$;".contains(sign) {
+            text.push('\\');
+        }
+        text.push(if sign.is_control() { ' ' } else { sign });
+    }
+    text.push('"');
+    text
 }
 
 /// Where the files are that no download has.
@@ -253,11 +320,58 @@ fn written(id: &str, files: &BTreeMap<String, String>, indent: &str) -> String {
     text
 }
 
+/// What makes a library out of headers with code in them. Not every such header works
+/// everywhere, and the others still do, so CMake tries each before it takes it.
+fn written_if_it_works(part: &Part) -> String {
+    let Part {
+        id, build, needs, ..
+    } = *part;
+    let mut text = String::new();
+    let is_alone = build.sources.len() + build.written.len() == 1;
+    let folders = build.include.iter().chain(&build.inside);
+    let folders: Vec<_> = folders.map(|inner| inside(id, inner)).collect();
+    let defines: Vec<_> = build
+        .defines
+        .iter()
+        .map(|define| argument(&format!("-D{define}"), false))
+        .collect();
+    if !is_alone && !build.written.is_empty() {
+        let _ = writeln!(text, "set({id}_folders {})", folders.join(" "));
+        for needed in needs {
+            let _ = writeln!(
+                text,
+                "get_target_property({id}_more {needed} INTERFACE_INCLUDE_DIRECTORIES)\n\
+                 list(APPEND {id}_folders ${{{id}_more}})"
+            );
+        }
+    }
+    for (index, (name, content)) in build.written.iter().enumerate() {
+        text += &write(id, name, content, "");
+        let place = made(id, name);
+        if is_alone {
+            let _ = writeln!(text, "target_sources({id} PRIVATE {place})");
+            continue;
+        }
+        let _ = writeln!(
+            text,
+            "set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)\n\
+             try_compile({id}_works_{index} ${{CMAKE_BINARY_DIR}}/_deps/{id}-tried SOURCES {place}\n    \
+             CMAKE_FLAGS \"-DINCLUDE_DIRECTORIES=${{{id}_folders}}\"\n    \
+             COMPILE_DEFINITIONS -w {}\n)\n\
+             unset(CMAKE_TRY_COMPILE_TARGET_TYPE)\n\
+             if({id}_works_{index})\n    target_sources({id} PRIVATE {place})\nendif()",
+            defines.join(" ")
+        );
+    }
+    text
+}
+
 /// Macros for programs too, and what is only for the files of the library.
 fn options(id: &str, visible: &str, defines: &[String], flags: &[String], indent: &str) -> String {
     let mut text = String::new();
     if !defines.is_empty() {
-        let all = defines.join(" ");
+        let all: Vec<_> = defines.iter().map(|it| argument(it, false)).collect();
+        let all = all.join(" ");
         let _ = writeln!(
             text,
             "{indent}target_compile_definitions({id} {visible} {all})"
@@ -301,20 +415,26 @@ fn links(links: &[String]) -> String {
     all.join(" ")
 }
 
-fn sources(recipe: &Recipe, patterns: &[String], indent: &str) -> String {
-    let id = &recipe.id;
-    let kept = kept(&recipe.source, patterns);
+fn sources(part: &Part, patterns: &[String], indent: &str) -> String {
+    let id = part.id;
+    let kept = match part.source {
+        Some(source) => kept(source, patterns),
+        None => patterns.to_vec(),
+    };
     if kept.is_empty() {
         return String::new();
     }
     let places: Vec<_> = kept.iter().map(|path| inside(id, path)).collect();
     let between = format!("\n{indent}    ");
     let places = places.join(&between);
-    if !kept.iter().any(|path| path.contains('*')) {
+    let Some(source) = part
+        .source
+        .filter(|_| kept.iter().any(|path| path.contains('*')))
+    else {
         return format!("{indent}target_sources({id} PRIVATE{between}{places}\n{indent})\n");
-    }
+    };
     let mut text = format!("{indent}file(GLOB {id}_files{between}{places}\n{indent})\n");
-    for unwanted in &recipe.source.leave_out {
+    for unwanted in &source.leave_out {
         if !unwanted.contains('*') && kept.iter().any(|kept| fits(kept, unwanted)) {
             let unwanted = inside(id, unwanted);
             let _ = writeln!(text, "{indent}list(REMOVE_ITEM {id}_files {unwanted})");
@@ -456,6 +576,28 @@ mod tests {
         assert!(text("json").contains("add_library(json INTERFACE)"));
         assert!(text("kann").contains("if(UNIX AND NOT APPLE)\n"));
         assert!(text("asio").contains("elseif(NOT APPLE)\n"));
+    }
+
+    #[test]
+    fn quotes_what_needs_it() {
+        assert_eq!(argument("MAX=32", false), "MAX=32");
+        assert_eq!(argument("TEXT=\"a b\"", false), "\"TEXT=\\\"a b\\\"\"");
+        assert_eq!(inside("vec", "src/a.c"), "${vec_SOURCE_DIR}/src/a.c");
+        assert_eq!(
+            inside("vec", "été ${X}/a.c"),
+            "\"${vec_SOURCE_DIR}/été \\${X}/a.c\""
+        );
+        for recipe in all() {
+            let systems = [
+                &recipe.build.windows,
+                &recipe.build.macos,
+                &recipe.build.linux,
+            ];
+            let defines = systems.iter().flat_map(|system| &system.defines);
+            for define in defines.chain(&recipe.build.defines) {
+                assert_eq!(argument(define, false), *define);
+            }
+        }
     }
 
     #[test]

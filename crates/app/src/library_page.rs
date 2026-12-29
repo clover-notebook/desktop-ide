@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use clover_libraries::own::Own as Added;
+use clover_libraries::own::{Own as Added, cmake::id as id_for_cmake};
 use clover_libraries::recipe::{self, Category, Recipe};
 use clover_words::{msg, plural, t};
 use gpui_kit::component::checkbox::Checkbox;
@@ -39,6 +39,8 @@ pub enum LibraryEvent {
 pub enum OwnAct {
     Add,
     Include(String),
+    /// Takes it out of a project that CMake builds.
+    Leave(String),
     /// Gets the newest version from GitHub.
     Update(String),
     Example(String),
@@ -326,6 +328,11 @@ impl LibraryPage {
         }
     }
 
+    /// Whether the project names a library of the person, which only CMake files do.
+    fn has_own(&self, own: &Added) -> bool {
+        self.has_cmake && self.chosen.contains_key(&id_for_cmake(&own.entry.name))
+    }
+
     fn groups(&self, cx: &App) -> Vec<(Group, usize)> {
         let mut groups = vec![Group::All];
         if self.project.is_some() {
@@ -339,7 +346,9 @@ impl LibraryPage {
             Group::Added => self.libraries.read(cx).own().len(),
             group => {
                 let fitting = recipe::all().iter().filter(|it| self.fits(it, group, cx));
-                fitting.count()
+                let own = self.libraries.read(cx).own().iter();
+                let own = own.filter(|own| group == Group::InProject && self.has_own(own));
+                fitting.count() + own.count()
             }
         };
         groups.into_iter().map(|it| (it, count(it))).collect()
@@ -740,14 +749,34 @@ impl LibraryPage {
             })
         };
         let has_places = !libraries.problems(name).is_empty();
+        let is_in_project = self.has_own(own);
         let main = match problem {
+            _ if is_in_project => Some(
+                row()
+                    .gap(u(7.))
+                    .h(u(30.))
+                    .child(icon("circle-check", 15., look.accent))
+                    .child(text(t("In this project"), 12.5, look.accent))
+                    .child(
+                        icon_button(id("leave"), "x", t("Take it out of this project"), cx)
+                            .on_click(emit(OwnAct::Leave)),
+                    )
+                    .into_any_element(),
+            ),
+            None if self.has_cmake => Some(
+                main_button(id("include"), "plus", t("Add to the project"), cx)
+                    .on_click(emit(OwnAct::Include))
+                    .into_any_element(),
+            ),
             None => Some(
                 main_button(id("include"), "plus", t("Include it"), cx)
-                    .on_click(emit(OwnAct::Include)),
+                    .on_click(emit(OwnAct::Include))
+                    .into_any_element(),
             ),
             Some(_) if has_places => Some(
                 quiet_button(id("problem"), "", t("Show the mistakes"), cx)
-                    .on_click(emit(OwnAct::Problem)),
+                    .on_click(emit(OwnAct::Problem))
+                    .into_any_element(),
             ),
             Some(_) => None,
         };
@@ -828,7 +857,11 @@ impl LibraryPage {
         }
         let added = self.libraries.read(cx).own().to_vec();
         for own in &added {
-            if is_added || (is_searching && fits_added(own, &words)) {
+            let is_shown = match is_searching {
+                true => fits_added(own, &words),
+                false => is_added || (self.group == Group::InProject && self.has_own(own)),
+            };
+            if is_shown {
                 cards.push(self.render_added(own, cx));
             }
         }
@@ -903,6 +936,9 @@ impl Render for LibraryPage {
         let room = width - 48. - if is_wide { 218. } else { 0. };
         let columns = ((room + GAP) / (CARD + GAP)).floor().max(1.) as u16;
         let detail = match &self.project {
+            _ if self.group == Group::Added && self.has_cmake => {
+                t("CMake builds this project. One button adds a library to its CMake files, for the program that you are working on.").to_owned()
+            }
             _ if self.group == Group::Added => {
                 t("Programs use them as soon as they include one of their headers.").to_owned()
             }

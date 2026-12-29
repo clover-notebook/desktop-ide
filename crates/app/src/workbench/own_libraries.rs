@@ -1,10 +1,14 @@
 //! The libraries that a person added: adding, using and removing them.
 
-use clover_libraries::own::From;
+use std::path::PathBuf;
+
+use clover_libraries::own::{From, Own};
 use clover_toolchain::language::{self, Language};
 use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
+use super::cmake_libraries::Library;
+use super::run::{Goal, Target};
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::library_page::OwnAct;
@@ -60,6 +64,7 @@ impl Workbench {
         let name = match act {
             OwnAct::Add => return self.ask_for_own_library(window, cx),
             OwnAct::Include(name)
+            | OwnAct::Leave(name)
             | OwnAct::Update(name)
             | OwnAct::Example(name)
             | OwnAct::Folder(name)
@@ -72,6 +77,14 @@ impl Workbench {
         };
         let library = own.state.as_ref().ok();
         match act {
+            OwnAct::Include(_) if self.is_cmake_project(cx) => {
+                let library = self.for_cmake(own, cx);
+                self.add_cmake_library(library, None, None, window, cx);
+            }
+            OwnAct::Leave(_) => {
+                let library = self.for_cmake(own, cx);
+                self.remove_cmake_library(library.id(), name.clone(), window, cx);
+            }
             OwnAct::Include(_) => {
                 if let (Some(line), Some(library)) = (own.include_line(), library) {
                     self.include_library(name, &line, library.is_cpp, window, cx);
@@ -135,6 +148,60 @@ impl Workbench {
             }
             OwnAct::Add => {}
         }
+    }
+
+    /// Everything that CMake files for a library of the person are written from.
+    fn for_cmake(&self, own: Own, cx: &App) -> Library {
+        let libraries = self.libraries.read(cx);
+        let all = libraries.own().to_vec();
+        Library::Own(Box::new(own), all, libraries.own_shelf().clone())
+    }
+
+    /// CMake doesn't know the libraries of the person, so a program that includes one of
+    /// them has to say it. `missing` are the headers that it lacks, and where.
+    pub(super) fn offer_own_library(
+        &mut self,
+        missing: &[(&PathBuf, &str)],
+        target: &Target,
+        goal: Goal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let own = self.libraries.read(cx).own();
+        let found = missing.iter().find_map(|(file, header)| {
+            let own = own.iter().find(|own| own.header(header).is_some())?;
+            Some(((*file).clone(), own.clone()))
+        });
+        let Some((file, own)) = found else {
+            return false;
+        };
+        let library = self.for_cmake(own, cx);
+        let this = cx.entity();
+        let then = (target.clone(), goal);
+        let act = match goal {
+            Goal::Build => t("Add and build"),
+            _ => t("Add and run"),
+        };
+        let add = Answer::new(act, {
+            let library = library.clone();
+            move |window, cx| {
+                this.update(cx, |this, cx| {
+                    let needs_it = this.cmake_target_of(&file, cx);
+                    let then = Some(then.clone());
+                    this.add_cmake_library(library.clone(), needs_it, then, window, cx);
+                });
+            }
+        });
+        ask(
+            t!("This program needs {name}", name = library.name()),
+            t(
+                "It is one of your libraries. One button adds it to the CMake files of the project, and CMake then builds it with your program.",
+            ),
+            vec![Answer::close(t("Cancel")), add.main()],
+            window,
+            cx,
+        );
+        true
     }
 
     /// A header is missing because the library of the person that has it doesn't compile.
