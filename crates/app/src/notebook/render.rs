@@ -871,6 +871,9 @@ impl Render for NotebookView {
             // The field is gone, and the keys must go somewhere.
             cx.defer_in(window, |this, window, cx| window.focus(&this.focus, cx));
         }
+        if self.mistake.is_some() {
+            cx.defer_in(window, |this, window, cx| this.go_to_mistake(window, cx));
+        }
         let look: Look = look(cx).clone();
         let rows = list(
             self.list.clone(),

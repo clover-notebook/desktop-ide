@@ -896,23 +896,31 @@ pub fn editor_menu(
     let menu = match crate::spelling::menu(menu, editor, cx) {
         // A word of a comment has no definition or references.
         Ok(menu) => menu,
-        Err(menu) if is_code => ours(
-            menu,
-            &[
-                Command::GoToDefinition,
-                Command::PeekDefinition,
-                Command::FindReferences,
+        Err(menu) if is_code => {
+            let menu = ours(
+                menu,
+                &[
+                    Command::GoToDefinition,
+                    Command::PeekDefinition,
+                    Command::FindReferences,
+                ],
+            );
+            let more = [
+                Command::GoToType,
+                Command::GoToImplementations,
                 Command::CallHierarchy,
                 Command::TypeHierarchy,
                 Command::TypeLayout,
+                Command::ExplainMacro,
                 Command::CodeMap,
                 Command::Blocks,
-                Command::Rename,
-                Command::ShowFixes,
-                Command::Format,
-            ],
-        )
-        .separator(),
+            ];
+            let menu = menu
+                .submenu(t("More about this name"), ours(NativeMenu::new(), &more))
+                .separator();
+            let change = [Command::Rename, Command::ShowFixes, Command::Format];
+            ours(menu, &change).separator()
+        }
         Err(menu) => menu,
     };
     menu.menu(t("Cut"), Box::new(input::Cut))
