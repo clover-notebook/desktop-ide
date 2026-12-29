@@ -2580,6 +2580,7 @@
   "larger or the same": "크거나 같음",
   "larger than": "보다 큼",
   "line {line}": "{line}번째 줄",
+  "macOS didn’t let the debugger look into the program. Start it again and enter the password of an administrator of this Mac.": "macOS가 디버거의 프로그램 검사를 허용하지 않았습니다. 다시 시작하고 이 Mac 관리자의 암호를 입력하세요.",
   "macOS may be asking for your password now, so that programs can be debugged. Its window can be behind this one.": "프로그램 디버깅을 허용하기 위해 macOS가 지금 암호를 묻고 있을 수 있습니다. 그 창이 이 창 뒤에 있을 수 있습니다.",
   "moved": "이동됨",
   "moved, changed": "이동됨, 변경됨",

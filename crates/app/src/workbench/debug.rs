@@ -276,6 +276,10 @@ impl Workbench {
                     Some(Program::Elsewhere(name)) if !debugger.read(cx).is_active() => {
                         cant_join(name, problem)
                     }
+                    _ if was_not_allowed(problem) => t(
+                        "macOS didn’t let the debugger look into the program. Start it again and enter the password of an administrator of this Mac.",
+                    )
+                    .to_owned(),
                     _ => problem.clone(),
                 };
                 failed(words, window, cx);
@@ -655,6 +659,12 @@ pub fn ask_function(debugger: Entity<Debugger>, window: &mut Window, cx: &mut Ap
         window,
         cx,
     );
+}
+
+/// Someone closed the question of macOS, or typed a wrong password. LLDB then only
+/// advises to look through the messages of the system.
+fn was_not_allowed(problem: &str) -> bool {
+    cfg!(target_os = "macos") && problem.contains("Not allowed to attach")
 }
 
 fn cant_join(name: &str, problem: &str) -> String {

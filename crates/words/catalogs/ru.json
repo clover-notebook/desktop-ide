@@ -2610,6 +2610,7 @@
   "larger or the same": "больше или равно",
   "larger than": "больше чем",
   "line {line}": "строка {line}",
+  "macOS didn’t let the debugger look into the program. Start it again and enter the password of an administrator of this Mac.": "macOS не разрешила отладчику исследовать программу. Запустите её снова и введите пароль администратора этого Mac.",
   "macOS may be asking for your password now, so that programs can be debugged. Its window can be behind this one.": "Возможно, macOS сейчас запрашивает ваш пароль, чтобы разрешить отладку программ. Её окно может быть за этим.",
   "moved": "перемещён",
   "moved, changed": "перемещён, изменён",

@@ -2590,6 +2590,7 @@
   "larger or the same": "plus grand ou égal",
   "larger than": "plus grand que",
   "line {line}": "ligne {line}",
+  "macOS didn’t let the debugger look into the program. Start it again and enter the password of an administrator of this Mac.": "macOS n’a pas laissé le débogueur examiner le programme. Relancez-le et saisissez le mot de passe d’un administrateur de ce Mac.",
   "macOS may be asking for your password now, so that programs can be debugged. Its window can be behind this one.": "macOS demande peut-être votre mot de passe en ce moment, pour autoriser le débogage de programmes. Sa fenêtre peut être derrière celle-ci.",
   "moved": "déplacé",
   "moved, changed": "déplacé, modifié",

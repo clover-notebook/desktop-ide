@@ -2630,6 +2630,7 @@
   "larger or the same": "أكبر من أو يساوي",
   "larger than": "أكبر من",
   "line {line}": "السطر {line}",
+  "macOS didn’t let the debugger look into the program. Start it again and enter the password of an administrator of this Mac.": "لم يسمح macOS للمصحح بفحص البرنامج. شغّله مرة أخرى وأدخل كلمة مرور أحد مسؤولي هذا الـ Mac.",
   "macOS may be asking for your password now, so that programs can be debugged. Its window can be behind this one.": "ربما يطلب macOS كلمة مرورك الآن للسماح بتصحيح البرامج. قد تكون نافذته خلف هذه النافذة.",
   "moved": "نُقل",
   "moved, changed": "نُقل وتغيّر",

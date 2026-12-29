@@ -18,7 +18,7 @@ The first version of the Clover Notebook app for Windows, macOS and Linux. It is
 
 ## What it can do
 
-- **Write and run C and C++** from C90 to C23 and C++98 to C++26. The compiler and the debugger are ready as soon as the app is installed. On Linux, they are packages of your system that are installed with the app.
+- **Write and run C and C++** from C90 to C23 and C++98 to C++26. The compiler and the debugger are ready as soon as the app is installed. On Linux, they are packages of your system that are installed with the app. macOS asks for your password before the first debugging after you signed in, as it does for every debugger that isn't from Apple.
 - **Notebooks** with charts, pictures and sound, the same files as on [ide.clover-notebook.net](https://ide.clover-notebook.net).
 - **A debugger that draws the memory** of your program at each step, with tests, coverage, a profiler and checks for memory mistakes.
 - **Projects** with CMake, Make or Meson, or with nothing at all: it finds the source files by itself.

@@ -2580,6 +2580,7 @@
   "larger or the same": "以上",
   "larger than": "より大きい",
   "line {line}": "{line} 行目",
+  "macOS didn’t let the debugger look into the program. Start it again and enter the password of an administrator of this Mac.": "macOS がデバッガーによるプログラムの調査を許可しませんでした。もう一度起動し、この Mac の管理者のパスワードを入力してください。",
   "macOS may be asking for your password now, so that programs can be debugged. Its window can be behind this one.": "プログラムのデバッグを許可するために、macOS がパスワードを求めている可能性があります。そのウィンドウはこのウィンドウの後ろにあるかもしれません。",
   "moved": "移動済み",
   "moved, changed": "移動・変更済み",

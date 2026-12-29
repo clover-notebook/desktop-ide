@@ -2580,6 +2580,7 @@
   "larger or the same": "大于或等于",
   "larger than": "大于",
   "line {line}": "第 {line} 行",
+  "macOS didn’t let the debugger look into the program. Start it again and enter the password of an administrator of this Mac.": "macOS 不允许调试器检查该程序。请重新启动程序，并输入此 Mac 管理员的密码。",
   "macOS may be asking for your password now, so that programs can be debugged. Its window can be behind this one.": "macOS 可能正在要求输入您的密码，以允许调试程序。它的窗口可能在此窗口后面。",
   "moved": "已移动",
   "moved, changed": "已移动，已更改",
