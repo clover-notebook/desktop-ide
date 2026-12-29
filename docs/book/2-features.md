@@ -174,6 +174,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Pinned tabs, and folders in tabs with the same name. Done                  | V C  |
 | Go to types and implementations, definitions in place. Done                | V C  |
 | What you copied earlier, to paste again. Done                              | C    |
+| `clover` in a terminal: builds, runs and tests without the window. Done    | N    |
 | `.editorconfig` files. Done                                                | V C  |
 
 ## 0.8 and 0.9 Make it solid
@@ -193,7 +194,6 @@ Everything the web IDE has, and a tool someone can use every day instead of CLio
 | Microcontrollers and other hardware                                                                                                                                             | V C  |
 | Working together in the same file                                                                                                                                               | V C  |
 | CUDA and other special languages                                                                                                                                                | V C  |
-| A command line version of build and run                                                                                                                                         | N    |
 
 **"All of VS Code"** is honest only with extensions. VS Code itself is small, and most of what people love in it comes from its thousands of extensions, which are made for a web browser and can't run in a Rust app. We bring what C and C++ need ourselves, and our own extensions open the rest.
 

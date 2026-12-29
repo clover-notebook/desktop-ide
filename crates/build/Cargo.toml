@@ -1,0 +1,29 @@
+[package]
+name = "clover-build"
+description = "What a build needs around the compiler, for the window and for the terminal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clover-cmake.workspace = true
+clover-libraries.workspace = true
+clover-make.workspace = true
+clover-meson.workspace = true
+clover-profile.workspace = true
+clover-project.workspace = true
+clover-run.workspace = true
+clover-tests.workspace = true
+clover-toolchain.workspace = true
+clover-words.workspace = true
+clover-workspace.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true

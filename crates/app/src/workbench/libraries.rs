@@ -1,17 +1,15 @@
 //! Adding libraries to the project, and which of them a program uses.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use clover_libraries::Problem;
 use clover_libraries::recipe::{self, Recipe};
-use clover_project::Project;
 use clover_project::includes::insertion;
 use clover_toolchain::build::Outcome;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
-use clover_toolchain::options::Options;
 use clover_words::{msg, t};
 use gpui_kit::{prelude::*, *};
 
@@ -443,24 +441,6 @@ fn tell_results(
         )),
     });
     (words, problems.collect())
-}
-
-/// The libraries that a project names. The code says which others it needs.
-pub(super) fn libraries_of(project: &Project) -> Result<Vec<String>, String> {
-    let ids: Vec<String> = project.libraries.keys().cloned().collect();
-    match ids.iter().find(|id| recipe::find(id).is_none()) {
-        Some(unknown) => Err(t!(
-            "The project uses the library “{unknown}”, which this version of Clover Notebook doesn't know. A newer one may.",
-            unknown
-        )),
-        None => Ok(ids),
-    }
-}
-
-/// Where a project looks for headers itself.
-pub(super) fn headers_of_project(options: &Options, folder: &Path) -> Vec<PathBuf> {
-    let folders = options.include_folders.iter();
-    folders.map(|inner| folder.join(inner)).collect()
 }
 
 /// The header that a compiler didn't find, from its message.

@@ -9,6 +9,8 @@ set -eu
 from=$(cd "$(dirname "$0")" && pwd)
 app=$HOME/.local/lib/clover-notebook
 start=$HOME/.local/bin/clover-notebook
+# Builds and runs programs from a terminal.
+in_terminal=$HOME/.local/bin/clover
 share=${XDG_DATA_HOME:-$HOME/.local/share}
 entry=$share/applications/clover-notebook.desktop
 icon=$share/icons/hicolor/scalable/apps/clover-notebook.svg
@@ -19,6 +21,9 @@ if [ "$from" = "$app" ]; then
 fi
 rm -rf "$app"
 rm -f "$start" "$entry" "$icon"
+# Another program could have this name.
+is_ours() { [ "$(readlink "$in_terminal" 2> /dev/null)" = "$app/clover" ]; }
+if is_ours; then rm -f "$in_terminal"; fi
 # So that browsers learn that the app opens links, or no longer does.
 tell_desktop() {
   if command -v update-desktop-database > /dev/null; then
@@ -32,8 +37,9 @@ if [ "${1:-}" = --remove ]; then
 fi
 
 mkdir -p "$app" "$(dirname "$start")" "$(dirname "$entry")" "$(dirname "$icon")"
-cp "$from/clover-notebook" "$from/licenses.html" "$from/LICENSE.txt" "$app/"
+cp "$from/clover-notebook" "$from/clover" "$from/licenses.html" "$from/LICENSE.txt" "$app/"
 ln -s "$app/clover-notebook" "$start"
+if [ ! -e "$in_terminal" ]; then ln -s "$app/clover" "$in_terminal"; fi
 cp "$from/clover-notebook.svg" "$icon"
 # With the whole path, because ~/.local/bin isn't always in PATH.
 sed "s|^Exec=clover-notebook|Exec=\"$app/clover-notebook\"|" "$from/clover-notebook.desktop" > "$entry"

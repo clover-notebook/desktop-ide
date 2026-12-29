@@ -1,5 +1,7 @@
 //! What it means that a program ended the way it did.
 
+use std::time::Duration;
+
 use clover_words::{msg, t};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ending {
@@ -111,9 +113,29 @@ fn signal_name(number: i32) -> String {
     name.to_owned()
 }
 
+/// Such as "0.02 s" or "3 min 12 s".
+pub fn took(time: Duration) -> String {
+    match time.as_secs() {
+        0..=9 => t!(
+            "{seconds} s",
+            seconds = format!("{:.2}", time.as_secs_f32())
+        ),
+        10..=59 => t!(
+            "{seconds} s",
+            seconds = format!("{:.1}", time.as_secs_f32())
+        ),
+        seconds => t!(
+            "{minutes} min {seconds} s",
+            minutes = seconds / 60,
+            seconds = seconds % 60
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Ending;
+    use super::{Ending, took};
+    use std::time::Duration;
 
     #[test]
     fn explains_crashes_and_nothing_else() {
@@ -145,5 +167,12 @@ mod tests {
             (stopped.title().as_str(), stopped.reason()),
             ("Stopped", None)
         );
+    }
+
+    #[test]
+    fn says_how_long_it_took() {
+        assert_eq!(took(Duration::from_millis(20)), "0.02 s");
+        assert_eq!(took(Duration::from_millis(12_340)), "12.3 s");
+        assert_eq!(took(Duration::from_secs(192)), "3 min 12 s");
     }
 }

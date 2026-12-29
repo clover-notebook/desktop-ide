@@ -1,11 +1,11 @@
 //! Draws one terminal and sends it keys, text and the mouse.
 
 use std::ops::Range;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use clover_cells::alone::{Reading, VARIABLE};
 use clover_run::blocked::StartError;
-use clover_run::ending::Ending;
+use clover_run::ending::{Ending, took};
 use clover_run::keys::Modifiers as Pressed;
 use clover_run::screen::{self, CursorKind, Screen, Style};
 use clover_run::terminal::{Command, Event, Size as Cells, Terminal};
@@ -602,25 +602,6 @@ impl TerminalView {
     }
 }
 
-/// Such as "0.02 s" or "3 min 12 s".
-pub fn took(time: Duration) -> String {
-    match time.as_secs() {
-        0..=9 => t!(
-            "{seconds} s",
-            seconds = format!("{:.2}", time.as_secs_f32())
-        ),
-        10..=59 => t!(
-            "{seconds} s",
-            seconds = format!("{:.1}", time.as_secs_f32())
-        ),
-        seconds => t!(
-            "{minutes} min {seconds} s",
-            minutes = seconds / 60,
-            seconds = seconds % 60
-        ),
-    }
-}
-
 /// The first 16 colors of terminals, from the theme.
 fn themed(index: u8, look: &Look) -> Hsla {
     let color = match index % 8 {
@@ -851,18 +832,5 @@ impl Render for TerminalView {
                     .children(drawn),
             )
             .children(note.map(|note| self.render_note(&note, cx)))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn says_how_long_it_took() {
-        assert_eq!(took(Duration::from_millis(20)), "0.02 s");
-        assert_eq!(took(Duration::from_millis(12_340)), "12.3 s");
-        assert_eq!(took(Duration::from_secs(192)), "3 min 12 s");
     }
 }

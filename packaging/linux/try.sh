@@ -29,6 +29,7 @@ case $package in
     # Before anything else, so that a dependency that the package forgot is noticed.
     apt-get install -y -qq "$package" > "$pictures/install.log"
     program=/usr/bin/clover-notebook
+    in_terminal=/usr/bin/clover
     installed=/usr/lib/clover-notebook
     entry=/usr/share/applications/clover-notebook.desktop
     remove() { apt-get remove -y -qq clover-notebook > /dev/null; }
@@ -36,6 +37,7 @@ case $package in
   *.rpm)
     dnf install -y -q "$package" > "$pictures/install.log"
     program=/usr/bin/clover-notebook
+    in_terminal=/usr/bin/clover
     installed=/usr/lib/clover-notebook
     entry=/usr/share/applications/clover-notebook.desktop
     remove() { dnf remove -y -q clover-notebook > /dev/null; }
@@ -46,6 +48,7 @@ case $package in
     tar -xf "$package" -C "$unpacked"
     "$unpacked"/*/install.sh >> "$pictures/install.log"
     program=$HOME/.local/bin/clover-notebook
+    in_terminal=$HOME/.local/bin/clover
     installed=$HOME/.local/lib/clover-notebook
     entry=$HOME/.local/share/applications/clover-notebook.desktop
     remove() { "$unpacked"/*/install.sh --remove; }
@@ -67,6 +70,10 @@ ok "the menu entry is right" desktop-file-validate "$entry"
 project="$(mktemp -d)/Clover été"
 mkdir "$project"
 cp "$here"/../example/* "$project/"
+# Without the window, from another folder.
+"$in_terminal" run "$project/main.cpp" > "$pictures/terminal.log" 2>&1 || true
+ok "a terminal builds and runs it" test "$(cat result.txt)" = 55
+rm result.txt
 
 export DISPLAY=:7
 Xvfb :7 -screen 0 1440x900x24 -noreset > /dev/null 2>&1 &
@@ -117,5 +124,6 @@ kill "$(grep -lx clover-notebook /proc/[0-9]*/comm 2> /dev/null | cut -d / -f 3)
 remove
 ok "nothing is left of the app" absent "$installed"
 ok "its command is gone" absent "$program"
+ok "the command for terminals is gone" absent "$in_terminal"
 ok "the settings of the person stay" test -d "$HOME/.config/clover-notebook"
 ok "the project stays" test -f "$project/main.cpp"

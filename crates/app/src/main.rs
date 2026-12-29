@@ -64,7 +64,6 @@ mod pages;
 mod palette;
 mod pdf_page;
 mod peek_form;
-mod places;
 mod preferences;
 mod print_form;
 mod profiler;
@@ -108,6 +107,7 @@ mod vim;
 mod widgets;
 mod workbench;
 
+use clover_build::places;
 use gpui_kit::component::{Root, TitleBar};
 use gpui_kit::{prelude::*, *};
 

@@ -124,6 +124,10 @@ impl Workbench {
         let is_here = |path: &PathBuf| !path.starts_with(Self::untitled_folder()) && path.is_file();
         self.pinned = open.pinned.iter().cloned().collect();
         let is_first = |path: &&PathBuf| !open.beside.contains(path) || open.twice.contains(path);
+        // Before the files, so that they come in front of it. It has none to read yet.
+        if open.code_map.is_some() {
+            self.show_code_map(window, cx);
+        }
         let first = open.files.iter().filter(|path| is_here(path));
         for path in first.filter(is_first) {
             self.open_file(path, window, cx);
@@ -143,6 +147,9 @@ impl Workbench {
                 self.pane = pane;
                 self.open_file(&path, window, cx);
             }
+        }
+        if open.code_map == Some(true) {
+            self.show_code_map(window, cx);
         }
     }
 

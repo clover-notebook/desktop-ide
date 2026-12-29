@@ -11,7 +11,7 @@ use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::{prelude::*, *};
 
 use super::page::page_switch;
-use super::{Panel, Tab, Workbench};
+use super::{Edge, Panel, Tab, Workbench};
 use crate::change_marks;
 use crate::comparison::Before;
 use crate::coverage;
@@ -22,7 +22,7 @@ use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
 use crate::profiler;
-use crate::sides::Sides;
+use crate::sides::{Sides, is_right_to_left};
 use crate::sticky;
 use crate::test_signs;
 use crate::topics;
@@ -510,14 +510,18 @@ impl Workbench {
                 // Two texts beside each other need the room.
                 let has_map = settings(cx).editor.minimap && read.page().is_none();
                 let map = has_map.then(|| minimap(editor, cx));
+                let share = self.session.preview_share.unwrap_or(0.5).clamp(0.2, 0.8);
+                let edge = Edge::Preview(pane);
                 let page = read.page().map(|page| {
                     div()
-                        .flex_1()
-                        .min_w_0()
+                        .relative()
+                        .flex_none()
+                        .w(relative(share))
                         .h_full()
                         .border_start()
                         .border_color(c(look.line))
                         .child(page.view())
+                        .child(self.render_edge(edge, cx))
                 });
                 let (undone, redone) = (document.clone(), document.clone());
                 let undo = cx.listener(move |this, action: &input::Undo, window, cx| {
@@ -535,6 +539,18 @@ impl Workbench {
                     .size_full()
                     .capture_action(undo)
                     .capture_action(redo)
+                    .on_drag_move(cx.listener(move |this, drag: &DragMoveEvent<Edge>, _, cx| {
+                        if *drag.drag(cx) == edge {
+                            let all = drag.bounds;
+                            let width = match is_right_to_left() {
+                                true => drag.event.position.x - all.left(),
+                                false => all.right() - drag.event.position.x,
+                            };
+                            let share = f32::from(width) / f32::from(all.size.width);
+                            this.session.preview_share = Some(share.clamp(0.2, 0.8));
+                            cx.notify();
+                        }
+                    }))
                     .child(div().flex_1().min_w_0().h_full().child(view))
                     .children(map)
                     .children(page)

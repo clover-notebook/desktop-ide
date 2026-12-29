@@ -30,7 +30,7 @@ pub(super) struct Mapped {
 }
 
 impl Workbench {
-    fn code_map(&self) -> Option<Entity<CodeMap>> {
+    pub(super) fn code_map(&self) -> Option<Entity<CodeMap>> {
         let mut tabs = self.panes.iter().flat_map(|pane| &pane.tabs);
         tabs.find_map(|tab| match tab {
             Tab::CodeMap(map) => Some(map.clone()),

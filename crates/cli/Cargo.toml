@@ -1,0 +1,33 @@
+[package]
+name = "clover-cli"
+description = "Builds and runs projects from a terminal, like the window does"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "clover"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clover-build.workspace = true
+clover-cmake.workspace = true
+clover-libraries.workspace = true
+clover-make.workspace = true
+clover-meson.workspace = true
+clover-project.workspace = true
+clover-run.workspace = true
+clover-settings.workspace = true
+clover-tests.workspace = true
+clover-toolchain.workspace = true
+clover-words.workspace = true
+clover-workspace.workspace = true
+sys-locale.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

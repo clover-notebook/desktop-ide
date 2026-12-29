@@ -12,7 +12,7 @@ disk=$(mktemp -d)
 app="$disk/Clover Notebook.app/Contents"
 mkdir -p "$packages" "$app/MacOS" "$app/Resources"
 
-cp "$contents/clover-notebook" "$app/MacOS/"
+cp "$contents/clover-notebook" "$contents/clover" "$app/MacOS/"
 cp "$contents/licenses.html" "$contents/LICENSE.txt" "$here/clover.icns" "$app/Resources/"
 # Its files find each other from anywhere, as long as they stay together.
 cp -R "$contents/toolchain" "$contents/build-tools" "$app/Resources/"
@@ -20,6 +20,8 @@ sed -e "s/VERSION/$version/" -e "s/MINIMUM/${MACOSX_DEPLOYMENT_TARGET:?}/" "$her
 plutil -lint "$app/Info.plist"
 # Without a membership at Apple this only says that nobody changed the files since.
 # People still have to allow the app the first time.
+# From the inside to the outside.
+codesign --force --sign - "$app/MacOS/clover"
 codesign --force --sign - "$disk/Clover Notebook.app"
 codesign --verify --strict "$disk/Clover Notebook.app"
 

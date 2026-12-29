@@ -2,21 +2,22 @@
 //! are being downloaded or built now.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
+use clover_build::libraries::{Including, collect, explain};
 use clover_cmake::own as tools;
-use clover_libraries::own::{From, Own, OwnShelf, Program};
+use clover_libraries::own::{From, Own, OwnShelf};
 use clover_libraries::recipe::{self, Recipe};
-use clover_libraries::{Named, Problem, Shelf, Watch};
+use clover_libraries::{Problem, Shelf, Watch};
 use clover_toolchain::build::Outcome;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::options::Ready;
 use clover_words::t;
-use clover_workspace::{files, relocate};
+use clover_workspace::relocate;
 use gpui_kit::{prelude::*, *};
 
 use crate::preferences::{Preferences, change, settings};
@@ -28,36 +29,6 @@ const TICK: Duration = Duration::from_millis(100);
 struct Job {
     ids: Vec<String>,
     watch: Arc<Watch>,
-}
-
-/// Its code says which libraries it needs.
-pub struct Including {
-    pub main: String,
-    /// Where the project looks for headers itself.
-    pub folders: Vec<PathBuf>,
-    pub others: Others,
-}
-
-/// The other files that can be parts of a program.
-pub enum Others {
-    Nothing,
-    Known(Arc<Vec<PathBuf>>),
-    /// All in this folder.
-    In(PathBuf),
-}
-
-impl Others {
-    fn list(self) -> std::io::Result<Arc<Vec<PathBuf>>> {
-        Ok(match self {
-            Self::Nothing => Arc::default(),
-            Self::Known(files) => files,
-            Self::In(folder) => {
-                let all = files::list(&folder)?.into_iter();
-                let files = all.filter(|entry| !entry.is_folder);
-                Arc::new(files.map(|entry| entry.path).collect())
-            }
-        })
-    }
 }
 
 /// The libraries of the person changed, or what is known about them.
@@ -297,23 +268,7 @@ impl Libraries {
         let (shelf, own_shelf) = (self.shelf.clone(), self.own_shelf.clone());
         let (compiler, watched) = (compiler.clone(), watch.clone());
         let work = cx.background_executor().spawn(async move {
-            let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-            let Some(Including {
-                main,
-                folders,
-                others,
-            }) = program
-            else {
-                return Ok((shelf.prepare(&ids, &compiler, &watched)?, None));
-            };
-            let files = others.list()?;
-            let program = Program {
-                main: &main,
-                files: &files,
-                folders: &folders,
-            };
-            let made = own_shelf.prepare(&program, &ids, &shelf, &compiler, &watched)?;
-            Ok((made.ready, Some((made.failures, own_shelf.all()?))))
+            collect(&ids, program, (&shelf, &own_shelf), &compiler, &watched)
         });
         cx.spawn(async move |this, cx| {
             let result = work.await;
@@ -519,24 +474,5 @@ impl Libraries {
         self.look();
         cx.notify();
         result
-    }
-}
-
-fn explain(problem: &Problem, library: Option<Named>) -> Outcome {
-    if matches!(problem, Problem::Stopped) {
-        return Outcome::Stopped;
-    }
-    let message = match (problem, library) {
-        // It says the name itself.
-        (Problem::System(_), _) | (_, None) => problem.to_string(),
-        (_, Some(library)) => t!(
-            "{name} can't be used yet. {problem}",
-            name = library.name,
-            problem
-        ),
-    };
-    Outcome::Failed {
-        problems: vec![Diagnostic::about_program(message)],
-        details: String::new(),
     }
 }

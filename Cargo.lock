@@ -1279,6 +1279,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-build"
+version = "0.1.0"
+dependencies = [
+ "clover-cmake",
+ "clover-libraries",
+ "clover-make",
+ "clover-meson",
+ "clover-profile",
+ "clover-project",
+ "clover-run",
+ "clover-tests",
+ "clover-toolchain",
+ "clover-words",
+ "clover-workspace",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "clover-cells"
 version = "0.1.0"
 dependencies = [
@@ -1290,6 +1310,26 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "clover-cli"
+version = "0.1.0"
+dependencies = [
+ "clover-build",
+ "clover-cmake",
+ "clover-libraries",
+ "clover-make",
+ "clover-meson",
+ "clover-project",
+ "clover-run",
+ "clover-settings",
+ "clover-tests",
+ "clover-toolchain",
+ "clover-words",
+ "clover-workspace",
+ "sys-locale",
  "tempfile",
 ]
 
@@ -1465,6 +1505,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "clover-blocks",
+ "clover-build",
  "clover-cells",
  "clover-cmake",
  "clover-comments",
