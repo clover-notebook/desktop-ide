@@ -34,7 +34,9 @@ fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     if let Some(toolchain) = std::env::var_os("CLOVER_TOOLCHAIN") {
         let bin = Path::new(&toolchain).join("bin");
         let path = std::env::var_os("PATH").unwrap_or_default();
-        let folders = std::iter::once(bin.clone()).chain(std::env::split_paths(&path));
+        // On a Mac without Apple's tools, those in /usr/bin only ask to install them.
+        let ours = [Path::new(&toolchain).join("stand-ins"), bin.clone()];
+        let folders = ours.into_iter().chain(std::env::split_paths(&path));
         command
             .env("CC", bin.join("clang"))
             .env("CXX", bin.join("clang++"))
