@@ -85,7 +85,14 @@ impl LibraryAbout {
         } else {
             t("For C and C++")
         };
-        let facts = format!("{}  ·  {}  ·  {language}", recipe.version, recipe.license);
+        // Apart from each other, or Arabic would mix up their order.
+        let facts = row()
+            .gap(u(8.))
+            .child(text(recipe.version.clone(), 13., look.muted))
+            .child(text("·", 13., look.muted))
+            .child(text(recipe.license.clone(), 13., look.muted))
+            .child(text("·", 13., look.muted))
+            .child(text(language, 13., look.muted));
         let state = self
             .page
             .update(cx, |page, cx| page.render_state(recipe, cx));
@@ -99,7 +106,7 @@ impl LibraryAbout {
                     .min_w(u(220.))
                     .gap(u(4.))
                     .child(text(recipe.name.clone(), 25., look.fg).font_weight(FontWeight::BOLD))
-                    .child(text(facts, 13., look.muted)),
+                    .child(facts),
             )
             .child(div().w(u(220.)).child(state))
     }
@@ -342,6 +349,7 @@ impl Render for LibraryAbout {
         } else {
             column().gap(u(28.)).child(main).child(facts)
         };
+        let about = paragraph(t(&self.recipe.about), 14.5, look.fg);
         let this = cx.entity().downgrade();
         let measure = canvas(
             move |bounds, _, cx| {
@@ -377,7 +385,7 @@ impl Render for LibraryAbout {
                             .p(u(32.))
                             .gap(u(26.))
                             .child(self.render_head(cx))
-                            .child(paragraph(t(&self.recipe.about), 14.5, look.fg).max_w(u(720.)))
+                            .child(row().child(about.flex_1().min_w_0().max_w(u(720.))))
                             .child(body),
                     ),
             )

@@ -70,9 +70,9 @@ impl StartPage {
             .id(id)
             .role(Role::Button)
             .aria_label(title)
-            .gap(u(12.))
+            .gap(u(10.))
             .h(u(54.))
-            .px(u(12.))
+            .px(u(10.))
             .rounded(u(11.))
             .bg(c(look.panel))
             .border_1()
@@ -81,7 +81,7 @@ impl StartPage {
             .child(
                 row()
                     .justify_center()
-                    .size(u(32.))
+                    .size(u(30.))
                     .flex_none()
                     .rounded(u(8.))
                     .bg(c(color).opacity(0.14))
@@ -406,7 +406,7 @@ impl StartPage {
                     .child(div().flex_1())
                     .child(all.on_click(|_, window, cx| news::show(0, window, cx))),
             )
-            .child(div().flex().flex_wrap().gap(u(24.)).children(cards))
+            .child(row().flex_wrap().items_stretch().gap(u(24.)).children(cards))
     }
 }
 
@@ -419,8 +419,7 @@ impl Render for StartPage {
                 .child(text("Clover Notebook", 25., look.fg).font_weight(FontWeight::BOLD))
                 .child(text(t("C and C++, ready when you are"), 14., look.muted)),
         );
-        let columns = div()
-            .flex()
+        let columns = row()
             .flex_wrap()
             .items_start()
             .gap_x(u(24.))

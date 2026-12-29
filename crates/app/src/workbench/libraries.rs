@@ -133,6 +133,27 @@ impl Workbench {
         });
     }
 
+    /// Until a library is there, every name of it looks like a mistake.
+    pub(super) fn notice_waiting(&mut self, cx: &mut Context<Self>) {
+        let libraries = self.libraries.read(cx);
+        let mut waiting = Vec::new();
+        if libraries.is_busy() {
+            for document in self.documents() {
+                let document = document.read(cx);
+                if libraries.waited_for(&document.source(cx)).is_some() {
+                    waiting.push(document.path.clone());
+                }
+            }
+        }
+        if waiting == self.waiting {
+            return;
+        }
+        let before = std::mem::replace(&mut self.waiting, waiting.clone());
+        for path in before.iter().chain(&waiting) {
+            self.mark_problems(path, cx);
+        }
+    }
+
     pub(super) fn on_library_page(
         &mut self,
         _: &Entity<LibraryPage>,

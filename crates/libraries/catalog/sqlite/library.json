@@ -7,6 +7,7 @@
   "summary": "A whole database in one file, with SQL.",
   "about": "SQLite keeps tables of data in a single file and finds things in them with SQL. There is no server to install, and data survives a crash. Phones, browsers and many apps use it to remember what you do.",
   "license": "Public domain",
+  "terms": "Free for everything, also in programs that you sell. You owe nothing to anyone.",
   "documentation": "https://sqlite.org/cintro.html",
   "headers": [
     "sqlite3.h"

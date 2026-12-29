@@ -12,7 +12,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::libraries::{Libraries, Progress};
 use crate::look::{c, look, u, zoom};
-use crate::sides::Sides;
+use crate::sides::{Sides, is_right_to_left};
 use crate::widgets::{
     ProgressLine, column, heading, hint, icon, icon_button, logo, main_button, paragraph,
     quiet_button, row, text,
@@ -118,6 +118,19 @@ pub fn emblem(recipe: &Recipe, size: f32, cx: &App) -> Div {
                 .size(u(size * 0.78))
                 .object_fit(ObjectFit::Contain),
         )
+}
+
+/// A grid always fills its lines from the left. In Arabic the first card
+/// belongs on the right.
+fn from_the_start(mut cards: Vec<AnyElement>, columns: usize) -> Vec<AnyElement> {
+    if is_right_to_left() {
+        let missing = cards.len().next_multiple_of(columns) - cards.len();
+        cards.extend((0..missing).map(|_| div().into_any_element()));
+        for line in cards.chunks_mut(columns) {
+            line.reverse();
+        }
+    }
+    cards
 }
 
 fn sign(category: Category) -> &'static str {
@@ -1012,6 +1025,7 @@ impl Render for LibraryPage {
         let content = if cards.is_empty() {
             self.render_nothing(cx)
         } else {
+            let cards = from_the_start(cards, columns as usize);
             div().grid().grid_cols(columns).gap(u(GAP)).children(cards)
         };
         let note = row()

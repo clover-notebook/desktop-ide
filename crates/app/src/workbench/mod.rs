@@ -277,6 +277,8 @@ pub struct Workbench {
     settings_view: Entity<SettingsView>,
     libraries: Entity<Libraries>,
     library_page: Entity<LibraryPage>,
+    /// Files with a library that is still on its way.
+    waiting: Vec<PathBuf>,
     /// The file that someone worked in last, also while a page is in front.
     last_document: Option<WeakEntity<Document>>,
     /// What is still seen while its place closes.
@@ -443,7 +445,10 @@ impl Workbench {
                 this.follow_git(cx);
             }),
             cx.subscribe_in(&library_page, window, Self::on_library_page),
-            cx.observe(&libraries, |_, _, cx| cx.notify()),
+            cx.observe(&libraries, |this, _, cx| {
+                this.notice_waiting(cx);
+                cx.notify();
+            }),
             cx.subscribe(&libraries, |this, _, _: &OwnChanged, cx| {
                 this.set_up_code(cx)
             }),
@@ -540,6 +545,7 @@ impl Workbench {
             settings_view,
             libraries,
             library_page,
+            waiting: Vec::new(),
             last_document: None,
             last_side: Side::default(),
             last_panel: Panel::Terminal,

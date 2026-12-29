@@ -154,7 +154,11 @@ impl Workbench {
                     && other.line == problem.line
                     && other.severity == problem.severity
             };
-            if !self.runner.problems.iter().any(same) {
+            // A message about a cell names it inside of its notebook.
+            let waits = |path: &PathBuf| {
+                *path == problem.file || problem.file.parent() == Some(path.as_path())
+            };
+            if !self.runner.problems.iter().any(same) && !self.waiting.iter().any(waits) {
                 all.push(problem.clone());
             }
         }
