@@ -38,6 +38,7 @@ assets=$root/crates/app/assets
     add "Dear ImGui" "MIT License" "$toolchain/arm64/libraries/imgui-license.txt"
     add "miniaudio" "MIT No Attribution" "$toolchain/arm64/libraries/miniaudio-license.txt"
     add "raylib" "zlib License" "$toolchain/arm64/libraries/raylib-license.txt"
+    add "SDL" "zlib License" "$toolchain/arm64/libraries/sdl3-license.txt"
   elif [ -n "$toolchain" ]; then
     echo "<h2>The compiler</h2>"
     add "Clang, LLD, LLDB, clangd and libc++" "Apache License 2.0 with LLVM Exceptions" "$toolchain/LICENSE.TXT"

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::make::{COMPILED_FOR_MAC, c_linkage};
+use crate::make::{COMPILED_FOR_MAC, c_linkage, is_header};
 use crate::pattern::fits;
 use crate::recipe::{Build, Recipe, Site, Source, with_needs};
 
@@ -236,7 +236,14 @@ fn written(id: &str, files: &BTreeMap<String, String>, indent: &str) -> String {
     for (name, content) in files {
         text += &write(id, name, content, indent);
         let place = made(id, name);
-        let _ = writeln!(text, "{indent}target_sources({id} PRIVATE {place})");
+        let _ = match place.rsplit_once('/') {
+            // Before the folders of the library, which can have one of the same name.
+            Some((folder, _)) if is_header(name) => writeln!(
+                text,
+                "{indent}target_include_directories({id} BEFORE PRIVATE {folder})"
+            ),
+            _ => writeln!(text, "{indent}target_sources({id} PRIVATE {place})"),
+        };
     }
     text
 }

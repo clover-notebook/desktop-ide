@@ -157,7 +157,8 @@ pub struct Build {
     /// Files to compile. None for a library that is only headers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<String>,
-    /// Files to compile that aren't part of the library: a name, and the text.
+    /// Files to compile that aren't part of the library: a name, and the text. Headers
+    /// among them are only for the files of the library.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub written: BTreeMap<String, String>,
     /// Macros for the library and for the programs that use it.
@@ -226,6 +227,7 @@ macro_rules! catalog {
 // The most popular ones first.
 catalog! {
     "raylib" "example.c";
+    "sdl3" "example.c";
     "imgui" "example.cpp";
     "sqlite" "example.c";
     "json" "example.cpp";
@@ -244,6 +246,12 @@ catalog! {
     "glm" "example.cpp";
     "spdlog" "example.cpp";
     "cli11" "example.cpp";
+    "sdl3_image" "example.c";
+    "sdl3_ttf" "example.c";
+    "sdl3_mixer" "example.c";
+    "jolt" "example.cpp";
+    "freetype" "example.c";
+    "harfbuzz" "example.c";
     "libpng" "example.c";
     "pugixml" "example.cpp";
     "doctest" "example.cpp";
@@ -380,7 +388,7 @@ mod tests {
             let found = all().iter().filter(|recipe| recipe.matches(search));
             found.map(|recipe| recipe.id.as_str()).collect()
         };
-        assert_eq!(find("physics"), ["box2d"]);
+        assert_eq!(find("physics"), ["box2d", "jolt"]);
         assert_eq!(find("  JSON c "), ["json", "cjson"]);
         assert_eq!(find("gtest.h"), ["googletest"]);
         assert_eq!(find("").len(), all().len());

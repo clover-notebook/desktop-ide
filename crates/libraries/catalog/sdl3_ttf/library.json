@@ -1,0 +1,39 @@
+{
+  "id": "sdl3_ttf",
+  "name": "SDL3_ttf",
+  "version": "3.2.2",
+  "language": "c",
+  "category": "games",
+  "summary": "Text for SDL3 with any font, also in Arabic and other scripts.",
+  "license": "zlib",
+  "documentation": "https://wiki.libsdl.org/SDL3_ttf/CategoryAPI",
+  "headers": ["SDL3_ttf/SDL_ttf.h", "SDL3_ttf/SDL_textengine.h"],
+  "words": ["font", "text"],
+  "needs": ["sdl3", "harfbuzz"],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "libsdl-org/SDL_ttf",
+    "commit": "a1ce3670aec736ecbf0936c43f2f0cc53aa61e5b",
+    "keep": ["LICENSE.txt", "include/**/*.h", "src/*.c", "src/*.h"],
+    "size": 1574389,
+    "fingerprint": "292b2557b1c7f97205df74efb1ffc893416b5296e12da707540ebe08faad7848"
+  },
+  "build": {
+    "include": ["include"],
+    "inside": ["src"],
+    "sources": ["src/*.c"],
+    "flags": [
+      "-DSDL_BUILD_MAJOR_VERSION=3",
+      "-DSDL_BUILD_MINOR_VERSION=2",
+      "-DSDL_BUILD_MICRO_VERSION=2",
+      "-DTTF_USE_HARFBUZZ=1"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": ["-lm"]
+    },
+    "boxed": {}
+  }
+}

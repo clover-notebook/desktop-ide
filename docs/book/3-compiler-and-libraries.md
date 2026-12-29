@@ -38,7 +38,7 @@ Complete too, for Apple and Intel processors, without Xcode or its Command Line 
 - **Lists of the names in the system's libraries**, which the linker needs. They are made from these headers.
 - **libc++**, which becomes a part of each program. So the newest C++ also works on an older macOS.
 
-raylib, GLFW, Dear ImGui and miniaudio need more of Xcode to be compiled, so they come compiled with the app.
+raylib, SDL3, GLFW, Dear ImGui and miniaudio need more of Xcode to be compiled, so they come compiled with the app.
 
 What stays out: programs that open windows with Apple's own Cocoa or Metal, and Git and Make, which macOS only has with Apple's tools. The Git panel opens their installer with one button. Whoever has Xcode can choose its compiler in the settings.
 
@@ -106,18 +106,19 @@ Build steps such as `./configure` never run. Libraries that need one often work 
 
 **The popular ones, chosen and tried by us.** A test builds each on the three systems and runs its example:
 
-| For                  | Libraries now                                            | Later                    |
-| -------------------- | -------------------------------------------------------- | ------------------------ |
-| Games and graphics   | raylib, GLFW, Box2D, EnTT                                | SDL3, SFML, Jolt Physics |
-| Windows with buttons | Dear ImGui, ImPlot, microui                              |                          |
-| Math and science     | Eigen, GLM, KISS FFT                                     | OpenBLAS                 |
-| Data and files       | SQLite, nlohmann/json, cJSON, zlib, libpng, stb, pugixml |                          |
-| Internet             | cpp-httplib, Asio                                        | curl, OpenSSL            |
-| Every day            | fmt, spdlog, CLI11                                       | Boost                    |
-| Neural networks      | KANN                                                     | ONNX Runtime             |
-| Sound                | miniaudio                                                | TinySoundFont            |
-| Tests                | GoogleTest, Catch2, doctest, Unity                       |                          |
-| Ours                 | plot, picture, sound, stats                              | soundfont                |
+| For                  | Libraries now                                                                   | Later         |
+| -------------------- | ------------------------------------------------------------------------------- | ------------- |
+| Games and graphics   | raylib, SDL3 with its pictures, text and sound, GLFW, Box2D, Jolt Physics, EnTT | SFML          |
+| Windows with buttons | Dear ImGui, ImPlot, microui                                                     |               |
+| Math and science     | Eigen, GLM, KISS FFT                                                            | OpenBLAS      |
+| Data and files       | SQLite, nlohmann/json, cJSON, zlib, libpng, stb, pugixml                        |               |
+| Internet             | cpp-httplib, Asio                                                               | curl, OpenSSL |
+| Every day            | fmt, spdlog, CLI11                                                              | Boost         |
+| Neural networks      | KANN                                                                            | ONNX Runtime  |
+| Text                 | FreeType, HarfBuzz                                                              |               |
+| Sound                | miniaudio                                                                       | TinySoundFont |
+| Tests                | GoogleTest, Catch2, doctest, Unity                                              |               |
+| Ours                 | plot, picture, sound, stats                                                     | soundfont     |
 
 **The rest, through [vcpkg](https://vcpkg.io)**, Microsoft's open source collection of [more than 2,800 libraries](https://devblogs.microsoft.com/cppblog/whats-new-in-vcpkg-oct-2026/). These are compiled on your computer the first time, which can take minutes.
 
