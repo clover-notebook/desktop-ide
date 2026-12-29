@@ -71,6 +71,30 @@ download "https://github.com/llvm/llvm-project/releases/download/llvmorg-$versio
   "$source_checksum" "$work/source.tar.xz"
 tar -xf "$work/source.tar.xz" -C "$work/source" --strip-components 1 \
   "llvm-project-$version.src/"{lldb,cmake,llvm/cmake,llvm/utils,third-party,libunwind/include}
+# Without Apple's tools, `xcrun` only opens a window that offers to install them, and LLDB
+# starts it whenever it reads what a program was made from. It works well without its answer.
+(cd "$work/source" && patch -p1 --fuzz 0) << 'PATCH'
+--- a/lldb/source/Host/macosx/objcxx/HostInfoMacOSX.mm
++++ b/lldb/source/Host/macosx/objcxx/HostInfoMacOSX.mm
+@@ -428,6 +428,17 @@
+ static llvm::Expected<std::string>
+ xcrun(const std::string &sdk, llvm::ArrayRef<llvm::StringRef> arguments,
+       llvm::StringRef developer_dir = "") {
++  static const bool has_tools = [] {
++    int status = -1, signo = -1;
++    std::string output;
++    lldb_private::Status error = Host::RunShellCommand(
++        "/usr/bin/xcode-select --print-path", FileSpec(), &status, &signo,
++        &output, nullptr, std::chrono::seconds(10), false);
++    return error.Success() && status == 0;
++  }();
++  if (!has_tools)
++    return "";
++
+   Args args;
+   if (!developer_dir.empty()) {
+     args.AppendArgument("/usr/bin/env");
+PATCH
 
 system=$(xcrun --sdk macosx --show-sdk-path)
 cmake -S "$work/source/lldb" -B "$work/build" -G Ninja \
