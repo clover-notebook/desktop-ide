@@ -1704,6 +1704,7 @@
   "Select all": "Выделить всё",
   "Select at most 1 MB to copy": "Выделите для копирования не более 1 МБ",
   "Select every such place": "Выделить все такие места",
+  "Select lines without an “#include” between them.": "Выделите строки, между которыми нет «#include».",
   "Select one whole value first, such as “a + b”.": "Сначала выделите одно целое значение, например «a + b».",
   "Select the lines for the new function first.": "Сначала выделите строки для новой функции.",
   "Select the lines or the value that become a function first.": "Сначала выделите строки или значение, которые станут функцией.",

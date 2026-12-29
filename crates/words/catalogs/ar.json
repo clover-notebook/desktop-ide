@@ -1720,6 +1720,7 @@
   "Select all": "تحديد الكل",
   "Select at most 1 MB to copy": "حدّد 1 MB على الأكثر للنسخ",
   "Select every such place": "تحديد كل المواضع المماثلة",
+  "Select lines without an “#include” between them.": "حدد أسطرًا لا يوجد بينها «#include».",
   "Select one whole value first, such as “a + b”.": "حدّد أولًا قيمة واحدة كاملة، مثل «a + b».",
   "Select the lines for the new function first.": "حدّد أولًا أسطر الدالة الجديدة.",
   "Select the lines or the value that become a function first.": "حدّد أولًا الأسطر أو القيمة التي ستصبح دالة.",

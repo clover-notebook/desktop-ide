@@ -1680,6 +1680,7 @@
   "Select all": "全选",
   "Select at most 1 MB to copy": "最多选择 1 MB 进行复制",
   "Select every such place": "选择所有相同之处",
+  "Select lines without an “#include” between them.": "请选择中间没有“#include”的行。",
   "Select one whole value first, such as “a + b”.": "请先选择一个完整的值，例如“a + b”。",
   "Select the lines for the new function first.": "请先选择要放入新函数的行。",
   "Select the lines or the value that become a function first.": "请先选择要变成函数的行或值。",

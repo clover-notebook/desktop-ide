@@ -313,7 +313,7 @@ The program is built with optimization, because the slow places of a slow build 
 
 **Edit > Refactor > Extract a function…** turns the selected lines into a function. The app finds out what they need as parameters and what they give back, and puts the call in their place. Where several variables change, the function gets their addresses in C and references in C++. In a class, it becomes a part of the class. **Extract a variable…** gives the selected value a name, and **Inline the variable** does the opposite. **Create the missing function** writes the start of a function that is called but doesn't exist, with the right types.
 
-The program does the same afterwards. Where that isn't certain, nothing changes and a message says why, such as a `break` for a loop that isn't selected. **Ctrl+.** offers these changes too, and more that fit the place, such as the missing cases of a `switch` or a constructor for a class. They work in source files and headers. In notebooks, only some of those behind **Ctrl+.** do.
+The program does the same afterwards. Where that isn't certain, nothing changes and a message says why, such as a `break` for a loop that isn't selected. **Ctrl+.** offers these changes too, and more that fit the place, such as the missing cases of a `switch` or a constructor for a class. They work in source files, headers and notebooks, where a new function gets a cell of its own above the one you are in.
 
 ![Selected lines, about to become a function](../pictures/refactor.webp)
 

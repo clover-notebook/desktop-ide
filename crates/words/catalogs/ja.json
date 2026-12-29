@@ -1680,6 +1680,7 @@
   "Select all": "すべて選択",
   "Select at most 1 MB to copy": "コピーできるのは 1 MB までです",
   "Select every such place": "同じ箇所をすべて選択",
+  "Select lines without an “#include” between them.": "間に “#include” がない行を選択してください。",
   "Select one whole value first, such as “a + b”.": "先に「a + b」のような値を丸ごと 1 つ選択してください。",
   "Select the lines for the new function first.": "先に新しい関数にする行を選択してください。",
   "Select the lines or the value that become a function first.": "先に、関数にする行か値を選択してください。",

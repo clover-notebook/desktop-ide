@@ -50,7 +50,7 @@ impl Sheet {
         })
     }
 
-    fn path(&self, cell: usize) -> PathBuf {
+    pub fn path(&self, cell: usize) -> PathBuf {
         self.notebook.join(cell_name(cell, self.is_cpp))
     }
 
@@ -215,7 +215,21 @@ fn sheet_edit(
         edit.range = Range::default();
         return Some((asked, edit));
     }
-    let (cell, range) = sheet.range(edit.range)?;
+    let (cell, range) = match sheet.range(edit.range) {
+        Some(found) => found,
+        None => {
+            // A new line below the last one of a cell would be in the frame.
+            let start = edit.range.start;
+            let is_line = start == edit.range.end && start.character == 0;
+            let line = edit.new_text.strip_suffix('\n').filter(|_| is_line)?;
+            let above = start.line.checked_sub(1)?;
+            let (cell, row) = sheet.reading.cell(above)?;
+            let text = sheet.reading.text.lines().nth(above as usize)?;
+            let end = Position::new(row, text.encode_utf16().count() as u32);
+            edit.new_text = format!("\n{line}");
+            (cell, Range::new(end, end))
+        }
+    };
     edit.range = range;
     Some((cell, edit))
 }
@@ -304,6 +318,13 @@ mod tests {
         // Nobody could see a change of the frame.
         let frame = WorkspaceEdit::new(HashMap::from([(uri.clone(), vec![new(range(0, 0, 1))])]));
         assert!(sheets.edit(frame, None).is_none());
+        // A brace below the last line of a cell stays in it.
+        let below = line(1, 0) + 1;
+        let brace = TextEdit::new(range(below, 0, 0), "}\n".into());
+        let brace = WorkspaceEdit::new(HashMap::from([(uri.clone(), vec![brace])]));
+        let changes = convert::changes(sheets.edit(brace, None).unwrap()).unwrap();
+        assert_eq!(changes[0].0, folder().join("a.ccnb/cell-2.c"));
+        assert_eq!(changes[0].1, [TextEdit::new(range(0, 6, 6), "\n}".into())]);
         let include = TextEdit::new(range(1, 0, 0), "#include <math.h>\n".into());
         let include = WorkspaceEdit::new(HashMap::from([(uri, vec![include])]));
         let changes = convert::changes(sheets.edit(include, Some(1)).unwrap()).unwrap();

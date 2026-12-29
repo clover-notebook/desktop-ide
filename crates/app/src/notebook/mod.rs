@@ -873,6 +873,15 @@ impl NotebookView {
         self.insert(self.at() + 1, kind, String::new(), cx);
     }
 
+    /// Puts declarations in a cell of their own above another one, which stays chosen.
+    pub fn declare(&mut self, above: usize, source: String, cx: &mut Context<Self>) {
+        let count = self.cells.len();
+        self.insert(above, Kind::Declarations, source, cx);
+        if self.cells.len() > count {
+            self.go_to(above + 1, cx);
+        }
+    }
+
     pub fn duplicate(&mut self, cx: &mut Context<Self>) {
         let at = self.at();
         if let Some(cell) = self.cells.get(at) {

@@ -157,11 +157,16 @@ impl Asked {
     }
 
     /// Another place in the same editor, as clangd knows it.
-    fn elsewhere(&self, mut position: lsp_types::Position) -> Option<lsp_types::Position> {
+    pub fn elsewhere(&self, mut position: lsp_types::Position) -> Option<lsp_types::Position> {
         if let Some((sheet, cell)) = &self.cell {
             position.line = sheet.reading.line(*cell, position.line)?;
         }
         Some(position)
+    }
+
+    /// The notebook and the cell that it is about.
+    pub fn sheet(&self) -> Option<(&Sheet, usize)> {
+        self.cell.as_ref().map(|(sheet, cell)| (sheet, *cell))
     }
 
     fn cell(&self) -> Option<usize> {
@@ -1775,15 +1780,8 @@ pub fn ask_changes(
 
 /// Our own changes that make sense here. Whether they are possible takes longer to
 /// find out, so that comes when someone chooses one.
-fn own_changes(
-    asked: &Asked,
-    range: lsp_types::Range,
-    problems: &[lsp_types::Diagnostic],
-) -> Vec<CodeAction> {
+fn own_changes(range: lsp_types::Range, problems: &[lsp_types::Diagnostic]) -> Vec<CodeAction> {
     let mut found = Vec::new();
-    if asked.cell.is_some() {
-        return found;
-    }
     let mut offer = |command: Command, title: String| {
         found.push(CodeAction {
             title,
@@ -1883,7 +1881,7 @@ impl CodeActionProvider for Helper {
             })
             .unwrap_or_default();
         let more = self.about_advice(&asked, &diagnostics, cx);
-        let own = own_changes(&asked, range, &diagnostics);
+        let own = own_changes(range, &diagnostics);
         let whole = diagnostics.iter().fold(range, |range, problem| {
             lsp_types::Range::new(
                 range.start.min(problem.range.start),

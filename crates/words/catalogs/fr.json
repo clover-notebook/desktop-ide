@@ -1688,6 +1688,7 @@
   "Select all": "Tout sélectionner",
   "Select at most 1 MB to copy": "Sélectionnez au plus 1 Mo à copier",
   "Select every such place": "Sélectionner tous ces endroits",
+  "Select lines without an “#include” between them.": "Sélectionnez des lignes sans « #include » entre elles.",
   "Select one whole value first, such as “a + b”.": "Sélectionnez d’abord une valeur entière, comme « a + b ».",
   "Select the lines for the new function first.": "Sélectionnez d’abord les lignes pour la nouvelle fonction.",
   "Select the lines or the value that become a function first.": "Sélectionnez d’abord les lignes ou la valeur qui deviendront une fonction.",
