@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use clover_build::places;
 use clover_build::system::System;
 use clover_cmake::model::{Configuration, Kind};
+use clover_ides::Ide;
 use clover_project::Project;
 use clover_toolchain::{language, outline};
 use clover_words::t;
@@ -102,7 +103,8 @@ fn project_around(folder: &Path) -> Option<PathBuf> {
         }
         let is_project = clover_cmake::is_project(folder)
             || clover_meson::is_project(folder)
-            || clover_make::is_project(folder);
+            || clover_make::is_project(folder)
+            || Ide::of(folder).is_some();
         if is_project {
             found = Some(folder.to_owned());
         } else if found.is_some() {
@@ -204,7 +206,7 @@ pub fn own_names(place: &Place, project: &Project, files: &[PathBuf]) -> Vec<Str
     }
 }
 
-/// The same for a project of CMake, Meson or Make. Nothing if the file belongs to none of
+/// The same for a project of CMake, Meson, Make or another IDE. Nothing if the file belongs to none of
 /// its programs, so that the app builds it by itself.
 pub fn of_tool(
     place: &Place,

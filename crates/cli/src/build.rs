@@ -13,7 +13,7 @@ use clover_build::libraries::{
 };
 use clover_build::system::{self, ALL, Extra, KINDS, Setup, System, Wanted};
 use clover_build::{chosen, compilers, output_folder, places, turns};
-use clover_cmake::model::{Configuration, Model};
+use clover_cmake::model::{Configuration, Kind, Model, Target};
 use clover_cmake::project::{Choice, Outcome as Made};
 use clover_libraries::own::OwnShelf;
 use clover_libraries::{Shelf, Watch};
@@ -84,7 +84,7 @@ impl Job {
         }
         let files = find::files_of(&self.place.folder);
         let own = find::own(&self.place, &self.project, &files)?;
-        self.build_own(compiler, &own)
+        self.build_own(compiler, &own, None)
     }
 
     pub fn names_of_tool(&self, system: System) -> Result<Vec<String>, String> {
@@ -104,12 +104,21 @@ impl Job {
         compiler.cloned().ok_or_else(missing)
     }
 
-    pub fn build_own(&self, compiler: Compiler, own: &Own) -> Result<Option<Built>, String> {
+    /// `known` is what a project of another IDE says about this program.
+    pub fn build_own(
+        &self,
+        compiler: Compiler,
+        own: &Own,
+        known: Option<(&Model, &Target)>,
+    ) -> Result<Option<Built>, String> {
         let folder = &self.place.folder;
         self.run_tasks(When::BeforeBuild, &own.main, None)?;
         // One of them may have made a source file.
         let files = find::files_of(folder);
         let mut options = self.options();
+        if let Some((model, target)) = known {
+            clover_make::add_options(model, target, &mut options);
+        }
         let text = fs::read_to_string(&own.main).unwrap_or_default();
         let listed = Arc::new(files.clone());
         if let Err(outcome) = self.add_libraries(&mut options, text, listed, &compiler)? {
@@ -285,7 +294,42 @@ impl Job {
         }
     }
 
+    /// Builds what a project of another IDE describes. It says nothing about how to start
+    /// that IDE, and nobody needs it for this.
+    fn build_described(&self, wanted: &Wanted, name: &str) -> Result<Option<Built>, String> {
+        let model = self.read(wanted)?;
+        let configuration = configuration(&model, wanted)?;
+        let targets: Vec<&Target> = match name {
+            ALL => configuration.programs().collect(),
+            name => configuration.target(name).into_iter().collect(),
+        };
+        let mut last = Err(t("This project has no program to run.").to_owned());
+        for target in targets {
+            if target.kind != Kind::Program {
+                return Err(t!(
+                    "{name} is a library. It is built as a part of each program that uses it, so build or run one of these.",
+                    name = target.name
+                ));
+            }
+            let mut described = self.project.programs.iter().flatten();
+            let described = described.find(|program| program.target == target.name);
+            let own = Own {
+                main: system::main_of(target)
+                    .ok_or_else(|| t("This project has no program to run.").to_owned())?,
+                program: described.map(|program| program.name.clone()),
+            };
+            last = self.build_own(wanted.compiler.clone(), &own, Some((&model, target)));
+            if !matches!(last, Ok(Some(_))) {
+                break;
+            }
+        }
+        last
+    }
+
     pub fn build_with_tool(&self, wanted: &Wanted, name: &str) -> Result<Option<Built>, String> {
+        if wanted.system.is_only_read() {
+            return self.build_described(wanted, name);
+        }
         let extra = match self.choices.checks {
             true => Extra::Checks,
             false => Extra::Nothing,

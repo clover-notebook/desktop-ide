@@ -6,7 +6,7 @@ mod goals;
 pub mod list;
 mod options;
 mod project;
-mod shell;
+pub mod shell;
 pub mod sources;
 mod steps;
 

@@ -157,6 +157,37 @@ fn builds_projects_of_cmake() {
     assert_eq!(left.count(), 3);
 }
 
+#[test]
+fn builds_projects_of_codeblocks() {
+    let target = |title: &str, level: u8| {
+        format!(
+            r#"<Target title="{title}"><Option output="bin/{title}/shapes" /><Option type="1" />
+            <Compiler><Add option="-DLEVEL={level}" /></Compiler></Target>"#
+        )
+    };
+    let file = format!(
+        r#"<CodeBlocks_project_file><Project><Option title="shapes" /><Build>{}{}</Build>
+        <Compiler><Add directory="inner folder" /></Compiler>
+        <Unit filename="main.c" /><Unit filename="inner folder\level.h" />
+        </Project></CodeBlocks_project_file>"#,
+        target("Debug", 2),
+        target("Release", 7)
+    );
+    let project = Try::new(&[
+        ("shapes.cbp", &file),
+        (
+            "main.c",
+            "#include \"level.h\"\nint main(void) { return level; }\n",
+        ),
+        ("inner folder/level.h", "enum { level = LEVEL };\n"),
+    ]);
+    let (code, _, errors) = project.run("inner folder", &["run"]);
+    assert_eq!(code, Some(2), "{errors}");
+    assert_eq!(project.run("", &["run", "--fast", "shapes"]).0, Some(7));
+    assert_eq!(project.run("", &["list"]).1, "shapes\n");
+    assert_eq!(project.run("", &["build"]).0, Some(0));
+}
+
 const UNITY: &str = r#"#define TEST_ASSERT_EQUAL_INT(a, b) check(a, b, __LINE__)
 #include <stdio.h>
 int square(int side);

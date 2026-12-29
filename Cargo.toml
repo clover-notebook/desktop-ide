@@ -20,6 +20,7 @@ clover-debug = { path = "crates/debug" }
 clover-formats = { path = "crates/formats" }
 clover-git = { path = "crates/git" }
 clover-github = { path = "crates/github" }
+clover-ides = { path = "crates/ides" }
 clover-language = { path = "crates/language" }
 clover-libraries = { path = "crates/libraries" }
 clover-make = { path = "crates/make" }
@@ -79,6 +80,7 @@ rustix = { version = "1", features = ["process"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 sys-locale = "0.3.2"
+roxmltree = "0.21.3"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1_smol = "1"
 sha2 = "0.11"

@@ -17,7 +17,7 @@ use clover_settings::commands::Command;
 use clover_toolchain::build::Outcome as Built;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::language::{self, Language};
-use clover_toolchain::options::{CStandard, CppStandard, Options};
+use clover_toolchain::options::{CStandard, CppStandard, Optimization, Options};
 use clover_toolchain::reports::{Reporter, gather_lines};
 use clover_words::t;
 use gpui_kit::component::menu::PopupMenu;
@@ -28,7 +28,7 @@ use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::builder::{
     ALL, Builder, BuilderEvent, Chosen, Extra, KINDS, Made, Setup, State as Reading, System,
-    Wanted, shelf,
+    Wanted, kind_of, main_of, shelf,
 };
 use crate::preferences::Do;
 use crate::widgets::menu_item;
@@ -279,6 +279,32 @@ impl Workbench {
             program: target.program.clone(),
             ..Target::of_tool(&folder, &name)
         };
+        if system.is_only_read() {
+            // One after the other would hide the mistakes of all but the last.
+            let chosen = match name == ALL {
+                true => self.likely_program(&configuration),
+                false => Some(name.clone()),
+            };
+            let known = chosen.and_then(|name| configuration.target(&name));
+            let Some(known) = known else {
+                let title = t("Which program do you want to build?").to_owned();
+                self.ask_target(title, &folder, &configuration, goal, window, cx);
+                return None;
+            };
+            if known.kind != Kind::Program {
+                let words = t!(
+                    "{name} is a library. It is built as a part of each program that uses it, so build or run one of these.",
+                    name = known.name
+                );
+                tell(words, window, cx);
+                return None;
+            }
+            return Some(Target {
+                main: main_of(known).unwrap_or(target.main.clone()),
+                program: target.program.clone(),
+                built_as: None,
+            });
+        }
         if system == System::Make && self.is_only_ours(&name, goal, cx) {
             let main = self.main_of(&name, cx).unwrap_or(target.main.clone());
             return Some(Target {
@@ -318,11 +344,11 @@ impl Workbench {
         }
     }
 
-    /// What a Makefile or a list of commands says about the code of a program that the app builds itself.
+    /// What a Makefile, a project of another IDE or a list of commands says about the code of a program that the app builds itself.
     pub(super) fn add_known_options(&self, main: &Path, options: &mut Options, cx: &App) {
         let builder = self.builder.read(cx);
         match (builder.system(), builder.model()) {
-            (Some(System::Make), _) => {}
+            (Some(System::Make | System::Other(_)), _) => {}
             (Some(System::List), Some(model)) => {
                 return clover_make::list::add_listed_options(model, main, options);
             }
@@ -331,6 +357,13 @@ impl Workbench {
         let known = builder.configuration().and_then(|it| it.target_of(main));
         if let Some((target, model)) = known.zip(builder.model()) {
             clover_make::add_options(model, target, options);
+            let is_release = kind_of(&self.chosen_build().choice()) == KINDS[1].0;
+            if matches!(builder.system(), Some(System::Other(_)))
+                && is_release
+                && options.optimization == Optimization::None
+            {
+                options.optimization = Optimization::Fast;
+            }
         }
     }
 
@@ -551,7 +584,11 @@ impl Workbench {
         for program in configuration.programs().take(MOST_ANSWERS) {
             let name = &program.name;
             let (this, target) = (this.clone(), Target::of_tool(folder, name));
-            answers.push(Answer::new(t!("Run {name}", name), move |window, cx| {
+            let act = match goal {
+                Goal::Build => t!("Build {name}", name),
+                _ => t!("Run {name}", name),
+            };
+            answers.push(Answer::new(act, move |window, cx| {
                 this.update(cx, |this, cx| {
                     this.run_target(target.clone(), goal, window, cx)
                 });
@@ -736,7 +773,7 @@ impl Workbench {
         }
     }
 
-    /// What the menu beside Run has for a project of CMake or Make.
+    /// What the menu beside Run has for a project that says itself which programs it has.
     pub(super) fn builder_menu(
         &self,
         mut menu: PopupMenu,
@@ -779,6 +816,7 @@ impl Workbench {
             System::CMake => t("CMake programs"),
             System::Meson => t("Meson programs"),
             System::Make | System::List => t("Programs of the Makefile"),
+            System::Other(ide) => ide.name(),
         });
         let has_own = |name: &str| {
             let mut all = project.programs.iter().flatten();
@@ -813,13 +851,19 @@ impl Workbench {
             };
             menu = menu.item(menu_item(words).disabled(true));
         }
-        if system == System::Make {
+        if matches!(system, System::Make | System::List) {
             return menu.separator().item(read(t("Read the project again")));
         }
-        menu = menu
-            .separator()
-            .label(t!("How {name} builds", name = system.name()));
-        for (kind, label) in KINDS {
+        menu = menu.separator().label(match system {
+            System::Other(_) => t("How it is built").to_owned(),
+            _ => t!("How {name} builds", name = system.name()),
+        });
+        // The two that other IDEs give every new project.
+        let kinds = match system {
+            System::Other(_) => &KINDS[..2],
+            _ => &KINDS[..],
+        };
+        for &(kind, label) in kinds {
             let is_chosen = chosen.preset.is_none() && chosen.kind() == kind;
             let change = move |chosen: &mut Chosen| {
                 (chosen.kind, chosen.preset) = (Some(kind.to_owned()), None);
@@ -877,13 +921,7 @@ impl Workbench {
     /// The file of a program with `main`, for the web IDE and for people who look.
     pub(super) fn main_of(&self, target: &str, cx: &App) -> Option<PathBuf> {
         let builder = self.builder.read(cx);
-        let target = builder.configuration()?.target(target)?;
-        let has_main = |file: &&PathBuf| {
-            let text = std::fs::read_to_string(file).unwrap_or_default();
-            text.contains("main(") || text.contains("main (")
-        };
-        let found = target.sources.iter().find(has_main);
-        found.or(target.sources.first()).cloned()
+        main_of(builder.configuration()?.target(target)?)
     }
 }
 

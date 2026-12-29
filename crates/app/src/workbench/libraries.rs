@@ -325,7 +325,7 @@ impl Workbench {
         }
         let tool = self.builder.read(cx).system().filter(|system| {
             // The app builds everything else itself.
-            target.built_as.is_some() && *system != System::List
+            target.built_as.is_some() && !system.is_only_read()
         });
         if tool == Some(System::CMake)
             && self.offer_own_library(&missing, &target, goal, window, cx)
