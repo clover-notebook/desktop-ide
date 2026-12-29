@@ -25,10 +25,11 @@ use gpui_kit::{prelude::*, *};
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, ask_words, failed, tell};
 use crate::code::build_files::Question;
-use crate::code::{Asked, Code, CodeEvent, Setup, Status, ask_definition, definitions};
+use crate::code::{Asked, Code, CodeEvent, Origin, Setup, Status, ask_origin, definitions};
 use crate::document::{Document, language_name, replace_text, tabs};
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, file_of};
+use crate::peek_form;
 use crate::preferences::settings;
 use crate::sides::Sides;
 use crate::widgets::{column, icon, row, text as words};
@@ -41,6 +42,8 @@ pub struct Uses {
     pub name: String,
     /// clangd only looks for namespaces in the file where it was asked.
     pub only_open: bool,
+    /// These are places that take over from the name, not uses of it.
+    pub are_implementations: bool,
     pub places: Vec<Use>,
 }
 
@@ -330,7 +333,12 @@ impl Workbench {
         .detach();
     }
 
-    pub(super) fn go_to_definition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn go_to_definition(
+        &mut self,
+        origin: Origin,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(question) = self.about_build(cx) {
             let answer = cx
                 .background_executor()
@@ -342,6 +350,9 @@ impl Workbench {
                         Some((clangd::path(&place.target_uri)?, place.target_range.start))
                     });
                     match place {
+                        Some((path, start)) if origin == Origin::Here => {
+                            this.peek(&path, start, window, cx);
+                        }
                         Some((path, start)) => this.show_place(&path, start, window, cx),
                         None => tell(t("This comes from nowhere in this project."), window, cx),
                     }
@@ -353,18 +364,37 @@ impl Workbench {
         let Some((asked, name)) = self.at_cursor(window, cx) else {
             return;
         };
-        let answer = ask_definition(&asked);
+        let answer = ask_origin(&asked, origin);
         cx.spawn_in(window, async move |this, cx| {
             let answer = answer.get().await;
             let answer = answer.map(|answer| definitions(answer, &asked.sheets));
             let _ = this.update_in(cx, |this, window, cx| match answer {
+                Ok(places) if origin == Origin::Implementations && places.len() > 1 => {
+                    let places = places.into_iter().map(|place| Location {
+                        uri: place.target_uri,
+                        range: place.target_selection_range,
+                    });
+                    this.uses = Some(Uses {
+                        name,
+                        only_open: false,
+                        are_implementations: true,
+                        places: read_uses(places.collect(), this.open_texts(cx)),
+                    });
+                    this.show_panel(Panel::Uses, cx);
+                }
                 Ok(places) => match places.first().and_then(|place| {
                     Some((
                         clangd::path(&place.target_uri)?,
                         place.target_selection_range,
                     ))
                 }) {
+                    Some((path, range)) if origin == Origin::Here => {
+                        this.peek(&path, range.start, window, cx);
+                    }
                     Some((path, range)) => this.show_place(&path, range.start, window, cx),
+                    None if origin == Origin::Type => {
+                        tell(t!("“{name}” has no type of its own.", name), window, cx);
+                    }
                     None => tell(
                         t!("“{name}” is defined nowhere in this project.", name),
                         window,
@@ -379,6 +409,41 @@ impl Workbench {
             });
         })
         .detach();
+    }
+
+    /// Shows what is at a place in a small window, so that nobody has to leave.
+    fn peek(
+        &self,
+        path: &Path,
+        place: lsp_types::Position,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.open_texts(cx).remove(path);
+        let read = || std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into());
+        let source: String = match open.map_or_else(read, Ok) {
+            Ok(source) => source,
+            Err(error) => {
+                let name = self.short_path(path);
+                return failed(
+                    t!("{name} can't be opened: {error}", name, error),
+                    window,
+                    cx,
+                );
+            }
+        };
+        let (this, file) = (cx.entity(), path.to_owned());
+        peek_form::open(
+            &source,
+            path,
+            &self.short_path(path),
+            place.line as usize,
+            move |window, cx| {
+                this.update(cx, |this, cx| this.show_place(&file, place, window, cx));
+            },
+            window,
+            cx,
+        );
     }
 
     /// The cursor in a CMake file, which clangd doesn't know.
@@ -419,6 +484,7 @@ impl Workbench {
                     this.uses = Some(Uses {
                         name,
                         only_open: explained.is_some_and(is_namespace),
+                        are_implementations: false,
                         places: read_uses(places.collect(), this.open_texts(cx)),
                     });
                     this.show_panel(Panel::Uses, cx);
@@ -820,6 +886,9 @@ impl Workbench {
         let hover = c(look.hover);
         let count = uses.places.len();
         let title = match count {
+            _ if uses.are_implementations => {
+                t!("What takes the place of “{name}”", name = uses.name)
+            }
             0 => t!("“{name}” is used nowhere", name = uses.name),
             1 => t!("“{name}” is used once", name = uses.name),
             _ => plural(

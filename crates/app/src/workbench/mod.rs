@@ -17,6 +17,7 @@ mod comments;
 mod commits;
 mod compare;
 mod conflicts;
+mod copies;
 mod coverage;
 mod debug;
 mod deeper;
@@ -73,6 +74,7 @@ use clover_github::links::is_for_app;
 use clover_settings::commands::Command;
 use clover_words::t;
 use clover_workspace::watch::Watch;
+use gpui_kit::component::input;
 use gpui_kit::{prelude::*, *};
 
 use crate::blocks::BlocksPage;
@@ -160,6 +162,22 @@ pub enum Tab {
 }
 
 impl Tab {
+    fn id(&self) -> EntityId {
+        match self {
+            Self::Document(it) => it.entity_id(),
+            Self::Comparison(it) => it.entity_id(),
+            Self::Commits(it) => it.entity_id(),
+            Self::Settings(it) => it.entity_id(),
+            Self::Libraries(it) => it.entity_id(),
+            Self::Topics(it) => it.entity_id(),
+            Self::Topic(it) => it.entity_id(),
+            Self::CodeMap(it) => it.entity_id(),
+            Self::Blocks(it) => it.entity_id(),
+            Self::Drawing(it) => it.entity_id(),
+            Self::Merge(it) => it.entity_id(),
+        }
+    }
+
     fn document(&self) -> Option<&Entity<Document>> {
         match self {
             Self::Document(document) => Some(document),
@@ -295,6 +313,10 @@ pub struct Workbench {
     changes: HashMap<EntityId, Entity<ChangeMarks>>,
     /// The documents that only show a file a second time.
     second_views: HashSet<EntityId>,
+    /// What was copied in an editor, the last first.
+    copies: Vec<String>,
+    /// The files whose tabs stay when others are closed.
+    pinned: BTreeSet<PathBuf>,
     test_signs: HashMap<EntityId, Entity<TestSigns>>,
     sticky: HashMap<EntityId, Entity<Sticky>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
@@ -531,6 +553,8 @@ impl Workbench {
             marked: HashSet::new(),
             changes: HashMap::new(),
             second_views: HashSet::new(),
+            copies: Vec::new(),
+            pinned: BTreeSet::new(),
             test_signs: HashMap::new(),
             sticky: HashMap::new(),
             authors: HashMap::new(),
@@ -584,6 +608,7 @@ impl Workbench {
                 .collect(),
             beside,
             other: other.and_then(named),
+            pinned: self.pinned.iter().cloned().collect(),
         };
         self.session.tabs.insert(key, open);
         // The tour opens and closes it by itself.
@@ -752,6 +777,7 @@ impl Workbench {
                     this.use_task(which, *is_change, window, cx);
                 }
                 PaletteEvent::Join(program) => this.join_program(program, window, cx),
+                PaletteEvent::Paste(words) => this.paste(words.clone(), window, cx),
                 PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {
                     if let Some(document) = this.active_document() {
@@ -1049,6 +1075,12 @@ impl Render for Workbench {
             .id("workbench")
             .key_context("Workbench")
             .track_focus(&self.focus)
+            .capture_action(cx.listener(|this, _: &input::Copy, window, cx| {
+                this.remember_copy(window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &input::Cut, window, cx| {
+                this.remember_copy(window, cx);
+            }))
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {
                     this.hints.update(cx, |hints, cx| hints.hide(cx));

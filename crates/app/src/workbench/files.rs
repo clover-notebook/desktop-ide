@@ -122,6 +122,7 @@ impl Workbench {
         // New files come back from the recovery folder, not from what was
         // written there to build them.
         let is_here = |path: &PathBuf| !path.starts_with(Self::untitled_folder()) && path.is_file();
+        self.pinned = open.pinned.iter().cloned().collect();
         let is_first = |path: &&PathBuf| !open.beside.contains(path) || open.twice.contains(path);
         let first = open.files.iter().filter(|path| is_here(path));
         for path in first.filter(is_first) {
@@ -446,13 +447,20 @@ impl Workbench {
     }
 
     pub(super) fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
+        let pane = &self.panes[self.pane];
+        let pinned = pane.tabs.iter().filter(|tab| self.is_pinned(tab, cx));
+        let pinned = if self.is_pinned(&tab, cx) {
+            0
+        } else {
+            pinned.count()
+        };
         let pane = &mut self.panes[self.pane];
         let at = if pane.tabs.is_empty() {
             0
         } else {
             pane.active + 1
         };
-        let at = at.min(pane.tabs.len());
+        let at = at.max(pinned).min(pane.tabs.len());
         pane.tabs.insert(at, tab);
         self.activate(self.pane, at, window, cx);
     }
@@ -903,6 +911,9 @@ impl Workbench {
         self.measured
             .update(cx, |measured, cx| measured.renamed(from, to, cx));
         self.deeper.renamed(from, to);
+        let pinned = std::mem::take(&mut self.pinned).into_iter();
+        let renamed = pinned.map(|path| new_path(&path, from, to).unwrap_or(path));
+        self.pinned = renamed.collect();
         let stores = cx.global::<Stores>().clone();
         for document in self.documents() {
             document.update(cx, |document, cx| {

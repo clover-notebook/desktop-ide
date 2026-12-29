@@ -10,7 +10,7 @@ use clover_language::lsp_types::Position;
 use clover_settings::commands::Command;
 use clover_settings::themes;
 use clover_snippets::Snippet;
-use clover_words::t;
+use clover_words::{plural, t};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
@@ -41,6 +41,8 @@ pub enum Mode {
     Tasks(Vec<Entry>, bool),
     /// Those that run on this computer.
     Programs(Vec<Running>),
+    /// What was copied, the last first.
+    Copies(Vec<String>),
 }
 
 /// Where to look for names.
@@ -63,6 +65,7 @@ enum Item {
     Snippet(Snippet),
     Task(Entry),
     Program(Running),
+    Copy(String),
     /// A file that isn't in the list.
     Elsewhere,
 }
@@ -83,6 +86,7 @@ pub enum PaletteEvent {
     Task(Which, bool),
     /// The debugger should look into it.
     Join(Running),
+    Paste(String),
 }
 
 pub struct Palette {
@@ -172,6 +176,7 @@ impl Palette {
             Mode::Tasks(_, false) => t("Run a task"),
             Mode::Tasks(_, true) => t("Change a task"),
             Mode::Programs(_) => t("Debug a program that already runs"),
+            Mode::Copies(_) => t("Paste something that you copied earlier"),
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let events = cx.subscribe_in(&input, window, |this, _, event, _, cx| match event {
@@ -329,6 +334,10 @@ impl Palette {
                 let all = number.chain(named).cloned();
                 all.map(Item::Program).collect()
             }
+            Mode::Copies(all) => {
+                let found = fuzzy::sort(query.trim(), all.iter(), |words| words.as_str());
+                found.into_iter().cloned().map(Item::Copy).collect()
+            }
             Mode::Themes => fuzzy::sort(&query, themes::all().iter(), |theme| &theme.name)
                 .into_iter()
                 .map(Item::Theme)
@@ -379,6 +388,7 @@ impl Palette {
                 cx.emit(PaletteEvent::Task(entry.which, is_change));
             }
             Item::Program(program) => cx.emit(PaletteEvent::Join(program)),
+            Item::Copy(words) => cx.emit(PaletteEvent::Paste(words)),
             Item::Theme(theme) => {
                 preferences::choose_theme(theme, cx);
                 cx.emit(PaletteEvent::Close);
@@ -474,6 +484,16 @@ impl Palette {
                 program.name.clone(),
                 Some(program.detail()),
             ),
+            Item::Copy(words) => {
+                let lines = words.lines().filter(|line| !line.trim().is_empty());
+                let first = lines.clone().next().unwrap_or_default().trim();
+                let count = lines.count();
+                (
+                    icon("clipboard", 14., look.muted).into_any_element(),
+                    first.chars().take(120).collect(),
+                    (count > 1).then(|| plural(count, "{count} line", "{count} lines", &[])),
+                )
+            }
             Item::Theme(theme) => {
                 let p = &theme.palette;
                 let colors = [p.bg, p.accent, p.keyword, p.string]

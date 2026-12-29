@@ -1514,6 +1514,32 @@ pub fn definitions(answer: Option<GotoDefinitionResponse>, sheets: &Sheets) -> V
     links.filter_map(|link| sheets.link(link)).collect()
 }
 
+/// What someone wants to know about a name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Definition,
+    /// The definition, without going there.
+    Here,
+    /// The one of its type.
+    Type,
+    /// The functions that take the place of a virtual one, or the classes of a base.
+    Implementations,
+}
+
+pub fn ask_origin(asked: &Asked, origin: Origin) -> Answer<Option<GotoDefinitionResponse>> {
+    let params = GotoDefinitionParams {
+        text_document_position_params: asked.place(),
+        work_done_progress_params: Default::default(),
+        partial_result_params: Default::default(),
+    };
+    let server = &asked.server;
+    match origin {
+        Origin::Definition | Origin::Here => server.request::<request::GotoDefinition>(params),
+        Origin::Type => server.request::<request::GotoTypeDefinition>(params),
+        Origin::Implementations => server.request::<request::GotoImplementation>(params),
+    }
+}
+
 pub fn ask_definition(asked: &Asked) -> Answer<Option<GotoDefinitionResponse>> {
     ask_definition_at(&asked.server, asked.place())
 }

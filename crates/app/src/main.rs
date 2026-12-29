@@ -63,6 +63,7 @@ mod own_library_form;
 mod pages;
 mod palette;
 mod pdf_page;
+mod peek_form;
 mod places;
 mod preferences;
 mod print_form;

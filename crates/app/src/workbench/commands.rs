@@ -13,7 +13,7 @@ use super::refactoring::Change;
 use super::run::Goal;
 use super::{Panel, Side, Tab, Workbench};
 use crate::ask::{self, tell};
-use crate::code::explain_at_cursor;
+use crate::code::{Origin, explain_at_cursor};
 use crate::edits;
 use crate::look::{look, u, zoom};
 use crate::pages::Shown;
@@ -60,6 +60,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(PrintDesign),
                 None,
                 Some(CloseTab),
+                Some(CloseAllTabs),
+                Some(PinTab),
                 Some(ReopenTab),
                 None,
                 Some(Settings),
@@ -90,6 +92,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(CreateFunction),
                 Some(ChangeParameters),
                 Some(MoveCode),
+                None,
+                Some(PasteEarlier),
                 None,
                 Some(InsertSnippet),
                 Some(Surround),
@@ -174,6 +178,9 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(GoToNameInProject),
                 None,
                 Some(GoToDefinition),
+                Some(PeekDefinition),
+                Some(GoToType),
+                Some(GoToImplementations),
                 Some(FindReferences),
                 Some(CallHierarchy),
                 Some(TypeHierarchy),
@@ -184,6 +191,7 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(IncludeHierarchy),
                 Some(SwitchHeader),
                 Some(NextProblem),
+                Some(PreviousProblem),
                 None,
                 Some(ToggleBookmark),
                 Some(NoteBookmark),
@@ -656,6 +664,10 @@ impl Workbench {
             | Command::NextBookmark
             | Command::PreviousBookmark => self.run_bookmark_command(command, window, cx),
             Command::NextProblem => self.next_problem(false, window, cx),
+            Command::PreviousProblem => self.next_problem(true, window, cx),
+            Command::CloseAllTabs => self.close_tabs(window, cx),
+            Command::PinTab => self.pin_tab(self.pane, self.panes[self.pane].active, cx),
+            Command::PasteEarlier => self.paste_earlier(window, cx),
 
             Command::Run => self.run(Goal::Run, window, cx),
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
@@ -771,7 +783,12 @@ impl Workbench {
             Command::ChangeParameters => self.change_parameters(window, cx),
             Command::MoveCode => self.move_code(window, cx),
             Command::CreateFunction => self.refactor(Change::Create, window, cx),
-            Command::GoToDefinition => self.go_to_definition(window, cx),
+            Command::GoToDefinition => self.go_to_definition(Origin::Definition, window, cx),
+            Command::GoToType => self.go_to_definition(Origin::Type, window, cx),
+            Command::GoToImplementations => {
+                self.go_to_definition(Origin::Implementations, window, cx);
+            }
+            Command::PeekDefinition => self.go_to_definition(Origin::Here, window, cx),
             Command::FindReferences => self.find_uses(window, cx),
             Command::CallHierarchy => self.show_calls(window, cx),
             Command::TypeHierarchy => self.show_types(window, cx),
