@@ -12,7 +12,9 @@ workspace = true
 
 [dependencies]
 clover-toolchain.workspace = true
+clover-web.workspace = true
 clover-words.workspace = true
-
-[dev-dependencies]
+flate2.workspace = true
+sha2.workspace = true
+tar.workspace = true
 tempfile.workspace = true

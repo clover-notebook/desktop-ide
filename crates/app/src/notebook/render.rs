@@ -441,7 +441,7 @@ impl NotebookView {
             .rounded(u(8.))
             .border_1()
             .border_color(c(look.line))
-            .bg(c(look.pop))
+            .bg(look.floating())
             // Clicks here must not reach the text below.
             .occlude()
             .when(!is_active, |tools| {
@@ -870,6 +870,9 @@ impl Render for NotebookView {
         if self.asks_in(cx).is_none() && self.input.focus_handle(cx).is_focused(window) {
             // The field is gone, and the keys must go somewhere.
             cx.defer_in(window, |this, window, cx| window.focus(&this.focus, cx));
+        }
+        if self.mistake.is_some() {
+            cx.defer_in(window, |this, window, cx| this.go_to_mistake(window, cx));
         }
         let look: Look = look(cx).clone();
         let rows = list(

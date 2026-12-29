@@ -45,6 +45,7 @@ impl Workbench {
                 Tab::Settings(_)
                 | Tab::Commits(_)
                 | Tab::Libraries(_)
+                | Tab::Library(_)
                 | Tab::Topics(_)
                 | Tab::CodeMap(_)
                 | Tab::Blocks(_)

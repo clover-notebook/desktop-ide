@@ -8,10 +8,11 @@ use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::{Sizable, TitleBar};
 use gpui_kit::{prelude::*, *};
 
-use super::menus::{Entry, filled, menus};
+use super::menus::{Entry, filled, usable_menus};
 use super::run::State;
 use super::{Panel, Side, Workbench};
 use crate::look::{c, look, u, zoom};
+use crate::movement::{fade_in, glide, share};
 use crate::preferences::{Do, settings, shortcut};
 use crate::settings_view::Page;
 use crate::sides::{Sides, is_right_to_left};
@@ -27,7 +28,7 @@ const ROOM_FOR_MENUS: f32 = 980.;
 
 /// As they are when the menu opens.
 fn entries_of(group: Group, workbench: &Entity<Workbench>, cx: &App) -> Vec<Entry> {
-    let menus = menus(workbench.read(cx).facts(cx)).into_iter();
+    let menus = usable_menus(workbench.read(cx).facts(cx)).into_iter();
     let found = menus.filter(|(other, _)| *other == group);
     found.flat_map(|(_, entries)| entries).collect()
 }
@@ -105,7 +106,7 @@ impl Workbench {
             .gap(u(1.))
             .flex_none()
             .children(mark(Spot::Menus, cx))
-            .children(menus(self.facts(cx)).into_iter().map(|(group, _)| {
+            .children(usable_menus(self.facts(cx)).into_iter().map(|(group, _)| {
                 let this = this.clone();
                 Button::new(group.label())
                     .ghost()
@@ -133,7 +134,7 @@ impl Workbench {
             .text_color(c(look(cx).soft))
             .dropdown_menu(move |mut menu, window, cx| {
                 let facts = this.read(cx).facts(cx);
-                for (group, _) in menus(facts) {
+                for (group, _) in usable_menus(facts) {
                     let this = this.clone();
                     menu = menu.submenu(group.label(), window, cx, move |menu, window, cx| {
                         let entries = entries_of(group, &this, cx);
@@ -179,45 +180,43 @@ impl Workbench {
                 .tooltip(hint(t!("Build and run  ({run})", run)))
                 .on_click(send(Command::Run))
         };
-        row()
-            .gap(u(6.))
-            .flex_none()
-            .child(
-                command_button("shield-check", Command::RunChecked, cx)
-                    .children(mark(Spot::Checks, cx)),
-            )
+        let facts = self.facts(cx);
+        let bar = row().gap(u(6.)).flex_none();
+        if !facts.allows(Command::Run) && !facts.allows(Command::Stop) {
+            return bar.into_any_element();
+        }
+        let checks = facts.allows(Command::RunChecked).then(|| {
+            command_button("shield-check", Command::RunChecked, cx).children(mark(Spot::Checks, cx))
+        });
+        let debug = facts
+            .allows(Command::Debug)
+            .then(|| command_button("bug", Command::Debug, cx).children(mark(Spot::Debug, cx)));
+        bar.children(checks)
             .children(self.render_programs(cx))
-            .children(
-                (!self.debugger.read(cx).is_active()).then(|| {
-                    command_button("bug", Command::Debug, cx).children(mark(Spot::Debug, cx))
-                }),
-            )
+            .children(debug)
             .child(button.children(mark(Spot::Run, cx)))
             .into_any_element()
     }
 
-    pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_rail(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
+        let facts = self.facts(cx);
         let side = |sign: &'static str, words: &'static str, side: Side, cx: &mut Context<Self>| {
             let on = self.side == Some(side);
-            rail_button(sign, words, on, cx).on_click(cx.listener(move |this, _, window, cx| {
-                this.side = if this.side == Some(side) {
-                    None
-                } else {
-                    Some(side)
-                };
-                this.focus_mode = false;
-                if this.side == Some(Side::Search) {
-                    this.search
-                        .update(cx, |search, cx| search.focus(None, window, cx))
-                } else {
+            rail_button(sign, words, on, false, cx).on_click(cx.listener(
+                move |this, _, window, cx| {
+                    this.side = if this.side == Some(side) {
+                        None
+                    } else {
+                        Some(side)
+                    };
+                    this.focus_mode = false;
                     this.focus_editor(window, cx);
-                }
-                cx.notify();
-            }))
+                    cx.notify();
+                },
+            ))
         };
         let files = side("files", t("Files"), Side::Files, cx);
-        let search = side("search", t("Search in all files"), Side::Search, cx);
         let git = side("git-commit-horizontal", "Git", Side::Git, cx);
         let github = side("folder-git-2", "GitHub", Side::GitHub, cx);
         let outline = side("list-tree", t("Outline"), Side::Outline, cx);
@@ -226,12 +225,13 @@ impl Workbench {
         let debug = side("bug", t("Debug||menu"), Side::Debug, cx);
         let tests = side("flask-conical", t("Tests"), Side::Tests, cx);
         let in_front = matches!(self.active_tab(), Some(super::Tab::Libraries(_)));
-        let libraries =
-            rail_button("boxes", t("Libraries"), in_front, cx).on_click(send(Command::Libraries));
+        let libraries = rail_button("boxes", t("Libraries"), in_front, true, cx)
+            .on_click(send(Command::Libraries));
         let problems = rail_button(
             "list-checks",
             t("Problems"),
             self.panel == Some(Panel::Problems),
+            true,
             cx,
         )
         .on_click(send(Command::Problems));
@@ -239,14 +239,37 @@ impl Workbench {
             "square-terminal",
             t("Terminal"),
             self.panel == Some(Panel::Terminal),
+            true,
             cx,
         )
         .on_click(send(Command::ToggleTerminal));
-        let themes = rail_button("palette", t("Choose a theme"), false, cx)
+        let themes = rail_button("palette", t("Choose a theme"), false, false, cx)
             .on_click(send(Command::ChooseTheme));
-        let settings =
-            rail_button("settings", t("Settings"), false, cx).on_click(send(Command::Settings));
+        let settings = rail_button("settings", t("Settings"), false, false, cx)
+            .on_click(send(Command::Settings));
+        let sides = [
+            (Side::Files, files.children(mark(Spot::FilesButton, cx))),
+            (Side::Git, git.children(mark(Spot::Git, cx))),
+            (Side::GitHub, github.children(mark(Spot::GitHub, cx))),
+            (Side::Debug, debug),
+            (Side::Tests, tests),
+            (Side::Outline, outline),
+            (Side::Todo, todo),
+            (Side::History, history.children(mark(Spot::History, cx))),
+        ];
+        let mut sides: Vec<_> = sides.into_iter().collect();
+        sides.retain(|(side, _)| facts.allows_side(*side));
+        // One line for all of them, which moves to the one that is open.
+        let at = sides.iter().position(|(side, _)| self.side == Some(*side));
+        let (first, distance) = (17., 42.);
+        let top = at.or(self.last_mark.get()).unwrap_or(0);
+        self.last_mark.set(Some(top));
+        let top = glide("rail-mark", first + distance * top as f32, window, cx);
+        let seen = share("rail-mark-seen", at.is_some(), window, cx);
+        let line = rail_mark(cx).start(px(0.)).top(u(top)).opacity(seen);
+        let buttons = sides.into_iter().map(|(_, button)| button);
         column()
+            .relative()
             .w(u(50.))
             .h_full()
             .flex_none()
@@ -256,15 +279,8 @@ impl Workbench {
             .bg(c(look.rail))
             .border_end()
             .border_color(c(look.edge))
-            .child(files.children(mark(Spot::FilesButton, cx)))
-            .child(search)
-            .child(git.children(mark(Spot::Git, cx)))
-            .child(github.children(mark(Spot::GitHub, cx)))
-            .child(debug)
-            .child(tests)
-            .child(outline)
-            .child(todo)
-            .child(history.children(mark(Spot::History, cx)))
+            .children(buttons)
+            .child(line)
             .child(libraries.children(mark(Spot::Libraries, cx)))
             .child(problems)
             .child(terminal.children(mark(Spot::TerminalButton, cx)))
@@ -307,17 +323,18 @@ impl Workbench {
             (_, None) => t("No compiler").to_owned(),
         };
         let debugging = self.debugger.read(cx).status();
+        let libraries = self.libraries.read(cx).status();
         let (state, color) = match &self.runner.state {
             _ if debugging.is_some() => {
                 let (words, good) = debugging.unwrap_or_default();
                 (Some(words), if good { look.accent } else { look.bad })
             }
+            State::Idle | State::Done(..) if libraries.is_some() => (libraries, look.accent),
             State::Idle | State::Done(..) if self.builder_status(cx).is_some() => {
                 (self.builder_status(cx).map(str::to_owned), look.muted)
             }
             State::Idle => (None, look.muted),
             State::Building => {
-                let libraries = self.libraries.read(cx).status();
                 let words = libraries.or_else(|| self.runner.progress.clone());
                 (
                     Some(words.unwrap_or(t("Building…").to_owned())),
@@ -451,7 +468,24 @@ impl Workbench {
     }
 }
 
-fn rail_button(sign: &'static str, words: &'static str, on: bool, cx: &App) -> Stateful<Div> {
+/// The line beside what is open.
+fn rail_mark(cx: &App) -> Div {
+    div()
+        .absolute()
+        .w(u(3.))
+        .h(u(20.))
+        .rounded(u(2.))
+        .bg(c(look(cx).accent))
+}
+
+/// `marked` is for those that have the line beside them to themselves.
+fn rail_button(
+    sign: &'static str,
+    words: &'static str,
+    on: bool,
+    marked: bool,
+    cx: &App,
+) -> Stateful<Div> {
     let look = look(cx);
     let hover = c(look.hover);
     let accent = c(look.accent);
@@ -466,15 +500,13 @@ fn rail_button(sign: &'static str, words: &'static str, on: bool, cx: &App) -> S
         .flex_none()
         .rounded(u(9.))
         .when(on, |button| {
-            button.bg(accent.opacity(0.13)).child(
-                div()
-                    .absolute()
-                    .start(u(-6.))
-                    .top(u(9.))
-                    .w(u(3.))
-                    .h(u(20.))
-                    .rounded(u(2.))
-                    .bg(accent),
+            let light = div()
+                .absolute()
+                .inset_0()
+                .rounded(u(9.))
+                .bg(accent.opacity(0.13));
+            button.child(fade_in(light, "light", cx)).children(
+                marked.then(|| fade_in(rail_mark(cx).top(u(9.)).start(u(-6.)), "mark", cx)),
             )
         })
         .when(!on, |button| button.hover(move |style| style.bg(hover)))

@@ -5,6 +5,7 @@
   "language": "c",
   "category": "games",
   "summary": "Text for SDL3 with any font, also in Arabic and other scripts.",
+  "about": "SDL3_ttf writes text in an SDL3 window with any font file. Accents, emoji and languages such as Arabic come out right.",
   "license": "zlib",
   "documentation": "https://wiki.libsdl.org/SDL3_ttf/CategoryAPI",
   "headers": ["SDL3_ttf/SDL_ttf.h", "SDL3_ttf/SDL_textengine.h"],

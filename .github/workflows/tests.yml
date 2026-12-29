@@ -60,5 +60,5 @@ jobs:
       - if: runner.os == 'macOS'
         run: cargo clippy --workspace --all-targets --locked
       - run: cargo test --workspace --locked --no-fail-fast
-      # CMake and Ninja from the internet, which the app offers to download.
-      - run: cargo test --locked -p clover-cmake --lib -- --ignored
+      # CMake, Ninja and Git from the internet, which the app offers to download.
+      - run: cargo test --locked -p clover-cmake -p clover-git --lib -- --ignored

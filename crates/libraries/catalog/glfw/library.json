@@ -5,6 +5,7 @@
   "language": "c",
   "category": "games",
   "summary": "Opens a window for OpenGL or Vulkan, and reads keys, mouse and gamepads.",
+  "about": "GLFW opens a window for OpenGL or Vulkan and tells you about keys, the mouse and gamepads. It does only that, so you write or choose everything that draws. Good for learning how graphics cards work, or for an engine of your own.",
   "license": "zlib",
   "documentation": "https://www.glfw.org/docs/latest/",
   "headers": [

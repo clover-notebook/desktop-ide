@@ -20,6 +20,7 @@ use crate::document::{Content, Document};
 use crate::line_authors;
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
+use crate::movement::{fade_in, grow};
 use crate::preferences::{Do, settings};
 use crate::profiler;
 use crate::sides::{Sides, is_right_to_left};
@@ -27,7 +28,7 @@ use crate::sticky;
 use crate::test_signs;
 use crate::topics;
 use crate::vim;
-use crate::widgets::menu_item;
+use crate::widgets::{ProgressLine, menu_item};
 use crate::widgets::{
     carried, column, command_button, file_icon, hint, icon, icon_button, row, text,
 };
@@ -67,6 +68,7 @@ impl Workbench {
             None => return self.start_page.clone().into_any_element(),
             Some(Tab::Settings(view)) => view.clone().into_any_element(),
             Some(Tab::Libraries(view)) => view.clone().into_any_element(),
+            Some(Tab::Library(view)) => view.clone().into_any_element(),
             Some(Tab::Comparison(view)) => view.clone().into_any_element(),
             Some(Tab::CodeMap(view)) => view.clone().into_any_element(),
             Some(Tab::Blocks(view)) => view.clone().into_any_element(),
@@ -110,6 +112,7 @@ impl Workbench {
                 Tab::Merge(page) => (page.read(cx).name(), false),
                 Tab::Blocks(page) => (page.read(cx).title(), false),
                 Tab::Libraries(_) => (t("Libraries").to_owned(), false),
+                Tab::Library(about) => (about.read(cx).name().to_owned(), false),
                 Tab::Settings(_) => (t("Settings").to_owned(), false),
             };
             self.render_tab(pane, index, name, dirty, cx)
@@ -259,6 +262,7 @@ impl Workbench {
             Tab::Merge(_) => icon("git-merge", 14., look.muted).into_any_element(),
             Tab::Blocks(_) => icon("blocks", 14., look.muted).into_any_element(),
             Tab::Libraries(_) => icon("boxes", 14., look.muted).into_any_element(),
+            Tab::Library(about) => about.read(cx).emblem(16., cx).into_any_element(),
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
             _ => file_icon(&name, 15., cx),
         };
@@ -325,7 +329,7 @@ impl Workbench {
                     this.close_tab(pane, index, window, cx);
                 }
             }));
-        row()
+        let tab = row()
             .id(("tab", index))
             .role(Role::Tab)
             .aria_label(name.clone())
@@ -340,15 +344,8 @@ impl Workbench {
             .when(active, |tab| tab.bg(c(look.bg)))
             .when(!active, |tab| tab.hover(move |style| style.bg(hover)))
             .when(front, |tab| {
-                tab.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .right_0()
-                        .h(u(2.))
-                        .bg(accent),
-                )
+                let line = div().absolute().top_0().h(u(2.)).bg(accent);
+                tab.child(grow(line, "in-front", cx))
             })
             .child(sign)
             .child(text(name, 13., if active { look.fg } else { look.muted }))
@@ -426,8 +423,8 @@ impl Workbench {
                         }
                     },
                 ))
-            })
-            .into_any_element()
+            });
+        fade_in(tab, ("opens", index), cx).into_any_element()
     }
 
     fn move_tab(
@@ -607,8 +604,35 @@ impl Workbench {
                     .child(icon("triangle-alert", 14., look.warn))
                     .child(text(words, 12.5, look.fg))
             }))
+            .children(self.render_waiting(pane, read, cx))
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element()
+    }
+
+    /// Which library this file waits for. Until it is there, its header is a mistake.
+    fn render_waiting(&self, pane: usize, document: &Document, cx: &App) -> Option<Div> {
+        let libraries = self.libraries.read(cx);
+        if !matches!(document.language, "c" | "cpp") || !libraries.is_busy() {
+            return None;
+        }
+        let editor = document.editor_in_use(cx)?;
+        let progress = libraries.waited_for(&editor.read(cx).text().to_string())?;
+        let look = look(cx);
+        let words = format!("{}, {} %", progress.words, progress.percent);
+        let line = ProgressLine {
+            id: format!("waiting-{pane}").into(),
+            percent: progress.percent,
+        };
+        let bar = row()
+            .flex_none()
+            .px(u(16.))
+            .py(u(7.))
+            .gap(u(10.))
+            .bg(c(look.accent).opacity(0.1))
+            .child(icon("download", 14., look.accent))
+            .child(text(words, 12.5, look.fg))
+            .child(div().w(u(160.)).child(line));
+        Some(bar)
     }
 
     /// The tabs of the terminals. One of them is marked if a terminal is shown.
@@ -659,9 +683,9 @@ impl Workbench {
             .children(terminals.collect::<Vec<_>>())
     }
 
-    pub(super) fn render_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_panel(&self, panel: Option<Panel>, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
-        let active = self.panel == Some(Panel::Problems);
+        let active = panel == Some(Panel::Problems);
         let count = self.problems(cx).len();
         let problems = self
             .panel_tab("problems-tab".into(), active, cx)
@@ -679,7 +703,7 @@ impl Workbench {
             })
             .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Problems, cx)));
         let uses = self.uses.as_ref().map(|_| {
-            let active = self.panel == Some(Panel::Uses);
+            let active = panel == Some(Panel::Uses);
             self.panel_tab("uses-tab".into(), active, cx)
                 .child(text(
                     t("Uses"),
@@ -688,10 +712,10 @@ impl Workbench {
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Uses, cx)))
         });
-        let has_bookmarks = self.panel == Some(Panel::Bookmarks);
+        let has_bookmarks = panel == Some(Panel::Bookmarks);
         let has_bookmarks = has_bookmarks || self.bookmarks.read(cx).has_listed();
         let bookmarks = has_bookmarks.then(|| {
-            let active = self.panel == Some(Panel::Bookmarks);
+            let active = panel == Some(Panel::Bookmarks);
             self.panel_tab("bookmarks-tab".into(), active, cx)
                 .child(text(
                     t("Bookmarks"),
@@ -702,7 +726,7 @@ impl Workbench {
         });
         let has_hierarchy = !self.hierarchy.read(cx).is_empty();
         let hierarchy = has_hierarchy.then(|| {
-            let active = self.panel == Some(Panel::Hierarchy);
+            let active = panel == Some(Panel::Hierarchy);
             self.panel_tab("hierarchy-tab".into(), active, cx)
                 .child(text(
                     t("Hierarchy"),
@@ -713,7 +737,7 @@ impl Workbench {
         });
         let layout = self.type_layout.read(cx).layout();
         let layout = layout.map(|layout| layout.name.clone()).map(|name| {
-            let active = self.panel == Some(Panel::TypeLayout);
+            let active = panel == Some(Panel::TypeLayout);
             self.panel_tab("layout-tab".into(), active, cx)
                 .child(text(
                     t("Type layout"),
@@ -727,9 +751,9 @@ impl Workbench {
                 }))
         });
         let has_console = !self.debugger.read(cx).console.is_empty();
-        let has_console = has_console || self.panel == Some(Panel::Console);
+        let has_console = has_console || panel == Some(Panel::Console);
         let console = has_console.then(|| {
-            let active = self.panel == Some(Panel::Console);
+            let active = panel == Some(Panel::Console);
             self.panel_tab("console-tab".into(), active, cx)
                 .child(text(
                     t("Debug console"),
@@ -744,21 +768,21 @@ impl Workbench {
             (Panel::Memory, "memory-tab", t("Memory")),
             (Panel::Machine, "machine-tab", t("Machine code")),
         ];
-        let below = below.map(|(panel, id, name)| {
-            let active = self.panel == Some(panel);
-            let was_open = self.below_code.contains(&panel);
+        let below = below.map(|(kind, id, name)| {
+            let active = panel == Some(kind);
+            let was_open = self.below_code.contains(&kind);
             (active || was_open && is_debugging).then(|| {
                 let color = if active { look.fg } else { look.muted };
                 self.panel_tab(id.into(), active, cx)
                     .child(text(name, 12.5, color))
-                    .on_click(cx.listener(move |this, _, _, cx| this.show_panel(panel, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_panel(kind, cx)))
             })
         });
         let covered = self.covered.read(cx);
         let percent = covered.percent();
-        let has_coverage = !covered.is_empty() || self.panel == Some(Panel::Coverage);
+        let has_coverage = !covered.is_empty() || panel == Some(Panel::Coverage);
         let coverage = has_coverage.then(|| {
-            let active = self.panel == Some(Panel::Coverage);
+            let active = panel == Some(Panel::Coverage);
             self.panel_tab("coverage-tab".into(), active, cx)
                 .child(text(
                     t("Coverage"),
@@ -775,9 +799,9 @@ impl Workbench {
                 }))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Coverage, cx)))
         });
-        let has_profile = !self.measured.read(cx).is_empty() || self.panel == Some(Panel::Profiler);
+        let has_profile = !self.measured.read(cx).is_empty() || panel == Some(Panel::Profiler);
         let profiler = has_profile.then(|| {
-            let active = self.panel == Some(Panel::Profiler);
+            let active = panel == Some(Panel::Profiler);
             self.panel_tab("profiler-tab".into(), active, cx)
                 .child(text(
                     t("Profiler"),
@@ -793,7 +817,7 @@ impl Workbench {
                 cx.notify();
             }),
         );
-        let shown = self.panel == Some(Panel::Terminal);
+        let shown = panel == Some(Panel::Terminal);
         let terminals = (!self.is_apart()).then(|| {
             row()
                 .h_full()
@@ -803,7 +827,7 @@ impl Workbench {
         });
         let apart =
             shown.then(|| command_button("picture-in-picture-2", Command::TerminalWindow, cx));
-        let content = match (self.panel, self.terminals.get(self.terminal)) {
+        let content = match (panel, self.terminals.get(self.terminal)) {
             (Some(Panel::Terminal), Some(terminal)) => terminal.clone().into_any_element(),
             (Some(Panel::Terminal), None) => row()
                 .size_full()
@@ -896,23 +920,31 @@ pub fn editor_menu(
     let menu = match crate::spelling::menu(menu, editor, cx) {
         // A word of a comment has no definition or references.
         Ok(menu) => menu,
-        Err(menu) if is_code => ours(
-            menu,
-            &[
-                Command::GoToDefinition,
-                Command::PeekDefinition,
-                Command::FindReferences,
+        Err(menu) if is_code => {
+            let menu = ours(
+                menu,
+                &[
+                    Command::GoToDefinition,
+                    Command::PeekDefinition,
+                    Command::FindReferences,
+                ],
+            );
+            let more = [
+                Command::GoToType,
+                Command::GoToImplementations,
                 Command::CallHierarchy,
                 Command::TypeHierarchy,
                 Command::TypeLayout,
+                Command::ExplainMacro,
                 Command::CodeMap,
                 Command::Blocks,
-                Command::Rename,
-                Command::ShowFixes,
-                Command::Format,
-            ],
-        )
-        .separator(),
+            ];
+            let menu = menu
+                .submenu(t("More about this name"), ours(NativeMenu::new(), &more))
+                .separator();
+            let change = [Command::Rename, Command::ShowFixes, Command::Format];
+            ours(menu, &change).separator()
+        }
         Err(menu) => menu,
     };
     menu.menu(t("Cut"), Box::new(input::Cut))

@@ -1,4 +1,4 @@
-//! Search and replace in all files of the folder.
+//! Search and replace in all files of the folder, in a small panel over the code.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -15,17 +15,23 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, file_of, with_cells};
 use crate::sides::Sides;
-use crate::widgets::{column, file_icon, heading, hint, icon, paragraph, quiet_button, row, text};
+use crate::widgets::{
+    column, file_icon, hint, icon, icon_button, paragraph, quiet_button, row, text,
+};
 use crate::workbench::MOST_FILES;
 
 /// More results help nobody, and drawing the count of them is honest.
 const MOST: usize = 5000;
+/// Of a line of the list, and of all of them at most, in units.
+const LINE: f32 = 24.;
+const MOST_HEIGHT: f32 = 312.;
 const WAIT: Duration = Duration::from_millis(180);
 
 pub enum SearchEvent {
     /// The text and files may have changed, so a search asks for them.
     Prepare,
     Open(PathBuf, Range<usize>),
+    Close,
     /// The user wants to replace what was found in these files.
     Replace {
         query: Query,
@@ -44,6 +50,10 @@ pub struct SearchPanel {
     pub root: Option<PathBuf>,
     found: Vec<FileMatches>,
     folded: HashSet<PathBuf>,
+    /// The line that Enter opens.
+    chosen: usize,
+    replaces: bool,
+    scroll: UniformListScrollHandle,
     problem: Option<String>,
     running: Option<(Arc<AtomicBool>, Task<()>)>,
     _events: [Subscription; 2],
@@ -63,10 +73,11 @@ impl SearchPanel {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search in all files")));
         let replacement = cx.new(|cx| InputState::new(window, cx).placeholder(t("Replace with")));
         let events = [
-            cx.subscribe(&input, |this, _, event, cx| {
-                if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
-                    this.search(cx);
-                }
+            cx.subscribe(&input, |this, _, event, cx| match event {
+                InputEvent::Change => this.search(cx),
+                InputEvent::PressEnter { .. } if this.found.is_empty() => this.search(cx),
+                InputEvent::PressEnter { .. } => this.open_chosen(cx),
+                _ => {}
             }),
             cx.subscribe(&replacement, |_, _, _: &InputEvent, cx| cx.notify()),
         ];
@@ -84,6 +95,9 @@ impl SearchPanel {
             root: None,
             found: Vec::new(),
             folded: HashSet::new(),
+            chosen: 0,
+            replaces: false,
+            scroll: UniformListScrollHandle::new(),
             problem: None,
             running: None,
             _events: events,
@@ -135,6 +149,9 @@ impl SearchPanel {
             });
             let found = work.await;
             let _ = this.update(cx, |this, cx| {
+                // The first line is a file, and the one after it the first place.
+                this.chosen = usize::from(!found.is_empty());
+                this.scroll.scroll_to_item(0, ScrollStrategy::Top);
                 this.found = found;
                 this.running = None;
                 cx.notify();
@@ -142,6 +159,41 @@ impl SearchPanel {
         });
         self.running = Some((stop, task));
         cx.notify();
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        match event.keystroke.key.as_str() {
+            "escape" => cx.emit(SearchEvent::Close),
+            "down" => self.go(true, cx),
+            "up" => self.go(false, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    /// Goes to the next place that was found, past the names of the files.
+    fn go(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let lines = self.lines();
+        let is_place = |&at: &usize| matches!(lines[at], Line::Match(..));
+        let next = match forward {
+            true => (self.chosen + 1..lines.len()).find(is_place),
+            false => (0..self.chosen.min(lines.len())).rev().find(is_place),
+        };
+        if let Some(next) = next {
+            self.chosen = next;
+            self.scroll.scroll_to_item(next, ScrollStrategy::Center);
+            cx.notify();
+        }
+    }
+
+    fn open_chosen(&mut self, cx: &mut Context<Self>) {
+        if let Some(&Line::Match(file, at)) = self.lines().get(self.chosen) {
+            let file = &self.found[file];
+            cx.emit(SearchEvent::Open(
+                file.path.clone(),
+                file.matches[at].range.clone(),
+            ));
+        }
     }
 
     fn lines(&self) -> Vec<Line> {
@@ -192,9 +244,12 @@ impl SearchPanel {
         let hover = c(look.hover);
         let base = row()
             .id(("found", index))
-            .h(u(24.))
+            .h(u(LINE))
             .w_full()
             .px(u(12.))
+            .when(index == self.chosen, |line| {
+                line.bg(c(look.accent).opacity(0.12))
+            })
             .gap(u(6.))
             .overflow_hidden()
             .hover(move |style| style.bg(hover));
@@ -258,7 +313,9 @@ impl SearchPanel {
                             .whitespace_nowrap()
                             .child(StyledText::new(shown).with_highlights([(marked, style)])),
                     )
-                    .on_click(cx.listener(move |_, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.chosen = index;
+                        cx.notify();
                         cx.emit(SearchEvent::Open(path.clone(), range.clone()));
                     }))
                     .into_any_element()
@@ -369,7 +426,10 @@ impl Render for SearchPanel {
                     .collect()
             }),
         )
+        .track_scroll(&self.scroll)
         .size_full();
+        let height = (count as f32 * LINE).min(MOST_HEIGHT);
+        let list = (count > 0).then(|| div().h(u(height)).min_h_0().mb(u(6.)).child(list));
         let replace = quiet_button("replace", "", t("Replace all"), cx).on_click(cx.listener(
             |this, _, _, cx| {
                 cx.emit(SearchEvent::Replace {
@@ -379,37 +439,62 @@ impl Render for SearchPanel {
                 });
             },
         ));
+        let (arrow, words) = match self.replaces {
+            true => ("chevron-down", t("Hide Replace")),
+            false => ("chevron-right", t("Replace what is found")),
+        };
+        let arrow =
+            icon_button("replaces", arrow, words, cx).on_click(cx.listener(|this, _, _, cx| {
+                this.replaces ^= true;
+                cx.notify();
+            }));
+        let close = icon_button("close-search", "x", t("Close"), cx)
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(SearchEvent::Close)));
+        let replacement = self.replaces.then(|| {
+            row()
+                .ps(u(32.))
+                .pe(u(32.))
+                .gap(u(7.))
+                .child(field(&self.replacement).flex_1())
+                .when(total > 0, |line| line.child(replace))
+        });
+        let has_words = !status.is_empty();
         column()
-            .size_full()
-            .child(
-                row()
-                    .h(u(38.))
-                    .flex_none()
-                    .px(u(14.))
-                    .child(heading(t("Search"), cx)),
-            )
+            .id("search-panel")
+            .occlude()
+            .w_full()
+            .rounded(u(12.))
+            .bg(look.floating())
+            .border_1()
+            .border_color(c(look.line))
+            .shadow_lg()
+            .overflow_hidden()
+            .capture_key_down(cx.listener(|this, event, _, cx| this.on_key(event, cx)))
             .child(
                 column()
                     .flex_none()
-                    .px(u(12.))
+                    .p(u(8.))
                     .gap(u(7.))
-                    .child(field(&self.input).children(toggles))
                     .child(
                         row()
-                            .gap(u(7.))
-                            .child(field(&self.replacement).flex_1())
-                            .when(total > 0, |line| line.child(replace)),
+                            .gap(u(4.))
+                            .child(arrow)
+                            .child(field(&self.input).flex_1().children(toggles))
+                            .child(close),
                     )
-                    .child(row().h(u(26.)).child(text(status, 12., color).truncate()))
+                    .children(replacement)
+                    .children(has_words.then(|| {
+                        text(status, 12., color).px(u(6.)).truncate()
+                    }))
                     .children(is_cut.then(|| {
                         let words = t!(
                             "This folder has more files than fit. Only {MOST_FILES} are searched, those near its top first.",
                             MOST_FILES
                         );
-                        paragraph(words, 12., look.warn).pb(u(8.))
+                        paragraph(words, 12., look.warn).px(u(6.))
                     })),
             )
-            .child(div().flex_1().min_h_0().child(list))
+            .children(list)
     }
 }
 

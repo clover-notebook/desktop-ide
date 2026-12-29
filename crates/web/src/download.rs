@@ -21,14 +21,15 @@ pub enum Failure {
     Offline(String),
 }
 
-/// Gives what a server sends to `take`, and tells `on_bytes` how much came so far.
+/// Gives what a server sends to `take`, and tells `on_bytes` how much came so far, and
+/// how much there is if the server says so.
 /// Servers have bad moments, mostly with many questions at once, so `take` may have to
 /// start again.
 pub fn download<T>(
     agent: &Agent,
     address: &str,
     stop: &AtomicBool,
-    on_bytes: impl Fn(u64),
+    on_bytes: impl Fn(u64, Option<u64>),
     take: impl Fn(&mut dyn Read) -> io::Result<T>,
 ) -> Result<T, Failure> {
     let mut tries = 0;
@@ -37,10 +38,11 @@ pub fn download<T>(
             return Err(Failure::Stopped);
         }
         tries += 1;
-        let result = ask(agent, address).and_then(|body| {
+        let result = ask(agent, address).and_then(|(body, all)| {
             let mut body = Counted {
                 inner: body.take(MOST_BYTES),
                 read: 0,
+                all,
                 stop,
                 on_bytes: &on_bytes,
             };
@@ -56,13 +58,17 @@ pub fn download<T>(
     }
 }
 
-fn ask(agent: &Agent, address: &str) -> Result<impl Read, Failure> {
+fn ask(agent: &Agent, address: &str) -> Result<(impl Read, Option<u64>), Failure> {
     let answer = agent
         .get(address)
         .call()
         .map_err(|error| Failure::Offline(error.to_string()))?;
     match answer.status().as_u16() {
-        200 => Ok(answer.into_body().into_reader()),
+        200 => {
+            let body = answer.into_body();
+            let all = body.content_length();
+            Ok((body.into_reader(), all))
+        }
         404 => Err(Failure::Gone),
         status => Err(Failure::Offline(t!("the server says {status}", status))),
     }
@@ -71,8 +77,9 @@ fn ask(agent: &Agent, address: &str) -> Result<impl Read, Failure> {
 struct Counted<'a, R> {
     inner: R,
     read: u64,
+    all: Option<u64>,
     stop: &'a AtomicBool,
-    on_bytes: &'a dyn Fn(u64),
+    on_bytes: &'a dyn Fn(u64, Option<u64>),
 }
 
 impl<R: Read> Read for Counted<'_, R> {
@@ -82,7 +89,7 @@ impl<R: Read> Read for Counted<'_, R> {
         }
         let count = self.inner.read(buffer)?;
         self.read += count as u64;
-        (self.on_bytes)(self.read);
+        (self.on_bytes)(self.read, self.all);
         Ok(count)
     }
 }
@@ -123,7 +130,7 @@ mod tests {
             "200 OK\r\nConnection: close\r\nContent-Length: 5\r\n\r\nwhole",
         ]);
         let (agent, count) = (crate::agent(false, None), AtomicU64::new(0));
-        let on_bytes = |bytes| count.store(bytes, Ordering::Relaxed);
+        let on_bytes = |bytes, _| count.store(bytes, Ordering::Relaxed);
         let found = download(&agent, &address, &AtomicBool::new(false), on_bytes, text);
         assert_eq!(found, Ok("whole".to_owned()));
         assert_eq!(count.into_inner(), 5);
@@ -133,11 +140,11 @@ mod tests {
     fn gives_up_at_once_if_it_is_gone_or_stopped() {
         let address = server(&["404 No\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"]);
         let (agent, stop) = (crate::agent(false, None), AtomicBool::new(false));
-        let found = download(&agent, &address, &stop, |_| {}, text);
+        let found = download(&agent, &address, &stop, |_, _| {}, text);
         assert_eq!(found, Err(Failure::Gone));
 
         let address = server(&["200 OK\r\nConnection: close\r\nContent-Length: 4\r\n\r\ntext"]);
-        let on_bytes = |_| stop.store(true, Ordering::Relaxed);
+        let on_bytes = |_, _| stop.store(true, Ordering::Relaxed);
         let found = download(&agent, &address, &stop, on_bytes, text);
         assert_eq!(found, Err(Failure::Stopped));
     }

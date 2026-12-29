@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "math",
   "summary": "Matrices, vectors and equations for science and engineering.",
+  "about": "Eigen calculates with matrices and vectors, solves systems of equations and finds eigenvalues. The code looks like the formulas, and it runs fast. It is common in robotics, simulations and machine learning.",
   "license": "MPL-2.0",
   "terms": "Your own code keeps the license that you want. If you change files of Eigen itself and share your program, you have to share these files too.",
   "documentation": "https://libeigen.gitlab.io/eigen/docs-nightly/",

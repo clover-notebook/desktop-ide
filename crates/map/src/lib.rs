@@ -5,6 +5,7 @@ mod declarations;
 pub mod drawing;
 pub mod layout;
 mod link;
+pub mod names;
 mod read;
 mod steps;
 

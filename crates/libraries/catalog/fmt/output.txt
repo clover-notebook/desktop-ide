@@ -1,0 +1,6 @@
+7 times 7 is 49
+|left      |  middle  |     right|
+3.142 and 0xff
+A whole list: [1, 2, 3, 5, 8]
+[1m[38;2;000;250;154mAnd in color
+[0m

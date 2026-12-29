@@ -206,7 +206,7 @@ impl Tour {
             .p(u(16.))
             .pt(u(10.))
             .rounded(u(13.))
-            .bg(c(look.pop))
+            .bg(look.floating())
             .border_1()
             .border_color(c(look.line))
             .shadow_lg()
@@ -272,7 +272,10 @@ impl Render for Tour {
         let movement = self.movement.clone();
         let index = self.index;
         let (zoom, accent) = (zoom(cx), c(look(cx).accent));
-        let time = MOVE.mul_f32(look(cx).motion);
+        let time = match cx.reduce_motion() {
+            true => Duration::ZERO,
+            false => MOVE.mul_f32(look(cx).motion),
+        };
         let place = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
             // Everything else was placed before this, in the same picture.
             let found = std::mem::take(&mut *spots.0.borrow_mut());

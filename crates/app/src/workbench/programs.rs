@@ -36,6 +36,10 @@ use crate::{program_form, project_settings};
 const LONGEST: usize = 24;
 
 impl Workbench {
+    pub(super) fn has_chosen_program(&self) -> bool {
+        self.chosen_target().is_some() || self.chosen_name().is_some()
+    }
+
     fn chosen_name(&self) -> Option<&String> {
         self.session.programs.get(self.folder.as_ref()?)
     }

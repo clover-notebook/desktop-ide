@@ -1,0 +1,74 @@
+//! The newest first. Each needs a banner that looks unlike the ones before.
+
+use super::{News, Tone};
+
+pub const NEWS: &[News] = &[
+    News {
+        version: "0.2.0",
+        title: "Every library has its own page",
+        text: "Click on a library to see what it is for and what it can look like, before you install it.",
+        details: &[
+            "Pictures of what its example shows, the code of that example and links to its documentation.",
+            "A program that lacks several libraries gets them with one button, and the examples get theirs by themselves.",
+            "A line above the code shows how far a download is. If you press Run too early, it starts as soon as everything is there.",
+        ],
+        tone: Tone::Accent,
+        drawing: r#"<rect x="112" y="12" width="96" height="60" rx="6" fill="surface"/><path d="M112 25H208" stroke-width="1"/><path d="M122 62L140 41L152 54L162 45L178 62Z" fill="tone" fill-opacity="0.25"/><circle cx="165" cy="36" r="4" fill="tone"/><path d="M186 36H200M186 44H198M186 52H200M186 60H194" opacity="0.5"/><rect x="60" y="22" width="34" height="40" rx="5" fill="surface" opacity="0.5"/><rect x="226" y="22" width="34" height="40" rx="5" fill="surface" opacity="0.5"/>"#,
+    },
+    News {
+        version: "0.2.0",
+        title: "Only what you can use",
+        text: "The menus are short now, and buttons that would do nothing right now are hidden until they are useful.",
+        details: &[
+            "The bar on the left and the settings only show what fits your folder and your choices.",
+            "Searching in all files is a small window that floats over your code.",
+            "Panels, menus and folders open and close softly. Settings > Appearance has the speed.",
+        ],
+        tone: Tone::Function,
+        drawing: r#"<rect x="70" y="14" width="78" height="54" rx="7" fill="surface"/><path d="M82 28H128M82 41H136M82 54H120"/><path d="M166 41H190M183 34L190 41L183 48" opacity="0.6"/><rect x="208" y="24" width="52" height="34" rx="7" fill="surface"/><path d="M219 36H246M219 46H240"/>"#,
+    },
+    News {
+        version: "0.2.0",
+        title: "Git comes with one click",
+        text: "If your computer has no Git, a button downloads it. No installer and no terminal.",
+        details: &[
+            "It only belongs to Clover Notebook and changes nothing else on your computer.",
+            "The menus for GitHub appear once you have signed in.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<path d="M40 56H280"/><path d="M92 56C112 56 112 24 134 24H196C218 24 218 56 238 56"/><g fill="surface"><circle cx="66" cy="56" r="6"/><circle cx="92" cy="56" r="6"/><circle cx="140" cy="24" r="6"/><circle cx="190" cy="24" r="6"/><circle cx="238" cy="56" r="6"/></g><circle cx="238" cy="56" r="2" fill="tone"/><path d="M165 38V60M157 53L165 61L173 53" stroke-width="2.4"/>"#,
+    },
+    News {
+        version: "0.2.0",
+        title: "Code::Blocks and Visual Studio",
+        text: "Open the folder of such a project and run its programs. You need neither of the two.",
+        details: &[
+            "It reads .cbp, .workspace, .sln, .slnx and .vcxproj files with their options, and never changes them.",
+            "Your own libraries can now be added to projects with CMake too.",
+        ],
+        tone: Tone::Keyword,
+        drawing: r#"<g fill="surface"><rect x="78" y="16" width="22" height="22" rx="4"/><rect x="104" y="16" width="22" height="22" rx="4"/><rect x="78" y="42" width="22" height="22" rx="4"/><rect x="104" y="42" width="22" height="22" rx="4" fill="tone" fill-opacity="0.35"/></g><path d="M144 40H176M168 32L176 40L168 48"/><rect x="194" y="14" width="60" height="52" rx="7" fill="surface"/><path d="M216 30L234 40L216 50Z" fill="tone"/>"#,
+    },
+    News {
+        version: "0.2.0",
+        title: "Clover in your terminal",
+        text: "The command clover builds and runs the same projects without the window.",
+        details: &[
+            "Write clover run, clover build or clover test in the folder of a project.",
+            "It also runs notebooks, for example clover run notes.ccnb.",
+        ],
+        tone: Tone::String,
+        drawing: r#"<rect x="84" y="10" width="152" height="60" rx="7" fill="surface"/><path d="M84 23H236" stroke-width="1"/><path d="M98 34L105 40L98 46" stroke-width="2.2"/><path d="M113 46H128" stroke-width="2.2"/><path d="M98 58H150M158 58H176" opacity="0.5"/><circle cx="94" cy="16.500" r="1.500" fill="tone"/><circle cx="101" cy="16.500" r="1.500" fill="tone"/>"#,
+    },
+    News {
+        version: "0.1.0",
+        title: "The first version",
+        text: "Clover Notebook as an app for Windows, macOS and Linux, with the compiler and the debugger inside.",
+        details: &[
+            "Programs, notebooks and projects in C and C++, with Git, tests, a profiler and libraries.",
+            "Sync keeps your files and settings the same on several computers and in the web IDE.",
+        ],
+        tone: Tone::Type,
+        drawing: r#"<path d="M0 62C50 40 80 74 130 54S220 36 320 60" opacity="0.5"/><path d="M0 70C60 52 100 78 160 62S250 50 320 70" opacity="0.5"/><g fill="surface" stroke-width="2"><circle cx="152" cy="27" r="9"/><circle cx="168" cy="27" r="9"/><circle cx="152" cy="43" r="9"/><circle cx="168" cy="43" r="9"/></g><path d="M160 48C161 56 164 61 170 65" stroke-width="2"/>"#,
+    },
+];

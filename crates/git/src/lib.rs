@@ -10,6 +10,7 @@ pub mod branches;
 pub mod changes;
 pub mod graph;
 pub mod log;
+pub mod own;
 pub mod program;
 pub mod pulls;
 pub mod status;

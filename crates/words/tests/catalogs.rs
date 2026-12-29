@@ -153,7 +153,7 @@ fn texts() -> Texts {
     );
     for path in recipes {
         let recipe: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-        let own = ["summary", "terms"].into_iter();
+        let own = ["summary", "about", "terms"].into_iter();
         let own = own.filter_map(|name| Some((recipe[name].as_str()?.to_owned(), None)));
         texts.extend(own);
     }

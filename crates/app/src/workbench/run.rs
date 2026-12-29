@@ -35,7 +35,7 @@ use gpui_kit::{prelude::*, *};
 use super::checks::Checking;
 use super::coverage::Recording;
 use super::profiler::Measuring;
-use super::{Panel, Workbench};
+use super::{Panel, Tab, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::places;
 use crate::preferences::settings;
@@ -405,6 +405,11 @@ impl Workbench {
         let active = self
             .active_document()
             .or_else(|| self.document_of_blocks(cx))
+            .or_else(|| {
+                // The map is about a file, so Run still means that one.
+                let is_map = matches!(self.active_tab(), Some(Tab::CodeMap(_)));
+                self.last_document.as_ref()?.upgrade().filter(|_| is_map)
+            })
             .map(|document| document.read(cx).path.clone());
         let source = active.filter(|path| language::of_source(path).is_some() || is_notebook(path));
         source

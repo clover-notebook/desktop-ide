@@ -314,6 +314,10 @@ impl PrintForm {
                 title: words(&self.title),
                 subtitle: words(&self.subtitle),
                 date: ZonedDateTime::now().strftime("%-d %B %Y").to_string(),
+                source: t!(
+                    "Printed from Clover Notebook, desktop version {version}",
+                    version = env!("CARGO_PKG_VERSION")
+                ),
             },
             font: look(cx).code_font.family.to_string(),
             has_ligatures: editor.ligatures,

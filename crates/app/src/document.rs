@@ -1141,7 +1141,7 @@ pub fn tabs(source: &str, path: &Path, cx: &App) -> TabSize {
     }
 }
 
-fn offset_of(text: &Rope, line: u32, column: u32) -> usize {
+pub fn offset_of(text: &Rope, line: u32, column: u32) -> usize {
     let row = (line.max(1) as usize - 1).min(text.lines_len().saturating_sub(1));
     let inside = (column.max(1) as usize - 1).min(text.line_len(row));
     text.line_start_offset(row) + inside

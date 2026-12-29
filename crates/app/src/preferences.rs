@@ -9,6 +9,7 @@ use clover_settings::themes::Theme;
 use clover_settings::{Settings, store};
 use clover_words::{Language, set_language};
 use gpui_kit::base::LayoutDirection;
+use gpui_kit::component::input;
 use gpui_kit::*;
 
 use crate::{look, places};
@@ -37,7 +38,11 @@ pub fn path() -> PathBuf {
 pub fn start(cx: &mut App) -> Vec<String> {
     let loaded = store::load(&path());
     places::set_downloads(&loaded.settings.build.downloads);
-    let toolkit = cx.key_bindings().borrow().bindings().cloned().collect();
+    let mut toolkit: Vec<_> = cx.key_bindings().borrow().bindings().cloned().collect();
+    // Menus show the last shortcut of an action, which would be Shift Insert.
+    if !cfg!(target_os = "macos") {
+        toolkit.push(KeyBinding::new("ctrl-v", input::Paste, Some("Input")));
+    }
     cx.set_global(Preferences {
         settings: loaded.settings,
         path: path(),

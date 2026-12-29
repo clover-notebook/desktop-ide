@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use clover_build::system::shelf;
 use clover_git::program;
 use clover_github::links::{self, Choice, Link, Place, Problem};
 use clover_settings::commands::Command;
@@ -28,7 +29,7 @@ struct Found {
 /// Finds the place of a link in a copy of a repository. A new copy goes to the
 /// branch of the link. One that someone works with stays as it is.
 fn find(folder: &Path, is_new: bool, may_ask: bool, place: &Place) -> Found {
-    let git = may_ask.then(program::find).flatten();
+    let git = may_ask.then(|| program::find(&shelf())).flatten();
     let git = git.and_then(|git| program::Repository::around(&git, folder));
     let branches = git.as_ref().and_then(|git| git.branches().ok());
     let branches = branches.unwrap_or_default();

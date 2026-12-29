@@ -86,6 +86,18 @@ pub fn cell_number(name: &str) -> Option<usize> {
     number.parse().ok()
 }
 
+/// The cell, the line and the column of the first mistake in a notebook, from its top.
+fn first_mistake(problems: &[Diagnostic]) -> Option<(usize, u32, u32)> {
+    let errors = problems
+        .iter()
+        .filter(|problem| problem.severity == Severity::Error && problem.line > 0);
+    let places = errors.filter_map(|problem| {
+        let cell = cell_number(problem.file.file_name()?.to_str()?)?;
+        Some((cell.checked_sub(1)?, problem.line, problem.column))
+    });
+    places.min()
+}
+
 impl NotebookView {
     pub fn is_busy(&self) -> bool {
         self.run.is_some()
@@ -170,6 +182,10 @@ impl NotebookView {
             output.error = true;
             cell.set_output(Some(output));
         }
+        if let Some((index, line, column)) = first_mistake(problems) {
+            let cell = self.cells.get(index);
+            self.mistake = cell.map(|cell| (cell.id, Some((line, column))));
+        }
         cx.notify();
     }
 
@@ -185,10 +201,8 @@ impl NotebookView {
             .iter()
             .filter(|problem| problem.severity == Severity::Error)
             .collect();
-        let named = errors.iter().find_map(|problem| {
-            let name = problem.file.file_name()?.to_str()?;
-            cell_number(name)?.checked_sub(1)
-        });
+        let first = first_mistake(problems).filter(|(index, _, _)| *index < self.cells.len());
+        let named = first.map(|(index, _, _)| index);
         let ran = self.index_of(run.steps.last()?.cell);
         let index = named.or(ran).filter(|&index| index < self.cells.len())?;
         let mut text: String = errors
@@ -225,6 +239,10 @@ impl NotebookView {
             ..Output::default()
         }));
         self.cells[index].is_fresh = true;
+        if !run.is_busy_elsewhere {
+            let place = first.map(|(_, line, column)| (line, column));
+            self.mistake = Some((self.cells[index].id, place));
+        }
         self.has_other_text(cx);
         Some(())
     }
@@ -383,6 +401,10 @@ impl NotebookView {
             }
             output.text.push_str(&explain(&ending, mode));
             output.error = !ending.stopped || ending.refused.is_some();
+            if output.error {
+                let run = self.run.as_ref().filter(|run| !run.is_busy_elsewhere);
+                self.mistake = run.and_then(Run::cell).map(|cell| (cell, None));
+            }
         }
         let Some(run) = self.run.take() else { return };
         // A cell that shows nothing has no output.
@@ -620,6 +642,30 @@ mod tests {
         assert_eq!(cell_number(&cell_name(11, true)), Some(12));
         assert_eq!(cell_number("cell-3.h"), None);
         assert_eq!(cell_number("execution-3.c"), None);
+    }
+
+    #[test]
+    fn finds_the_first_mistake() {
+        let problem = |file: &str, line, severity| Diagnostic {
+            severity,
+            file: file.into(),
+            line,
+            column: 3,
+            end: None,
+            message: String::new(),
+            option: None,
+            notes: Vec::new(),
+        };
+        let problems = [
+            problem("/notes.ccnb/cell-12.c", 1, Severity::Error),
+            problem("/notes.ccnb/cell-2.c", 1, Severity::Warning),
+            problem("/notes.ccnb/cell-3.c", 9, Severity::Error),
+            problem("/notes.ccnb/cell-3.c", 4, Severity::Error),
+            problem("/own.h", 1, Severity::Error),
+        ];
+        assert_eq!(first_mistake(&problems), Some((2, 4, 3)));
+        assert_eq!(first_mistake(&problems[1..2]), None);
+        assert_eq!(first_mistake(&problems[4..]), None);
     }
 
     #[test]

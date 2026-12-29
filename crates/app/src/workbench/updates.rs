@@ -22,7 +22,7 @@ fn now() -> u64 {
 }
 
 impl Workbench {
-    fn newer(&self) -> Option<Version> {
+    pub(super) fn newer(&self) -> Option<Version> {
         self.session
             .newest
             .filter(|version| *version > Version::ours())
@@ -53,6 +53,7 @@ impl Workbench {
         self.session.looked_for_updates = now();
         self.session.newest = newest;
         self.save_session(cx);
+        self.update_start_page(cx);
         cx.notify();
     }
 

@@ -5,6 +5,7 @@
   "language": "c",
   "category": "games",
   "summary": "Reads font files and draws their letters as pictures or outlines.",
+  "about": "FreeType turns the letters of a font file into pixels or outlines, at any size. Linux, Android and many games draw their text with it. Use it if you draw text yourself.",
   "license": "FreeType License",
   "terms": "Under the FreeType License, say somewhere in your program or its documentation that it uses FreeType.",
   "documentation": "https://freetype.org/freetype2/docs/",

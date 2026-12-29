@@ -1,0 +1,4 @@
+[2026-12-29 19:07:12.405] [info] Opened 3 files in 0.12 seconds
+[2026-12-29 19:07:12.405] [warning] The disk is 91 % full
+[2026-12-29 19:07:12.405] [debug] Only shown while the level is debug
+[19:07:12] With a shorter form

@@ -18,11 +18,45 @@ use super::{Tab, Workbench, cmake_libraries};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::builder::System;
 use crate::edits::Edit;
+use crate::library_about::LibraryAbout;
 use crate::library_page::{LibraryEvent, LibraryPage};
 
 pub(super) const NO_COMPILER: &str = msg(
     "Libraries are built for a compiler, and there is none on this computer yet. Run a program first: Clover Notebook then says how to get one.",
 );
+
+/// The example of a library that isn't on this computer can still be read.
+fn ask_example(
+    name: &str,
+    extension: &'static str,
+    source: &'static str,
+    window: &mut Window,
+    cx: &mut Context<Workbench>,
+) {
+    let show = |gets_it: bool, cx: &mut Context<Workbench>| {
+        let workbench = cx.weak_entity();
+        move |window: &mut Window, cx: &mut App| {
+            let _ = workbench.update(cx, |this, cx| {
+                this.new_untitled(extension, source, window, cx);
+                if gets_it {
+                    this.get_missing(source, window, cx);
+                }
+            });
+        }
+    };
+    let answers = vec![
+        Answer::close(t("Cancel")),
+        Answer::new(t("Show the example"), show(false, cx)),
+        Answer::new(t("Install and show"), show(true, cx)).main(),
+    ];
+    ask(
+        t!("{name} isn't installed", name),
+        t("Its example won't run until you install it. Do you want to see the example anyway?"),
+        answers,
+        window,
+        cx,
+    );
+}
 
 impl Workbench {
     /// Brings the page to the front, with only the libraries that fit some words.
@@ -49,10 +83,31 @@ impl Workbench {
         self.add_tab(Tab::Libraries(page), window, cx);
     }
 
+    /// The tab about one library.
+    fn open_library(
+        &mut self,
+        library: &'static Recipe,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for (pane, tabs) in self.panes.iter().enumerate() {
+            let found = tabs.tabs.iter().position(
+                |tab| matches!(tab, Tab::Library(about) if about.read(cx).is_about(library)),
+            );
+            if let Some(tab) = found {
+                return self.activate(pane, tab, window, cx);
+            }
+        }
+        let about = cx.new(|cx| LibraryAbout::new(library, self.library_page.clone(), cx));
+        self.add_tab(Tab::Library(about), window, cx);
+    }
+
     /// Tells the page about the project while someone looks at it.
     pub(super) fn follow_libraries(&mut self, cx: &mut Context<Self>) {
-        let is_shown =
-            |pane: &super::Pane| matches!(pane.tabs.get(pane.active), Some(Tab::Libraries(_)));
+        let is_shown = |pane: &super::Pane| {
+            let tab = pane.tabs.get(pane.active);
+            matches!(tab, Some(Tab::Libraries(_) | Tab::Library(_)))
+        };
         if !self.panes.iter().any(is_shown) {
             return;
         }
@@ -78,6 +133,27 @@ impl Workbench {
         });
     }
 
+    /// Until a library is there, every name of it looks like a mistake.
+    pub(super) fn notice_waiting(&mut self, cx: &mut Context<Self>) {
+        let libraries = self.libraries.read(cx);
+        let mut waiting = Vec::new();
+        if libraries.is_busy() {
+            for document in self.documents() {
+                let document = document.read(cx);
+                if libraries.waited_for(&document.source(cx)).is_some() {
+                    waiting.push(document.path.clone());
+                }
+            }
+        }
+        if waiting == self.waiting {
+            return;
+        }
+        let before = std::mem::replace(&mut self.waiting, waiting.clone());
+        for path in before.iter().chain(&waiting) {
+            self.mark_problems(path, cx);
+        }
+    }
+
     pub(super) fn on_library_page(
         &mut self,
         _: &Entity<LibraryPage>,
@@ -86,6 +162,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         match event {
+            LibraryEvent::Open(library) => self.open_library(library, window, cx),
             LibraryEvent::Add(library) if self.is_cmake_project(cx) => {
                 let library = cmake_libraries::Library::Known(library);
                 self.add_cmake_library(library, None, None, window, cx);
@@ -94,7 +171,7 @@ impl Workbench {
                 let (id, name) = (library.id.clone(), library.name.clone());
                 self.remove_cmake_library(id, name, window, cx);
             }
-            LibraryEvent::Add(library) => self.add_library(library, None, window, cx),
+            LibraryEvent::Add(library) => self.add_libraries(vec![library], None, window, cx),
             LibraryEvent::Install(libraries) => {
                 self.install_libraries(libraries.clone(), window, cx);
             }
@@ -117,12 +194,46 @@ impl Workbench {
                 }
                 self.set_up_code(cx);
             }
-            LibraryEvent::Example { source, is_cpp } => {
+            LibraryEvent::Example {
+                source,
+                is_cpp,
+                lacks,
+            } => {
                 let extension = if *is_cpp { "cpp" } else { "c" };
-                self.new_untitled(extension, source, window, cx);
+                match lacks {
+                    None => {
+                        self.new_untitled(extension, source, window, cx);
+                        self.get_missing(source, window, cx);
+                    }
+                    Some(name) => ask_example(name, extension, source, window, cx),
+                }
             }
             LibraryEvent::Own(act) => self.on_own_library(act, window, cx),
         }
+    }
+
+    /// CMake keeps the libraries of a project for itself, and another compiler needs its
+    /// own. An example is built by the app, so it gets what it lacks right away.
+    fn get_missing(&mut self, source: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(compiler) = self.compiler(cx).cloned() else {
+            return;
+        };
+        let missing = self.libraries.read(cx).missing_for(source, &compiler);
+        if missing.is_empty() {
+            return;
+        }
+        let work = self.libraries.update(cx, |libraries, cx| {
+            libraries.install(missing, &compiler, cx)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let (_, problems) = tell_results(&work.await);
+            let _ = this.update_in(cx, |_, window, cx| {
+                for problem in problems {
+                    failed(problem, window, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// Gets libraries for every project of this computer.
@@ -140,8 +251,7 @@ impl Workbench {
             .update(cx, |libraries, cx| libraries.install(chosen, &compiler, cx));
         cx.spawn_in(window, async move |this, cx| {
             let results = work.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.set_up_code(cx);
+            let _ = this.update_in(cx, |_, window, cx| {
                 let (words, problems) = tell_results(&results);
                 if let Some(words) = words {
                     tell(words, window, cx);
@@ -155,11 +265,11 @@ impl Workbench {
         .detach();
     }
 
-    /// Gets a library and notes it in the open project, if there is one. Then it runs
+    /// Gets libraries and notes them in the open project, if there is one. Then it runs
     /// the program that lacked it.
-    fn add_library(
+    fn add_libraries(
         &mut self,
-        library: &'static Recipe,
+        added: Vec<&'static Recipe>,
         then: Option<(Target, Goal)>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -174,7 +284,8 @@ impl Workbench {
         });
         let work = self.libraries.update(cx, |libraries, cx| {
             let stop = Arc::new(AtomicBool::new(false));
-            libraries.prepare(vec![library.id.clone()], None, &compiler, stop, cx)
+            let ids = added.iter().map(|library| library.id.clone()).collect();
+            libraries.prepare(ids, None, &compiler, stop, cx)
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
@@ -189,8 +300,10 @@ impl Workbench {
                 }
                 // Another folder can be open by now.
                 let is_same = folder.is_some() && this.folder == folder;
-                if is_same && !this.change_libraries(library, true, window, cx) {
-                    return;
+                for library in added.iter().filter(|_| is_same) {
+                    if !this.change_libraries(library, true, window, cx) {
+                        return;
+                    }
                 }
                 this.set_up_code(cx);
                 match then {
@@ -198,9 +311,10 @@ impl Workbench {
                     Some((_, Goal::Test)) => this.run_failed_tests(window, cx),
                     Some((target, goal)) => this.run_target(target, goal, window, cx),
                     None if is_same => {
-                        let name = &library.name;
-                        let line = library.include_line();
-                        this.include_library(name, line, library.is_cpp(), window, cx);
+                        for library in added {
+                            let (name, line) = (&library.name, library.include_line());
+                            this.include_library(name, line, library.is_cpp(), window, cx);
+                        }
                     }
                     None => {}
                 }
@@ -342,7 +456,6 @@ impl Workbench {
             .folder
             .as_ref()
             .is_some_and(|folder| target.main.starts_with(folder));
-        let needs = t!("This program needs {name}", name = library.name);
         if let Some(tool) = tool.filter(|tool| *tool != System::CMake) {
             let name = tool.name();
             let words = t!(
@@ -355,7 +468,7 @@ impl Workbench {
                 cx.open_url(&library.documentation)
             });
             return ask(
-                needs,
+                t!("This program needs {name}", name = library.name),
                 words,
                 vec![Answer::close(t("Close")).main(), page],
                 window,
@@ -369,55 +482,75 @@ impl Workbench {
             (false, Goal::Build) => t("Get and build"),
             (false, _) => t("Get and run"),
         };
-        let detail = match is_in_project {
-            _ if is_cmake => t(
-                "One button adds it to the CMake files of the project. CMake then downloads it and builds it with your program.",
-            ),
-            true => t(
-                "One button downloads it, builds it for this computer and adds it to the project.",
-            ),
-            false => t("One button downloads it and builds it for this computer."),
-        };
-        let detail = t!(
+        // One question for all that this file lacks.
+        let mut wanted = vec![library];
+        if !is_cmake && let Some(compiler) = self.compiler(cx) {
+            let source = std::fs::read_to_string(&file).unwrap_or_default();
+            let mut others = self.libraries.read(cx).missing_for(&source, compiler);
+            others.retain(|other| other.id != library.id);
+            wanted.extend(others);
+        }
+        let this = cx.entity();
+        let mut answers = vec![Answer::close(t("Cancel"))];
+        if wanted.len() == 1 {
+            let page = this.clone();
+            answers.push(Answer::new(t("Show it"), move |window, cx| {
+                page.update(cx, |this, cx| {
+                    this.open_libraries(Some(&library.name), window, cx);
+                });
+            }));
+        }
+        let names: Vec<&str> = wanted.iter().map(|it| it.name.as_str()).collect();
+        let needs = t!("This program needs {name}", name = names.join(", "));
+        let detail = about(&wanted, is_cmake, is_in_project);
+        let get = Answer::new(act, move |window, cx| {
+            let then = Some((target.clone(), goal));
+            this.update(cx, |this, cx| {
+                if is_cmake {
+                    let needs_it = this.cmake_target_of(&file, cx);
+                    let library = cmake_libraries::Library::Known(library);
+                    this.add_cmake_library(library, needs_it, then, window, cx);
+                } else {
+                    this.add_libraries(wanted.clone(), then, window, cx);
+                }
+            });
+        });
+        answers.push(get.main());
+        ask(needs, detail, answers, window, cx);
+    }
+}
+
+/// What someone should know before they get libraries.
+fn about(wanted: &[&Recipe], is_cmake: bool, is_in_project: bool) -> String {
+    let detail = match (wanted, is_in_project) {
+        _ if is_cmake => t(
+            "One button adds it to the CMake files of the project. CMake then downloads it and builds it with your program.",
+        ),
+        ([_], true) => {
+            t("One button downloads it, builds it for this computer and adds it to the project.")
+        }
+        ([_], false) => t("One button downloads it and builds it for this computer."),
+        (_, true) => t(
+            "One button downloads them, builds them for this computer and adds them to the project.",
+        ),
+        (_, false) => t("One button downloads them and builds them for this computer."),
+    };
+    let detail = match wanted {
+        [library] => t!(
             "{summary} {detail} Its license is {license}.",
             summary = library.summary,
             detail,
             license = library.license
-        );
-        let detail = match &library.terms {
-            Some(terms) => format!("{detail} {terms}"),
-            None => detail,
-        };
-        let this = cx.entity();
-        let page = cx.entity();
-        ask(
-            needs,
-            detail,
-            vec![
-                Answer::close(t("Cancel")),
-                Answer::new(t("Show it"), move |window, cx| {
-                    page.update(cx, |this, cx| {
-                        this.open_libraries(Some(&library.name), window, cx);
-                    });
-                }),
-                Answer::new(act, move |window, cx| {
-                    let then = Some((target.clone(), goal));
-                    this.update(cx, |this, cx| {
-                        if is_cmake {
-                            let needs_it = this.cmake_target_of(&file, cx);
-                            let library = cmake_libraries::Library::Known(library);
-                            this.add_cmake_library(library, needs_it, then, window, cx);
-                        } else {
-                            this.add_library(library, then, window, cx);
-                        }
-                    });
-                })
-                .main(),
-            ],
-            window,
-            cx,
-        );
-    }
+        ),
+        several => {
+            let several = several.iter();
+            let licenses = several.map(|it| format!("{} ({})", it.name, it.license));
+            let list = licenses.collect::<Vec<_>>().join(", ");
+            t!("{detail} Their licenses: {list}.", detail, list)
+        }
+    };
+    let terms = wanted.iter().filter_map(|library| library.terms.as_deref());
+    terms.fold(detail, |detail, terms| format!("{detail} {terms}"))
 }
 
 /// What to say after some were installed, and about those that didn't work.

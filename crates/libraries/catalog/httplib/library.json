@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "internet",
   "summary": "A web server and a client for HTTP in one header.",
+  "about": "With cpp-httplib, a few lines make a small web server or ask one for a page. It is good for tools with a page in the browser and for talking to web services. It handles one request per thread, so it isn't meant for huge servers.",
   "license": "MIT",
   "documentation": "https://github.com/yhirose/cpp-httplib#readme",
   "headers": [

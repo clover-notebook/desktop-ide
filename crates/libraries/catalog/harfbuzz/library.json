@@ -5,6 +5,7 @@
   "language": "c",
   "category": "games",
   "summary": "Finds the right shapes and places for the letters of every language.",
+  "about": "Letters can change with their neighbors: they join in Arabic, and stand closer together in \"AV\". HarfBuzz finds out which shape goes where. Browsers and office programs use it, together with something that draws, such as FreeType.",
   "license": "MIT",
   "documentation": "https://harfbuzz.github.io/",
   "headers": ["hb.h", "hb-ft.h", "hb-ot.h"],

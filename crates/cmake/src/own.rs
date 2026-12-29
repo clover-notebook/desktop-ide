@@ -242,7 +242,8 @@ pub fn get(
     let all: u64 = packages.iter().map(|package| package.size).sum();
     let mut before = 0;
     for package in packages {
-        let on_bytes = |read: u64| on_percent(((before + read) * 100 / all.max(1)).min(100) as u8);
+        let on_bytes =
+            |read: u64, _| on_percent(((before + read) * 100 / all.max(1)).min(100) as u8);
         let take = |body: &mut dyn Read| {
             let mut bytes = Vec::with_capacity(package.size as usize);
             body.read_to_end(&mut bytes)?;

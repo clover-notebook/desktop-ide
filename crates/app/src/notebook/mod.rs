@@ -174,6 +174,9 @@ pub struct NotebookView {
     wants_focus: Option<u64>,
     /// The same for the field of the running program.
     wants_input: bool,
+    /// Where a run went wrong: a cell and, if it is known, a line and a column. The
+    /// notebook goes there when it is drawn next.
+    mistake: Option<(u64, Option<(u32, u32)>)>,
     focus: FocusHandle,
     finder: Finder,
     /// The code is another than the one that was built last.
@@ -215,6 +218,7 @@ impl NotebookView {
             list: ListState::new(0, ListAlignment::Top, BEYOND),
             wants_focus: None,
             wants_input: false,
+            mistake: None,
             focus: cx.focus_handle(),
             finder: Finder::new(window, cx),
             is_code_changed: false,
@@ -693,6 +697,64 @@ impl NotebookView {
         document::put_cursor(&editor, line, column, window, cx);
         self.show_cursor(self.active, window, cx);
         cx.notify();
+    }
+
+    /// Shows where a run went wrong. Someone who works outside of the notebook keeps the
+    /// keyboard.
+    fn go_to_mistake(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((id, place)) = self.mistake.take() else {
+            return;
+        };
+        let Some(index) = self.index_of(id) else {
+            return;
+        };
+        let has_keyboard = self.focus.contains_focused(window, cx);
+        match place {
+            Some((line, column)) if has_keyboard => {
+                self.go_to_line(index, line, column, window, cx);
+            }
+            Some((line, column)) => {
+                self.go_to(index, cx);
+                let editor = self.make_editor(index, window, cx);
+                editor.update(cx, |editor, cx| {
+                    let at = document::offset_of(editor.text(), line, column);
+                    editor.set_selected_range(at..at, cx);
+                });
+            }
+            None => self.go_to(index, cx),
+        }
+        self.bring_up(id, place.is_none(), window, cx);
+        if !has_keyboard {
+            self.wants_focus = None;
+        }
+    }
+
+    /// Puts a cell near the top of the screen, so that its output below shows too. Of a
+    /// longer one it shows the end, or the line of the cursor.
+    fn bring_up(&mut self, id: u64, shows_end: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(row) = self.visible.iter().position(|&shown| shown == id) else {
+            return;
+        };
+        self.list.scroll_to(ListOffset {
+            item_ix: row,
+            offset_in_item: px(0.),
+        });
+        // The cells must be drawn first, or nobody knows how high they are.
+        cx.on_next_frame(window, move |_, window, cx| {
+            cx.notify();
+            cx.on_next_frame(window, move |this, window, cx| {
+                // The one above shows that there is more.
+                this.list.scroll_by(px(-60. * crate::look::zoom(cx)));
+                cx.notify();
+                if !shows_end {
+                    return this.show_cursor(id, window, cx);
+                }
+                cx.on_next_frame(window, move |this, _, cx| {
+                    this.reveal(id);
+                    cx.notify();
+                });
+            });
+        });
     }
 
     fn chapters(&self, cx: &App) -> Vec<chapters::Place> {

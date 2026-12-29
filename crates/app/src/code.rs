@@ -14,6 +14,7 @@ mod left_out;
 mod macros;
 mod meaning;
 pub mod moving;
+mod own_names;
 pub mod signature;
 mod survey;
 mod uses;
@@ -203,6 +204,7 @@ pub struct Code {
     files: Arc<Vec<PathBuf>>,
     /// Whether the files of the folder are still being looked for.
     waiting: bool,
+    own_names: own_names::OwnNames,
     lists: database::Order,
     pub status: Status,
     server: Option<Rc<Server>>,
@@ -234,6 +236,7 @@ impl Code {
             setup: None,
             files: Arc::default(),
             waiting: false,
+            own_names: Default::default(),
             lists: database::Order::default(),
             status: Status::Idle,
             server: None,
@@ -270,6 +273,15 @@ impl Code {
         let files = files.unwrap_or_default();
         let other_files = !Arc::ptr_eq(&self.files, &files);
         self.files = files;
+        if other_files {
+            let (names, files) = (self.own_names.clone(), self.own_files(self.files.to_vec()));
+            cx.background_executor()
+                .spawn(async move {
+                    names.keep(&files);
+                    names.read_files(&files);
+                })
+                .detach();
+        }
         if self.setup.as_ref() != Some(&setup) || (waited && !self.waiting) {
             self.setup = Some(setup);
             self.crashes.clear();
@@ -277,6 +289,31 @@ impl Code {
         } else if other_files {
             self.list_files(cx).detach();
         }
+    }
+
+    /// Those that the person wrote, not a copy of a library in the project.
+    fn own_files(&self, mut files: Vec<PathBuf>) -> Vec<PathBuf> {
+        let folder = self.setup.as_ref().and_then(|setup| setup.folder.clone());
+        let folder = folder.unwrap_or_default();
+        files.retain(|path| !clover_build::testing::is_of_others(path, &folder));
+        files
+    }
+
+    /// Whether this file belongs to no open folder.
+    fn is_alone(&self, path: &Path) -> bool {
+        !self.files.iter().any(|known| known == path)
+    }
+
+    /// Reads the names in other editors, where they may not be saved yet.
+    fn names_around(&self, here: &Path) -> own_names::OwnNames {
+        for (path, open) in &self.open {
+            let stamp = own_names::Stamp::InEditor(open.version);
+            if path != here && open.sheet.is_none() && !self.own_names.has(path, stamp) {
+                self.own_names
+                    .read_text(path, open.version, &open.sent.to_string());
+            }
+        }
+        self.own_names.clone()
     }
 
     /// For the button after too many crashes, and once clangd was installed.
@@ -721,6 +758,10 @@ impl Code {
         });
         paths.sort();
         paths.dedup();
+        let (names, files) = (self.own_names.clone(), self.own_files(paths.clone()));
+        cx.background_executor()
+            .spawn(async move { names.read_files(&files) })
+            .detach();
         if self.server.is_none() || paths.is_empty() {
             return;
         }
@@ -1308,6 +1349,27 @@ impl CompletionProvider for Helper {
         let is_name = |char: &char| char.is_alphanumeric() || *char == '_';
         let typed: String = before.chars().rev().take_while(is_name).collect();
         let typed: String = typed.chars().rev().collect();
+        // After these, everything comes from one place.
+        let start = before.trim_end_matches(|char| is_name(&char));
+        let has_groups = !start.ends_with(['.', ':', '>', '<', '"', '/']);
+        let Some(document) = self.document.upgrade() else {
+            return nothing();
+        };
+        let document = document.read(cx);
+        let (path, is_cpp) = (document.path.clone(), document.language == "cpp");
+        let own = self.code.upgrade().filter(|_| has_groups);
+        let own = own.map(|code| {
+            let code = code.read(cx);
+            (code.names_around(&path), code.is_alone(&path))
+        });
+        let (whole, place) = match &asked.cell {
+            Some((sheet, _)) => {
+                let whole = Rope::from(sheet.reading.text.as_str());
+                let place = whole.position_to_offset(&asked.position);
+                (whole, place)
+            }
+            None => (text.clone(), offset),
+        };
         cx.background_executor().spawn(async move {
             let mut items = match answer.get().await? {
                 Some(CompletionResponse::Array(items)) => items,
@@ -1324,7 +1386,35 @@ impl CompletionProvider for Helper {
                     sheets.completion(&uri, cell, item);
                 }
             }
-            snippets::mix(&mut items, snippets, &typed);
+            let mut rest = match own {
+                Some((own, is_alone)) => {
+                    let whole = whole.to_string();
+                    if is_alone {
+                        own.read_headers(&path, &whole);
+                    }
+                    let here = own_names::Here {
+                        path: &path,
+                        text: &whole,
+                        is_cpp,
+                        offset: place,
+                        typed: &typed,
+                    };
+                    items = own.put_first(items, &here);
+                    let count = items.iter().take_while(|item| item.data.is_some()).count();
+                    items.split_off(count)
+                }
+                None => std::mem::take(&mut items),
+            };
+            snippets::mix(&mut rest, snippets, &typed);
+            // Someone who wrote a whole word, such as `else`, means it, although a name
+            // like `else_count` stands above it.
+            if let Some(same) = rest.first_mut().filter(|item| {
+                let name = item.filter_text.as_deref().unwrap_or(&item.label);
+                !items.is_empty() && !typed.is_empty() && name.trim() == typed
+            }) {
+                same.preselect = Some(!items.iter().any(|item| own_names::is(item, &typed)));
+            }
+            items.append(&mut rest);
             Ok(CompletionResponse::Array(items))
         })
     }

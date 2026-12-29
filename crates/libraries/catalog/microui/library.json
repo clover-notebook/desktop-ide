@@ -5,6 +5,7 @@
   "language": "c",
   "category": "windows",
   "summary": "Tiny windows, buttons and sliders, drawn here with raylib.",
+  "about": "microui is a tiny library for windows, buttons and sliders in about a thousand lines of C. It only says what to draw, so it works with everything that can draw a rectangle and text.",
   "license": "MIT",
   "documentation": "https://github.com/rxi/microui/blob/master/doc/usage.md",
   "headers": [

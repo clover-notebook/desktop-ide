@@ -14,6 +14,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::fuzzy;
 use crate::git::Git;
+use crate::git_panel::offer_git;
 use crate::github::{GitHub, State};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::Do;
@@ -25,7 +26,8 @@ use crate::widgets::Titled;
 use crate::widgets::medium;
 use crate::widgets::menu_item;
 use crate::widgets::{
-    column, heading, hint, icon, icon_button, main_button, paragraph, quiet_button, row, text,
+    ProgressLine, column, heading, hint, icon, icon_button, main_button, paragraph, quiet_button,
+    row, text,
 };
 
 const LINE: f32 = 46.;
@@ -310,15 +312,10 @@ impl GitHubPanel {
                                 })),
                         ),
                 )
-                .child(
-                    div().h(u(4.)).rounded_full().bg(c(look.field)).child(
-                        div()
-                            .h_full()
-                            .w(relative(f32::from(percent) / 100.))
-                            .rounded_full()
-                            .bg(c(look.accent)),
-                    ),
-                )
+                .child(ProgressLine {
+                    id: "download-progress".into(),
+                    percent,
+                })
                 .into_any_element(),
         )
     }
@@ -569,6 +566,8 @@ impl Render for GitHubPanel {
             State::SignedIn => self.render_account(cx),
         };
         let is_there = own_repository(&self.git, &self.github, cx).is_some();
+        let lacks_git = self.git.read(cx).lacks_program();
+        let git = lacks_git.then(|| offer_git(&self.git, cx));
         let topics = is_there.then(|| {
             let line = |sign, words: &'static str, command: Command| {
                 row()
@@ -641,6 +640,7 @@ impl Render for GitHubPanel {
         column()
             .size_full()
             .child(head)
+            .children(git)
             .children(top)
             .children(problem)
             .children(sync)

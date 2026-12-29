@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
+use clover_build::system::shelf;
 use clover_git::program::{self, Access, Door};
 use clover_github::keeper::{Keeper, now};
 use clover_github::repositories::{Account, Repository};
@@ -495,7 +496,7 @@ impl GitHub {
         let (address, name) = (repository.address.clone(), repository.name.clone());
         let place = folder.clone();
         let work = cx.background_executor().spawn(async move {
-            let git = program::find()
+            let git = program::find(&shelf())
                 .ok_or_else(|| program::Problem::Refused(t("This computer has no Git.").into()))?;
             let door = door.as_ref().map(|door| door as &dyn Door);
             program::Repository::download(&git, &address, &place, door, &stop, &percent)

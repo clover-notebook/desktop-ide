@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "games",
   "summary": "Physics in 3D: thousands of bodies, joints, vehicles and characters.",
+  "about": "Jolt Physics moves boxes, balls, characters and vehicles in 3D and uses all cores of the processor. It was made for games, such as Horizon Forbidden West. It draws nothing itself, so you combine it with a library such as raylib.",
   "license": "MIT",
   "documentation": "https://jrouwe.github.io/JoltPhysics/",
   "headers": ["Jolt/Jolt.h", "Jolt/Physics/PhysicsSystem.h"],

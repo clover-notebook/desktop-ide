@@ -71,8 +71,8 @@ pub struct Wish {
 /// "owner/name", for a repository that is in no list.
 pub fn is_full_name(words: &str) -> bool {
     let is_part = |part: &str| {
-        !part.is_empty()
-            && !part.starts_with('.')
+        // The page of an organization is in one called ".github".
+        !["", ".", ".."].contains(&part)
             && part
                 .chars()
                 .all(|letter| letter.is_ascii_alphanumeric() || "-_.".contains(letter))
@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn knows_names() {
-        for name in ["octocat/hello", "a-b/c.d_e"] {
+        for name in ["octocat/hello", "a-b/c.d_e", "octocat/.github"] {
             assert!(is_full_name(name), "{name}");
         }
         for name in [

@@ -5,6 +5,7 @@
   "language": "c",
   "category": "games",
   "summary": "Games and graphics: windows, 2D, 3D, sound, input and text.",
+  "about": "raylib is made for writing games with little code: a few lines open a window and draw in it. It has everything a small game needs, from shapes, pictures and text to 3D models, sound, music and gamepads.",
   "license": "zlib",
   "documentation": "https://www.raylib.com/cheatsheet/cheatsheet.html",
   "headers": [

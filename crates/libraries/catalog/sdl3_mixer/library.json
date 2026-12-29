@@ -5,6 +5,7 @@
   "language": "c",
   "category": "games",
   "summary": "Music and sounds for SDL3: MP3, Ogg Vorbis, FLAC and WAV, many at once.",
+  "about": "SDL3_mixer plays music and many sounds at the same time in an SDL3 program. You can change the volume of each, fade it in or repeat it.",
   "license": "zlib",
   "documentation": "https://wiki.libsdl.org/SDL3_mixer/CategoryAPI",
   "headers": ["SDL3_mixer/SDL_mixer.h"],

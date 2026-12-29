@@ -41,6 +41,12 @@ pub struct Moved;
 
 impl EventEmitter<Moved> for Libraries {}
 
+/// Something was downloaded or built, whoever asked for it. clangd has to know, or the
+/// headers stay unknown in the editor while the program runs already.
+pub struct Arrived;
+
+impl EventEmitter<Arrived> for Libraries {}
+
 pub struct Libraries {
     shelf: Shelf,
     own_shelf: OwnShelf,
@@ -222,6 +228,9 @@ impl Libraries {
     fn end(&mut self, watch: &Arc<Watch>, cx: &mut Context<Self>) {
         self.jobs.retain(|job| !Arc::ptr_eq(&job.watch, watch));
         self.look();
+        if watch.library().is_some() {
+            cx.emit(Arrived);
+        }
         cx.notify();
     }
 
@@ -249,12 +258,18 @@ impl Libraries {
     /// build.
     pub fn prepare(
         &mut self,
-        ids: Vec<String>,
+        mut ids: Vec<String>,
         program: Option<Including>,
         compiler: &Compiler,
         stop: Arc<AtomicBool>,
         cx: &mut Context<Self>,
     ) -> Task<Result<Vec<Ready>, Outcome>> {
+        // A program that is started in the meantime waits for those that are on their way.
+        for id in program.iter().flat_map(|it| self.coming_for(&it.main)) {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
         let known: Vec<&str> = ids.iter().map(String::as_str).collect();
         let ready = self.shelf.ready(&known, compiler);
         let program = program.filter(|_| !self.own.is_empty() || !self.here.is_empty());
@@ -393,6 +408,8 @@ impl Libraries {
                 folders.extend(versions.map(|it| Path::new(places::LIBRARIES).join(it)));
                 let tools = tools::kept(&from.join(places::TOOLS)).into_iter();
                 folders.extend(tools.map(|it| Path::new(places::TOOLS).join(it)));
+                let git = clover_git::own::kept(&from.join(places::TOOLS)).into_iter();
+                folders.extend(git.map(|it| Path::new(places::TOOLS).join(it)));
                 relocate::copy_folders(&from, &to, &folders, |now| {
                     percent.store(now, Ordering::Relaxed);
                 })
@@ -441,6 +458,45 @@ impl Libraries {
             .iter()
             .find(|job| job.ids.iter().any(|it| it == id))?;
         Some(job.progress(id))
+    }
+
+    /// Those of the catalog that are being downloaded or built, and that a text includes or
+    /// that bring what it includes.
+    fn coming_for(&self, text: &str) -> Vec<String> {
+        let ids = self.jobs.iter().flat_map(|job| &job.ids);
+        let mut ids: Vec<String> = ids
+            .filter(|id| recipe::find(id).is_some())
+            .cloned()
+            .collect();
+        if !ids.is_empty() {
+            let included = recipe::included(text);
+            ids.retain(|id| {
+                let brought = recipe::with_needs(&[id]);
+                included
+                    .iter()
+                    .any(|one| brought.iter().any(|it| it.id == one.id))
+            });
+        }
+        ids
+    }
+
+    /// Those that a text includes and that aren't ready for this compiler.
+    pub fn missing_for(&self, text: &str, compiler: &Compiler) -> Vec<&'static Recipe> {
+        let mut missing = recipe::included(text);
+        missing.retain(|recipe| self.shelf.ready(&[&recipe.id], compiler).is_none());
+        missing
+    }
+
+    pub fn is_busy(&self) -> bool {
+        !self.jobs.is_empty()
+    }
+
+    /// What someone who looks at this text waits for.
+    pub fn waited_for(&self, text: &str) -> Option<Progress> {
+        self.coming_for(text).first()?;
+        let mut jobs = self.jobs.iter();
+        let job = jobs.find(|job| job.watch.library().is_some())?;
+        Some(job.progress(""))
     }
 
     /// A library of the person that is being added.

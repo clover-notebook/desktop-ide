@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "testing",
   "summary": "Tests that read like sentences, with small benchmarks.",
+  "about": "Catch2 lets you name a test with a whole sentence and check things with normal comparisons. When one fails, you see both values. It can also measure how long code takes.",
   "license": "BSL-1.0",
   "documentation": "https://github.com/catchorg/Catch2/blob/devel/docs/Readme.md",
   "headers": [

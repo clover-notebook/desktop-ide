@@ -749,7 +749,8 @@ mod tests {
     #[test]
     fn one_change_of_a_file_goes_into_the_commit() {
         let folder = tempfile::tempdir().unwrap();
-        let program = clover_git::program::find().expect("the tests need Git");
+        let program =
+            clover_git::program::find(std::path::Path::new("")).expect("the tests need Git");
         let repository = Repository::create(&program, folder.path()).unwrap();
         git(&repository, &["config", "user.name", "Ada"]);
         git(&repository, &["config", "user.email", "ada@example.com"]);

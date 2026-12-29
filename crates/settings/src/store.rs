@@ -75,8 +75,8 @@ pub fn read(text: &str) -> Loaded {
     }
 }
 
-/// Only what differs from the defaults, so that the file is short and better
-/// defaults of a later version reach everyone. Settings that this version
+/// Only what someone chose, so that the file is short and better defaults of a later
+/// version reach everyone else. Settings that this version
 /// doesn't know stay.
 pub fn write(path: &Path, settings: &Settings) -> io::Result<()> {
     let defaults = serde_json::to_value(Settings::default())?;
@@ -100,9 +100,8 @@ pub fn write(path: &Path, settings: &Settings) -> io::Result<()> {
             _ => Map::new(),
         };
         for (name, value) in values.as_object().into_iter().flatten() {
-            if *value == defaults[&group][name] {
-                kept.shift_remove(name);
-            } else {
+            // One that is there already was chosen, also when it is the default again.
+            if *value != defaults[&group][name] || kept.contains_key(name) {
                 kept.insert(name.clone(), value.clone());
             }
         }
@@ -120,7 +119,7 @@ mod tests {
     use clover_toolchain::options::CStandard;
 
     #[test]
-    fn writes_only_what_differs() {
+    fn writes_only_what_someone_chose() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("settings.json");
         assert_eq!(load(&path), Loaded::default());
@@ -137,7 +136,7 @@ mod tests {
         let text = fs::read_to_string(&path).unwrap();
         let written: Value = serde_json::from_str(&text).unwrap();
         let expected = serde_json::json!({
-            "later": { "a": 1 }, "editor": { "future": 1 }, "build": { "c_standard": "c23" }
+            "later": { "a": 1 }, "editor": { "font_size": 14, "future": 1 }, "build": { "c_standard": "c23" }
         });
         assert_eq!(written, expected);
         assert_eq!(load(&path).settings, settings);

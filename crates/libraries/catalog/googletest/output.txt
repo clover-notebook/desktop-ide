@@ -1,0 +1,14 @@
+[==========] Running 3 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 3 tests from Reversed
+[ RUN      ] Reversed.TurnsAWordAround
+[       OK ] Reversed.TurnsAWordAround (0 ms)
+[ RUN      ] Reversed.KeepsAnEmptyText
+[       OK ] Reversed.KeepsAnEmptyText (0 ms)
+[ RUN      ] Reversed.TwiceChangesNothing
+[       OK ] Reversed.TwiceChangesNothing (0 ms)
+[----------] 3 tests from Reversed (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 3 tests.

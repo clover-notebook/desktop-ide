@@ -15,6 +15,8 @@ use clover_toolchain::compiler::is_only_an_installer;
 use clover_toolchain::process;
 use clover_words::t;
 
+use crate::own;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
     /// Someone stopped it.
@@ -110,8 +112,8 @@ pub fn root_around(folder: &Path) -> Option<&Path> {
         .find(|folder| folder.join(".git").exists())
 }
 
-/// The Git of the computer, if it has one.
-pub fn find() -> Option<PathBuf> {
+/// The Git of the computer, or else the one that was downloaded to `shelf`.
+pub fn find(shelf: &Path) -> Option<PathBuf> {
     let name = format!("git{}", env::consts::EXE_SUFFIX);
     let path = env::var_os("PATH").unwrap_or_default();
     let usual: Vec<PathBuf> = if cfg!(windows) {
@@ -131,6 +133,7 @@ pub fn find() -> Option<PathBuf> {
         .filter(|folder| folder.is_absolute())
         .map(|folder| folder.join(&name))
         .find(|program| program.is_file() && !is_only_an_installer(program))
+        .or_else(|| own::on_shelf(shelf))
 }
 
 /// How to get into a server that the app signed in to.
@@ -321,6 +324,7 @@ fn command<S: AsRef<OsStr>>(program: &Path, folder: &Path, arguments: &[S]) -> C
     for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
         command.env_remove(name);
     }
+    own::tell_places(&mut command, program);
     command
 }
 

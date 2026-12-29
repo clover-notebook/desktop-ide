@@ -1,0 +1,6 @@
+x, y and z:  2  3 -1
+Determinant: -1
+Inverse:
+ 4  3 -1
+-2 -2  1
+ 5  4 -1

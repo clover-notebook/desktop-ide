@@ -23,6 +23,7 @@ mod debug;
 mod deeper;
 mod drawing;
 pub(crate) mod export;
+mod facts;
 mod files;
 pub mod finding;
 mod git;
@@ -75,6 +76,8 @@ use clover_github::links::is_for_app;
 use clover_settings::commands::Command;
 use clover_words::t;
 use clover_workspace::watch::Watch;
+use gpui_kit::base::apply_system_reduce_motion;
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input;
 use gpui_kit::{prelude::*, *};
 
@@ -103,11 +106,13 @@ use crate::github_panel::GitHubPanel;
 use crate::hierarchy::Hierarchy;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
-use crate::libraries::{Libraries, Moved, OwnChanged};
+use crate::libraries::{Arrived, Libraries, Moved, OwnChanged};
+use crate::library_about::LibraryAbout;
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
-use crate::look::{Look, c, look, zoom};
+use crate::look::{Look, c, look, u, zoom};
 use crate::merge_page::MergePage;
+use crate::movement::{come_down, fade_in, fade_out, share};
 use crate::notebook::{cell_of, file_of};
 use crate::outline::Outline as OutlinePanel;
 use crate::pages::Shown;
@@ -154,6 +159,7 @@ pub enum Tab {
     Commits(Entity<Commits>),
     Settings(Entity<SettingsView>),
     Libraries(Entity<LibraryPage>),
+    Library(Entity<LibraryAbout>),
     Topics(Entity<Topics>),
     Topic(Entity<TopicPage>),
     CodeMap(Entity<CodeMap>),
@@ -170,6 +176,7 @@ impl Tab {
             Self::Commits(it) => it.entity_id(),
             Self::Settings(it) => it.entity_id(),
             Self::Libraries(it) => it.entity_id(),
+            Self::Library(it) => it.entity_id(),
             Self::Topics(it) => it.entity_id(),
             Self::Topic(it) => it.entity_id(),
             Self::CodeMap(it) => it.entity_id(),
@@ -186,6 +193,7 @@ impl Tab {
             | Self::Commits(_)
             | Self::Settings(_)
             | Self::Libraries(_)
+            | Self::Library(_)
             | Self::Topics(_)
             | Self::CodeMap(_)
             | Self::Blocks(_)
@@ -253,6 +261,7 @@ pub struct Workbench {
     focus_mode: bool,
     explorer: Entity<Explorer>,
     search: Entity<SearchPanel>,
+    is_searching: bool,
     outline: Entity<OutlinePanel>,
     outlined: outline::Outlined,
     todo_panel: Entity<TodoPanel>,
@@ -268,8 +277,17 @@ pub struct Workbench {
     settings_view: Entity<SettingsView>,
     libraries: Entity<Libraries>,
     library_page: Entity<LibraryPage>,
+    /// Files with a library that is still on its way.
+    waiting: Vec<PathBuf>,
     /// The file that someone worked in last, also while a page is in front.
     last_document: Option<WeakEntity<Document>>,
+    /// What is still seen while its place closes.
+    last_side: Side,
+    last_panel: Panel,
+    /// Which button of the left bar had the line last.
+    last_mark: std::cell::Cell<Option<usize>>,
+    /// What was closed and still fades.
+    leaving: Vec<AnyView>,
     palette: Option<(Entity<Palette>, Subscription)>,
     guided: Option<tour::Guided>,
     terminals: Vec<Entity<TerminalView>>,
@@ -395,7 +413,7 @@ impl Workbench {
             cx.observe(&git, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git_panel, window, Self::on_git_panel),
             cx.subscribe_in(&github, window, Self::on_github),
-            cx.observe(&github, |this, _, cx| this.follow_facts(cx)),
+            cx.observe(&github, |_, _, cx| cx.notify()),
             cx.subscribe_in(&github_panel, window, Self::on_github_panel),
             cx.subscribe_in(&sync, window, Self::on_sync),
             cx.subscribe_in(&builder, window, Self::on_builder),
@@ -427,14 +445,19 @@ impl Workbench {
                 this.follow_git(cx);
             }),
             cx.subscribe_in(&library_page, window, Self::on_library_page),
-            cx.observe(&libraries, |_, _, cx| cx.notify()),
+            cx.observe(&libraries, |this, _, cx| {
+                this.notice_waiting(cx);
+                cx.notify();
+            }),
             cx.subscribe(&libraries, |this, _, _: &OwnChanged, cx| {
                 this.set_up_code(cx)
             }),
+            cx.subscribe(&libraries, |this, _, _: &Arrived, cx| this.set_up_code(cx)),
             cx.subscribe(&libraries, |this, _, _: &Moved, cx| {
                 this.set_up_code(cx);
                 this.builder
                     .update(cx, |builder, cx| builder.read_again(cx));
+                this.git.update(cx, |git, cx| git.moved(cx));
             }),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
             cx.observe_global_in::<Look>(window, |this, _, cx| {
@@ -473,6 +496,8 @@ impl Workbench {
             }),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
+                    // Someone may come back from the settings of the system.
+                    apply_system_reduce_motion(cx);
                     this.refresh_documents(window, cx);
                     this.git.update(cx, |git, cx| git.refresh(cx));
                     this.sync.update(cx, Sync::now);
@@ -500,6 +525,7 @@ impl Workbench {
             focus_mode: false,
             explorer,
             search,
+            is_searching: false,
             outline,
             todo_panel,
             todos: Default::default(),
@@ -519,7 +545,12 @@ impl Workbench {
             settings_view,
             libraries,
             library_page,
+            waiting: Vec::new(),
             last_document: None,
+            last_side: Side::default(),
+            last_panel: Panel::Terminal,
+            last_mark: std::cell::Cell::default(),
+            leaving: Vec::new(),
             palette: None,
             guided: None,
             terminals: Vec::new(),
@@ -732,6 +763,24 @@ impl Workbench {
         path.to_string_lossy().replace('\\', "/")
     }
 
+    /// Lets something fade that was closed.
+    fn let_go(&mut self, view: AnyView, cx: &mut Context<Self>) {
+        let time = cx.theme().motion.duration_fast;
+        if cx.reduce_motion() || time.is_zero() {
+            return;
+        }
+        let id = view.entity_id();
+        self.leaving.push(view);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(time).await;
+            let _ = this.update(cx, |this, cx| {
+                this.leaving.retain(|view| view.entity_id() != id);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn open_palette(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         let recent = self.session.recent_files.iter();
         let recent: Vec<_> = recent.filter(|path| self.files.contains(path)).collect();
@@ -758,10 +807,15 @@ impl Workbench {
         });
         let files = Arc::new(named.collect());
         let finder = self.finder(cx);
-        let palette = cx.new(|cx| Palette::new(mode, files, finder, window, cx));
+        let facts = self.facts(cx);
+        let commands = Command::ALL.iter().copied();
+        let commands = commands.filter(|&command| facts.allows(command)).collect();
+        let palette = cx.new(|cx| Palette::new(mode, files, commands, finder, window, cx));
         let events = cx.subscribe_in(&palette, window, |this, _, event, window, cx| {
             // The event may open another search, so this one goes first.
-            this.palette = None;
+            if let Some((palette, _)) = this.palette.take() {
+                this.let_go(palette.into(), cx);
+            }
             this.focus_editor(window, cx);
             cx.notify();
             match event {
@@ -817,6 +871,7 @@ impl Workbench {
             }
             ExplorerEvent::NewCode(folder) => self.new_code(Some(folder.clone()), window, cx),
             ExplorerEvent::Compare(path) => self.choose_other(path.clone(), window, cx),
+            ExplorerEvent::CompareBoth(one, other) => self.compare_files(one, other, window, cx),
             ExplorerEvent::Link(path) => self.copy_link(path.clone(), window, cx),
             ExplorerEvent::Moved { from, to } => self.moved(from, to, window, cx),
             ExplorerEvent::Deleted(path) => self.deleted(path, window, cx),
@@ -885,6 +940,11 @@ impl Workbench {
                     search.open = open;
                     search.root = root;
                 });
+            }
+            SearchEvent::Close => {
+                self.is_searching = false;
+                self.focus_editor(window, cx);
+                cx.notify();
             }
             SearchEvent::Open(path, range) => self.open_range(path, range.clone(), window, cx),
             SearchEvent::Replace {
@@ -989,6 +1049,23 @@ impl Workbench {
     }
 }
 
+impl Workbench {
+    /// Over the code, below the tabs, where it hides as little as possible.
+    fn render_search(&self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        let is_shown = self.is_searching && self.facts(cx).allows(Command::FindInFiles);
+        let share = share("search", is_shown, window, cx);
+        let place = div()
+            .absolute()
+            .top(u(36. + 8. * share))
+            .end(u(16.))
+            .opacity(share)
+            .w(u(460.))
+            .max_w(relative(0.94))
+            .child(self.search.clone());
+        (share > 0.).then(|| place.into_any_element())
+    }
+}
+
 impl Focusable for Workbench {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -999,7 +1076,9 @@ impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
         let zoom = zoom(cx);
-        let side = self.side.filter(|_| !self.focus_mode);
+        let facts = self.facts(cx);
+        Self::follow_facts(facts, cx);
+        let side = self.visible_side(facts).filter(|_| !self.focus_mode);
         let panel = self.panel.filter(|_| !self.focus_mode);
         // A hidden terminal gets no keys, and then no shortcut works.
         let is_hidden = panel != Some(Panel::Terminal);
@@ -1010,6 +1089,14 @@ impl Render for Workbench {
         }
         let side_width = self.session.sidebar_width.unwrap_or(248.) * zoom;
         let panel_height = self.session.panel_height.unwrap_or(240.) * zoom;
+        self.last_side = side.unwrap_or(self.last_side);
+        self.last_panel = panel.unwrap_or(self.last_panel);
+        let side_share = share("side", side.is_some(), window, cx);
+        let panel_share = share("panel", panel.is_some(), window, cx);
+        // The code always keeps some room, also in a small window.
+        let room = window.viewport_size();
+        let side_width = px(side_width).min(room.width * 0.6);
+        let panel_height = px(panel_height).min(room.height * 0.75);
 
         let work = column()
             .size_full()
@@ -1020,18 +1107,29 @@ impl Render for Workbench {
                     .w_full()
                     .relative()
                     .child(self.render_panes(window, cx))
-                    .children(self.render_debug_bar(cx)),
+                    .children(self.render_debug_bar(cx))
+                    .children(self.render_search(window, cx)),
             )
-            .when(panel.is_some(), |work| {
+            .when(panel_share > 0., |work| {
+                let content = self.render_panel(Some(self.last_panel), cx);
                 work.child(
                     div()
                         .relative()
                         .flex_none()
                         .w_full()
-                        .h(px(panel_height))
-                        // The code above always keeps some room, also in a small window.
-                        .max_h(relative(0.8))
-                        .child(self.render_panel(cx))
+                        .h(panel_height * panel_share)
+                        .child(
+                            // It has its whole height all the time, or a terminal
+                            // would arrange its lines again and again.
+                            div().size_full().overflow_hidden().child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .w_full()
+                                    .h(panel_height)
+                                    .child(content),
+                            ),
+                        )
                         .children(mark(Spot::LowerPanel, cx))
                         .child(self.render_edge(Edge::Panel, cx)),
                 )
@@ -1045,8 +1143,8 @@ impl Render for Workbench {
                     cx.notify();
                 }
             }));
-        let side_view = side.map(|side| match side {
-            Side::Search => self.search.clone().into_any_element(),
+        let last_side = self.last_side;
+        let side_view = (side_share > 0.).then(|| match last_side {
             Side::Git => self.git_panel.clone().into_any_element(),
             Side::GitHub => self.github_panel.clone().into_any_element(),
             Side::Outline => self.outline.clone().into_any_element(),
@@ -1065,10 +1163,21 @@ impl Render for Workbench {
                         .relative()
                         .flex_none()
                         .h_full()
-                        .w(px(side_width))
-                        .max_w(relative(0.6))
+                        .w(side_width * side_share)
                         .bg(c(look.side))
-                        .child(view)
+                        .child(
+                            div().size_full().overflow_hidden().child(fade_in(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .end(px(0.))
+                                    .h_full()
+                                    .w(side_width)
+                                    .child(view),
+                                ("side-view", last_side as usize),
+                                cx,
+                            )),
+                        )
                         .children(mark(Spot::SidePanel, cx))
                         .child(self.render_edge(Edge::Side, cx)),
                 )
@@ -1122,7 +1231,9 @@ impl Render for Workbench {
                     .items_stretch()
                     .flex_1()
                     .min_h_0()
-                    .when(!self.focus_mode, |row| row.child(self.render_rail(cx)))
+                    .when(!self.focus_mode, |row| {
+                        row.child(self.render_rail(window, cx))
+                    })
                     .child(div().flex_1().min_w_0().h_full().child(middle)),
             )
             .when(!self.focus_mode, |window| {
@@ -1132,7 +1243,14 @@ impl Render for Workbench {
                 window.children(self.render_vim_line(cx))
             })
             .child(self.hints.clone())
-            .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
+            .children(self.palette.as_ref().map(|(palette, _)| {
+                let over = div().absolute().size_full().child(palette.clone());
+                come_down(over, ("palette", palette.entity_id()), cx)
+            }))
+            .children(self.leaving.iter().map(|view| {
+                let over = div().absolute().size_full().child(view.clone());
+                fade_out(over, ("leaves", view.entity_id()), cx)
+            }))
             .children(self.render_invitation(cx))
             // Last, because it looks where the other parts are.
             .children(self.guided.as_ref().map(|guided| guided.view.clone()))

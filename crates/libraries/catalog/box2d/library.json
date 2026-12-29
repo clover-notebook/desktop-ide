@@ -5,6 +5,7 @@
   "language": "c",
   "category": "games",
   "summary": "Physics in two dimensions: falling, rolling and bouncing.",
+  "about": "Box2D works out how things fall, roll, bounce and push each other in a flat world. Many 2D games use it. It draws nothing itself, so you combine it with a library such as raylib or SDL3.",
   "license": "MIT",
   "documentation": "https://box2d.org/documentation/",
   "headers": [

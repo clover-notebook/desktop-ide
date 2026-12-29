@@ -1,6 +1,7 @@
 //! The page of libraries: one button adds one to the project.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use clover_libraries::own::{Own as Added, cmake::id as id_for_cmake};
 use clover_libraries::recipe::{self, Category, Recipe};
@@ -11,9 +12,10 @@ use gpui_kit::{prelude::*, *};
 
 use crate::libraries::{Libraries, Progress};
 use crate::look::{c, look, u, zoom};
-use crate::sides::Sides;
+use crate::sides::{Sides, is_right_to_left};
 use crate::widgets::{
-    column, heading, hint, icon, icon_button, logo, main_button, paragraph, quiet_button, row, text,
+    ProgressLine, column, heading, hint, icon, icon_button, logo, main_button, paragraph,
+    quiet_button, row, text,
 };
 
 /// Below this width, in units, the groups are between the title and the cards.
@@ -21,7 +23,10 @@ const ROOM_FOR_GROUPS: f32 = 760.;
 const CARD: f32 = 300.;
 const GAP: f32 = 14.;
 
+#[derive(Clone)]
 pub enum LibraryEvent {
+    /// Shows a tab about it.
+    Open(&'static Recipe),
     /// Downloads and builds them, so that every program can use them.
     Install(Vec<&'static Recipe>),
     /// Notes it in the project and includes it in the open file.
@@ -31,11 +36,14 @@ pub enum LibraryEvent {
     Example {
         source: &'static str,
         is_cpp: bool,
+        /// The name of the library, if it isn't on this computer.
+        lacks: Option<String>,
     },
     Own(OwnAct),
 }
 
 /// What to do with a library that the person added, by its name.
+#[derive(Clone)]
 pub enum OwnAct {
     Add,
     Include(String),
@@ -81,6 +89,48 @@ impl Group {
             Self::Own => "chart-line",
         }
     }
+}
+
+/// The logo of a library, or a sign for what it is about, on a tile.
+pub fn emblem(recipe: &Recipe, size: f32, cx: &App) -> Div {
+    let look = look(cx);
+    let tile = row()
+        .justify_center()
+        .flex_none()
+        .size(u(size))
+        .rounded(u(size / 4.));
+    let Some(logo) = recipe.logo() else {
+        let picture = icon(sign(recipe.category), size / 2., look.accent);
+        return tile.bg(c(look.accent).opacity(0.13)).child(picture);
+    };
+    let format = if logo.is_svg {
+        ImageFormat::Svg
+    } else {
+        ImageFormat::Png
+    };
+    let picture = Image::from_bytes(format, logo.image.to_vec());
+    // Logos are made for paper.
+    tile.bg(white())
+        .border_1()
+        .border_color(c(look.edge))
+        .child(
+            img(Arc::new(picture))
+                .size(u(size * 0.78))
+                .object_fit(ObjectFit::Contain),
+        )
+}
+
+/// A grid always fills its lines from the left. In Arabic the first card
+/// belongs on the right.
+fn from_the_start(mut cards: Vec<AnyElement>, columns: usize) -> Vec<AnyElement> {
+    if is_right_to_left() {
+        let missing = cards.len().next_multiple_of(columns) - cards.len();
+        cards.extend((0..missing).map(|_| div().into_any_element()));
+        for line in cards.chunks_mut(columns) {
+            line.reverse();
+        }
+    }
+    cards
 }
 
 fn sign(category: Category) -> &'static str {
@@ -145,7 +195,7 @@ fn fits_added(own: &Added, words: &str) -> bool {
 }
 
 pub struct LibraryPage {
-    libraries: Entity<Libraries>,
+    pub libraries: Entity<Libraries>,
     search: Entity<InputState>,
     group: Group,
     /// Those that a click installs together, in the order of the catalog.
@@ -415,14 +465,17 @@ impl LibraryPage {
         }
     }
 
-    fn card(
-        &self,
-        id: &str,
-        sign: AnyElement,
-        name: &str,
-        detail: String,
-        cx: &App,
-    ) -> Stateful<Div> {
+    fn tile(sign: impl IntoElement, cx: &App) -> Div {
+        row()
+            .justify_center()
+            .size(u(36.))
+            .flex_none()
+            .rounded(u(9.))
+            .bg(c(look(cx).accent).opacity(0.13))
+            .child(sign)
+    }
+
+    fn card(&self, id: &str, picture: Div, name: &str, detail: String, cx: &App) -> Stateful<Div> {
         let look = look(cx);
         column()
             .id(SharedString::from(format!("library-{id}")))
@@ -433,29 +486,18 @@ impl LibraryPage {
             .border_1()
             .border_color(c(look.edge))
             .child(
-                row()
-                    .gap(u(12.))
-                    .child(
-                        row()
-                            .justify_center()
-                            .size(u(36.))
-                            .flex_none()
-                            .rounded(u(9.))
-                            .bg(c(look.accent).opacity(0.13))
-                            .child(sign),
-                    )
-                    .child(
-                        column()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(u(2.))
-                            .child(
-                                text(name.to_owned(), 14., look.fg)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .truncate(),
-                            )
-                            .child(text(detail, 11.5, look.muted).truncate()),
-                    ),
+                row().gap(u(12.)).child(picture).child(
+                    column()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(u(2.))
+                        .child(
+                            text(name.to_owned(), 14., look.fg)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .truncate(),
+                        )
+                        .child(text(detail, 11.5, look.muted).truncate()),
+                ),
             )
     }
 
@@ -464,14 +506,17 @@ impl LibraryPage {
         let id = recipe.id.as_str();
         let libraries = self.libraries.read(cx);
         let (progress, is_here) = (libraries.progress(id), libraries.has(id));
-        let made_with = self.chosen.get(id);
-        let picture = icon(sign(recipe.category), 18., look.accent).into_any_element();
         let detail = format!("{}  ·  {}", recipe.version, recipe.license);
         let is_picked = self.picked.contains(id);
+        let hover = c(look.hover);
         let mut card = self
-            .card(id, picture, &recipe.name, detail, cx)
+            .card(id, emblem(recipe, 36., cx), &recipe.name, detail, cx)
+            .role(Role::Button)
+            .aria_label(recipe.name.clone())
             .relative()
+            .hover(move |style| style.bg(hover))
             .when(is_picked, |card| card.border_color(c(look.accent)))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(LibraryEvent::Open(recipe))))
             .child(div().flex_1().min_h(u(38.)).child(paragraph(
                 t(&recipe.summary),
                 12.5,
@@ -480,23 +525,61 @@ impl LibraryPage {
         if let Some(terms) = &recipe.terms {
             card = card.tooltip(hint(t(terms)));
         }
-        if let Some(progress) = progress {
+        // What is on the card has clicks of its own.
+        let own = |id: &'static str| div().id(id).on_click(|_, _, cx| cx.stop_propagation());
+        if progress.is_some() {
+            let state = self.render_state(recipe, cx);
             return card
                 .border_color(c(look.accent))
-                .child(self.render_progress(&recipe.id, progress, cx))
+                .child(own("state").child(state))
                 .into_any_element();
         }
-        let id = |what: &str| SharedString::from(format!("{what}-{}", recipe.id));
         if !is_here && !self.has_cmake {
             let name = recipe.name.clone();
-            let pick = Checkbox::new(id("pick"))
+            let pick = Checkbox::new(SharedString::from(format!("pick-{id}")))
                 .checked(is_picked)
                 .accessibility_label(t!("Choose {name}", name))
                 .on_click(cx.listener(move |this, is_on: &bool, _, cx| {
                     this.pick(recipe, *is_on, cx);
                 }));
-            card = card.child(div().absolute().top(u(14.)).end(u(14.)).child(pick));
+            let pick = own("pick").absolute().top(u(14.)).end(u(14.)).child(pick);
+            card = card.child(pick);
         }
+        let example = self.example(recipe, recipe.example, recipe.is_cpp(), cx);
+        let links = self.links(&recipe.id, example, &recipe.documentation, cx);
+        card.child(own("links").child(links))
+            .child(own("state").child(self.render_state(recipe, cx)))
+            .into_any_element()
+    }
+
+    /// Asks for one of its examples.
+    pub fn example(
+        &self,
+        recipe: &Recipe,
+        source: &'static str,
+        is_cpp: bool,
+        cx: &App,
+    ) -> LibraryEvent {
+        let has_it =
+            self.libraries.read(cx).has(&recipe.id) || self.chosen.contains_key(&recipe.id);
+        LibraryEvent::Example {
+            source,
+            is_cpp,
+            // It would only show mistakes, so people are asked first.
+            lacks: (!has_it).then(|| recipe.name.clone()),
+        }
+    }
+
+    /// Whether it is here, how far it is, or the button that gets it.
+    pub fn render_state(&self, recipe: &'static Recipe, cx: &mut Context<Self>) -> Div {
+        let look = look(cx).clone();
+        let libraries = self.libraries.read(cx);
+        if let Some(progress) = libraries.progress(&recipe.id) {
+            return self.render_progress(&recipe.id, progress, cx);
+        }
+        let is_here = libraries.has(&recipe.id);
+        let made_with = self.chosen.get(&recipe.id);
+        let id = |what: &str| SharedString::from(format!("{what}-{}", recipe.id));
         let emit = |event: fn(&'static Recipe) -> LibraryEvent| {
             cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(event(recipe)))
         };
@@ -543,59 +626,48 @@ impl LibraryPage {
             icon_button(id("delete"), "trash", t("Delete it from this computer"), cx)
                 .on_click(emit(LibraryEvent::Delete))
         });
-        let page = recipe.documentation.as_str();
-        let links = self.links(&recipe.id, recipe.example, recipe.is_cpp(), page, cx);
-        card.child(
-            row()
-                .child(state)
-                .child(div().flex_1())
-                .children(delete)
-                .child(links),
-        )
-        .into_any_element()
+        row()
+            .gap(u(6.))
+            .child(state.flex_1().min_w_0())
+            .children(delete)
     }
 
-    fn links(
-        &self,
-        id: &str,
-        example: &'static str,
-        is_cpp: bool,
-        page: &str,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    /// Small and gray, on a line of their own, so that they fit in every language.
+    fn links(&self, id: &str, example: LibraryEvent, page: &str, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
         let page = page.to_owned();
-        let link = |what: &str, words: &'static str, more: &'static str| {
-            let bright = c(look.fg);
-            text(words, 12.5, look.soft)
+        let lacks = matches!(&example, LibraryEvent::Example { lacks: Some(_), .. });
+        let link = |what: &str, sign: &str, words: &'static str, more: &'static str, color| {
+            let hover = c(look.hover);
+            row()
                 .id(SharedString::from(format!("{what}-{id}")))
                 .role(Role::Link)
                 .aria_label(more)
-                .px(u(7.))
-                .py(u(5.))
-                .hover(move |style| style.text_color(bright).underline())
+                .min_w_0()
+                .gap(u(6.))
+                .px(u(6.))
+                .py(u(3.))
+                .rounded(u(6.))
+                .hover(move |style| style.bg(hover))
                 .tooltip(hint(more))
+                .child(icon(sign, 13., color))
+                .child(text(words, 12., color).min_w_0().truncate())
         };
-        let example = link("example", t("Example"), t("Open an example in a new tab")).on_click(
-            cx.listener(move |_, _, _, cx| {
-                cx.emit(LibraryEvent::Example {
-                    source: example,
-                    is_cpp,
-                })
-            }),
-        );
-        let docs = link(
-            "docs",
-            t("Docs"),
-            t("Read the documentation in the browser"),
-        )
-        .on_click(move |_, _, cx| cx.open_url(&page));
-        row().child(example).child(docs)
+        let (more, color) = match lacks {
+            true => (t("It needs the library, which isn't installed"), look.hint),
+            false => (t("Open an example in a new tab"), look.muted),
+        };
+        let example = link("example", "file-text", t("Example"), more, color)
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(example.clone())));
+        let more = t("Read the documentation in the browser");
+        let docs = link("docs", "book-open", t("Docs"), more, look.muted)
+            .on_click(move |_, _, cx| cx.open_url(&page));
+        // The first icon stands exactly below the text.
+        row().mx(u(-6.)).gap(u(6.)).child(example).child(docs)
     }
 
     fn render_progress(&self, id: &str, progress: Progress, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
-        let part = f32::from(progress.percent) / 100.;
         let stop = icon_button(SharedString::from(format!("stop-{id}")), "x", t("Stop"), cx)
             .on_click({
                 let id = id.to_owned();
@@ -619,20 +691,10 @@ impl LibraryPage {
                                 line.child(text(words, 12.5, look.accent))
                             }),
                     )
-                    .child(
-                        div()
-                            .h(u(4.))
-                            .w_full()
-                            .rounded(u(2.))
-                            .bg(c(look.line))
-                            .child(
-                                div()
-                                    .h_full()
-                                    .rounded(u(2.))
-                                    .w(relative(part))
-                                    .bg(c(look.accent)),
-                            ),
-                    ),
+                    .child(ProgressLine {
+                        id: format!("progress-{id}").into(),
+                        percent: progress.percent,
+                    }),
             )
             .child(stop)
     }
@@ -643,8 +705,13 @@ impl LibraryPage {
             "https://github.com/clover-notebook/clover-libraries/blob/main/{}/README.md",
             own.page
         );
-        let picture = logo(22., cx).into_any_element();
+        let picture = Self::tile(logo(22., cx), cx);
         let detail = t("Made for Clover Notebook  ·  MIT").to_owned();
+        let example = LibraryEvent::Example {
+            source: own.example,
+            is_cpp: false,
+            lacks: None,
+        };
         let state = row()
             .gap(u(7.))
             .h(u(30.))
@@ -657,13 +724,8 @@ impl LibraryPage {
                     .min_h(u(38.))
                     .child(paragraph(t(own.summary), 12.5, look.soft)),
             )
-            .child(row().child(state).child(div().flex_1()).child(self.links(
-                own.name,
-                own.example,
-                false,
-                &page,
-                cx,
-            )))
+            .child(self.links(own.name, example, &page, cx))
+            .child(state)
             .into_any_element()
     }
 
@@ -720,7 +782,7 @@ impl LibraryPage {
         } else {
             look.accent
         };
-        let picture = icon(sign, 18., color).into_any_element();
+        let picture = Self::tile(icon(sign, 18., color), cx);
         let body = match &problem {
             Some(problem) => column()
                 .gap(u(4.))
@@ -838,7 +900,7 @@ impl LibraryPage {
         }
         let look = look(cx).clone();
         let name = id.rsplit(['/', '\\']).next().unwrap_or(&id).to_owned();
-        let picture = icon("boxes", 18., look.accent).into_any_element();
+        let picture = Self::tile(icon("boxes", 18., look.accent), cx);
         let card = self
             .card("coming", picture, &name, id.clone(), cx)
             .border_color(c(look.accent))
@@ -963,6 +1025,7 @@ impl Render for LibraryPage {
         let content = if cards.is_empty() {
             self.render_nothing(cx)
         } else {
+            let cards = from_the_start(cards, columns as usize);
             div().grid().grid_cols(columns).gap(u(GAP)).children(cards)
         };
         let note = row()

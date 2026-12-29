@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "math",
   "summary": "Charts that people can move and zoom, inside Dear ImGui.",
+  "about": "ImPlot adds charts to Dear ImGui: lines, bars, points, heatmaps and more. People can move, zoom and hide lines with the mouse while your program keeps running. Good for measurements and simulations.",
   "license": "MIT",
   "documentation": "https://github.com/epezent/implot#readme",
   "headers": [

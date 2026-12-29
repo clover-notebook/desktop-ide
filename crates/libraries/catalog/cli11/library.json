@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "everyday",
   "summary": "Reads the options that someone starts a program with.",
+  "about": "CLI11 reads what someone writes after the name of your program, such as --size 5. You connect an option with a variable, and it checks the values and writes the help text for you.",
   "license": "BSD-3-Clause",
   "documentation": "https://cliutils.github.io/CLI11/book/",
   "headers": [

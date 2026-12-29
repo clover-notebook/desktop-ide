@@ -35,7 +35,7 @@ impl ArtView {
 
     /// Draws the next moment soon, as long as someone draws this one.
     fn tick(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.ticking || look(cx).motion == 0. || !window.is_window_active() {
+        if self.ticking || cx.reduce_motion() || !window.is_window_active() {
             return;
         }
         self.ticking = true;
@@ -72,7 +72,7 @@ impl ArtView {
         let Some(picture) = &mut self.picture else {
             return;
         };
-        let moving = look.motion > 0.;
+        let moving = !cx.reduce_motion();
         picture.draw(moving.then(|| self.start.elapsed().as_secs_f32() / look.motion));
 
         let mut font = look.code_font.clone();
