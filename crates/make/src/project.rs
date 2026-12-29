@@ -214,7 +214,7 @@ impl Setup {
         said.extend(self.said(&finished.output));
         let said = diagnostics::unique(said);
         if !finished.is_good {
-            return Ok(failed(said, finished));
+            return Ok(failed(said, finished, &self.folder, Vec::new));
         }
         Ok(Outcome::Done {
             result: (),

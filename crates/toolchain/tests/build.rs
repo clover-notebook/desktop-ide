@@ -228,7 +228,7 @@ fn says_what_is_wrong_and_where() {
         );
         assert_eq!(
             (problems[0].file.clone(), problems[0].line),
-            (project.path("main.c"), 1)
+            (project.path("main.c"), 3)
         );
         assert!(details.contains("area"));
 

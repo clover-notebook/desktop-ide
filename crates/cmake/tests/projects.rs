@@ -199,6 +199,12 @@ fn finds_mistakes_in_code_and_between_files() {
         found[0].message.starts_with("\"other\" is used"),
         "{found:#?}"
     );
+    // In the call, not in the line that declares it.
+    assert_eq!((found[0].line, found[0].column), (2, 25), "{found:#?}");
+    assert_eq!(
+        found[0].file.canonicalize().unwrap(),
+        main.canonicalize().unwrap()
+    );
 }
 
 #[test]

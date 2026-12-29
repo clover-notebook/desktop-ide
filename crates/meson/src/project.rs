@@ -114,7 +114,7 @@ impl Setup {
             if let Some(words) = missing.filter(|_| has_checks) {
                 said = vec![Diagnostic::about_program(words)];
             }
-            return Ok(failed(said, finished));
+            return Ok(failed(said, finished, &self.place, Vec::new));
         }
         Ok(Outcome::Done {
             result: self.model()?,
@@ -149,7 +149,14 @@ impl Setup {
         said.extend(diagnostics::read(&finished.output, &self.place));
         let said = diagnostics::unique(said);
         if !finished.is_good {
-            return Ok(failed(said, finished));
+            let sources = || {
+                let model = self.model().unwrap_or_default();
+                let all = model.configurations.first();
+                all.map_or(Vec::new(), |it| {
+                    it.sources(|it| goal.is_none_or(|goal| it.goal == goal))
+                })
+            };
+            return Ok(failed(said, finished, &self.place, sources));
         }
         Ok(Outcome::Done {
             result: (),
