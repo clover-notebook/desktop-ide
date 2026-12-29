@@ -70,3 +70,4 @@ jobs:
       - name: Hide Apple's tools
         run: ./scripts/hide-apple-tools.sh
       - run: ./scripts/try-mac-toolchain.sh toolchain
+        timeout-minutes: 12

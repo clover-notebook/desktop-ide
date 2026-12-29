@@ -10,12 +10,14 @@ folder=$(mktemp -d)/été\ 1
 mkdir "$folder"
 cd "$folder" || exit 1
 failed=0
+# Ends what stands still, because GitHub loses all words of a job that takes too long.
+limit() { perl -e 'alarm shift; exec @ARGV or exit 1' "$@"; } # seconds, command
 try() { # words, command
   if "${@:2}" > said.txt 2>&1; then echo "ok: $1"; else echo "NOT ok: $1"; head -40 said.txt; failed=1; fi
 }
 says() { # words, command
   local output
-  output=$("${@:2}" 2>&1)
+  output=$(limit 120 "${@:2}" 2>&1)
   [[ "$output" == *"$1"* ]] || { echo "$output"; return 1; }
 }
 
@@ -134,7 +136,7 @@ def ask(command, **arguments):
 def wait(fits):
     while True:
         try:
-            message = said.get(timeout=60)
+            message = said.get(timeout=30)
         except queue.Empty:
             sys.exit("LLDB says nothing anymore")
         print(json.dumps(message)[:400])
@@ -158,17 +160,17 @@ if [ -x "$bin/lldb-dap" ]; then
   debug() { says "value 42" "$python" debug.py "$bin/lldb-dap" "$PWD/hello" "$PWD/hello.c" "$line"; }
   # macOS lets people debug programs once they allowed it with their password, or did so
   # for good. Nobody can type one here.
-  DevToolsSecurity -status
+  limit 20 DevToolsSecurity -status
   try "the debugger stops and shows a value" debug
   if [ "$failed" = 1 ]; then
     tail -40 debugserver.log | cut -c 1-300
     cat lldb.log
-    log show --last 2m --style compact --predicate \
+    limit 60 log show --last 2m --style compact --predicate \
       'process == "taskgated" OR process == "authd" OR process == "SecurityAgent" OR process == "amfid" OR eventMessage CONTAINS "debugserver"' \
       | tail -60 | cut -c 1-300
     pkill debugserver
-    sudo DevToolsSecurity -enable
-    sudo dseditgroup -o edit -a "$USER" -t user _developer
+    limit 30 sudo -n DevToolsSecurity -enable
+    limit 30 sudo -n dseditgroup -o edit -a "$USER" -t user _developer
     try "it does once people may debug" debug
     tail -40 debugserver.log | cut -c 1-300
   fi
