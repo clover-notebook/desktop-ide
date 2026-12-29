@@ -25,11 +25,11 @@ The same screen in the light theme:
 
 ![Editor in the light theme](../pictures/editor-light.webp)
 
-**Split editor** shows a file a second time beside itself, to read one part of it while you write in another. Both sides are the same file, with one Undo, and each has its own place and its own folded code. After a restart both are there again. The lines at the top of each side say which namespace, class, function and loops you are in. A click on one goes there, and **Settings > Editor** turns them off.
+**Open to the side** shows a file a second time beside itself, to read one part of it while you write in another. Both sides are the same file, with one Undo, and each has its own place and its own folded code. After a restart both are there again. The lines at the top of each side say which namespace, class, function and loops you are in. A click on one goes there, and **Settings > Editor** turns them off.
 
 ![A file twice side by side, with the lines at the top](../pictures/side-by-side.webp)
 
-**Peek definition** (`Alt F12`) shows where a name is defined without leaving the place where you write.
+**Show the definition here** (`Alt F12`) shows where a name is defined without leaving the place where you write.
 
 ![The definition of a class over the code that uses it](../pictures/peek.webp)
 
