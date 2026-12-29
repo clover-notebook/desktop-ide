@@ -411,9 +411,10 @@ impl Workbench {
                         character = position.character + 1
                     )))
                     .on_click(send(Command::GoToLine));
+                // Behind a table or a tree, nobody sees where the cursor is.
+                let is_seen = !document.shown().hides_text();
                 file = file
-                    .child(place)
-                    .child(word(indentation))
+                    .when(is_seen, |file| file.child(place).child(word(indentation)))
                     .child(word(document.format.encoding.name().to_owned()))
                     .child(word(document.format.line_ending.name().to_owned()))
                     .child(language);
