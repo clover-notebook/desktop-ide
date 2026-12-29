@@ -9,6 +9,8 @@ mkdir -p "$2"
 pictures=$(cd "$2" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 app="/Applications/Clover Notebook.app"
+# `open` gives it to the app, which would then look in another place for its compiler.
+unset CLOVER_TOOLCHAIN
 
 ok() { # words, command
   if "${@:2}"; then echo "ok: $1"; else echo "NOT ok: $1" >&2; report || true; exit 1; fi
@@ -29,7 +31,7 @@ report() {
   echo "== Started from a terminal"
   pkill -x clover-notebook
   sleep 2
-  env -u CLOVER_TOOLCHAIN "$app/Contents/MacOS/clover-notebook" "${project:-}/main.cpp" > "$pictures/said.txt" 2>&1 &
+  "$app/Contents/MacOS/clover-notebook" "${project:-}/main.cpp" > "$pictures/said.txt" 2>&1 &
   sleep 15
   head -50 "$pictures/said.txt"
   ps -axo pid,ppid,etime,stat,command | grep -i "[c]lover" | cut -c 1-250
