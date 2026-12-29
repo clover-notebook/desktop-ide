@@ -95,7 +95,7 @@ try "C" "$bin/clang" -std=c17 -Wall -g hello.c -o hello -liconv -lm
 try "it runs" says "answer 42 1.414 1" ./hello
 try "C++" "$bin/clang++" -std=c++23 -Wall -g hello.cpp -o hello-cpp
 try "it runs" says "thrown 42" ./hello-cpp
-try "C and C++ with optimization" "$bin/clang++" -O2 -std=c++20 hello.cpp -c -o hello.o
+try "C++ with optimization" "$bin/clang++" -O2 -std=c++23 hello.cpp -c -o hello.o
 try "checks" "$bin/clang" -g -fsanitize=address,undefined wrong.c -o wrong
 try "they find a mistake at its line" says "wrong.c:6" ./wrong
 try "the check for threads" "$bin/clang" -g -fsanitize=thread hello.c -o threads -liconv
@@ -110,9 +110,12 @@ otool=$bin/llvm-otool
 echo "The program uses:"; "$otool" -L hello-cpp | tail -n +2
 
 cat > debug.py <<'P'
-import json, subprocess, sys, threading, queue
+import atexit, json, os, subprocess, sys, threading, queue
 adapter, program, source, line = sys.argv[1:]
-server = subprocess.Popen([adapter], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+words = dict(os.environ, LLDB_DEBUGSERVER_LOG_FILE="debugserver.log", LLDB_DEBUGSERVER_LOG_FLAGS="0xffff")
+# Its errors go into a file, or this script would wait for it also after it gave up.
+server = subprocess.Popen([adapter], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open("lldb.log", "w"), env=words)
+atexit.register(server.kill)
 said, number = queue.Queue(), 0
 def listen():
     while True:
@@ -130,7 +133,10 @@ def ask(command, **arguments):
     server.stdin.flush()
 def wait(fits):
     while True:
-        message = said.get(timeout=60)
+        try:
+            message = said.get(timeout=60)
+        except queue.Empty:
+            sys.exit("LLDB says nothing anymore")
         print(json.dumps(message)[:400])
         if message is None or message.get("success") is False: sys.exit("LLDB failed")
         if fits(message): return message
@@ -149,6 +155,22 @@ P
 line=$(grep -n 'printf("answer' hello.c | cut -d : -f 1)
 if [ -x "$bin/lldb-dap" ]; then
   python=$(command -v python3.14 python3.13 python3.12 python3 | head -1)
-  try "the debugger stops and shows a value" says "value 42" "$python" debug.py "$bin/lldb-dap" "$PWD/hello" "$PWD/hello.c" "$line"
+  debug() { says "value 42" "$python" debug.py "$bin/lldb-dap" "$PWD/hello" "$PWD/hello.c" "$line"; }
+  # macOS lets people debug programs once they allowed it with their password, or did so
+  # for good. Nobody can type one here.
+  DevToolsSecurity -status
+  try "the debugger stops and shows a value" debug
+  if [ "$failed" = 1 ]; then
+    tail -40 debugserver.log | cut -c 1-300
+    cat lldb.log
+    log show --last 2m --style compact --predicate \
+      'process == "taskgated" OR process == "authd" OR process == "SecurityAgent" OR process == "amfid" OR eventMessage CONTAINS "debugserver"' \
+      | tail -60 | cut -c 1-300
+    pkill debugserver
+    sudo DevToolsSecurity -enable
+    sudo dseditgroup -o edit -a "$USER" -t user _developer
+    try "it does once people may debug" debug
+    tail -40 debugserver.log | cut -c 1-300
+  fi
 fi
 exit "$failed"
