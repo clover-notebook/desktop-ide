@@ -524,7 +524,7 @@ impl Workbench {
             terminal: 0,
             terminal_place: apart::Place::default(),
             window: window.window_handle(),
-            runner: Runner::default(),
+            runner: Runner::new(),
             builder,
             code,
             hints,

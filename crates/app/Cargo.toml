@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 sys-locale.workspace = true
+clover-build.workspace = true
 clover-cells.workspace = true
 clover-cmake.workspace = true
 clover-coverage.workspace = true

@@ -1,0 +1,158 @@
+//! Real programs, built and started as someone would in a terminal.
+
+use std::fs;
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
+
+/// Every test has a folder of its own for the project, and one for what the app keeps.
+struct Try {
+    root: tempfile::TempDir,
+}
+
+impl Try {
+    fn new(files: &[(&str, &str)]) -> Self {
+        let root = tempfile::Builder::new().prefix("été ").tempdir().unwrap();
+        for (name, text) in files {
+            let path = root.path().join("my project").join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let home = root.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        let settings = r#"{"appearance": {"language": "en"}}"#;
+        fs::write(home.join("settings.json"), settings).unwrap();
+        Self { root }
+    }
+
+    fn command(&self, inner: &str, words: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_clover"));
+        command
+            .args(words)
+            .current_dir(self.root.path().join("my project").join(inner))
+            .env("CLOVER_NOTEBOOK_HOME", self.root.path().join("home"))
+            .stdin(Stdio::null());
+        command
+    }
+
+    fn run(&self, inner: &str, words: &[&str]) -> (Option<i32>, String, String) {
+        said(self.command(inner, words).output().unwrap())
+    }
+}
+
+fn said(output: Output) -> (Option<i32>, String, String) {
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap().replace("\r\n", "\n");
+    let code = output.status.code();
+    (code, text(output.stdout), text(output.stderr))
+}
+
+const SQUARE: &str = "int square(int side) { return side * side; }\n";
+const MAIN: &str = r#"#include <stdio.h>
+int square(int side);
+int main(int count, char **words) {
+    int side = 0;
+    if (scanf("%d", &side) != 1) side = 3;
+    printf("%d", square(side));
+    for (int i = 1; i < count; i++) printf(" [%s]", words[i]);
+    printf("\n");
+    return count;
+}
+"#;
+
+#[test]
+fn runs_a_file_with_its_other_files() {
+    let project = Try::new(&[("src/main.c", MAIN), ("src/square.c", SQUARE)]);
+    let mut command = project.command("", &["run", "src/main.c", "--", "a b", "--fast"]);
+    let running = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut running = running.spawn().unwrap();
+    running.stdin.take().unwrap().write_all(b"5\n").unwrap();
+    let (code, output, errors) = said(running.wait_with_output().unwrap());
+    // Nothing but the program writes to the usual output, and its code comes back.
+    assert_eq!(output, "25 [a b] [--fast]\n", "{errors}");
+    assert_eq!((code, errors.as_str()), (Some(3), ""));
+}
+
+#[test]
+fn starts_a_program_as_the_project_says() {
+    let file = r#"{ "programs": [
+        { "name": "with input", "main": "src/main.c", "arguments": "one 'two three'", "input": "number.txt" },
+        { "name": "other", "main": "src/main.c" }
+    ] }"#;
+    let project = Try::new(&[
+        ("clover-project.json", file),
+        ("number.txt", "4\n"),
+        ("src/main.c", MAIN),
+        ("src/square.c", SQUARE),
+    ]);
+    // Also from a folder inside of it.
+    let (code, output, errors) = project.run("src", &["run", "with input"]);
+    assert_eq!(output, "16 [one] [two three]\n", "{errors}");
+    assert_eq!(code, Some(3));
+    let (code, output, _) = project.run("", &["list"]);
+    assert_eq!((code, output.as_str()), (Some(0), "with input\nother\n"));
+    let (code, output, errors) = project.run("", &["run"]);
+    assert_eq!((code, output.as_str()), (Some(1), ""));
+    assert!(errors.ends_with("\n  other\n  with input\n"), "{errors}");
+}
+
+#[test]
+fn says_where_mistakes_are() {
+    let project = Try::new(&[("main.c", "int main(void) {\n    return missing;\n}\n")]);
+    let (code, _, errors) = project.run("", &["build"]);
+    assert_eq!(code, Some(1));
+    assert!(errors.starts_with("main.c:2:12: error: "), "{errors}");
+    let (code, _, errors) = project.run("", &["run", "gone.c"]);
+    assert_eq!(code, Some(1));
+    assert!(errors.contains("gone.c"), "{errors}");
+    assert_eq!(project.run("", &["bild"]).0, Some(2));
+}
+
+#[test]
+fn runs_the_tasks_around_a_build() {
+    let make = if cfg!(windows) {
+        "echo int made = 7;> made.c"
+    } else {
+        "echo 'int made = 7;' > made.c"
+    };
+    let file = format!(
+        r#"{{ "tasks": [
+            {{ "name": "make", "command": "{make}", "when": "before-build" }},
+            {{ "name": "after", "command": "exit 1", "when": "after-build" }}
+        ] }}"#
+    );
+    let main = "extern int made;\nint main(void) { return made; }\n";
+    let project = Try::new(&[("clover-project.json", &file), ("main.c", main)]);
+    let (code, _, errors) = project.run("", &["run"]);
+    // The file of the first was there in time, and the second stops what comes after it.
+    assert_eq!(code, Some(1), "{errors}");
+    assert!(errors.contains("“after” failed."), "{errors}");
+    let path = project.root.path().join("my project/clover-project.json");
+    fs::write(path, file.replace("exit 1", "exit 0")).unwrap();
+    assert_eq!(project.run("", &["run"]).0, Some(7));
+}
+
+#[test]
+fn builds_projects_of_cmake() {
+    let cmake = Command::new("cmake").arg("--version").output();
+    if cmake.is_err() && std::env::var_os("CI").is_none() {
+        return;
+    }
+    let lists = "cmake_minimum_required(VERSION 3.20)\nproject(shapes C)\nadd_library(square src/square.c)\nadd_executable(shapes src/main.c)\ntarget_link_libraries(shapes square)\n";
+    let project = Try::new(&[
+        ("CMakeLists.txt", lists),
+        ("src/main.c", MAIN),
+        ("src/square.c", SQUARE),
+        ("alone.c", "int main(void) { return 9; }\n"),
+    ]);
+    let (code, output, errors) = project.run("src", &["run", "--", "x"]);
+    assert_eq!(output, "9 [x]\n", "{errors}");
+    assert_eq!(code, Some(2));
+    assert_eq!(project.run("", &["list"]).1, "shapes\n");
+    assert_eq!(project.run("", &["build"]).0, Some(0));
+    // A file that belongs to none of its programs is built without CMake.
+    assert_eq!(project.run("src", &["run", "../alone.c"]).0, Some(9));
+    let left = fs::read_dir(project.root.path().join("my project")).unwrap();
+    assert_eq!(left.count(), 3);
+}

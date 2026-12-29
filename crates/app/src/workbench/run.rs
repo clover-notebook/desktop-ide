@@ -9,6 +9,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
+use clover_build::libraries::{Including, Others, headers_of_project, libraries_of};
+use clover_build::output_folder;
 use clover_cells::alone;
 use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
@@ -19,9 +21,8 @@ use clover_project::Program;
 use clover_run::blocked::StartError;
 use clover_run::terminal::Command;
 use clover_toolchain::build::{Outcome, Request, Turns, build};
-use clover_toolchain::compiler::{self, Compiler};
+use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::Diagnostic;
-use clover_toolchain::headers;
 use clover_toolchain::language;
 use clover_toolchain::options::Options;
 use clover_toolchain::part;
@@ -32,11 +33,9 @@ use gpui_kit::{prelude::*, *};
 
 use super::checks::Checking;
 use super::coverage::Recording;
-use super::libraries::{headers_of_project, libraries_of};
 use super::profiler::Measuring;
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
-use crate::libraries::{Including, Others};
 use crate::places;
 use crate::preferences::settings;
 use crate::terminal_view::{TerminalEvent, TerminalView, took};
@@ -137,6 +136,13 @@ pub struct Runner {
 }
 
 impl Runner {
+    pub fn new() -> Self {
+        Self {
+            turns: clover_build::turns(),
+            ..Self::default()
+        }
+    }
+
     pub fn stop(&mut self) {
         if let Some((stop, _)) = &self.building {
             stop.store(true, Ordering::Relaxed);
@@ -301,27 +307,6 @@ impl Plan {
     }
 }
 
-/// A folder for the compiled files of a program, another for each kind of build, so that
-/// changing between them doesn't compile everything again.
-pub(super) fn output_folder(main: &Path, options: &Options, boxed: bool) -> PathBuf {
-    let mut hasher = DefaultHasher::new();
-    main.hash(&mut hasher);
-    let name = main.file_stem().unwrap_or_default().to_string_lossy();
-    let kinds = [
-        (boxed, "-boxed"),
-        (options.checks, "-checked"),
-        (options.races, "-threads"),
-        (options.debugged, "-debug"),
-        (options.coverage, "-coverage"),
-        (options.profiler.is_some(), "-profile"),
-    ];
-    let kinds = kinds.iter().filter(|(on, _)| *on);
-    let kind: String = kinds.map(|(_, name)| *name).collect();
-    places::cache()
-        .join("build")
-        .join(format!("{name}-{:016x}{kind}", hasher.finish()))
-}
-
 /// Adds what a build needs to be measured.
 pub(super) fn profiler_for(
     main: &Path,
@@ -361,21 +346,9 @@ impl Workbench {
         let own = settings(cx).build.own_compilers.clone();
         self.runner.own_compilers.clone_from(&own);
         let places_of_own = own.clone();
-        let work = cx.background_executor().spawn(async move {
-            let mut found = compiler::find_all(&places::toolchain(), &places::safe_box());
-            let own: Vec<_> = places_of_own.into_iter().map(PathBuf::from).collect();
-            // The safe box stays the last.
-            let place = found.iter().position(|compiler| compiler.boxed);
-            let others = compiler::find_others(&found, &own);
-            let place = place.unwrap_or(found.len());
-            found.splice(place..place, others);
-            // Without them, only programs that include one don't build.
-            let headers = headers::unpack(&places::cache()).ok();
-            for compiler in &mut found {
-                compiler.headers.clone_from(&headers);
-            }
-            found
-        });
+        let work = cx
+            .background_executor()
+            .spawn(async move { clover_build::compilers(&places_of_own) });
         cx.spawn(async move |this, cx| {
             let found = work.await;
             let _ = this.update(cx, |this, cx| {
@@ -407,10 +380,7 @@ impl Workbench {
     pub(super) fn compiler(&self, cx: &App) -> Option<&Compiler> {
         let compilers = self.runner.compilers.as_ref()?;
         let chosen = Path::new(&settings(cx).build.compiler);
-        compilers
-            .iter()
-            .find(|compiler| compiler.c == chosen)
-            .or(compilers.first())
+        clover_build::chosen(compilers, chosen)
     }
 
     pub(super) fn safe_box(&self) -> Option<&Compiler> {

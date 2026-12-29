@@ -86,6 +86,12 @@ quiet "when its tools start"
 project="$(mktemp -d)/Clover été"
 mkdir "$project"
 cp "$here"/../example/* "$project/"
+# Without the window, through a link and from another folder, as someone would set it up.
+ln -s "$app/Contents/MacOS/clover" "$disk.clover"
+"$disk.clover" run "$project/main.cpp" > "$pictures/terminal.log" 2>&1 || cat "$pictures/terminal.log"
+ok "a terminal builds and runs it" test "$(cat result.txt)" = 55
+rm result.txt
+quiet "when a terminal builds"
 
 # The way Finder opens a file with it.
 open -a "$app" "$project/main.cpp"

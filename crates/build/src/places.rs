@@ -129,5 +129,10 @@ pub fn licenses() -> Option<PathBuf> {
 
 /// The folder of the program, where the installer puts what belongs to it.
 fn installed() -> Option<PathBuf> {
-    Some(std::env::current_exe().ok()?.parent()?.to_path_buf())
+    let program = std::env::current_exe().ok()?;
+    // The one in `PATH` can be a link to it, except on Windows.
+    let real = (!cfg!(windows))
+        .then(|| program.canonicalize().ok())
+        .flatten();
+    Some(real.unwrap_or(program).parent()?.to_owned())
 }

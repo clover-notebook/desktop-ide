@@ -6,6 +6,7 @@ use clover_words::t;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -636,17 +637,45 @@ fn link_problem(errors: &str) -> String {
 
 /// Builds that run at the same time would write the same files.
 #[derive(Clone, Default)]
-pub struct Turns(Arc<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>>);
+pub struct Turns {
+    known: Arc<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>>,
+    /// The folder of the files through which other processes wait too.
+    locks: Option<PathBuf>,
+}
 
 impl Turns {
+    /// For builds that other processes can start too. All of them name the same folder.
+    pub fn shared(locks: PathBuf) -> Self {
+        Self {
+            known: Arc::default(),
+            locks: Some(locks),
+        }
+    }
+
     /// Waits until no other build uses `output`, then does `work`.
     pub fn take<T>(&self, output: &Path, work: impl FnOnce() -> T) -> T {
         let turn = {
-            let mut turns = self.0.lock().unwrap_or_else(|broken| broken.into_inner());
+            let mut turns = self
+                .known
+                .lock()
+                .unwrap_or_else(|broken| broken.into_inner());
             turns.entry(output.to_owned()).or_default().clone()
         };
         let _turn = turn.lock().unwrap_or_else(|broken| broken.into_inner());
+        // It ends with this function, and also if the process does.
+        let _lock = self.lock(output);
         work()
+    }
+
+    /// Some disks know no locks. A build without one is better than none.
+    fn lock(&self, output: &Path) -> Option<fs::File> {
+        let folder = self.locks.as_ref()?;
+        let mut hasher = DefaultHasher::new();
+        output.hash(&mut hasher);
+        fs::create_dir_all(folder).ok()?;
+        let file = fs::File::create(folder.join(format!("{:016x}", hasher.finish()))).ok()?;
+        file.lock().ok()?;
+        Some(file)
     }
 }
 
@@ -664,6 +693,31 @@ mod tests {
             ["C:\\src\\a.c"]
         );
         assert!(read_dependencies("").is_empty());
+    }
+
+    #[test]
+    fn builds_of_two_processes_wait_for_each_other() {
+        let folder = tempfile::tempdir().unwrap();
+        // They share nothing but the folder, like two processes.
+        let turns = [(); 2].map(|()| Turns::shared(folder.path().join("locks")));
+        let is_busy = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            for turns in &turns {
+                scope.spawn(|| {
+                    for _ in 0..5 {
+                        turns.take(Path::new("out"), || {
+                            assert!(!is_busy.swap(true, Ordering::SeqCst));
+                            std::thread::sleep(std::time::Duration::from_millis(5));
+                            is_busy.store(false, Ordering::SeqCst);
+                        });
+                    }
+                });
+            }
+        });
+        assert_eq!(
+            fs::read_dir(folder.path().join("locks")).unwrap().count(),
+            1
+        );
     }
 
     #[test]

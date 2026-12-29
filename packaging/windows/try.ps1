@@ -29,6 +29,9 @@ $Pictures = (Resolve-Path $Pictures).Path
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 Remove-Item Env:CLOVER_TOOLCHAIN -ErrorAction SilentlyContinue
 
+# With the names of variables in it, which have to stay.
+function Get-UserPath { (Get-Item 'HKCU:\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames') }
+$path_before = Get-UserPath
 $log = Join-Path $Pictures 'setup.log'
 $started = Get-Date
 $install = Start-Process $Setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /LOG=`"$log`"" -PassThru -Wait
@@ -45,6 +48,16 @@ Write-Host "Setup: $([int]((Get-Item $Setup).Length / 1MB)) MB, installed: $([in
 $project = Join-Path $env:TEMP "Clover $([char]0xE9)t$([char]0xE9)"
 New-Item -ItemType Directory -Force $project | Out-Null
 Copy-Item "$PSScriptRoot\..\example\*" $project
+
+# In a terminal, from another folder.
+Assert ((Get-UserPath).TrimEnd(';').EndsWith(";$folder") -or (Get-UserPath) -eq $folder) 'terminals find the command'
+$work = Join-Path $env:TEMP 'terminal'
+New-Item -ItemType Directory -Force $work | Out-Null
+Push-Location $work
+& "$folder\clover.exe" run "$project\main.cpp"
+Assert ($LASTEXITCODE -eq 0) 'a terminal builds and runs a program'
+Assert ((Get-Content result.txt) -eq '55') 'its result is right'
+Pop-Location
 
 & "$folder\toolchain\bin\lldb-dap.exe" --version | Out-Null
 Assert ($LASTEXITCODE -eq 0) 'the debugger starts'
@@ -120,6 +133,7 @@ Assert ($uninstall.ExitCode -eq 0) 'the uninstaller ends well'
 # It removes itself a moment after it ended.
 Assert (Wait-Until { -not (Test-Path $folder) } 20) 'nothing is left of the app'
 Assert (-not (Test-Path 'HKCU:\Software\Classes\clover-notebook')) 'links no longer lead to it'
+Assert ((Get-UserPath).Trim(';') -eq $path_before.Trim(';')) 'terminals have the folders from before'
 Assert (Test-Path "$env:APPDATA\Clover Notebook") 'the settings of the person stay'
 Assert (Test-Path "$project\main.cpp") 'the project stays'
 

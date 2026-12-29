@@ -37,11 +37,11 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3
-      - run: cargo build --release --locked -p clover-notebook -p clover-box
+      - run: cargo build --release --locked -p clover-notebook -p clover-cli -p clover-box
       - name: Gather what belongs to the app
         run: |
           mkdir contents
-          cp target/release/clover-notebook.exe contents/
+          cp target/release/{clover-notebook,clover}.exe contents/
           cp LICENSE contents/LICENSE.txt
           ./scripts/toolchain.sh contents/toolchain
           ./scripts/safe-box.sh target/release/clover-box.exe contents/safe-box
@@ -80,11 +80,11 @@ jobs:
         with:
           tool: cargo-about@0.9.3
       - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev rpm
-      - run: cargo build --release --locked -p clover-notebook
+      - run: cargo build --release --locked -p clover-notebook -p clover-cli
       - name: Make the packages
         run: |
           mkdir contents
-          cp target/release/clover-notebook contents/
+          cp target/release/{clover-notebook,clover} contents/
           cp LICENSE contents/LICENSE.txt
           ./packaging/licenses.sh x86_64-unknown-linux-gnu contents/licenses.html
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "clover-notebook").version')
@@ -131,11 +131,13 @@ jobs:
           tool: cargo-about@0.9.3
       - uses: ./.github/actions/mac-compiler
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - run: cargo build --release --locked -p clover-notebook --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: cargo build --release --locked -p clover-notebook -p clover-cli --target aarch64-apple-darwin --target x86_64-apple-darwin
       - name: Make the disk image
         run: |
           mkdir contents
-          lipo -create -output contents/clover-notebook target/{aarch64,x86_64}-apple-darwin/release/clover-notebook
+          for program in clover-notebook clover; do
+            lipo -create -output contents/$program target/{aarch64,x86_64}-apple-darwin/release/$program
+          done
           cp LICENSE contents/LICENSE.txt
           mv toolchain contents/
           cargo run --release --locked -p clover-cmake --example included -- contents/build-tools

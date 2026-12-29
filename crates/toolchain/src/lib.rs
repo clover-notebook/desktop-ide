@@ -12,7 +12,7 @@ pub mod macros;
 pub mod missing;
 mod objects;
 pub mod options;
-mod outline;
+pub mod outline;
 pub mod part;
 pub mod paths;
 pub mod process;

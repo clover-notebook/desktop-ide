@@ -9,6 +9,8 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
+use clover_build::libraries::{Including, Others, headers_of_project, libraries_of};
+use clover_build::output_folder;
 use clover_cells::file::Kind;
 use clover_cells::plan::{Plan as Cells, Which};
 use clover_cells::run::{Event, Launch, Running};
@@ -24,11 +26,9 @@ use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
-use super::libraries::{headers_of_project, libraries_of};
-use super::run::{Goal, NOT_BOXED, Plan, State, note_memory, output_folder, profiler_for};
+use super::run::{Goal, NOT_BOXED, Plan, State, note_memory, profiler_for};
 use crate::ask::{failed, tell};
 use crate::document::Document;
-use crate::libraries::{Including, Others};
 use crate::notebook::{NotebookView, messages, set_options};
 use crate::preferences::settings;
 use crate::terminal_view::took;

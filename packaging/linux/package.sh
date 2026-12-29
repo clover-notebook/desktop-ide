@@ -16,15 +16,17 @@ work=$(mktemp -d)
 root=$work/deb
 app=$root/usr/lib/clover-notebook
 install -D -m 755 "$contents/clover-notebook" "$app/clover-notebook"
+install -m 755 "$contents/clover" "$app/clover"
 install -m 644 "$contents/licenses.html" "$app/licenses.html"
 install -D -m 644 "$contents/LICENSE.txt" "$root/usr/share/doc/clover-notebook/copyright"
 install -D -m 644 "$here/clover-notebook.desktop" "$root/usr/share/applications/clover-notebook.desktop"
 install -D -m 644 "$here/clover-notebook.svg" "$root/usr/share/icons/hicolor/scalable/apps/clover-notebook.svg"
 mkdir -p "$root/usr/bin" "$root/DEBIAN"
 ln -s ../lib/clover-notebook/clover-notebook "$root/usr/bin/clover-notebook"
+ln -s ../lib/clover-notebook/clover "$root/usr/bin/clover"
 # The newest function of the C library that the program uses decides how old a
 # system can be.
-libc=$(objdump -T "$contents/clover-notebook" | grep -o 'GLIBC_[0-9.]*' | cut -d _ -f 2 | sort -uV | tail -1)
+libc=$(objdump -T "$contents/clover-notebook" "$contents/clover" | grep -o 'GLIBC_[0-9.]*' | cut -d _ -f 2 | sort -uV | tail -1)
 cat > "$root/DEBIAN/control" <<END
 Package: clover-notebook
 Version: $version
@@ -65,6 +67,7 @@ themes. The compiler is installed with it.
 %install
 cp -a "$root/usr" %{buildroot}/
 %files
+/usr/bin/clover
 /usr/bin/clover-notebook
 /usr/lib/clover-notebook
 /usr/share/applications/clover-notebook.desktop
