@@ -6,7 +6,7 @@ use std::sync::atomic::AtomicBool;
 
 use clover_libraries::{Shelf, Watch};
 use clover_project::Project;
-use clover_templates::{Kind, Wish, files, write};
+use clover_templates::{Kind, Wish, change, files, write};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::language::Language;
@@ -282,4 +282,25 @@ fn games_build_in_both_ways() {
 #[ignore = "needs the network and some minutes"]
 fn apps_build_in_both_ways() {
     builds_in_both_ways(Kind::App);
+}
+
+#[test]
+fn follows_another_standard_but_keeps_what_someone_changed() {
+    let folder = new_folder();
+    let mut before = wish(Kind::Program, Language::C);
+    before.uses_cmake = true;
+    before.c_standard = CStandard::Gnu17;
+    write(folder.path(), &files(&before)).unwrap();
+    let mut now = before.clone();
+    now.c_standard = CStandard::C23;
+    let lists = folder.path().join("CMakeLists.txt");
+    let read = || std::fs::read_to_string(&lists).unwrap();
+    assert!(read().contains("CMAKE_C_STANDARD 17"));
+    assert!(!read().contains("EXTENSIONS"));
+    change(folder.path(), &before, &now).unwrap();
+    assert!(read().contains("CMAKE_C_STANDARD 23"));
+    assert!(read().contains("CMAKE_C_EXTENSIONS OFF"));
+    std::fs::write(&lists, "mine").unwrap();
+    change(folder.path(), &now, &before).unwrap();
+    assert_eq!(read(), "mine");
 }

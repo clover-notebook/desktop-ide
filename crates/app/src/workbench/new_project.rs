@@ -97,7 +97,20 @@ impl Workbench {
                 true => clover_toolchain::language::Language::Cpp,
                 false => wish.language,
             };
-            setup::open(language, window, cx);
+            // The files were made with the standards before this window.
+            let (made, folder) = (wish.clone(), folder.to_owned());
+            let follow = move |window: &mut Window, cx: &mut App| {
+                let options = &settings(cx).build.options;
+                let now = Wish {
+                    c_standard: options.c_standard,
+                    cpp_standard: options.cpp_standard,
+                    ..made.clone()
+                };
+                if let Err(error) = clover_templates::change(&folder, &made, &now) {
+                    failed(t!("The files can't be written: {error}", error), window, cx);
+                }
+            };
+            setup::open_and_then(language, follow, window, cx);
         }
         self.save_session(cx);
     }

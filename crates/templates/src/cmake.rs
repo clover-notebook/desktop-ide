@@ -110,8 +110,18 @@ pub fn lists(wish: &Wish, names: &Names, files: &[&str]) -> String {
     };
     let _ = write!(
         text,
-        "set(CMAKE_{language}_STANDARD {standard})\nset(CMAKE_{language}_STANDARD_REQUIRED ON)\n\n"
+        "set(CMAKE_{language}_STANDARD {standard})\nset(CMAKE_{language}_STANDARD_REQUIRED ON)\n"
     );
+    let id = if is_cpp {
+        wish.cpp_standard.id()
+    } else {
+        wish.c_standard.id()
+    };
+    if !id.starts_with("gnu") {
+        // CMake allows them unless someone says no.
+        let _ = writeln!(text, "set(CMAKE_{language}_EXTENSIONS OFF)");
+    }
+    text += "\n";
     // Visual Studio would read the files in the old encoding of the computer.
     text += "if(MSVC)\n    add_compile_options(/utf-8)\nendif()\n\n";
     let mut program = |name: &str, files: &[&str], uses: Option<&str>| {
