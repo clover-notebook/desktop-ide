@@ -17,6 +17,7 @@ import concurrent.futures
 import ctypes
 import hashlib
 import io
+import itertools
 import json
 import platform
 import re
@@ -370,11 +371,16 @@ def declared_names(include, target, clang):
     headers = sorted(str(file.relative_to(include)) for file in include.rglob("*.h"))
     headers = [name for name in headers if not name.startswith("c++/")]
 
-    def ask(header):
+    # A program can ask for a standard or for everything of Apple, and some functions then
+    # have another name, such as fopen$DARWIN_EXTSN.
+    kinds = [[], ["-D_DARWIN_C_SOURCE"], ["-D_POSIX_C_SOURCE=200809L"]]
+
+    def ask(question):
+        header, kind = question
         usual = "#include <stdio.h>\n#include <sys/types.h>\n"
         answer = subprocess.run(
             [clang, "-target", target, "-isysroot", include.parent.parent, "-w", "-ferror-limit=0", "-x", "c", "-std=gnu2x",
-             "-fblocks", "-fsyntax-only", "-Xclang", "-ast-dump=json", "-"],
+             "-fblocks", "-fsyntax-only", "-Xclang", "-ast-dump=json", *kind, "-"],
             input=f"{usual}#include <{header}>\n", capture_output=True, text=True,
         )
         # A few headers can't be read alone. The others have their names too.
@@ -387,7 +393,7 @@ def declared_names(include, target, clang):
         }
 
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        return set().union(*pool.map(ask, headers))
+        return set().union(*pool.map(ask, itertools.product(headers, kinds)))
 
 
 def exists_here(name, library=None):
