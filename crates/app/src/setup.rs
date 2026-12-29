@@ -21,6 +21,8 @@ use crate::widgets::Titled;
 use crate::widgets::code_row;
 use crate::widgets::{column, icon, main_button, paragraph, quiet_button, row, text};
 
+type Next = Rc<dyn Fn(&mut Window, &mut App)>;
+
 struct Card {
     name: SharedString,
     content: Div,
@@ -42,7 +44,7 @@ pub fn open_and_then(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let then: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(chosen);
+    let then: Next = Rc::new(chosen);
     // Closing the window is an answer too, so it never opens by itself again.
     change(cx, |values| values.build.setup_done = true);
     let setup = cx.new(|cx| Setup::new(language, cx));
@@ -74,7 +76,7 @@ fn keep(chosen: &Entity<Setup>, cx: &mut App) {
     });
 }
 
-fn footer(setup: &Entity<Setup>, then: &Rc<dyn Fn(&mut Window, &mut App)>, cx: &App) -> Div {
+fn footer(setup: &Entity<Setup>, then: &Next, cx: &App) -> Div {
     let look = look(cx);
     let (setup, then) = (setup.clone(), then.clone());
     row()
