@@ -122,6 +122,29 @@ C
 # Cocoa stands for other libraries, which the linker has to find.
 try "OpenGL and windows" "$bin/clang" opengl.c -o opengl -framework OpenGL -framework Cocoa
 try "it runs" says "all there" ./opengl
+mkdir part
+cat > part/CMakeLists.txt <<'C'
+cmake_minimum_required(VERSION 3.20)
+project(Part C CXX)
+add_library(part STATIC part.c)
+add_library(moving SHARED part.c)
+add_executable(whole whole.cpp)
+target_link_libraries(whole part)
+C
+echo 'int part(void) { return 42; }' > part/part.c
+echo '#include <iostream>
+extern "C" int part(void);
+int main() { std::cout << "part " << part() << "\n"; }' > part/whole.cpp
+# As the app starts CMake: the tools in /usr/bin would only ask to install something.
+with_cmake() {
+  export CC=$bin/clang CXX=$bin/clang++ PATH="$bin/../stand-ins:$PATH"
+  cmake -S part -B part/built && cmake --build part/built
+}
+if command -v cmake > /dev/null && command -v ninja > /dev/null; then
+  export CMAKE_GENERATOR=Ninja
+  try "CMake" limit 300 bash -c "$(declare -f with_cmake); bin='$bin'; with_cmake"
+  try "it runs" says "part 42" part/built/whole
+fi
 try "clangd" says "clangd version" "$bin/clangd" --version
 otool=$bin/llvm-otool
 echo "The program uses:"; "$otool" -L hello-cpp | tail -n +2

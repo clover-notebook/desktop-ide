@@ -106,6 +106,14 @@ impl Compiler {
         folders
     }
 
+    /// Where a Mac without Apple's tools finds the ones that others start by name, such
+    /// as `ar` and `xcrun`. Those in `/usr/bin` would only ask to install something.
+    pub fn stand_ins(&self) -> Option<PathBuf> {
+        let folder = self.c.parent()?.parent()?.join("stand-ins");
+        let is_needed = cfg!(target_os = "macos") && folder.is_dir() && !apple_tools_installed();
+        is_needed.then_some(folder)
+    }
+
     #[cfg(test)]
     pub(crate) fn for_tests(family: Family, major: u32) -> Self {
         Self {
@@ -315,9 +323,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 fn ask(c: PathBuf, cpp: PathBuf, included: bool) -> Option<Compiler> {
     let mut command = process::command(&c);
     command.arg("-v");
-    // On a Mac without Apple's tools, /usr/bin/clang exists but only opens an
-    // installer, which must not happen just because the app looks around.
-    if cfg!(target_os = "macos") && c.starts_with("/usr/bin") && !apple_tools_installed() {
+    if is_only_an_installer(&c) {
         return None;
     }
     describe(&answer(command)?, c, cpp, included)
@@ -327,6 +333,12 @@ fn answer(command: Command) -> Option<String> {
     let answer = process::run(command, &AtomicBool::new(false)).ok()??;
     let text = format!("{}\n{}", answer.output, answer.errors);
     answer.status.success().then_some(text)
+}
+
+/// On a Mac without Apple's tools, `/usr/bin/clang`, `git`, `make` and others exist but
+/// only open an installer, which must not happen just because the app looks around.
+pub fn is_only_an_installer(program: &Path) -> bool {
+    cfg!(target_os = "macos") && program.starts_with("/usr/bin") && !apple_tools_installed()
 }
 
 pub fn apple_tools_installed() -> bool {

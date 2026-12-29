@@ -111,6 +111,38 @@ typedef struct os_workgroup_s *os_workgroup_t;
 #endif
 """
 
+STAND_INS = "ar ranlib nm strip objdump otool lipo install_name_tool".split()
+STAND_IN = """\
+#!/bin/sh
+exec "$(dirname "$0")/../bin/PROGRAM" "$@"
+"""
+XCRUN = """\
+#!/bin/sh
+# Answers what CMake, clangd and others ask Apple's xcrun.
+here=$(cd "$(dirname "$0")" && pwd)
+only_find=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --show-sdk-path | -show-sdk-path) (cd "$here/../../sdk" && pwd); exit ;;
+    --sdk | -sdk | --toolchain | -toolchain) shift ;;
+    --find | -find | -f) only_find=1 ;;
+    -*) ;;
+    *) break ;;
+  esac
+  shift
+done
+name=$1
+for program in "$here/../bin/$name" "$here/$name" "$here/../bin/llvm-$name"; do
+  if [ -n "$name" ] && [ -x "$program" ]; then
+    if [ -n "$only_find" ]; then echo "$(cd "$(dirname "$program")" && pwd)/$(basename "$program")"; exit; fi
+    shift
+    exec "$program" "$@"
+  fi
+done
+echo "xcrun: error: $name doesn't come with Clover Notebook" >&2
+exit 72
+"""
+
 PROGRAMS = ["clangd", "lld", "clang-scan-deps"]
 NUMBERED = [
     "clang", "llvm-ar", "llvm-ranlib", "llvm-nm", "llvm-strip", "llvm-objcopy", "llvm-objdump", "llvm-otool",
@@ -293,6 +325,18 @@ def thin(source, place, processor):
     run(tool("llvm-lipo"), source, "-thin", processor, "-output", place)
     if place.suffix == ".dylib" and on_a_mac:
         run("codesign", "--force", "--sign", "-", place, stderr=subprocess.DEVNULL)
+
+
+def write_stand_ins(folder):
+    """Without Apple's tools, `ar`, `xcrun` and others in /usr/bin only ask to install
+    them. Build tools and clangd find these first."""
+    place = folder / "stand-ins"
+    place.mkdir()
+    programs = {name: f"llvm-{name.replace('_', '-')}" for name in STAND_INS} | {"cc": "clang", "c++": "clang++"}
+    scripts = {name: STAND_IN.replace("PROGRAM", program) for name, program in programs.items()}
+    for name, text in (scripts | {"xcrun": XCRUN}).items():
+        (place / name).write_text(text)
+        (place / name).chmod(0o755)
 
 
 def write_options(folder):
@@ -487,6 +531,7 @@ def main():
             list(pool.map(lambda name: get_tools(name, folder / name, scratch), PROCESSORS))
         for processor in PROCESSORS:
             write_options(folder / processor)
+            write_stand_ins(folder / processor)
 
         shared = scratch / "shared"
         for package, fingerprint in SHARED.items():

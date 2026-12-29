@@ -118,6 +118,7 @@ impl Setup {
             .compiler
             .library_folders()
             .into_iter()
+            .chain(self.compiler.stand_ins())
             .chain(ninja.map(Path::to_owned))
             .chain(env::split_paths(&before));
         env::join_paths(folders).ok()

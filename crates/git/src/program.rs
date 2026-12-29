@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use clover_toolchain::compiler::apple_tools_installed;
+use clover_toolchain::compiler::is_only_an_installer;
 use clover_toolchain::process;
 use clover_words::t;
 
@@ -131,11 +131,6 @@ pub fn find() -> Option<PathBuf> {
         .filter(|folder| folder.is_absolute())
         .map(|folder| folder.join(&name))
         .find(|program| program.is_file() && !is_only_an_installer(program))
-}
-
-/// On a Mac without Apple's tools, this file only opens their installer.
-fn is_only_an_installer(program: &Path) -> bool {
-    cfg!(target_os = "macos") && program.starts_with("/usr/bin") && !apple_tools_installed()
 }
 
 /// How to get into a server that the app signed in to.

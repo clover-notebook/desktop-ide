@@ -22,7 +22,7 @@ report() {
   echo "== What runs"
   ps -axo pid,ppid,etime,stat,command | grep -i "[c]lover\|[C]oreServicesUIAgent\|[S]ecurityAgent" | cut -c 1-250
   echo "== Its files"
-  find "${project:-/nothing}" "$data" "$HOME/Library/Caches/Clover Notebook" -type f 2> /dev/null | head -60
+  find "${project:-/nothing}" "$data" "$HOME/Library/Caches/Clover Notebook" -type f -not -name "*.idx" 2> /dev/null | head -60
   head -c 2000 "$data"/*.json 2> /dev/null
   echo "== Where it stands"
   sample clover-notebook 1 -file /dev/stdout 2> /dev/null | head -90
