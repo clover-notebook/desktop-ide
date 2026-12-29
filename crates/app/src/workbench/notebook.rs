@@ -219,7 +219,7 @@ impl Workbench {
             self.compiler(cx)
         };
         let Some(compiler) = compiler.cloned() else {
-            self.explain_missing_compiler(path.into(), goal, window, cx);
+            self.explain_missing_compiler(goal, window, cx);
             return Err(String::new());
         };
         if goal == Goal::Debug && compiler.boxed {

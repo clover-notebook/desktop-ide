@@ -69,6 +69,13 @@ impl Setup {
         command.env("CMAKE_COLOR_DIAGNOSTICS", "OFF");
         command.env("CLICOLOR_FORCE", "0");
         command.env("NINJA_STATUS", "[%f/%t] ");
+        if cfg!(target_os = "macos")
+            && self.compiler.included
+            && let Some(root) = self.compiler.c.parent().and_then(|bin| bin.parent())
+        {
+            // `cmake.rs` in `crates/libraries` asks for it.
+            command.env("CLOVER_READY_LIBRARIES", root.join("libraries"));
+        }
         // CMake 4 refuses old projects that name a version before this one, although
         // nearly all of them still work.
         if env::var_os("CMAKE_POLICY_VERSION_MINIMUM").is_none() {

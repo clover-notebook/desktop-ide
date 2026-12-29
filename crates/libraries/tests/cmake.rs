@@ -38,7 +38,11 @@ fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
         command
             .env("CC", bin.join("clang"))
             .env("CXX", bin.join("clang++"))
-            .env("PATH", std::env::join_paths(folders).unwrap());
+            .env("PATH", std::env::join_paths(folders).unwrap())
+            .env(
+                "CLOVER_READY_LIBRARIES",
+                Path::new(&toolchain).join("libraries"),
+            );
     }
     command
 }

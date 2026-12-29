@@ -39,6 +39,8 @@ jobs:
         run: |
           ./scripts/toolchain.sh toolchain
           echo "CLOVER_TOOLCHAIN=$(cygpath -w "$PWD/toolchain")" >> "$GITHUB_ENV"
+      - if: runner.os == 'macOS'
+        uses: ./.github/actions/mac-compiler
       - name: Make the safe box
         shell: bash
         run: |

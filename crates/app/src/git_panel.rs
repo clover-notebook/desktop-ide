@@ -34,6 +34,8 @@ pub enum GitPanelEvent {
     Trust(PathBuf),
     Create,
     LookAgain,
+    /// Opens the installer of Apple, which has Git.
+    InstallGit,
     /// Shows what changed in a file.
     Compare(Change),
     Open(PathBuf),
@@ -205,14 +207,19 @@ impl GitPanel {
                 let how = if cfg!(windows) {
                     "Install Git for Windows from git-scm.com, then try again. The usual options are fine."
                 } else if cfg!(target_os = "macos") {
-                    "Open a terminal, run “xcode-select --install”, then try again."
+                    "Apple gives it away for free. Its installer opens with this button and takes a few minutes. Then try again."
                 } else {
                     "Install the package “git” with your system, then try again."
                 };
+                let install = cfg!(target_os = "macos").then(|| {
+                    main_button("install", "download", "Install Git", cx).on_click(
+                        cx.listener(|_, _, _, cx| cx.emit(GitPanelEvent::InstallGit)),
+                    )
+                });
                 place
                     .child(words("Clover Notebook uses the Git of your computer, and there is none yet."))
                     .child(words(how))
-                    .child(row().child(quiet_button("again", "refresh-cw", "Try again", cx).on_click(
+                    .child(row().gap(u(8.)).children(install).child(quiet_button("again", "refresh-cw", "Try again", cx).on_click(
                         cx.listener(|_, _, _, cx| cx.emit(GitPanelEvent::LookAgain)),
                     )))
             }

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Puts the compiler that the app includes on a Mac into a folder:
 
-    scripts/mac-toolchain.py toolchain [lldb]
+    scripts/mac-toolchain.py toolchain [made]
 
 It has Clang, LLD, clangd and libc++ for both kinds of processors, and what programs
 need from macOS: the headers that Apple publishes under its open source license, and
 lists of the names in the system's libraries, which are made here from these headers.
 Nothing comes from Xcode or its Command Line Tools, whose license doesn't allow that.
-`lldb` is what `scripts/mac-lldb.sh` made. Without it there is no debugger.
+`made` has what is compiled for it before: the debugger by `scripts/mac-lldb.sh`, and
+libraries that open windows by `crates/libraries/examples/for_mac.rs`.
 
 It runs on a Mac. On Linux it does nearly the same, to try changes of this file.
 """
@@ -148,10 +149,13 @@ def download(address, fingerprint):
 def unpack(package, fingerprint, folder):
     """A package of conda is a ZIP file with an archive inside."""
     archive = zipfile.ZipFile(io.BytesIO(download(f"{CONDA}/{package}.conda", fingerprint)))
-    inner = next(name for name in archive.namelist() if name.startswith("pkg-"))
-    plain = run("zstd", "-dcq", input=archive.read(inner), stdout=subprocess.PIPE).stdout
-    folder.mkdir(parents=True, exist_ok=True)
-    run("tar", "-xf", "-", "-C", folder, input=plain)
+    name = package.split("/")[1].rsplit("-", 2)[0]
+    # The second part has its license.
+    for start, place in [("pkg-", folder), ("info-", folder / "about" / name)]:
+        inner = next(name for name in archive.namelist() if name.startswith(start))
+        plain = run("zstd", "-dcq", input=archive.read(inner), stdout=subprocess.PIPE).stdout
+        place.mkdir(parents=True, exist_ok=True)
+        run("tar", "-xf", "-", "-C", place, input=plain)
 
 
 def get_headers(include, scratch):
@@ -331,6 +335,60 @@ def write_system(sdk, scratch, clang):
     write_library(libraries / "libc++abi.tbd", "/usr/lib/libc++abi.dylib", names)
 
 
+def write_frameworks(sdk, libraries, scratch):
+    """Lists for the parts of the system that open windows and play sound, with the names
+    that the libraries in `libraries` use. Apple's linker says where each of them is."""
+    if not on_a_mac:
+        return
+    found = {}
+    for processor in PROCESSORS:
+        for links in sorted((libraries / processor / "libraries").glob("*.links")):
+            trial = scratch / f"trial-{processor}.dylib"
+            run(
+                "/usr/bin/clang++", "-arch", processor, "-dynamiclib", "-Wl,-all_load,-undefined,dynamic_lookup",
+                links.with_suffix(""), *links.read_text().split(), "-o", trial, stderr=subprocess.DEVNULL,
+            )
+            used = run("/usr/bin/otool", "-L", trial, stdout=subprocess.PIPE, text=True).stdout
+            places = {Path(line.split(" (")[0].strip()) for line in used.splitlines()[1:]}
+            places = {place.name.removesuffix(".A.dylib").removesuffix(".dylib"): place for place in places}
+            names = run("/usr/bin/nm", "-m", trial, stdout=subprocess.PIPE, text=True).stdout
+            for name, library in re.findall(r"external (\S+) \(from (\w+)\)", names):
+                place = str(places.get(library, ""))
+                if place.startswith("/System/Library/Frameworks/") or library == "libobjc":
+                    found.setdefault((library, place), set()).add(name)
+            trial.unlink()
+    print("Of the system for windows and sound:", {library: len(names) for (library, _), names in found.items()})
+    if not any(library == "AppKit" for library, _ in found):
+        sys.exit("The names in AppKit weren't found")
+    folder = sdk / "System/Library/Frameworks"
+    for (library, place), names in found.items():
+        if library == "libobjc":
+            write_library(sdk / "usr/lib/libobjc.tbd", place, names)
+            continue
+        own = folder / f"{library}.framework"
+        own.mkdir(parents=True, exist_ok=True)
+        write_library(own / f"{library}.tbd", place, names)
+    # Cocoa has nothing itself. It stands for these, and every library asks for it.
+    behind = ", ".join(
+        f"'{place}'" for library, place in sorted(found)
+        if library in ("AppKit", "Foundation", "CoreFoundation", "CoreGraphics", "libobjc")
+    )
+    own = folder / "Cocoa.framework"
+    own.mkdir()
+    write_library(own / "Cocoa.tbd", "/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa", [])
+    text = (own / "Cocoa.tbd").read_text()
+    targets = "[ x86_64-macos, arm64-macos ]"
+    (own / "Cocoa.tbd").write_text(text[: text.index("exports:")] + (
+        f"reexported-libraries:\n  - targets: {targets}\n    libraries: [ {behind} ]\n...\n"
+    ))
+    # Libraries name these too, also where they use nothing of them directly.
+    for name in ["Cocoa", "IOKit", "QuartzCore", "CoreAudio", "CoreVideo", "AudioToolbox", "OpenGL", "CoreFoundation"]:
+        own = folder / f"{name}.framework"
+        if not own.exists():
+            own.mkdir()
+            write_library(own / f"{name}.tbd", f"/System/Library/Frameworks/{name}.framework/Versions/A/{name}", [])
+
+
 def main():
     folder = Path(sys.argv[1]).absolute()
     if folder.exists():
@@ -349,6 +407,10 @@ def main():
         for package, fingerprint in SHARED.items():
             unpack(package, fingerprint, shared)
         write_system(sdk, scratch, tool("clang"))
+        (folder / "licenses").mkdir()
+        for name, package in [("llvm", "clang-23"), ("zlib", "libzlib"), ("zstd", "zstd")]:
+            text = next((scratch / "arm64/about" / package / "info/licenses").rglob("LICENSE*"))
+            shutil.copy2(text, folder / f"licenses/{name}.txt")
         shutil.copytree(shared / "include/c++", include / "c++")
         # The marks say what the libc++ of each macOS lacks, but programs get this one.
         site = include / "c++/v1/__config_site"
@@ -367,8 +429,12 @@ def main():
     if len(sys.argv) > 2:
         for processor in PROCESSORS:
             shutil.copytree(Path(sys.argv[2]) / processor, folder / processor, dirs_exist_ok=True, symlinks=True)
+        with tempfile.TemporaryDirectory() as scratch:
+            write_frameworks(sdk, Path(sys.argv[2]), Path(scratch))
+        for links in folder.glob("*/libraries/*.links"):
+            links.unlink()
     here = Path(__file__).parent.parent
-    shutil.copy2(here / "packaging/macos/apple-public-source-license.txt", sdk / "LICENSE.txt")
+    shutil.copy2(here / "packaging/macos/apple-public-source-license.txt", folder / "licenses/apple.txt")
 
 
 main()

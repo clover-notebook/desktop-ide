@@ -192,6 +192,12 @@ pub fn make(
         return Ok(ready);
     };
     let work = tempfile::tempdir_in(job.place)?;
+    if let Some(included) = included_archive(job, compiler) {
+        let unfinished = work.path().join("library.a");
+        fs::copy(included, &unfinished)?;
+        fs::create_dir_all(&folder)?;
+        return put(&unfinished, archive).map(|()| ready);
+    }
     let sources = sources(job, compiler, work.path())?;
     let flags = flags(job, compiler, &ready, needed);
     let objects = compile(job, &sources, &flags, compiler, work.path(), watch)?;
@@ -200,11 +206,29 @@ pub fn make(
     write_archive(&unfinished, &objects, compiler)?;
     fs::create_dir_all(&folder)?;
     write_c_linkage(&job.build.c_linkage, &folder.join("include"))?;
-    match fs::rename(&unfinished, archive) {
-        Err(_) if archive.is_file() => {}
-        result => result?,
+    put(&unfinished, archive).map(|()| ready)
+}
+
+fn put(unfinished: &Path, archive: &Path) -> Result<(), Problem> {
+    match fs::rename(unfinished, archive) {
+        Err(_) if archive.is_file() => Ok(()),
+        result => Ok(result?),
     }
-    Ok(ready)
+}
+
+/// To compile what opens a window or plays sound on a Mac, a compiler needs files of
+/// Xcode, which must not come with the app. So these few libraries come compiled.
+/// `examples/for_mac.rs` makes them.
+pub const COMPILED_FOR_MAC: [&str; 4] = ["glfw", "imgui", "miniaudio", "raylib"];
+
+fn included_archive(job: &Job, compiler: &Compiler) -> Option<PathBuf> {
+    if !compiler.included || job.is_own {
+        return None;
+    }
+    let root = compiler.c.parent()?.parent()?;
+    let mark = job.place.file_name()?.to_str()?;
+    let path = root.join("libraries").join(format!("{}-{mark}.a", job.id));
+    path.is_file().then_some(path)
 }
 
 /// Headers that include the ones of the library, and say that they are in C. What they
@@ -385,4 +409,46 @@ fn write_archive(path: &Path, objects: &[PathBuf], compiler: &Compiler) -> io::R
     let mut file = io::BufWriter::new(fs::File::create(path)?);
     ar_archive_writer::write_archive_to_stream(&mut file, &members, kind, false, None)?;
     io::Write::flush(&mut file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clover_toolchain::compiler::Family;
+
+    #[test]
+    fn takes_a_library_that_came_compiled() {
+        let folder = tempfile::tempdir().unwrap();
+        let place = |inner: &str| folder.path().join(inner);
+        for inner in ["bin", "libraries", "shelf/raylib/6.2-abc/files"] {
+            fs::create_dir_all(place(inner)).unwrap();
+        }
+        fs::write(place("libraries/raylib-6.2-abc.a"), "compiled").unwrap();
+        let mut compiler = Compiler {
+            family: Family::Clang,
+            included: true,
+            // There is none, so nothing can be compiled here.
+            c: place("bin/clang"),
+            cpp: place("bin/clang++"),
+            version: "23.1.7".into(),
+            major: 23,
+            target: "arm64-apple-macosx12.0".into(),
+            for_windows: false,
+            boxed: false,
+            headers: None,
+        };
+        let recipe = crate::recipe::find("raylib").unwrap();
+        let (files, shelf) = (
+            place("shelf/raylib/6.2-abc/files"),
+            place("shelf/raylib/6.2-abc"),
+        );
+        let job = crate::job(recipe, &files, &shelf);
+        let ready = make(&job, &compiler, &[], &Watch::default()).unwrap();
+        let archive = ready.archive.unwrap();
+        assert_eq!(fs::read_to_string(archive).unwrap(), "compiled");
+        assert!(ready.links.contains(&"Cocoa".to_owned()));
+        // Another compiler of the computer builds it itself.
+        compiler.included = false;
+        assert_eq!(included_archive(&job, &compiler), None);
+    }
 }

@@ -300,6 +300,12 @@ pub fn with_needs(ids: &[&str]) -> Vec<&'static Recipe> {
 }
 
 impl Recipe {
+    /// Says exactly which files of it someone has.
+    pub fn mark(&self) -> String {
+        let mark = self.source.fingerprint.get(..12).unwrap_or_default();
+        format!("{}-{mark}", self.version)
+    }
+
     pub fn is_cpp(&self) -> bool {
         self.language == Tongue::Cpp
     }

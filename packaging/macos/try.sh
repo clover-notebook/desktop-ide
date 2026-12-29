@@ -30,7 +30,10 @@ cp -R "$disk/Clover Notebook.app" /Applications/
 hdiutil detach -quiet "$disk"
 ok "the app is complete" codesign --verify --strict "$app"
 ok "the licenses are there" test -f "$app/Contents/Resources/licenses.html"
-ok "it is for both kinds of processors" lipo "$app/Contents/MacOS/clover-notebook" -verify_arch arm64 x86_64
+tools="$app/Contents/Resources/toolchain/$(uname -m)/bin"
+archs() { [ "$("$tools/llvm-lipo" -archs "$app/Contents/MacOS/clover-notebook" | tr ' ' '\n' | sort | xargs)" = "arm64 x86_64" ]; }
+ok "it is for both kinds of processors" archs
+for tool in clang clangd lldb-dap; do ok "it has $tool" "$tools/$tool" --version; done
 
 # A project with C++ and C, in a folder with a space and an accent.
 project="$(mktemp -d)/Clover été"
@@ -56,6 +59,8 @@ picture 3-ran
 ok "the program was built and ran" test "$ran" = 0
 ok "the result is right" test "$(cat "$(find "$project" -name result.txt)")" = 55
 ok "the app is still open" running
+asks_for_tools() { pgrep -f "Install Command Line Developer Tools" > /dev/null; }
+ok "nothing asked to install Apple's tools" eval '! asks_for_tools'
 press 'keystroke "q" using command down'
 ok "the app closes" wait_until 20 closed
 

@@ -84,7 +84,16 @@ fn folder(variable: &str, usual: &str) -> PathBuf {
 pub fn toolchain() -> PathBuf {
     std::env::var_os("CLOVER_TOOLCHAIN")
         .map(PathBuf::from)
-        .or_else(|| Some(installed()?.join("toolchain")))
+        .or_else(|| {
+            // The app for the Mac is for two kinds of processors, and has a compiler for
+            // each. macOS wants only programs of the app itself in the folder `MacOS`.
+            let own = installed()?;
+            match (cfg!(target_os = "macos"), std::env::consts::ARCH) {
+                (false, _) => Some(own.join("toolchain")),
+                (true, "aarch64") => Some(own.parent()?.join("Resources/toolchain/arm64")),
+                (true, other) => Some(own.parent()?.join("Resources/toolchain").join(other)),
+            }
+        })
         .unwrap_or_default()
 }
 

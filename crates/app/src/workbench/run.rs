@@ -7,7 +7,7 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use clover_cells::alone;
 use clover_cells::file::is_notebook;
@@ -39,9 +39,6 @@ use crate::libraries::{Including, Others};
 use crate::places;
 use crate::preferences::settings;
 use crate::terminal_view::{TerminalEvent, TerminalView, took};
-
-/// How often to look whether Apple's installer has finished.
-const APPLE_PAUSE: Duration = Duration::from_secs(5);
 
 /// The way out when a program is blocked.
 const SAFE_BOX: &str = "\n\nIt can still run in the safe box, inside Clover Notebook. There it has the \
@@ -130,8 +127,6 @@ pub struct Runner {
     pub(super) task: Option<WeakEntity<TerminalView>>,
     /// The program of the last run, for "Run" in a header or another file.
     pub(super) last: Option<Target>,
-    /// What to do once Apple's compiler is installed.
-    waiting_for_apple: Option<(Target, Goal)>,
     /// What to do once CMake has read the project.
     pub(super) waiting_for_tool: Option<(Target, Goal)>,
 }
@@ -606,7 +601,7 @@ impl Workbench {
             self.compiler(cx)
         };
         let Some(compiler) = compiler.cloned() else {
-            return self.explain_missing_compiler(target, goal, window, cx);
+            return self.explain_missing_compiler(goal, window, cx);
         };
         if goal == Goal::Debug && compiler.boxed {
             return failed(NOT_BOXED, window, cx);
@@ -889,7 +884,6 @@ impl Workbench {
 
     pub(super) fn explain_missing_compiler(
         &mut self,
-        target: Target,
         goal: Goal,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -916,24 +910,7 @@ impl Workbench {
             );
         }
         let this = cx.entity();
-        if cfg!(target_os = "macos") {
-            return ask(
-                "Install Apple's compiler?",
-                "Apple gives it away for free, but doesn't let apps include it. Its installer opens next: choose Install there. It takes a few minutes, and your program starts by itself afterwards.",
-                vec![
-                    Answer::close("Not now"),
-                    Answer::new("Open the installer", move |window, cx| {
-                        this.update(cx, |this, cx| {
-                            this.install_apple_tools(target.clone(), goal, window, cx);
-                        });
-                    })
-                    .main(),
-                ],
-                window,
-                cx,
-            );
-        }
-        let detail = if cfg!(windows) {
+        let detail = if cfg!(not(target_os = "linux")) {
             "The compiler that belongs to the app is missing. Install Clover Notebook again."
         } else {
             "Install clang or gcc with the package manager of your system, for example with “sudo apt install clang”, then try again."
@@ -951,53 +928,6 @@ impl Workbench {
             window,
             cx,
         );
-    }
-
-    /// Opens Apple's installer, waits for it and then does what was asked for.
-    fn install_apple_tools(
-        &mut self,
-        target: Target,
-        goal: Goal,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        // Where Apple's window was closed without installing, this only ends with
-        // the app. Asking again opens the installer again, and one wait is enough.
-        let first = self.runner.waiting_for_apple.is_none();
-        self.runner.waiting_for_apple = Some((target, goal));
-        let timer = cx.background_executor().clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let opened = timer.spawn(async { compiler::install_apple_tools() }).await;
-            if let Err(error) = opened {
-                let _ = this.update_in(cx, |this, window, cx| {
-                    if first {
-                        this.runner.waiting_for_apple = None;
-                    }
-                    failed(format!("Apple's installer can't open: {error}"), window, cx);
-                });
-                return;
-            }
-            if !first {
-                return;
-            }
-            let found = loop {
-                timer.timer(APPLE_PAUSE).await;
-                let found = timer
-                    .spawn(async { compiler::find_all(&places::toolchain(), &places::safe_box()) })
-                    .await;
-                if !found.is_empty() {
-                    break found;
-                }
-            };
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.use_compilers(found, cx);
-                if let Some((target, goal)) = this.runner.waiting_for_apple.take() {
-                    tell("The compiler is installed.", window, cx);
-                    this.run_target(target, goal, window, cx);
-                }
-            });
-        })
-        .detach();
     }
 
     fn start_program(

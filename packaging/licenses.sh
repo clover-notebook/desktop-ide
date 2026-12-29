@@ -25,7 +25,18 @@ add() { # title, license, file
 }
 assets=$root/crates/app/assets
 {
-  if [ -n "$toolchain" ]; then
+  if [ -d "$toolchain/licenses" ]; then
+    # The one for the Mac, see `scripts/mac-toolchain.py`.
+    echo "<h2>The compiler</h2>"
+    add "Clang, LLD, LLDB, clangd and libc++" "Apache License 2.0 with LLVM Exceptions" "$toolchain/licenses/llvm.txt"
+    add "Headers of macOS, as Apple publishes them" "Apple Public Source License 2.0" "$toolchain/licenses/apple.txt"
+    add "zlib" "zlib License" "$toolchain/licenses/zlib.txt"
+    add "Zstandard" "BSD License" "$toolchain/licenses/zstd.txt"
+    add "GLFW" "zlib License" "$toolchain/arm64/libraries/glfw-license.txt"
+    add "Dear ImGui" "MIT License" "$toolchain/arm64/libraries/imgui-license.txt"
+    add "miniaudio" "MIT No Attribution" "$toolchain/arm64/libraries/miniaudio-license.txt"
+    add "raylib" "zlib License" "$toolchain/arm64/libraries/raylib-license.txt"
+  elif [ -n "$toolchain" ]; then
     echo "<h2>The compiler</h2>"
     add "Clang, LLD, LLDB, clangd and libc++" "Apache License 2.0 with LLVM Exceptions" "$toolchain/LICENSE.TXT"
     add "MinGW-w64" "Several free licenses" "$root/packaging/windows/mingw-w64-license.txt"

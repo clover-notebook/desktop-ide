@@ -40,6 +40,14 @@ jobs:
         run: |
           ./scripts/toolchain.sh toolchain
           echo "CLOVER_TOOLCHAIN=$(cygpath -w "$PWD/toolchain")" >> "$GITHUB_ENV"
+      - if: runner.os == 'macOS'
+        uses: ./.github/actions/mac-compiler
+      # Most people have never installed them. The tests need them only to be compiled.
+      - name: Hide Apple's tools
+        if: runner.os == 'macOS'
+        run: |
+          cargo test --locked -p clover-tests --no-run
+          ./scripts/hide-apple-tools.sh
       - name: Get Boost
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libboost-test-dev

@@ -9,7 +9,7 @@ pub mod own;
 mod pattern;
 pub mod recipe;
 
-pub use make::check;
+pub use make::{COMPILED_FOR_MAC, check};
 
 use std::fmt;
 use std::io;
@@ -229,10 +229,7 @@ impl Shelf {
 
     /// A new fingerprint gets a new folder, so that nothing old is mixed in.
     fn place(&self, recipe: &Recipe) -> PathBuf {
-        let mark = recipe.source.fingerprint.get(..12).unwrap_or_default();
-        self.folder()
-            .join(&recipe.id)
-            .join(format!("{}-{mark}", recipe.version))
+        self.folder().join(&recipe.id).join(recipe.mark())
     }
 
     /// The files of a library as they came.

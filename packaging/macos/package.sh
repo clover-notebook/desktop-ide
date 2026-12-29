@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Makes the disk image for macOS from a folder with the program and its licenses:
+# Makes the disk image for macOS from a folder with the program, its licenses and the
+# compiler that `scripts/mac-toolchain.py` made:
 #   packaging/macos/package.sh contents 0.1.0 packages
 set -euo pipefail
 
@@ -13,6 +14,8 @@ mkdir -p "$packages" "$app/MacOS" "$app/Resources"
 
 cp "$contents/clover-notebook" "$app/MacOS/"
 cp "$contents/licenses.html" "$contents/LICENSE.txt" "$here/clover.icns" "$app/Resources/"
+# Its files find each other from anywhere, as long as they stay together.
+cp -R "$contents/toolchain" "$app/Resources/"
 sed -e "s/VERSION/$version/" -e "s/MINIMUM/${MACOSX_DEPLOYMENT_TARGET:?}/" "$here/Info.plist" > "$app/Info.plist"
 plutil -lint "$app/Info.plist"
 # Without a membership at Apple this only says that nobody changed the files since.

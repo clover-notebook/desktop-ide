@@ -1,5 +1,5 @@
 name: The compiler that the app includes on a Mac
-description: Puts it into the folder "toolchain", from the cache if nothing about it changed
+description: Puts it into the folder "toolchain", from the cache if nothing about it changed, and has the tests use it
 
 runs:
   using: composite
@@ -8,7 +8,7 @@ runs:
       uses: actions/cache@v5
       with:
         path: toolchain
-        key: mac-compiler-${{ hashFiles('scripts/mac-*', 'packaging/macos/apple-public-source-license.txt') }}
+        key: mac-compiler-${{ hashFiles('scripts/mac-*', 'packaging/macos/apple-public-source-license.txt', 'crates/libraries/catalog/glfw/**', 'crates/libraries/catalog/imgui/**', 'crates/libraries/catalog/miniaudio/**', 'crates/libraries/catalog/raylib/**', 'crates/libraries/examples/for_mac.rs') }}
     # LLDB takes most of the time and changes least.
     - id: lldb
       if: steps.cache.outputs.cache-hit != 'true'
@@ -24,4 +24,9 @@ runs:
         ./scripts/mac-lldb.sh lldb x86_64
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
-      run: ./scripts/mac-toolchain.py toolchain lldb
+      run: |
+        cp -R lldb made
+        cargo run --locked -p clover-libraries --example for_mac -- made
+        ./scripts/mac-toolchain.py toolchain made
+    - shell: bash
+      run: echo "CLOVER_TOOLCHAIN=$PWD/toolchain/$(uname -m)" >> "$GITHUB_ENV"

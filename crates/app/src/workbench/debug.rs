@@ -653,10 +653,8 @@ fn cant_join(name: &str, problem: &str) -> String {
 }
 
 fn explain_missing_debugger(window: &mut Window, cx: &mut App) {
-    let detail = if cfg!(windows) {
+    let detail = if cfg!(not(target_os = "linux")) {
         "The debugger that belongs to the app is missing. Install Clover Notebook again."
-    } else if cfg!(target_os = "macos") {
-        "It is part of Apple's Command Line Tools, from version 16 on. Look for an update in System Settings, under General and Software Update."
     } else {
         "Install LLDB with the package manager of your system, for example with “sudo apt install lldb”, then try again."
     };

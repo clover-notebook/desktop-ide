@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::make::c_linkage;
+use crate::make::{COMPILED_FOR_MAC, c_linkage};
 use crate::pattern::fits;
 use crate::recipe::{Build, Recipe, Site, Source, with_needs};
 
@@ -35,6 +35,9 @@ fn file(recipe: &Recipe) -> String {
     }
     text.push('\n');
     text += &download(recipe);
+    if COMPILED_FOR_MAC.contains(&id.as_str()) {
+        text += &compiled_for_mac(recipe);
+    }
     let systems = [&build.windows, &build.macos, &build.linux];
     let is_only_headers = build.sources.is_empty() && build.written.is_empty();
     let visible = if is_only_headers {
@@ -109,6 +112,41 @@ fn file(recipe: &Recipe) -> String {
         part
     });
     text + &by_system(&parts)
+}
+
+/// `CLOVER_READY_LIBRARIES` is only there when the app builds with its own compiler on a
+/// Mac. See `COMPILED_FOR_MAC`.
+fn compiled_for_mac(recipe: &Recipe) -> String {
+    let (id, build) = (&recipe.id, &recipe.build);
+    let archive = format!("$ENV{{CLOVER_READY_LIBRARIES}}/{id}-{}.a", recipe.mark());
+    let include: Vec<_> = build
+        .include
+        .iter()
+        .map(|inner| inside(id, inner))
+        .collect();
+    let defines: Vec<_> = build
+        .defines
+        .iter()
+        .chain(&build.macos.defines)
+        .cloned()
+        .collect();
+    let links = format!("{} {}", recipe.needs.join(" "), links(&build.macos.links));
+    let mut text = format!(
+        "# Compiled before, for a Mac without Xcode.\nif(APPLE AND EXISTS \"{archive}\")\n    \
+         add_library({id} STATIC IMPORTED GLOBAL)\n    \
+         set_target_properties({id} PROPERTIES IMPORTED_LOCATION \"{archive}\")\n    \
+         target_include_directories({id} SYSTEM INTERFACE\n        {}\n    )\n",
+        include.join("\n        ")
+    );
+    text += &options(id, "INTERFACE", &defines, &[], "    ");
+    if !links.trim().is_empty() {
+        let _ = writeln!(
+            text,
+            "    target_link_libraries({id} INTERFACE {})",
+            links.trim()
+        );
+    }
+    text + "    return()\nendif()\n\n"
 }
 
 /// Leaves out the systems without anything special.
@@ -384,6 +422,8 @@ mod tests {
         assert!(glfw.contains("\"-framework Cocoa\""), "{glfw}");
         assert!(glfw.contains("if(APPLE)\n    enable_language(OBJC)"));
         assert!(glfw.contains("if(WIN32)\n") && glfw.contains("elseif(APPLE)\n"));
+        assert!(glfw.contains("if(APPLE AND EXISTS \"$ENV{CLOVER_READY_LIBRARIES}/glfw-3.5.1-"));
+        assert!(!text("json").contains("CLOVER_READY"));
         assert!(text("json").contains("add_library(json INTERFACE)"));
         assert!(text("kann").contains("if(UNIX AND NOT APPLE)\n"));
         assert!(text("asio").contains("elseif(NOT APPLE)\n"));

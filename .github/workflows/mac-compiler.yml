@@ -8,6 +8,7 @@ on:
     paths:
       - scripts/*mac-*
       - packaging/macos/apple-public-source-license.txt
+      - crates/libraries/**
       - .github/actions/mac-compiler/**
       - .github/workflows/mac-compiler.yml
 

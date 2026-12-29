@@ -124,6 +124,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3
+      - uses: ./.github/actions/mac-compiler
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: cargo build --release --locked -p clover-notebook --target aarch64-apple-darwin --target x86_64-apple-darwin
       - name: Make the disk image
@@ -131,9 +132,13 @@ jobs:
           mkdir contents
           lipo -create -output contents/clover-notebook target/{aarch64,x86_64}-apple-darwin/release/clover-notebook
           cp LICENSE contents/LICENSE.txt
-          ./packaging/licenses.sh aarch64-apple-darwin contents/licenses.html
+          mv toolchain contents/
+          ./packaging/licenses.sh aarch64-apple-darwin contents/licenses.html contents/toolchain
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "clover-notebook").version')
           ./packaging/macos/package.sh contents "$version" packages
+      # Most people have never installed them, and nothing may ask for them.
+      - name: Hide Apple's tools
+        run: ./scripts/hide-apple-tools.sh
       - name: Install it and run a program
         run: ./packaging/macos/try.sh packages/*.dmg pictures
       - uses: actions/upload-artifact@v7

@@ -442,6 +442,18 @@ impl Workbench {
                 self.trust(root, cx);
             }
             GitPanelEvent::Create => self.create_repository(window, cx),
+            GitPanelEvent::InstallGit => {
+                let opened = cx
+                    .background_executor()
+                    .spawn(async { clover_toolchain::compiler::install_apple_tools() });
+                cx.spawn_in(window, async move |_, cx| {
+                    if let Err(error) = opened.await {
+                        let words = format!("Apple's installer can't open: {error}");
+                        let _ = cx.update(|window, cx| failed(words, window, cx));
+                    }
+                })
+                .detach();
+            }
             GitPanelEvent::LookAgain => {
                 self.git.update(cx, |git, cx| git.look_from_the_start(cx));
             }

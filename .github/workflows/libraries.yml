@@ -43,6 +43,8 @@ jobs:
         run: |
           ./scripts/toolchain.sh toolchain
           echo "CLOVER_TOOLCHAIN=$(cygpath -w "$PWD/toolchain")" >> "$GITHUB_ENV"
+      - if: runner.os == 'macOS'
+        uses: ./.github/actions/mac-compiler
       # Its files are the same on every system, so one is enough.
       - name: Make the safe box
         if: runner.os == 'Linux'
@@ -50,6 +52,12 @@ jobs:
           cargo build --locked -p clover-box
           ./scripts/safe-box.sh target/debug/clover-box safe-box
           echo "CLOVER_SAFE_BOX=$PWD/safe-box" >> "$GITHUB_ENV"
+      # Most people have never installed them. The tests need them only to be compiled.
+      - name: Hide Apple's tools
+        if: runner.os == 'macOS'
+        run: |
+          cargo test --locked -p clover-libraries --no-run
+          ./scripts/hide-apple-tools.sh
       - run: cargo test --locked -p clover-libraries --test every_library -- --ignored --nocapture
       # The same libraries, in projects that CMake builds.
       - name: Get Ninja

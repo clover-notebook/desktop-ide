@@ -1028,9 +1028,6 @@ pub(super) fn explain(status: &Status) -> &'static str {
         Status::Missing if cfg!(target_os = "linux") => {
             "Completion, renaming, formatting and mistakes while you type need clangd. Install it with the package manager of your system, for example with “sudo apt install clangd”."
         }
-        Status::Missing if cfg!(target_os = "macos") => {
-            "Completion, renaming, formatting and mistakes while you type need clangd, which comes with Apple's command line tools. Run a program first: the app offers to install them."
-        }
         Status::Missing => {
             "Completion, renaming, formatting and mistakes while you type need clangd, which belongs to the app but is missing. Install Clover Notebook again."
         }
