@@ -48,7 +48,7 @@ The base has to be excellent, because everything stands on it.
 | First-use setup, guided tour                                                                                                | W     | done    |
 | Warning before building or running a stranger's code                                                                        | W V   | done    |
 | New project: program, game, app with buttons, library, notebook. With tests, Git and CMake if you like                      | C N   | done    |
-| New class, or header with its source file, written like the rest of the project and added to its CMake file                  | C     | done    |
+| New class, or header with its source file, written like the rest of the project and added to its CMake file, Makefile or `meson.build`             | C     | done    |
 | CMake projects: their programs, presets, Debug and Release, mistakes, and the options of each file in the editor            | V C   | done    |
 | CMake and Ninja with one button, for computers that don't have them                                                         | N     | done    |
 | Suggestions, explanations and jumps in CMake files                                                                          | V C   | done    |

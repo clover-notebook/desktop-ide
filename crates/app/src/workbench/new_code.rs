@@ -1,9 +1,9 @@
-//! Making a class, or a header and its source file, and telling CMake about it.
+//! Making a class, or a header and its source file, and telling what builds the project about it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use clover_cmake::sources::{self, Added};
+use clover_cmake::sources::Added;
 use clover_project::includes;
 use clover_templates::code::Folders;
 use clover_toolchain::language;
@@ -13,6 +13,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
 use crate::ask::{failed, tell};
+use crate::build_tool::BuildTool;
 use crate::code_form::{self, Around, Made, Target};
 use crate::preferences::settings;
 
@@ -23,23 +24,21 @@ pub(super) fn read(path: &Path) -> Option<String> {
     Some(text::decode(&fs::read(path).ok()?)?.source)
 }
 
-pub(super) fn targets(files: &[PathBuf]) -> Vec<Target> {
+pub(super) fn targets(root: &Path, files: &[PathBuf]) -> Vec<Target> {
+    let tool = BuildTool::of(root);
     let mut found = Vec::new();
-    let is_cmake = |path: &&PathBuf| {
-        path.file_name()
-            .is_some_and(|it| it == clover_cmake::FILE_NAME)
-    };
-    for file in files.iter().filter(is_cmake) {
+    for file in files.iter().filter(|path| tool.reads(path)) {
         let (Some(source), Some(folder)) = (read(file), file.parent()) else {
             continue;
         };
-        for name in sources::targets(&source) {
-            let written = sources::files(&source, &name);
+        for name in tool.targets(&source) {
+            let written = tool.files(&source, &name);
             let files = written
                 .iter()
                 .map(|path| clover_project::inside(folder, path));
             found.push(Target {
                 name,
+                tool,
                 file: file.clone(),
                 files: files.collect(),
             });
@@ -78,7 +77,7 @@ impl Workbench {
                     .take(HEADERS)
                     .filter_map(|path| read(path))
                     .collect(),
-                targets: targets(&files),
+                targets: targets(&root, &files),
                 language: active
                     .and_then(|path| language::of_source(&path))
                     .unwrap_or_else(|| code_form::usual_language(&files)),
@@ -149,7 +148,7 @@ impl Workbench {
             .filter_map(|path| includes::relative(folder, path))
             .collect();
         let is_unclear = std::cell::Cell::new(false);
-        let new = |_: &Path, source: &str| match sources::add(source, &target.name, &files) {
+        let new = |_: &Path, source: &str| match target.tool.add(source, &target.name, &files) {
             Added::Text(text) => Some(text),
             Added::Automatic => None,
             Added::Unclear => {
@@ -169,11 +168,16 @@ impl Workbench {
             return failed(words, window, cx);
         }
         tell(
-            t!("{words} CMake builds it into {name}.", words, name),
+            t!(
+                "{words} {tool} builds it into {name}.",
+                words,
+                tool = target.tool.name(),
+                name
+            ),
             window,
             cx,
         );
-        // CMake only looks for new files in a folder when it reads the project.
+        // New files in a folder only count when the project is read again.
         self.builder.update(cx, |builder, cx| {
             builder.changed(std::slice::from_ref(&target.file), cx)
         });

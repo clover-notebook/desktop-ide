@@ -42,7 +42,7 @@ pub struct Around {
     /// Of C++ source files, such as `cpp`.
     pub endings: &'static str,
     pub tests: Vec<TestFile>,
-    /// What CMake builds from tests, and whether it already has a `main`.
+    /// What the project builds from tests, and whether it already has a `main`.
     pub targets: Vec<(bool, Target)>,
     pub include_folders: Vec<PathBuf>,
     /// Our header for tests without a framework, if the project has it.
@@ -227,7 +227,7 @@ impl TestForm {
         }
     }
 
-    /// What CMake builds the new file into: whatever has tests of this kind.
+    /// What the project builds the new file into: whatever has tests of this kind.
     fn target(&self) -> Option<&(bool, Target)> {
         // Each file of these is a program.
         if matches!(self.framework, Framework::Unity | Framework::Plain) {
@@ -274,7 +274,7 @@ impl TestForm {
         }
         let folder = path.parent().unwrap_or(root);
         let target = self.target().map(|(_, target)| target.clone());
-        // CMake doesn't look in the folder of the project by itself, as the app does.
+        // These tools don't look in the folder of the project by itself, as the app does.
         let mut include_folders = self.around.include_folders.clone();
         include_folders.retain(|include| target.is_none() || include != root);
         let name_of = |header: &Path| includes::name_from(folder, header, &include_folders);
@@ -400,7 +400,11 @@ impl TestForm {
                 let paths = files.iter().map(|(path, _)| short(&self.around.root, path));
                 let paths = all_of(&paths.collect::<Vec<_>>());
                 let ending = match target {
-                    Some(target) => t!(" CMake builds it into {name}.", name = target.name),
+                    Some(target) => t!(
+                        " {tool} builds it into {name}.",
+                        tool = target.tool.name(),
+                        name = target.name
+                    ),
                     None => String::new(),
                 };
                 match self.framework {

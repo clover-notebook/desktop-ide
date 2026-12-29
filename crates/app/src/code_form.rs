@@ -12,16 +12,18 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
+use crate::build_tool::BuildTool;
 use crate::look::{c, look, u, zoom};
 use crate::repository_form::{buttons, part};
 use crate::widgets::Titled;
 use crate::widgets::{column, paragraph, row, text};
 
-/// A program or library of a CMake file.
+/// A program or library that a CMake file, a Makefile or a `meson.build` makes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
     pub name: String,
-    /// The CMake file that makes it.
+    pub tool: BuildTool,
+    /// The file that makes it.
     pub file: PathBuf,
     /// As far as they are written out.
     pub files: Vec<PathBuf>,
@@ -315,7 +317,9 @@ impl Render for CodeForm {
                     }),
             )
             .when(has_targets, |form| {
-                form.child(part(t("CMake builds it into"), self.targets(cx), cx))
+                let tool = self.around.targets[0].tool.name();
+                let title = t!("{tool} builds it into", tool);
+                form.child(part(title, self.targets(cx), cx))
             })
             .child(match &self.problem {
                 Some(problem) => paragraph(problem.clone(), 12.5, look.bad),
@@ -439,6 +443,7 @@ mod tests {
     fn only_proposes_a_clear_target() {
         let target = |name: &str, files: &[&str]| Target {
             name: name.into(),
+            tool: BuildTool::CMake,
             file: "CMakeLists.txt".into(),
             files: files.iter().map(PathBuf::from).collect(),
         };

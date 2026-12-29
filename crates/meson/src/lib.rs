@@ -5,6 +5,7 @@ mod answer;
 mod listed;
 mod messages;
 mod project;
+pub mod sources;
 mod tools;
 
 use std::path::Path;

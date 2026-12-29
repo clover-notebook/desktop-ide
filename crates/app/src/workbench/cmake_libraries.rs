@@ -161,7 +161,7 @@ impl Workbench {
             for needed in recipe::with_needs(&[&library.id]) {
                 check(needed, &compiler).map_err(|problem| problem.to_string())?;
             }
-            let file = targets(&files).into_iter().find(|it| it.name == target);
+            let file = targets(&place, &files).into_iter().find(|it| it.name == target);
             let root = place.join(FILE_NAME);
             let file = file.map(|target| target.file);
             let is_clear = |file: &PathBuf| {

@@ -55,7 +55,7 @@ Pick what you want to make, give it a name and run it. The app gets the librarie
 
 ## New class or header
 
-A class, a header or a header with its source file, in the folders and with the endings that the project uses. In a CMake project it also goes into the program that you pick.
+A class, a header or a header with its source file, in the folders and with the endings that the project uses. In a CMake, Make or Meson project it also goes into the program that you pick.
 
 ![New class window](../pictures/new-class.webp)
 
