@@ -400,7 +400,7 @@ mod tests {
         assert_eq!(blocks(source, "//"), [0..14, 4..13, 8..12, 9..10]);
         assert_eq!(
             blocks("int a[] = {\n    1,\n};\nint b[] = {1};\n", "//"),
-            [0..2]
+            std::slice::from_ref(&(0..2))
         );
         assert_eq!(
             blocks("{\n  \"a\": {\n    \"b\": 1\n  }\n}", "//"),
