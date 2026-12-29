@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::make::{COMPILED_FOR_MAC, c_linkage, is_header};
+use crate::make::{COMPILED_FOR_MAC, c_linkage, forward, is_header};
 use crate::pattern::fits;
 use crate::recipe::{Build, Recipe, Site, Source, with_needs};
 
@@ -64,11 +64,16 @@ fn file(recipe: &Recipe) -> String {
         );
     }
     let mut include = Vec::new();
-    if !build.c_linkage.is_empty() {
-        // Before the headers of the library, which these include.
-        for header in &build.c_linkage {
-            text += &write(id, &format!("include/{header}"), &c_linkage(header), "");
-        }
+    // Before the headers of the library, which these include.
+    for header in &build.c_linkage {
+        text += &write(id, &format!("include/{header}"), &c_linkage(header), "");
+    }
+    for (header, names) in &build.forwards {
+        let _ = writeln!(text, "foreach(name\n    {}\n)", names.join("\n    "));
+        text += &write(id, "include/${name}", &forward(header), "  ");
+        text += "endforeach()\n";
+    }
+    if build.has_made_headers() {
         include.push(made(id, "include"));
     }
     include.extend(build.include.iter().map(|inner| inside(id, inner)));

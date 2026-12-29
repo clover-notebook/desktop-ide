@@ -176,6 +176,10 @@ pub struct Build {
     /// Headers in C that don't say so, which programs in C++ have to know.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub c_linkage: Vec<String>,
+    /// Other names under which programs include a header, as in its own build. Each only
+    /// includes the header here.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub forwards: BTreeMap<String, Vec<String>>,
     /// It brings a `main` for programs without one, such as tests.
     #[serde(skip_serializing_if = "is_false")]
     pub has_main: bool,
@@ -184,6 +188,13 @@ pub struct Build {
     pub linux: System,
     /// The safe box, whose small system has no processes and no signals.
     pub boxed: System,
+}
+
+impl Build {
+    /// Whether programs get headers that aren't in its files.
+    pub fn has_made_headers(&self) -> bool {
+        !self.c_linkage.is_empty() || !self.forwards.is_empty()
+    }
 }
 
 /// What differs between the systems.
@@ -282,7 +293,10 @@ pub fn find(id: &str) -> Option<&'static Recipe> {
 
 /// The library that has a header, as programs write it.
 pub fn with_header(header: &str) -> Option<&'static Recipe> {
-    let is_it = |recipe: &&Recipe| recipe.headers.iter().any(|known| known == header);
+    let is_it = |recipe: &&Recipe| {
+        let others = recipe.build.forwards.values().flatten();
+        recipe.headers.iter().chain(others).any(|known| known == header)
+    };
     all().iter().find(is_it)
 }
 
@@ -367,6 +381,8 @@ mod tests {
             assert!(recipe.include_line().contains(main), "{id}");
             assert_eq!(with_header(main).map(|recipe| &recipe.id), Some(id));
         }
+        let split = with_header("catch2/catch_test_macros.hpp").map(|recipe| &*recipe.id);
+        assert_eq!(split, Some("catch2"));
         let ids: std::collections::HashSet<_> = all().iter().map(|recipe| &recipe.id).collect();
         assert_eq!(ids.len(), all().len());
     }

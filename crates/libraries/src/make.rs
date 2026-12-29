@@ -134,7 +134,7 @@ fn describe(job: &Job, compiler: &Compiler, folder: &Path) -> Ready {
     let build = job.build;
     let is_only_headers = build.sources.is_empty() && build.written.is_empty();
     let mut include = Vec::new();
-    if !build.c_linkage.is_empty() {
+    if build.has_made_headers() {
         include.push(folder.join("include"));
     }
     include.extend(build.include.iter().map(|inner| joined(job.files, inner)));
@@ -207,7 +207,11 @@ pub fn make(
     let unfinished = work.path().join("library.a");
     write_archive(&unfinished, &objects, compiler)?;
     fs::create_dir_all(&folder)?;
-    write_c_linkage(&job.build.c_linkage, &folder.join("include"))?;
+    for (name, text) in made_headers(job.build) {
+        let path = folder.join("include").join(name);
+        fs::create_dir_all(path.parent().expect("it is in the folder"))?;
+        fs::write(path, text)?;
+    }
     put(&unfinished, archive).map(|()| ready)
 }
 
@@ -235,12 +239,18 @@ fn included_archive(job: &Job, compiler: &Compiler) -> Option<PathBuf> {
 
 /// Headers that include the ones of the library, and say that they are in C. What they
 /// include themselves comes first, because it can't be inside.
-fn write_c_linkage(headers: &[String], folder: &Path) -> io::Result<()> {
-    for header in headers {
-        fs::create_dir_all(folder)?;
-        fs::write(folder.join(header), c_linkage(header))?;
-    }
-    Ok(())
+/// The headers for programs that stand before those of the library.
+fn made_headers(build: &Build) -> impl Iterator<Item = (&String, String)> {
+    let linkage = build.c_linkage.iter();
+    let linkage = linkage.map(|header| (header, c_linkage(header)));
+    let others = build.forwards.iter();
+    let others =
+        others.flat_map(|(header, names)| names.iter().map(move |name| (name, forward(header))));
+    linkage.chain(others)
+}
+
+pub fn forward(header: &str) -> String {
+    format!("#pragma once\n#include <{header}>\n")
 }
 
 pub fn c_linkage(header: &str) -> String {

@@ -311,7 +311,7 @@ pub fn start_of(source: &str) -> Option<String> {
 pub fn file(wish: &Wish, fresh: &Fresh) -> Written {
     let usual = match wish.framework {
         Framework::GoogleTest => "#include <gtest/gtest.h>",
-        Framework::Catch2 => "#include <catch_amalgamated.hpp>",
+        Framework::Catch2 => "#include <catch2/catch_all.hpp>",
         Framework::Doctest => "#include <doctest/doctest.h>",
         Framework::Boost => "#include <boost/test/included/unit_test.hpp>",
         Framework::Unity => "#include <unity.h>",
