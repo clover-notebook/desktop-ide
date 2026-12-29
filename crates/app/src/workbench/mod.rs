@@ -101,7 +101,7 @@ use crate::history_panel::HistoryPanel;
 use crate::libraries::{Libraries, Moved, OwnChanged};
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
-use crate::look::{c, look, zoom};
+use crate::look::{Look, c, look, zoom};
 use crate::merge_page::MergePage;
 use crate::notebook::{cell_of, file_of};
 use crate::outline::Outline as OutlinePanel;
@@ -406,8 +406,11 @@ impl Workbench {
                     .update(cx, |builder, cx| builder.read_again(cx));
             }),
             cx.subscribe_in(&start_page, window, Self::on_start_page),
+            cx.observe_global_in::<Look>(window, |this, _, cx| {
+                this.code.update(cx, |code, cx| code.show_again(cx));
+            }),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
-                this.code.update(cx, |code, cx| code.fade_all(cx));
+                this.code.update(cx, |code, cx| code.show_again(cx));
                 for document in this.documents() {
                     document.update(cx, |document, cx| document.apply_settings(window, cx));
                     let path = document.read(cx).path.clone();

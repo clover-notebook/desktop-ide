@@ -1,12 +1,14 @@
 //! Makes code paler that an `#if` leaves out, as clangd says after each change.
 
+use std::path::Path;
+
 use clover_language::clangd;
 use clover_language::lsp_types::Range as Lines;
 use clover_language::server;
-use gpui_kit::component::input::{EditorState, RopeExt, TextDecoration, TextDecorationCollection};
 use gpui_kit::*;
 
 use super::Code;
+use super::drawn::Drawn;
 use crate::preferences::settings;
 
 /// How much of its color such code loses.
@@ -16,7 +18,7 @@ const FADE: f32 = 0.5;
 #[derive(Default)]
 pub struct LeftOut {
     lines: Vec<Lines>,
-    drawn: Option<(EntityId, TextDecorationCollection)>,
+    drawn: Drawn,
 }
 
 impl Code {
@@ -33,52 +35,26 @@ impl Code {
         }
     }
 
-    /// Someone wants to see it, or no longer.
-    pub fn fade_all(&mut self, cx: &mut Context<Self>) {
-        let paths: Vec<_> = self.open.keys().cloned().collect();
-        for path in paths {
-            self.fade(&path, cx);
-        }
-    }
-
-    fn fade(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+    pub(super) fn fade(&mut self, path: &Path, cx: &mut Context<Self>) {
         let is_wanted = settings(cx).editor.fade_left_out;
         let Some(open) = self.open.get_mut(path) else {
             return;
         };
-        let document = open.document.upgrade();
-        let Some(editor) = document.and_then(|it| it.read(cx).editor().cloned()) else {
-            return;
-        };
-        let text = editor.read(cx).text();
-        if *text != open.sent {
-            // The next answer is on its way.
-            return;
-        }
         let style = HighlightStyle {
             fade_out: Some(FADE),
             ..Default::default()
         };
-        let count = text.lines_len();
-        let is_there = |lines: &&Lines| is_wanted && (lines.end.line as usize) < count;
-        let lines = open.left_out.lines.iter().filter(is_there);
-        let faded = lines.map(|lines| {
-            let at = |line: u32| text.line_start_offset(line as usize);
-            let end = at(lines.end.line) + text.line_len(lines.end.line as usize);
-            TextDecoration::new(at(lines.start.line)..end, style)
-        });
-        let faded: Vec<_> = faded.collect();
-        let id = editor.entity_id();
-        match &open.left_out.drawn {
-            Some((last, drawn)) if *last == id => {
-                drawn.set(faded, cx);
-            }
-            _ => {
-                let drawn = editor.update(cx, |editor: &mut EditorState, cx| {
-                    editor.create_decorations_collection(faded, cx)
-                });
-                open.left_out.drawn = Some((id, drawn));
-            }
-        }
+        let lines = open.left_out.lines.iter().filter(|_| is_wanted);
+        let places: Vec<_> = lines
+            .map(|lines| {
+                let mut lines = *lines;
+                // To the end of its last line.
+                (lines.start.character, lines.end.character) = (0, u32::MAX);
+                (lines, style)
+            })
+            .collect();
+        let mut drawn = std::mem::take(&mut open.left_out.drawn);
+        open.draw(&places, &mut drawn, cx);
+        open.left_out.drawn = drawn;
     }
 }

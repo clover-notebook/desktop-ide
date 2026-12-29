@@ -32,6 +32,7 @@ The base has to be excellent, because everything stands on it.
 | Errors in the code after a build, with a plain explanation of who blocked a program                                         | W N   | done    |
 | Mistakes shown while you type, what a name means under the pointer, corrections with one click                              | W V C | done    |
 | Code that an `#if` leaves out is paler, with the options of now                                                             | V C   | done    |
+| Macros, fields, parameters and types have colors by their meaning, also in notebooks                                        | V C   | done    |
 | The safe box: run a program when Windows refuses it                                                                         | N     | done    |
 | Completion, go to definition, find references, rename across files                                                          | W V C | done    |
 | Parameter hints, formatting of a file, of some lines or when you save, in the style of the project                          | W V C | done    |

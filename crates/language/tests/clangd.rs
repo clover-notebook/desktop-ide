@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use clover_language::advice::{self, Rules, Topic};
 use clover_language::format::{Style, stand_in};
 use clover_language::hierarchy::{self, Signs};
+use clover_language::meaning::{Legend, Meaning};
 use clover_language::outline::{self, Kind};
 use clover_language::server::{Event, Failure, Server};
 use clover_language::{clangd, convert, database};
@@ -104,6 +105,16 @@ impl Project {
         TextDocumentPositionParams {
             text_document: TextDocumentIdentifier::new(self.uri(name)),
             position: Position::new(line, character),
+        }
+    }
+
+    fn capabilities(&self) -> ServerCapabilities {
+        loop {
+            match self.events.recv_timeout(Duration::from_secs(60)) {
+                Ok(Event::Ready(capabilities)) => return *capabilities,
+                Ok(_) => {}
+                Err(_) => panic!("clangd said nothing"),
+            }
         }
     }
 
@@ -502,13 +513,7 @@ fn lists_the_names_of_a_file_and_of_the_project() {
 #[test]
 fn knows_what_a_function_calls() {
     let Some(project) = open() else { return };
-    let capabilities = loop {
-        match project.events.recv_timeout(Duration::from_secs(60)) {
-            Ok(Event::Ready(capabilities)) => break capabilities,
-            Ok(_) => {}
-            Err(_) => panic!("clangd said nothing"),
-        }
-    };
+    let capabilities = project.capabilities();
     let document = || TextDocumentIdentifier::new(project.uri("main.cpp"));
     let tokens = project
         .server
@@ -615,4 +620,55 @@ fn tells_what_an_if_leaves_out() {
         .map(|it| (it.start.line, it.end.line))
         .collect();
     assert_eq!(lines, [(4, 5)]);
+}
+
+#[test]
+fn knows_what_every_name_is() {
+    let Some(project) = open() else { return };
+    let legend = Legend::of(&project.capabilities());
+    let text = "#define TWICE 2\nenum Kind { small };\nstruct Été { int size; };\n\
+        int grow(struct Été *it, int by) {\n    auto more = by;\n    \
+        return it->size * TWICE + more + small;\n}\n";
+    project.show("names.cpp", "cpp", text);
+    let tokens = project
+        .server
+        .request::<request::SemanticTokensFullRequest>(SemanticTokensParams {
+            text_document: TextDocumentIdentifier::new(project.uri("names.cpp")),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        });
+    let Some(SemanticTokensResult::Tokens(tokens)) = tokens.wait().unwrap() else {
+        panic!("no tokens");
+    };
+    let lines: Vec<_> = text.lines().collect();
+    let names = legend.names(&tokens);
+    let named: Vec<_> = names
+        .iter()
+        .map(|(range, meaning)| {
+            let line = lines[range.start.line as usize].chars();
+            let count = range.end.character - range.start.character;
+            let word: String = line
+                .skip(range.start.character as usize)
+                .take(count as usize)
+                .collect();
+            (word, *meaning)
+        })
+        .collect();
+    let has = |word: &str, meaning| {
+        let found: Vec<_> = named.iter().filter(|(name, _)| name == word).collect();
+        assert!(!found.is_empty(), "{word} is missing in {named:?}");
+        assert!(found.iter().all(|(_, it)| *it == meaning), "{found:?}");
+    };
+    has("TWICE", Meaning::Macro);
+    has("small", Meaning::Constant);
+    has("Été", Meaning::Type);
+    has("size", Meaning::Field);
+    has("by", Meaning::Parameter);
+    has("grow", Meaning::Function);
+    // It stays a keyword, and an ordinary variable has the color of plain code.
+    assert!(
+        !named
+            .iter()
+            .any(|(name, _)| name == "auto" || name == "more")
+    );
 }

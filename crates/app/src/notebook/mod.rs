@@ -338,6 +338,13 @@ impl NotebookView {
         self.index_of(self.active).unwrap_or(0)
     }
 
+    /// The editors of the cells with code that were seen so far, with their place.
+    pub fn code_editors(&self) -> impl Iterator<Item = (usize, &Entity<EditorState>)> {
+        let cells = self.cells.iter().enumerate();
+        let code = cells.filter(|(_, cell)| cell.kind != Kind::Markdown);
+        code.filter_map(|(place, cell)| Some((place, cell.editor.as_ref()?)))
+    }
+
     /// Where the cursor is, for commands that work on text.
     pub fn editor(&self, cx: &App) -> Option<Entity<EditorState>> {
         let cell = self.cells.get(self.index_of(self.active)?)?;

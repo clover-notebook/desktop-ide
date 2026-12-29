@@ -6,10 +6,12 @@ mod cells;
 mod comments;
 mod deeper;
 mod difference;
+mod drawn;
 pub mod hierarchy;
 pub mod layout;
 mod left_out;
 mod macros;
+mod meaning;
 pub mod moving;
 pub mod signature;
 mod survey;
@@ -126,6 +128,7 @@ struct Open {
     /// The line of each problem in the text that clangd has.
     lines: Vec<u32>,
     left_out: left_out::LeftOut,
+    meanings: meaning::Meanings,
     sending: Option<Task<()>>,
 }
 
@@ -202,6 +205,7 @@ pub struct Code {
     open: HashMap<PathBuf, Open>,
     kept: HashMap<PathBuf, Kept>,
     signs: Signs,
+    legend: clover_language::meaning::Legend,
     /// The same for moving code.
     outer_signs: clover_language::refactor::moving::Signs,
     survey: Option<survey::Running>,
@@ -231,6 +235,7 @@ impl Code {
             open: HashMap::new(),
             kept: HashMap::new(),
             signs: Signs::default(),
+            legend: Default::default(),
             outer_signs: clover_language::refactor::moving::Signs::default(),
             survey: None,
             to_check: Vec::new(),
@@ -398,6 +403,7 @@ impl Code {
         match event {
             Event::Ready(capabilities) => {
                 self.signs = Signs::of(&capabilities);
+                self.legend = clover_language::meaning::Legend::of(&capabilities);
                 self.outer_signs = clover_language::refactor::moving::Signs::of(&capabilities);
             }
             Event::Diagnostics(found) => self.on_mistakes(found, cx),
@@ -469,6 +475,7 @@ impl Code {
                 }
             }
         }
+        self.ask_meanings(&path, cx);
         cx.emit(CodeEvent::Mistakes(path));
     }
 
@@ -555,6 +562,7 @@ impl Code {
             problems: Vec::new(),
             lines: Vec::new(),
             left_out: left_out::LeftOut::default(),
+            meanings: meaning::Meanings::default(),
             sending: None,
         };
         bring_rules(&path, &open);
@@ -581,7 +589,7 @@ impl Code {
 
     /// Makes one editor ask clangd: that of a file, or of a cell with this number.
     pub fn help(
-        &self,
+        &mut self,
         editor: &Entity<EditorState>,
         document: &Entity<Document>,
         cell: Option<u64>,
@@ -612,6 +620,12 @@ impl Code {
             // clangd also finds a name by its middle or by some of its letters.
             lsp.set_completion_highlighter(Rc::new(highlight));
         });
+        // A cell gets its editor when it is seen first, long after the answers.
+        if cell.is_some() {
+            let path = document.read(cx).path.clone();
+            self.color_names(&path, cx);
+            self.fade(&path, cx);
+        }
     }
 
     /// The same for a CMake file, which clangd doesn't know.
