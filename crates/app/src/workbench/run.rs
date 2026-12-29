@@ -37,6 +37,7 @@ use super::coverage::Recording;
 use super::profiler::Measuring;
 use super::{Panel, Tab, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
+use crate::notebook::cell_of;
 use crate::places;
 use crate::preferences::settings;
 use crate::terminal_view::{TerminalEvent, TerminalView};
@@ -1178,32 +1179,8 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let here = self.place(cx);
-        let mut places: Vec<_> = self
-            .runner
-            .problems
-            .iter()
-            .filter(|problem| problem.line > 0)
-            .collect();
-        places.sort_by_key(|problem| (problem.file.clone(), problem.line, problem.column));
-        let next = here.and_then(|here| {
-            let here = (here.path, here.line, here.column);
-            let at = |problem: &&&Diagnostic| {
-                let place = (problem.file.clone(), problem.line, problem.column);
-                if is_back { place < here } else { place > here }
-            };
-            if is_back {
-                places.iter().rfind(at)
-            } else {
-                places.iter().find(at)
-            }
-        });
-        let first = if is_back {
-            places.last()
-        } else {
-            places.first()
-        };
-        let Some(problem) = next.or(first).map(|&problem| problem.clone()) else {
+        let here = self.exact_place(cx);
+        let Some(problem) = beside(self.problems(cx), here, is_back) else {
             return tell(t("No problems. Build or run to look for some."), window, cx);
         };
         self.open_problem(&problem, window, cx);
@@ -1224,5 +1201,67 @@ impl Workbench {
         };
         self.go_to_place(&problem.file, problem.line, problem.column, window, cx);
         self.mark_problems(file, cx);
+    }
+}
+
+/// The problem after a place or before it, going around at the end. The cells of a
+/// notebook come in their order, so cell 12 is after cell 2.
+fn beside(
+    mut problems: Vec<Diagnostic>,
+    here: Option<(PathBuf, u32, u32)>,
+    is_back: bool,
+) -> Option<Diagnostic> {
+    let key = |file: &Path, line, column| {
+        let (file, cell) = cell_of(file).unwrap_or((file, 0));
+        (file.to_owned(), cell, line, column)
+    };
+    let place = |problem: &Diagnostic| key(&problem.file, problem.line, problem.column);
+    let here = here.map(|(file, line, column)| key(&file, line, column));
+    problems.retain(|problem| problem.line > 0);
+    problems.sort_by_key(place);
+    let found = here.and_then(|here| {
+        if is_back {
+            problems.iter().rfind(|problem| place(problem) < here)
+        } else {
+            problems.iter().find(|problem| place(problem) > here)
+        }
+    });
+    let around = if is_back {
+        problems.last()
+    } else {
+        problems.first()
+    };
+    found.or(around).cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use core::prelude::v1::test;
+
+    use super::*;
+
+    fn at(file: &str, line: u32) -> Diagnostic {
+        let mut problem = Diagnostic::about_program(format!("{file} {line}"));
+        problem.file = file.into();
+        problem.line = line;
+        problem.column = 1;
+        problem
+    }
+
+    #[test]
+    fn goes_from_one_problem_to_the_next() {
+        let all = || vec![at("b.c", 2), at("", 0), at("a.c", 9), at("a.c", 3)];
+        let go = |file: &str, line, is_back| {
+            beside(all(), Some((file.into(), line, 1)), is_back).map(|found| found.message)
+        };
+        assert_eq!(go("a.c", 3, false).as_deref(), Some("a.c 9"));
+        assert_eq!(go("a.c", 9, false).as_deref(), Some("b.c 2"));
+        assert_eq!(go("b.c", 2, false).as_deref(), Some("a.c 3"));
+        assert_eq!(go("a.c", 3, true).as_deref(), Some("b.c 2"));
+        assert_eq!(go("b.c", 1, true).as_deref(), Some("a.c 9"));
+        let cells = vec![at("a.ccnb/cell-12.c", 1), at("a.ccnb/cell-2.c", 5)];
+        let second = beside(cells, Some(("a.ccnb/cell-2.c".into(), 5, 1)), false);
+        assert_eq!(second.map(|found| found.line), Some(1));
+        assert!(beside(vec![at("", 0)], None, false).is_none());
     }
 }

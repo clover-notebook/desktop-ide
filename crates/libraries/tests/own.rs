@@ -446,9 +446,14 @@ fn with_cmake(project: &Path) -> Result<String, String> {
         let mut command = Command::new("cmake");
         if let Some(toolchain) = std::env::var_os("CLOVER_TOOLCHAIN") {
             let bin = Path::new(&toolchain).join("bin");
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            // On a Mac without Apple's tools, `ar` in /usr/bin only asks to install them.
+            let ours = [Path::new(&toolchain).join("stand-ins"), bin.clone()];
+            let folders = ours.into_iter().chain(std::env::split_paths(&path));
             command
                 .env("CC", bin.join("clang"))
-                .env("CXX", bin.join("clang++"));
+                .env("CXX", bin.join("clang++"))
+                .env("PATH", std::env::join_paths(folders).unwrap());
         }
         command
     };

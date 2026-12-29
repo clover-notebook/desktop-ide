@@ -13,6 +13,7 @@ use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
+use crate::dates;
 use crate::document::Stores;
 use crate::look::{c, look, u};
 use crate::sides::Sides;
@@ -265,9 +266,9 @@ fn day_name(day: Date, today: Date) -> String {
     } else if today.yesterday().is_ok_and(|yesterday| yesterday == day) {
         t("Yesterday").into()
     } else if day.year() == today.year() {
-        day.strftime("%-d %B").to_string()
+        dates::day_and_month(day)
     } else {
-        day.strftime("%-d %B %Y").to_string()
+        dates::full(day)
     }
 }
 

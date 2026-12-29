@@ -67,7 +67,7 @@ impl Focusable for TreePage {
 }
 
 /// VS Code allows comments in its own files, which end with `.json` too.
-fn style_of(path: &Path) -> Style {
+pub fn style_of(path: &Path) -> Style {
     let is_relaxed = path.extension().is_some_and(|end| end == "jsonc")
         || path
             .parent()

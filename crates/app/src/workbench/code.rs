@@ -8,6 +8,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use clover_cells::file::{Notebook, is_notebook};
+use clover_formats::{json, layout};
 use clover_language::format::{Style, same_letter};
 use clover_language::lsp_types::{
     self, Hover, HoverContents, HoverParams, Location, ReferenceContext, ReferenceParams,
@@ -32,6 +33,7 @@ use crate::notebook::{cell_of, file_of};
 use crate::peek_form;
 use crate::preferences::settings;
 use crate::sides::Sides;
+use crate::tree_page::style_of;
 use crate::widgets::{column, icon, row, text as words};
 
 /// The layout of even a large file takes less.
@@ -786,10 +788,13 @@ impl Workbench {
         };
         let has_code = match document.read(cx).notebook() {
             Some(view) => view.read(cx).code_cell().is_some(),
+            None if document.read(cx).language == "json" => {
+                return self.format_json(&document, window, cx);
+            }
             None => self.can_format(&document, cx),
         };
         if !has_code {
-            return tell(t("Only C and C++ can be formatted."), window, cx);
+            return tell(t("Only C, C++ and JSON can be formatted."), window, cx);
         }
         let editor = document.read(cx).editor_in_use(cx);
         let selected = editor.map(|editor| editor.read(cx).selected_range());
@@ -804,6 +809,38 @@ impl Workbench {
             let _ = cx.update(|window, cx| tell(words, window, cx));
         })
         .detach();
+    }
+
+    fn format_json(
+        &mut self,
+        document: &Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let path = document.read(cx).path.clone();
+        let source = document.read(cx).source(cx);
+        let tabs = tabs(&source, &path, cx);
+        let step = match tabs.hard_tabs {
+            true => "\t".to_owned(),
+            false => " ".repeat(tabs.tab_size),
+        };
+        let why = match layout::tidy(&source, style_of(&path), &step) {
+            Ok(new) if new == source => {
+                return tell(t("The layout is already right."), window, cx);
+            }
+            Ok(new) => {
+                return document.update(cx, |document, cx| document.set_layout(new, window, cx));
+            }
+            Err(json::Problem::TooLarge(why)) => why,
+            Err(json::Problem::Wrong { message, at }) => {
+                let line = source[..at].matches('\n').count() + 1;
+                let start = source[..at].rfind('\n').map_or(0, |end| end + 1);
+                let column = at - start + 1;
+                self.go_to_place(&path, line as u32, column as u32, window, cx);
+                message
+            }
+        };
+        tell(t!("The file wasn't formatted. {why}", why), window, cx);
     }
 
     /// Whether something changed, or why it can't be done. In a notebook, it is about the

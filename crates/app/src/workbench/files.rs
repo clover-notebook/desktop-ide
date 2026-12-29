@@ -991,6 +991,19 @@ impl Workbench {
         }
     }
 
+    /// The file or the cell with the cursor, its line and its column, as compilers count.
+    pub(super) fn exact_place(&self, cx: &App) -> Option<(PathBuf, u32, u32)> {
+        let document = self.active_document()?.read(cx);
+        let path = match document.notebook() {
+            Some(view) => document.path.join(view.read(cx).name_of_chosen()?),
+            None => document.path.clone(),
+        };
+        let editor = document.editor_in_use(cx)?.read(cx);
+        let line = editor.cursor_position().line;
+        let start = editor.text().line_start_offset(line as usize);
+        Some((path, line + 1, (editor.cursor() - start) as u32 + 1))
+    }
+
     pub(super) fn place(&self, cx: &App) -> Option<Place> {
         let document = self.active_document()?;
         let document = document.read(cx);

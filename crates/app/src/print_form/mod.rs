@@ -22,6 +22,7 @@ use gpui_kit::{prelude::*, *};
 use jiff::ZonedDateTime;
 
 use crate::code_form::option;
+use crate::dates;
 use crate::fonts;
 use crate::look::{c, look, u, zoom};
 use crate::pdf_page::PdfPage;
@@ -313,7 +314,7 @@ impl PrintForm {
             titles: Titles {
                 title: words(&self.title),
                 subtitle: words(&self.subtitle),
-                date: ZonedDateTime::now().strftime("%-d %B %Y").to_string(),
+                date: dates::full(ZonedDateTime::now().date()),
                 source: t!(
                     "Printed from Clover Notebook, desktop version {version}",
                     version = env!("CARGO_PKG_VERSION")

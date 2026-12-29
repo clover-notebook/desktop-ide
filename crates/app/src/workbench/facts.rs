@@ -29,7 +29,9 @@ pub enum Fact {
     Text,
     /// C or C++, also in a cell.
     Code,
-    /// The same without notebooks.
+    /// Its spaces and lines can be put in order.
+    Layout,
+    /// The same as code, without notebooks.
     Source,
     Notebook,
     /// It can also be shown as a page, a tree or a table.
@@ -135,7 +137,8 @@ fn needs(command: Command) -> &'static [Fact] {
         InsertSnippet | Surround | NewSnippet | RecordMacro => &[Text],
         PlayMacro | PlayMacroOften => &[Text, Macro],
         Complete | Explain => &[Text],
-        Format | ShowParameters | ShowFixes | Rename | ExtractFunction | ExtractVariable
+        Format => &[Layout],
+        ShowParameters | ShowFixes | Rename | ExtractFunction | ExtractVariable
         | InlineVariable | CreateFunction | ChangeParameters | DocumentFunction => &[Code],
         MoveCode => &[Source],
         ToggleSpelling | ToggleVim => &[],
@@ -254,6 +257,8 @@ impl Workbench {
             note(Fact::Text, is_notebook || file.editor().is_some());
             note(Fact::Source, is_source);
             note(Fact::Code, is_source || is_notebook);
+            let has_layout = is_source || is_notebook || file.language == "json";
+            note(Fact::Layout, has_layout);
             note(Fact::Notebook, is_notebook);
             note(Fact::Page, file.kind_of_page().is_some());
             note(Fact::ChangedFile, self.is_changed(file, cx));

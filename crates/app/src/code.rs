@@ -1546,6 +1546,7 @@ fn short_explanation(words: &str) -> String {
         return words.to_owned();
     };
     let (rest, code) = (&words[..at], &words[at + 4..]);
+    let code = &without_unread_value(code);
     let is_fixed = rest.starts_with("### enumerator") || code.contains("const");
     let mut comment = String::new();
     let mut header = "";
@@ -1576,6 +1577,15 @@ fn short_explanation(words: &str) -> String {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+/// Clang writes `<recovery-expr>` for a value that it can't read because of a mistake.
+fn without_unread_value(code: &str) -> String {
+    let start = code.find("<recovery").and_then(|at| code[..at].rfind(" ="));
+    match (start, code.rfind("\n```")) {
+        (Some(start), Some(end)) if start < end => format!("{}{}", &code[..start], &code[end..]),
+        _ => code.to_owned(),
+    }
 }
 
 /// Clang starts some corrections with a small letter and others not.
@@ -1958,6 +1968,17 @@ mod tests {
     use core::prelude::v1::test;
 
     use super::{CompletionItem, is_worth_completing, put_in_order, short_explanation};
+
+    #[test]
+    fn leaves_out_a_value_with_a_mistake() {
+        let code = "```cpp\n// In main\nBox<int> n = <recovery - expr>{m}\n```";
+        assert_eq!(
+            super::without_unread_value(code),
+            "```cpp\n// In main\nBox<int> n\n```"
+        );
+        let code = "```cpp\nint n = 3\n```";
+        assert_eq!(super::without_unread_value(code), code);
+    }
 
     #[test]
     fn offers_no_cpp_names_in_c() {

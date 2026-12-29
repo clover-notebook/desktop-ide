@@ -1,8 +1,9 @@
 //! What is in files that people rather see as a tree, a table or bytes than as text.
-//! It never writes: the text stays the only copy that people edit.
+//! It never writes a file: the text stays the only copy that people edit.
 
 pub mod bytes;
 pub mod json;
+pub mod layout;
 pub mod table;
 
 /// The line of a place in a text and the letter in it, both from 1.

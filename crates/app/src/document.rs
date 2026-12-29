@@ -1162,6 +1162,28 @@ fn word_at(line: &str, start: usize) -> std::ops::Range<usize> {
     start..start + word.max(first.len_utf8())
 }
 
+/// The pop-up of a mistake reads Markdown, where a type such as `Map<int *>` would lose
+/// its signs and two lines would become one.
+fn as_markdown(message: &str) -> String {
+    let mut words = String::with_capacity(message.len() * 2);
+    for line in message
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        if !words.is_empty() {
+            words += "\n\n";
+        }
+        for letter in line.chars() {
+            if letter.is_ascii_punctuation() {
+                words.push('\\');
+            }
+            words.push(letter);
+        }
+    }
+    words
+}
+
 fn mark(problem: &Diagnostic, text: &Rope) -> Mark {
     let start = offset_of(text, problem.line, problem.column);
     let end = problem
@@ -1187,7 +1209,10 @@ fn mark(problem: &Diagnostic, text: &Rope) -> Mark {
     for note in &problem.notes {
         message += &format!("\n{}", note.message);
     }
-    let mark = Mark::new(place(start)..place(end.min(text.len())), message);
+    let mark = Mark::new(
+        place(start)..place(end.min(text.len())),
+        as_markdown(&message),
+    );
     mark.with_severity(severity)
 }
 
@@ -1212,7 +1237,18 @@ pub fn same_place(before: &str, after: &str, cursor: usize) -> usize {
 mod tests {
     use core::prelude::v1::test;
 
-    use super::{same_place, word_at};
+    use super::{as_markdown, same_place, word_at};
+
+    #[test]
+    fn keeps_the_signs_and_lines_of_a_mistake() {
+        let message = "no 'Map<int *>'\n  did you mean '_map_'?";
+        assert_eq!(
+            as_markdown(message),
+            r"no \'Map\<int \*\>\'
+
+did you mean \'\_map\_\'\?"
+        );
+    }
 
     #[test]
     fn keeps_the_cursor_after_changes_elsewhere() {
