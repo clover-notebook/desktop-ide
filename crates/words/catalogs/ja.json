@@ -2175,6 +2175,7 @@
   "The type of something here has no name that another function could use.": "ここに、別の関数から使える名前のない型があります。",
   "The type of “{name}” isn't known, so the function can't be written yet.": "「{name}」の型がわからないため、まだ関数を書けません。",
   "The type “{own}” is only known inside of this function. Move it above the function first.": "型「{own}」はこの関数の中でしか使えません。先に関数の上に移動してください。",
+  "The value of a “case” can't be a variable.": "“case” の値を変数にすることはできません。",
   "The value of “{name}” can't stand anywhere else.": "「{name}」の値は、ほかの場所には書けません。",
   "The value of “{name}” could be another one where it is used, because it comes from a function or from memory that can change.": "「{name}」の値は関数か、変わりうるメモリから来ているため、使われる場所では別の値かもしれません。",
   "The version that brought it": "導入されたバージョン",

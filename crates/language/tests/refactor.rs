@@ -395,13 +395,60 @@ fn names_a_value() {
         bench.refuses(name, &text, VARIABLE, words);
     };
     refuses("a.c", "while ([[n < 3]]) n++;", "each time");
-    refuses("b.c", "switch (n) { case 1: n = [[n + 2]]; }", "braces");
+    refuses("b.c", "switch (n) { case [[1 + 1]]: n = 2; }", "“case”");
+    refuses(
+        "b2.c",
+        "switch (n) { case 1: n = [[n + 2]]; int own = n; n++; case 2: own = 3; n += own; }",
+        "braces",
+    );
     refuses("c.c", "n = n && [[ask(n)]];", "sometimes");
     refuses("d.c", "[[n]] = 3;", "no value");
     refuses(
         "e.c",
         "int a = 1, b = [[a + 1]]; n = b;",
         "same line declares",
+    );
+}
+
+#[test]
+fn adds_braces_below_a_label() {
+    let Some(bench) = bench() else { return };
+    let keeps = |file: &str, lines: &str, words: &str| {
+        let text = format!(
+            "#include <stdio.h>\n\nint main(void) {{\n    for (int n = 0; n < 4; n++) {{\n        int sum = 0;\n{lines}\n        printf(\"%d %d\\n\", n, sum);\n    }}\n    return 0;\n}}\n"
+        );
+        bench.keeps(file, &text, VARIABLE, &[words]);
+    };
+    let lines = "        switch (n) {\n        case 0:\n        case 1:\n            sum = [[n + 5]] - 1;\n            sum++; // more\n            break;\n        default:\n            sum = 9;\n        }";
+    let words = "        case 1: {\n            int part = n + 5;\n            sum = part - 1;\n            sum++; // more\n            break;\n        }\n        default:";
+    keeps("case.c", lines, words);
+    keeps("case.cpp", lines, &words.replace("int part", "auto part"));
+    keeps(
+        "one.c",
+        "        switch (n) { case 1: sum = [[n + 5]] - 1; break; case 2: sum = 2; }",
+        "case 1: { int part = n + 5; sum = part - 1; break; } case 2:",
+    );
+    // Only C++ forbids to jump over a variable.
+    let later = "        switch (n) {\n        case 1:\n            sum++;\n            sum = [[n + 5]] - 1;\n            break;\n        case 2:\n            sum = 9;\n        }";
+    keeps(
+        "later.cpp",
+        later,
+        "        case 1: {\n            sum++;\n            auto part = n + 5;\n            sum = part - 1;\n            break;\n        }\n        case 2:",
+    );
+    keeps(
+        "later.c",
+        later,
+        "        case 1:\n            sum++;\n            int part = n + 5;\n            sum = part - 1;",
+    );
+    keeps(
+        "last.cpp",
+        "        switch (n) {\n        case 1: sum = 2; break;\n        default:\n            sum = [[n + 5]] - 1;\n        }",
+        "        default: {\n            auto part = n + 5;\n            sum = part - 1;\n        }\n        }",
+    );
+    keeps(
+        "goto.c",
+        "    again:\n        sum += [[n + 5]] - 1;\n        if (sum < 20) goto again;",
+        "    again: {\n        int part = n + 5;\n        sum += part - 1;\n    }\n        if (sum < 20) goto again;",
     );
 }
 

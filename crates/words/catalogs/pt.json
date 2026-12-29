@@ -2184,6 +2184,7 @@
   "The type of something here has no name that another function could use.": "O tipo de algo aqui não tem um nome que outra função possa usar.",
   "The type of “{name}” isn't known, so the function can't be written yet.": "O tipo de “{name}” não é conhecido, então a função ainda não pode ser escrita.",
   "The type “{own}” is only known inside of this function. Move it above the function first.": "O tipo “{own}” só é conhecido dentro desta função. Mova-o primeiro para cima da função.",
+  "The value of a “case” can't be a variable.": "O valor de um “case” não pode ser uma variável.",
   "The value of “{name}” can't stand anywhere else.": "O valor de “{name}” não pode ficar em nenhum outro lugar.",
   "The value of “{name}” could be another one where it is used, because it comes from a function or from memory that can change.": "O valor de “{name}” pode ser outro onde é usado, porque vem de uma função ou de memória que pode mudar.",
   "The version that brought it": "A versão que o trouxe",
