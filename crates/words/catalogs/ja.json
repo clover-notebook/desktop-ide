@@ -2141,6 +2141,7 @@
   "This file is too large for the tree": "このファイルは大きすぎてツリーで表示できません",
   "This file is too large to edit. These are its bytes.": "このファイルは大きすぎて編集できません。代わりにバイトを表示しています。",
   "This file is too long for a link. Put the project on GitHub, or save it as a ZIP file.": "このファイルはリンクには長すぎます。プロジェクトを GitHub に置くか、ZIP ファイルとして保存してください。",
+  "This file is too long for clangd, so completion and this list don't work here.": "このファイルは clangd には長すぎるため、補完とこの一覧は使えません。",
   "This file isn't a notebook of Clover Notebook.": "このファイルは Clover Notebook のノートブックではありません。",
   "This file isn't in a commit yet.": "このファイルはまだコミットされていません。",
   "This file isn't in the repository.": "このファイルはリポジトリにありません。",

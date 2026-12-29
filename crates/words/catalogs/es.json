@@ -2150,6 +2150,7 @@
   "This file is too large for the tree": "Este archivo es demasiado grande para el árbol",
   "This file is too large to edit. These are its bytes.": "Este archivo es demasiado grande para editarlo. Estos son sus bytes.",
   "This file is too long for a link. Put the project on GitHub, or save it as a ZIP file.": "Este archivo es demasiado largo para un enlace. Pon el proyecto en GitHub o guárdalo como archivo ZIP.",
+  "This file is too long for clangd, so completion and this list don't work here.": "Este archivo es demasiado largo para clangd, así que aquí no funcionan el autocompletado ni esta lista.",
   "This file isn't a notebook of Clover Notebook.": "Este archivo no es un notebook de Clover Notebook.",
   "This file isn't in a commit yet.": "Este archivo aún no está en ningún commit.",
   "This file isn't in the repository.": "Este archivo no está en el repositorio.",

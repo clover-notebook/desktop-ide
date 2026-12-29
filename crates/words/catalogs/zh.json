@@ -2141,6 +2141,7 @@
   "This file is too large for the tree": "此文件太大，无法以树形显示",
   "This file is too large to edit. These are its bytes.": "此文件太大，无法编辑。这里显示的是它的字节。",
   "This file is too long for a link. Put the project on GitHub, or save it as a ZIP file.": "此文件太长，无法放入链接。请将项目放到 GitHub，或保存为 ZIP 文件。",
+  "This file is too long for clangd, so completion and this list don't work here.": "此文件对 clangd 来说太长，因此补全和此列表在这里不可用。",
   "This file isn't a notebook of Clover Notebook.": "此文件不是 Clover Notebook 的笔记本。",
   "This file isn't in a commit yet.": "此文件尚未包含在任何提交中。",
   "This file isn't in the repository.": "此文件不在仓库中。",

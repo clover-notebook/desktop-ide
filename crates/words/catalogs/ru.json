@@ -2168,6 +2168,7 @@
   "This file is too large for the tree": "Этот файл слишком велик для дерева",
   "This file is too large to edit. These are its bytes.": "Этот файл слишком велик для правки. Показаны его байты.",
   "This file is too long for a link. Put the project on GitHub, or save it as a ZIP file.": "Этот файл слишком длинный для ссылки. Разместите проект на GitHub или сохраните его как ZIP-файл.",
+  "This file is too long for clangd, so completion and this list don't work here.": "Этот файл слишком длинный для clangd, поэтому автодополнение и этот список здесь не работают.",
   "This file isn't a notebook of Clover Notebook.": "Этот файл — не блокнот Clover Notebook.",
   "This file isn't in a commit yet.": "Этого файла пока нет ни в одном коммите.",
   "This file isn't in the repository.": "Этого файла нет в репозитории.",

@@ -5,6 +5,7 @@ pub mod build_files;
 mod cells;
 mod comments;
 mod deeper;
+mod difference;
 pub mod hierarchy;
 pub mod layout;
 mod macros;
@@ -55,8 +56,9 @@ pub use cells::Sheets;
 
 /// clangd reads the whole file again after a pause as long as this.
 const PAUSE: Duration = Duration::from_millis(120);
-/// Every change sends the whole text, which takes too long for larger files.
-const LARGEST: usize = 2 * 1024 * 1024;
+/// Even large libraries in one file, such as SQLite with 10 MB, are smaller. For longer
+/// ones clangd needs too much time and memory after each change.
+pub const LARGEST: usize = 16 * 1024 * 1024;
 /// clangd keeps so many files that changed while they were closed. With more, a new
 /// start is quicker.
 const MOST_KEPT: usize = 20;
@@ -717,7 +719,12 @@ impl Code {
             if kept.text != text {
                 kept.version += 1;
                 kept.text = text;
-                change(&server, &kept.uri, kept.version, kept.text.clone());
+                let whole = TextDocumentContentChangeEvent {
+                    range: None,
+                    range_length: None,
+                    text: kept.text.clone(),
+                };
+                change(&server, &kept.uri, kept.version, whole);
                 self.texts += 1;
             }
             return;
@@ -759,8 +766,9 @@ impl Code {
         } else if *text != open.sent {
             open.version += 1;
             self.texts += 1;
+            let changed = difference::between(&open.sent, text);
             open.sent = text.clone();
-            change(&server, &open.uri, open.version, text.to_string());
+            change(&server, &open.uri, open.version, changed);
         }
         Some(server)
     }
@@ -1087,14 +1095,10 @@ fn ask_format(
     }
 }
 
-fn change(server: &Server, uri: &Uri, version: i32, text: String) {
+fn change(server: &Server, uri: &Uri, version: i32, changed: TextDocumentContentChangeEvent) {
     server.notify::<notification::DidChangeTextDocument>(DidChangeTextDocumentParams {
         text_document: VersionedTextDocumentIdentifier::new(uri.clone(), version),
-        content_changes: vec![TextDocumentContentChangeEvent {
-            range: None,
-            range_length: None,
-            text,
-        }],
+        content_changes: vec![changed],
     });
 }
 

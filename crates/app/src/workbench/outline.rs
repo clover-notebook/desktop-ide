@@ -13,7 +13,7 @@ use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
 use super::{Side, Workbench};
-use crate::code::Status;
+use crate::code::{LARGEST, Status};
 use crate::document::Document;
 use crate::notebook::cell_of;
 use crate::outline::{Outline, OutlineEvent, Symbol};
@@ -117,6 +117,10 @@ impl Workbench {
                 Some(asked) => asked.await?,
                 // The headings of a notebook are there without clangd.
                 None if is_notebook || !is_code => Vec::new(),
+                None if texts.iter().any(|(_, text)| text.len() > LARGEST) => {
+                    let words = t("This file is too long for clangd, so completion and this list don't work here.");
+                    return Err(words.to_owned());
+                }
                 None => return Err(why_unknown(&status).to_owned()),
             };
             Ok(put_together(code, &texts, !is_code))

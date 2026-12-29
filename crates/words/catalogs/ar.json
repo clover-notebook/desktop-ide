@@ -2186,6 +2186,7 @@
   "This file is too large for the tree": "هذا الملف أكبر من أن يُعرض كشجرة",
   "This file is too large to edit. These are its bytes.": "هذا الملف أكبر من أن يُحرَّر. هذه بايتاته.",
   "This file is too long for a link. Put the project on GitHub, or save it as a ZIP file.": "هذا الملف أطول من أن يسعه رابط. ضع المشروع على GitHub، أو احفظه كملف ZIP.",
+  "This file is too long for clangd, so completion and this list don't work here.": "هذا الملف أطول من أن يقرأه clangd، لذا لا يعمل الإكمال التلقائي ولا هذه القائمة هنا.",
   "This file isn't a notebook of Clover Notebook.": "هذا الملف ليس دفترًا من Clover Notebook.",
   "This file isn't in a commit yet.": "هذا الملف ليس في أي إيداع بعد.",
   "This file isn't in the repository.": "هذا الملف ليس في المستودع.",

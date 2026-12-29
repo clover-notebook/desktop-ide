@@ -2141,6 +2141,7 @@
   "This file is too large for the tree": "이 파일은 트리로 보기에는 너무 큽니다",
   "This file is too large to edit. These are its bytes.": "이 파일은 너무 커서 편집할 수 없습니다. 대신 바이트를 보여 줍니다.",
   "This file is too long for a link. Put the project on GitHub, or save it as a ZIP file.": "이 파일은 링크로 만들기에 너무 깁니다. 프로젝트를 GitHub에 올리거나 ZIP 파일로 저장하세요.",
+  "This file is too long for clangd, so completion and this list don't work here.": "이 파일은 clangd가 읽기에 너무 길어서 자동 완성과 이 목록을 쓸 수 없습니다.",
   "This file isn't a notebook of Clover Notebook.": "이 파일은 Clover Notebook의 노트북이 아닙니다.",
   "This file isn't in a commit yet.": "이 파일은 아직 어떤 커밋에도 없습니다.",
   "This file isn't in the repository.": "이 파일은 저장소에 없습니다.",
