@@ -425,8 +425,14 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let folder = tempfile::tempdir().unwrap();
         let place = |name: &str| folder.path().join(name);
+        // Another program writes them. A file that this one has open can get into a
+        // program that another test starts right then, and Linux doesn't run a file
+        // that someone may still write.
         let make = |name: &str, says: &str| {
-            fs::write(place(name), format!("#!/bin/sh\necho '{says}'\n")).unwrap();
+            fs::write(place("text"), format!("#!/bin/sh\necho '{says}'\n")).unwrap();
+            let mut copy = Command::new("cp");
+            let copied = copy.arg(place("text")).arg(place(name)).status().unwrap();
+            assert!(copied.success());
             fs::set_permissions(place(name), fs::Permissions::from_mode(0o755)).unwrap();
         };
         let here = format!("gcc version 12.2.0\nTarget: {}-any-os", env::consts::ARCH);
