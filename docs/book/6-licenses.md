@@ -30,3 +30,11 @@ Very little. All the parts we include are free for any use, also commercial, wit
 - The one exception is a set of headers inside the Windows compiler, such as `d3d9.h` and `xinput.h`. They come from the Wine project under the LGPL, and every compiler built on MinGW-w64 has them. They describe Windows to a program, are sent unchanged as source, and put no condition on what you build.
 
 An "MIT or Apache only" list for window toolkits doesn't help either: every Rust toolkit that works on the three systems brings in some Apache 2.0 parts.
+
+## The symbols of the systems
+
+Only one of the three beside the download buttons in the README is the real one.
+
+- **Linux:** Tux, by Larry Ewing, who made it with The GIMP. Anyone may use and change it if they name both when asked. The drawing comes from [Simple Icons](https://simpleicons.org) (CC0).
+- **Windows:** [Microsoft](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks) asks for a license before anyone uses its logo. Ours is a plain window.
+- **Mac:** [Apple](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html) doesn't allow its logo without a license, nor a variation of it. Ours is a plain laptop.
