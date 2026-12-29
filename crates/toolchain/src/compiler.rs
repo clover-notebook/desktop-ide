@@ -1,6 +1,7 @@
 //! Finds the compiler: the one that comes with the app first, then the ones
 //! installed on the computer.
 
+use clover_words::t;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::env;
@@ -84,7 +85,11 @@ impl Compiler {
             Family::Clang => "Clang",
             Family::Gcc => "GCC",
         };
-        let place = if self.boxed { " in the safe box" } else { "" };
+        let place = if self.boxed {
+            t(" in the safe box")
+        } else {
+            ""
+        };
         format!("{family} {}{place}", self.version)
     }
 
@@ -99,6 +104,14 @@ impl Compiler {
             folders.push(root.join(format!("{architecture}-w64-mingw32")).join("bin"));
         }
         folders
+    }
+
+    /// Where a Mac without Apple's tools finds the ones that others start by name, such
+    /// as `ar` and `xcrun`. Those in `/usr/bin` would only ask to install something.
+    pub fn stand_ins(&self) -> Option<PathBuf> {
+        let folder = self.c.parent()?.parent()?.join("stand-ins");
+        let is_needed = cfg!(target_os = "macos") && folder.is_dir() && !apple_tools_installed();
+        is_needed.then_some(folder)
     }
 
     #[cfg(test)]
@@ -221,7 +234,7 @@ fn pair(path: &Path) -> Option<(PathBuf, PathBuf)> {
 pub fn at(path: &Path) -> Result<Compiler, String> {
     let shown = path.display();
     if !path.is_absolute() {
-        return Err("Write the whole path of the compiler.".to_owned());
+        return Err(t("Write the whole path of the compiler.").to_owned());
     }
     // Windows shows names without their ending.
     let path = match path.is_file() {
@@ -231,18 +244,19 @@ pub fn at(path: &Path) -> Result<Compiler, String> {
         )),
     };
     if !path.is_file() {
-        return Err(format!("There is no program {shown}."));
+        return Err(t!("There is no program {shown}.", shown));
     }
     let (c, cpp) = pair(&path).ok_or_else(|| {
-        format!("{shown} is not a compiler that Clover Notebook knows. It needs Clang or GCC, with the ones for C and C++ side by side, such as gcc and g++.")
+        t!("{shown} is not a compiler that Clover Notebook knows. It needs Clang or GCC, with the ones for C and C++ side by side, such as gcc and g++.", shown)
     })?;
     let compiler = ask(c, cpp, false).ok_or_else(|| {
-        format!("{shown} doesn't answer like Clang or GCC. The compiler of Visual Studio can't be used yet.")
+        t!("{shown} doesn't answer like Clang or GCC. The compiler of Visual Studio can't be used yet.", shown)
     })?;
     if !makes_programs_for_here(&compiler) {
-        return Err(format!(
-            "{shown} makes programs for {}, which can't run on this computer.",
-            compiler.target
+        return Err(t!(
+            "{shown} makes programs for {system}, which can't run on this computer.",
+            shown,
+            system = compiler.target
         ));
     }
     Ok(compiler)
@@ -309,9 +323,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 fn ask(c: PathBuf, cpp: PathBuf, included: bool) -> Option<Compiler> {
     let mut command = process::command(&c);
     command.arg("-v");
-    // On a Mac without Apple's tools, /usr/bin/clang exists but only opens an
-    // installer, which must not happen just because the app looks around.
-    if cfg!(target_os = "macos") && c.starts_with("/usr/bin") && !apple_tools_installed() {
+    if is_only_an_installer(&c) {
         return None;
     }
     describe(&answer(command)?, c, cpp, included)
@@ -321,6 +333,12 @@ fn answer(command: Command) -> Option<String> {
     let answer = process::run(command, &AtomicBool::new(false)).ok()??;
     let text = format!("{}\n{}", answer.output, answer.errors);
     answer.status.success().then_some(text)
+}
+
+/// On a Mac without Apple's tools, `/usr/bin/clang`, `git`, `make` and others exist but
+/// only open an installer, which must not happen just because the app looks around.
+pub fn is_only_an_installer(program: &Path) -> bool {
+    cfg!(target_os = "macos") && program.starts_with("/usr/bin") && !apple_tools_installed()
 }
 
 pub fn apple_tools_installed() -> bool {

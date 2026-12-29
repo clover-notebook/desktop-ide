@@ -7,6 +7,7 @@ use clover_settings::shortcuts::{ShortcutSet, display};
 use clover_settings::themes;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::options::{CStandard, CppStandard, Optimization, Strictness};
+use clover_words::{Language, t};
 use gpui_kit::component::group_box::GroupBoxVariant;
 use gpui_kit::component::setting::{
     NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, Settings,
@@ -21,6 +22,7 @@ use crate::fonts::{self, CODE_FONTS};
 use crate::libraries::Libraries;
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{self, change, settings};
+use crate::sides::in_lines;
 use crate::snippet_settings::SnippetSettings;
 use crate::widgets::{column, heading, quiet_button, row, text};
 
@@ -39,6 +41,9 @@ pub struct SettingsView {
     downloads: Entity<DownloadSettings>,
     snippets: Entity<SnippetSettings>,
 }
+
+/// How many letters fit beside a field, in the smallest window.
+const DETAIL: usize = 52;
 
 fn switch(
     title: &'static str,
@@ -62,7 +67,7 @@ where
     if detail.is_empty() {
         item
     } else {
-        item.description(detail)
+        item.description(in_lines(detail, DETAIL))
     }
 }
 
@@ -184,84 +189,105 @@ fn theme_choice(
     )
 }
 
+/// Each in its own words, so that people find theirs in any language.
+fn language() -> SettingGroup {
+    let own = Language::ALL.map(|language| (language.id().into(), language.name().into()));
+    let of_system = ("".into(), t("The one of the system").into());
+    let field = SettingField::scrollable_dropdown(
+        [of_system].into_iter().chain(own).collect(),
+        move |cx| settings(cx).appearance.language.clone().into(),
+        move |id: SharedString, cx| {
+            change(cx, |values| values.appearance.language = id.to_string());
+        },
+    );
+    let choice = item(
+        t("Language of the app"),
+        t("Your code and the words of compilers and Git stay as they are."),
+        field.default_value(String::new()),
+    );
+    SettingGroup::new()
+        .title(t("Language||of the interface"))
+        .item(choice)
+}
+
 fn appearance(colors: Entity<ColorSettings>) -> SettingPage {
     let theme = SettingGroup::new()
-        .title("Theme")
+        .title(t("Theme"))
         .item(switch(
-            "Follow the system",
-            "Light by day and dark by night, if your system does that.",
+            t("Follow the system"),
+            t("Light by day and dark by night, if your system does that."),
             |values| values.appearance.follow_system,
             |values, on| values.appearance.follow_system = on,
         ))
         .item(theme_choice(
-            "Light theme",
+            t("Light theme"),
             Some(false),
             |values| &values.appearance.light_theme,
             |values, id| values.appearance.light_theme = id,
         ))
         .item(theme_choice(
-            "Dark theme",
+            t("Dark theme"),
             Some(true),
             |values| &values.appearance.dark_theme,
             |values, id| values.appearance.dark_theme = id,
         ))
         .item(theme_choice(
-            "Theme without the system",
+            t("Theme without the system"),
             None,
             |values| &values.appearance.theme,
             |values, id| values.appearance.theme = id,
         ));
-    let names = CHOICES.iter().map(|&(_, name)| name);
+    let names = CHOICES.iter().map(|&(_, name)| t(name));
     let colors = SettingGroup::new()
-        .title("Your own colors")
+        .title(t("Your own colors"))
         .item(SettingItem::render(move |_, _, _| colors.clone()).keywords(names));
     let zooms = ZOOMS
         .iter()
         .map(|&zoom| (zoom, format!("{zoom} %")))
         .collect();
     let window = SettingGroup::new()
-        .title("Window")
+        .title(t("Window"))
         .item(choice(
-            "Size of everything",
+            t("Size of everything"),
             "",
             zooms,
             |values| values.appearance.zoom,
             |values, zoom| values.appearance.zoom = zoom,
         ))
         .item(switch(
-            "Liquid glass",
-            "Menus and other floating windows bend and soften what is behind them.",
+            t("Liquid glass"),
+            t("Menus and other floating windows bend and soften what is behind them."),
             |values| values.appearance.liquid_glass,
             |values, on| values.appearance.liquid_glass = on,
         ))
         .item(number(
-            "Transparency of the glass",
-            "In percent. Less is easier to read.",
+            t("Transparency of the glass"),
+            t("In percent. Less is easier to read."),
             (0., 90., 5.),
             |values| values.appearance.glass_transparency.into(),
             |values, value| values.appearance.glass_transparency = value as u8,
         ))
         .item(choice(
-            "Movement",
-            "How fast things open, close and move.",
+            t("Movement"),
+            t("How fast things open, close and move."),
             vec![
-                (Motion::Off, "None".into()),
-                (Motion::Slow, "Slow".into()),
-                (Motion::Normal, "Normal".into()),
-                (Motion::Fast, "Fast".into()),
+                (Motion::Off, t("None").into()),
+                (Motion::Slow, t("Slow").into()),
+                (Motion::Normal, t("Normal").into()),
+                (Motion::Fast, t("Fast").into()),
             ],
             |values| values.appearance.motion,
             |values, motion| values.appearance.motion = motion,
         ))
         .item(switch(
-            "ASCII art",
-            "Plants in the empty terminal and hills on the start page.",
+            t("ASCII art"),
+            t("Plants in the empty terminal and hills on the start page."),
             |values| values.appearance.ascii_art,
             |values, on| values.appearance.ascii_art = on,
         ));
-    SettingPage::new("Appearance")
+    SettingPage::new(t("Appearance"))
         .default_open(true)
-        .groups([theme, colors, window])
+        .groups([language(), theme, colors, window])
 }
 
 /// Every font shows itself, because a name says little about it.
@@ -304,14 +330,14 @@ fn font_cards(cx: &mut App) -> Div {
 
 fn editor() -> SettingPage {
     let font = SettingGroup::new()
-        .title("Font")
+        .title(t("Font"))
         .item(
             SettingItem::render(|_, _, cx| font_cards(cx))
                 .keywords(CODE_FONTS.iter().map(|font| font.name)),
         )
         .item(item(
-            "Another font",
-            "The name of any font on this computer. Without such a font, JetBrains Mono is used.",
+            t("Another font"),
+            t("The name of any font on this computer. Without such a font, JetBrains Mono is used."),
             SettingField::input(
                 |cx| settings(cx).editor.font.clone().into(),
                 |name: SharedString, cx| {
@@ -325,229 +351,232 @@ fn editor() -> SettingPage {
             .default_value(fonts::CODE_FONT),
         ));
     let text = SettingGroup::new()
-        .title("Text")
+        .title(t("Text"))
         .item(number(
-            "Font size",
+            t("Font size"),
             "",
             (6., 72., 1.),
             |values| values.editor.font_size.into(),
             |values, value| values.editor.font_size = value as u8,
         ))
         .item(switch(
-            "Ligatures",
-            "Draw pairs such as != as one symbol.",
+            t("Ligatures"),
+            t("Draw pairs such as != as one symbol."),
             |values| values.editor.ligatures,
             |values, on| values.editor.ligatures = on,
         ))
         .item(switch(
-            "Wrap long lines",
+            t("Wrap long lines"),
             "",
             |values| values.editor.wrap,
             |values, on| values.editor.wrap = on,
         ));
     let indentation = SettingGroup::new()
-        .title("Indentation")
-        .description("For new files. Others keep the one they have.")
+        .title(t("Indentation"))
+        .description(in_lines(
+            t("For new files. Others keep the one they have."),
+            DETAIL,
+        ))
         .item(number(
-            "Width",
+            t("Width"),
             "",
             (1., 16., 1.),
             |values| values.editor.tab_width.into(),
             |values, value| values.editor.tab_width = value as u8,
         ))
         .item(switch(
-            "Spaces instead of tabs",
+            t("Spaces instead of tabs"),
             "",
             |values| values.editor.spaces,
             |values, on| values.editor.spaces = on,
         ));
     let around = SettingGroup::new()
-        .title("Around the code")
+        .title(t("Around the code"))
         .item(switch(
-            "Line numbers",
+            t("Line numbers"),
             "",
             |values| values.editor.line_numbers,
             |values, on| values.editor.line_numbers = on,
         ))
         .item(switch(
-            "Indentation lines",
+            t("Indentation lines"),
             "",
             |values| values.editor.indent_guides,
             |values, on| values.editor.indent_guides = on,
         ))
         .item(switch(
-            "Show spaces and tabs",
+            t("Show spaces and tabs"),
             "",
             |values| values.editor.show_spaces,
             |values, on| values.editor.show_spaces = on,
         ))
         .item(switch(
-            "Changes since the last commit",
-            "Green for new lines, yellow for changed ones and red where lines are gone. A click on a mark shows what was there.",
+            t("Changes since the last commit"),
+            t("Green for new lines, yellow for changed ones and red where lines are gone. A click on a mark shows what was there."),
             |values| values.editor.change_marks,
             |values, on| values.editor.change_marks = on,
         ))
         .item(switch(
-            "Who wrote the current line",
-            "In grey after the code, with the date and the commit. A click opens the commit. Git > Who wrote each line shows it for the whole file.",
+            t("Who wrote the current line"),
+            t("In grey after the code, with the date and the commit. A click opens the commit. Git > Who wrote each line shows it for the whole file."),
             |values| values.editor.line_author,
             |values, on| values.editor.line_author = on,
         ))
         .item(switch(
-            "Compare side by side",
-            "An earlier version on the left and the text now on the right. When this is off, they share one column.",
+            t("Compare side by side"),
+            t("An earlier version on the left and the text now on the right. When this is off, they share one column."),
             |values| values.editor.compare_side_by_side,
             |values, on| values.editor.compare_side_by_side = on,
         ))
         .item(switch(
-            "Minimap",
-            "A small picture of the file beside the scrollbar.",
+            t("Minimap"),
+            t("A small picture of the file beside the scrollbar."),
             |values| values.editor.minimap,
             |values, on| values.editor.minimap = on,
         ))
         .item(number(
-            "Transparency of the minimap",
-            "In percent.",
+            t("Transparency of the minimap"),
+            t("In percent."),
             (0., 90., 5.),
             |values| values.editor.minimap_transparency.into(),
             |values, value| values.editor.minimap_transparency = value as u8,
         ));
     let help = SettingGroup::new()
-        .title("Help while you type")
+        .title(t("Help while you type"))
         .item(switch(
-            "Offer names",
-            "The rest of what you type. Ctrl and Space ask for it at any time.",
+            t("Offer names"),
+            t("The rest of what you type. Ctrl and Space ask for it at any time."),
             |values| values.editor.completion,
             |values, on| values.editor.completion = on,
         ))
         .item(switch(
-            "Explain names",
-            "When the pointer stays on one.",
+            t("Explain names"),
+            t("When the pointer stays on one."),
             |values| values.editor.hover_info,
             |values, on| values.editor.hover_info = on,
         ))
         .item(switch(
-            "Show parameters",
-            "What a function wants while you call it. Ctrl, Shift and Space ask for it at any time.",
+            t("Show parameters"),
+            t("What a function wants while you call it. Ctrl, Shift and Space ask for it at any time."),
             |values| values.editor.parameter_hints,
             |values, on| values.editor.parameter_hints = on,
         ))
         .item(switch(
-            "Show mistakes",
-            "Before you build. When this is off, they appear after a build.",
+            t("Show mistakes"),
+            t("Before you build. When this is off, they appear after a build."),
             |values| values.editor.live_problems,
             |values, on| values.editor.live_problems = on,
         ))
         .item(switch(
-            "Give advice",
-            "What could be better in code without mistakes, by Clang-Tidy. A project chooses more or less of it in its settings.",
+            t("Give advice"),
+            t("What could be better in code without mistakes, by Clang-Tidy. A project chooses more or less of it in its settings."),
             |values| values.editor.advice,
             |values, on| values.editor.advice = on,
         ));
     let vim = SettingGroup::new()
         .title("Vim")
         .item(switch(
-            "Vim keys",
-            "Modes, motions, registers, macros and the line after a colon, in files and in the cells of notebooks.",
+            t("Vim keys"),
+            t("Modes, motions, registers, macros and the line after a colon, in files and in the cells of notebooks."),
             |values| values.editor.vim,
             |values, on| values.editor.vim = on,
         ))
         .item(switch(
-            "Ctrl keys of Vim",
-            "Ctrl D, U, F, B, O, R, V, W and a few more do what they do in Vim. When this is off, they belong to the app.",
+            t("Ctrl keys of Vim"),
+            t("Ctrl D, U, F, B, O, R, V, W and a few more do what they do in Vim. When this is off, they belong to the app."),
             |values| values.editor.vim_ctrl,
             |values, on| values.editor.vim_ctrl = on,
         ))
         .item(switch(
-            "Share the clipboard",
-            "What y and d take is also for other programs, and p takes what they copied. Without this, use the register +.",
+            t("Share the clipboard"),
+            t("What y and d take is also for other programs, and p takes what they copied. Without this, use the register +."),
             |values| values.editor.vim_clipboard,
             |values, on| values.editor.vim_clipboard = on,
         ));
     let spelling = SettingGroup::new()
-        .title("Spelling")
+        .title(t("Spelling"))
         .item(switch(
-            "Check spelling",
-            "In comments, Markdown and notes. “Show corrections” in the Edit menu offers other words.",
+            t("Check spelling"),
+            t("In comments, Markdown and notes. “Show corrections” in the Edit menu offers other words."),
             |values| values.spelling.check,
             |values, on| values.spelling.check = on,
         ))
-        .item(dictionary("American English", "en"))
-        .item(dictionary("British English", "en-GB"))
-        .item(dictionary("French", "fr"))
+        .item(dictionary(t("American English"), "en"))
+        .item(dictionary(t("British English"), "en-GB"))
+        .item(dictionary(t("French"), "fr"))
         .item(list(
-            "Your words",
-            "Names and others that are right, with commas between them.",
+            t("Your words"),
+            t("Names and others that are right, with commas between them."),
             |values| &mut values.spelling.words,
         ));
-    SettingPage::new("Editor").groups([font, text, indentation, help, spelling, around, vim])
+    SettingPage::new(t("Editor")).groups([font, text, indentation, help, spelling, around, vim])
 }
 
 fn files() -> SettingPage {
     let saving = SettingGroup::new()
-        .title("Saving")
+        .title(t("Saving"))
         .item(choice(
-            "Save by itself",
-            "Unsaved text survives a crash in any case.",
+            t("Save by itself"),
+            t("Unsaved text survives a crash in any case."),
             vec![
-                (AutoSave::AfterTyping, "One second after typing".into()),
-                (AutoSave::WhenLeaving, "When you leave the file".into()),
-                (AutoSave::Off, "Never".into()),
+                (AutoSave::AfterTyping, t("One second after typing").into()),
+                (AutoSave::WhenLeaving, t("When you leave the file").into()),
+                (AutoSave::Off, t("Never").into()),
             ],
             |values| values.files.auto_save,
             |values, when| values.files.auto_save = when,
         ))
         .item(switch(
-            "Format C and C++",
-            "Only when you save yourself. The style comes from the project's .clang-format file, if it has one.",
+            t("Format C and C++"),
+            t("Only when you save yourself. The style comes from the project's .clang-format file, if it has one."),
             |values| values.editor.format_on_save,
             |values, on| values.editor.format_on_save = on,
         ))
         .item(switch(
-            "Remove spaces at the ends of lines",
-            "Only when you save yourself, so the cursor never jumps while you write.",
+            t("Remove spaces at the ends of lines"),
+            t("Only when you save yourself, so the cursor never jumps while you write."),
             |values| values.files.trim_spaces,
             |values, on| values.files.trim_spaces = on,
         ))
         .item(switch(
-            "End files with an empty line",
-            "Only when you save yourself.",
+            t("End files with an empty line"),
+            t("Only when you save yourself."),
             |values| values.files.final_line,
             |values, on| values.files.final_line = on,
         ));
     let start = SettingGroup::new()
-        .title("Start")
+        .title(t("Start"))
         .item(switch(
-            "Open what was open last time",
+            t("Open what was open last time"),
             "",
             |values| values.files.reopen,
             |values, on| values.files.reopen = on,
         ))
         .item(switch(
-            "Look for a new version",
-            "Asks GitHub once a day and sends nothing about you or your files. Nothing is installed by itself.",
+            t("Look for a new version"),
+            t("Asks GitHub once a day and sends nothing about you or your files. Nothing is installed by itself."),
             |values| values.files.look_for_updates,
             |values, on| values.files.look_for_updates = on,
         ));
-    SettingPage::new("Files").groups([saving, start])
+    SettingPage::new(t("Files")).groups([saving, start])
 }
 
 fn build(compilers: Entity<CompilerSettings>, downloads: Entity<DownloadSettings>) -> SettingPage {
-    let compiler = SettingGroup::new().title("Compiler").item(
+    let compiler = SettingGroup::new().title(t("Compiler")).item(
         SettingItem::render(move |_, _, _| compilers.clone())
             .keywords(["compiler", "gcc", "clang"]),
     );
     let language = SettingGroup::new()
-        .title("Language")
+        .title(t("Language"))
         .item(choice(
-            "Standard of C",
+            t("Standard of C"),
             "",
             labels(CStandard::ALL, CStandard::label),
             |values| values.build.options.c_standard,
             |values, standard| values.build.options.c_standard = standard,
         ))
         .item(choice(
-            "Standard of C++",
+            t("Standard of C++"),
             "",
             labels(CppStandard::ALL, CppStandard::label),
             |values| values.build.options.cpp_standard,
@@ -558,28 +587,28 @@ fn build(compilers: Entity<CompilerSettings>, downloads: Entity<DownloadSettings
         .map(|&level| (level, format!("{}: {}", level.label(), level.detail())))
         .collect();
     let programs = SettingGroup::new()
-        .title("Programs")
+        .title(t("Programs"))
         .item(choice(
-            "Warnings",
+            t("Warnings"),
             "",
             warnings,
             |values| values.build.options.strictness,
             |values, level| values.build.options.strictness = level,
         ))
         .item(choice(
-            "Speed of programs",
-            "Faster programs take longer to build.",
+            t("Speed of programs"),
+            t("Faster programs take longer to build."),
             labels(Optimization::ALL, Optimization::label),
             |values| values.build.options.optimization,
             |values, level| values.build.options.optimization = level,
         ))
         .item(switch(
-            "Always run with checks",
-            "Stops at the first mistake with memory or arithmetic. Programs are slower.",
+            t("Always run with checks"),
+            t("Stops at the first mistake with memory or arithmetic. Programs are slower."),
             |values| values.build.options.checks,
             |values, on| values.build.options.checks = on,
         ));
-    let kept = SettingGroup::new().title("Downloads").item(
+    let kept = SettingGroup::new().title(t("Downloads")).item(
         SettingItem::render(move |_, _, _| downloads.clone()).keywords([
             "downloads",
             "libraries",
@@ -590,32 +619,36 @@ fn build(compilers: Entity<CompilerSettings>, downloads: Entity<DownloadSettings
         ]),
     );
     let more = SettingGroup::new()
-        .title("For special projects")
-        .description("Several are divided by commas.")
-        .item(list("Folders for #include", "", |values| {
+        .title(t("For special projects"))
+        .description(in_lines(t("Several are divided by commas."), DETAIL))
+        .item(list(t("Folders for #include"), "", |values| {
             &mut values.build.options.include_folders
         }))
-        .item(list("Values for #define", "Such as DEBUG=1.", |values| {
-            &mut values.build.options.defines
-        }))
-        .item(list("Libraries to link", "Such as sqlite3.", |values| {
-            &mut values.build.options.libraries
-        }))
-        .item(list("Other compiler options", "", |values| {
+        .item(list(
+            t("Values for #define"),
+            t("Such as DEBUG=1."),
+            |values| &mut values.build.options.defines,
+        ))
+        .item(list(
+            t("Libraries to link"),
+            t("Such as sqlite3."),
+            |values| &mut values.build.options.libraries,
+        ))
+        .item(list(t("Other compiler options"), "", |values| {
             &mut values.build.options.extra
         }));
-    SettingPage::new("Building").groups([compiler, language, programs, kept, more])
+    SettingPage::new(t("Building||settings")).groups([compiler, language, programs, kept, more])
 }
 
 fn snippets(own: Entity<SnippetSettings>) -> SettingPage {
-    let list = SettingGroup::new().title("Your snippets").item(
+    let list = SettingGroup::new().title(t("Your snippets")).item(
         SettingItem::render(move |_, _, _| own.clone()).keywords([
             "snippet",
             "template",
             "abbreviation",
         ]),
     );
-    SettingPage::new("Snippets").group(list)
+    SettingPage::new(t("Snippets")).group(list)
 }
 
 fn terminal() -> SettingPage {
@@ -625,44 +658,44 @@ fn terminal() -> SettingPage {
     );
     let group = SettingGroup::new()
         .item(item(
-            "Shell",
-            "The program behind a new terminal. Empty means the usual one of your system.",
+            t("Shell"),
+            t("The program behind a new terminal. Empty means the usual one of your system."),
             shell.default_value(""),
         ))
         .item(number(
-            "Font size",
+            t("Font size"),
             "",
             (6., 72., 1.),
             |values| values.terminal.font_size.into(),
             |values, value| values.terminal.font_size = value as u8,
         ))
         .item(number(
-            "Lines to keep",
-            "How far back you can scroll.",
+            t("Lines to keep"),
+            t("How far back you can scroll."),
             (0., 1_000_000., 1000.),
             |values| values.terminal.history.into(),
             |values, value| values.terminal.history = value as u32,
         ))
         .item(switch(
-            "Start each run with an empty terminal",
+            t("Start each run with an empty terminal"),
             "",
             |values| values.terminal.clear,
             |values, on| values.terminal.clear = on,
         ));
-    SettingPage::new("Terminal").group(group)
+    SettingPage::new(t("Terminal")).group(group)
 }
 
 fn shortcuts() -> SettingPage {
     let set = SettingGroup::new().item(choice(
-        "Shortcuts like in",
+        t("Shortcuts like in"),
         "",
         labels(&ShortcutSet::ALL, ShortcutSet::label),
         |values| values.shortcuts.set,
         |values, set| values.shortcuts.set = set,
     ));
     let all = SettingGroup::new()
-        .title("All shortcuts")
-        .description("To change one, write it under “shortcuts”, “custom” in the settings file, such as \"build.run\": [\"f9\"].")
+        .title(t("All shortcuts"))
+        .description(in_lines(t("To change one, write it under “shortcuts”, “custom” in the settings file, such as \"build.run\": [\"f9\"]."), DETAIL))
         .item(SettingItem::render(|_, _, cx| {
             let look = look(cx).clone();
             let mac = cfg!(target_os = "macos");
@@ -698,7 +731,7 @@ fn shortcuts() -> SettingPage {
             }
             rows
         }));
-    SettingPage::new("Shortcuts").groups([set, all])
+    SettingPage::new(t("Shortcuts")).groups([set, all])
 }
 
 impl SettingsView {
@@ -735,13 +768,18 @@ impl SettingsView {
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
-        let open = quiet_button("settings-file", "file-braces", "Open the settings file", cx)
-            .on_click(|_, window, cx| {
-                window.dispatch_action(
-                    Box::new(crate::workbench::OpenPath(preferences::path())),
-                    cx,
-                );
-            });
+        let open = quiet_button(
+            "settings-file",
+            "file-braces",
+            t("Open the settings file"),
+            cx,
+        )
+        .on_click(|_, window, cx| {
+            window.dispatch_action(
+                Box::new(crate::workbench::OpenPath(preferences::path())),
+                cx,
+            );
+        });
         column()
             .size_full()
             .bg(c(look.bg))

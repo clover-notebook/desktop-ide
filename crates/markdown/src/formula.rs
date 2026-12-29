@@ -1,6 +1,7 @@
 //! Formulas between dollar signs, by the rules of GitHub, drawn with RaTeX. The web
 //! IDE follows the same rules and lists their cases in tests/markdown/math.md.
 
+use clover_words::t;
 use ratex_layout::{LayoutOptions, layout, to_display_list, validate_layout};
 use ratex_parser::parser::parse;
 use ratex_svg::{SvgOptions, render_to_svg};
@@ -115,7 +116,7 @@ fn is_too_deep(text: &str) -> bool {
 
 pub fn draw_formula(formula: &Formula, ink: &Ink) -> Result<Drawing, String> {
     if formula.text.len() > MOST_LETTERS || is_too_deep(&formula.text) {
-        return Err("This formula is too long to draw.".to_owned());
+        return Err(t("This formula is too long to draw.").to_owned());
     }
     guarded(|| {
         let parsed = parse(&formula.text).map_err(|error| reason(&error, "ParseError"))?;
@@ -139,7 +140,7 @@ pub fn draw_formula(formula: &Formula, ink: &Ink) -> Result<Drawing, String> {
         let list = to_display_list(&placed);
         let (width, height) = (list.width, list.height + list.depth);
         if !(width + height).is_finite() || width.max(height) > MOST_SIZE {
-            return Err("This formula is too large to draw.".to_owned());
+            return Err(t("This formula is too large to draw.").to_owned());
         }
         let svg = render_to_svg(
             &list,

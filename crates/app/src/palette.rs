@@ -10,6 +10,7 @@ use clover_language::lsp_types::Position;
 use clover_settings::commands::Command;
 use clover_settings::themes;
 use clover_snippets::Snippet;
+use clover_words::t;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
@@ -127,11 +128,17 @@ impl Item {
     fn score(&self, query: &str) -> Option<i32> {
         match self {
             Item::File(_, name) => fuzzy::score(query, name),
-            Item::Command(command) => fuzzy::score(query, command.label()),
+            Item::Command(command) => command_score(query, *command),
             Item::Name(symbol) => fuzzy::score(query, &symbol.name),
             _ => None,
         }
     }
+}
+
+/// Commands are found in the language of the app and in English, because help on
+/// the internet often names them in English.
+fn command_score(query: &str, command: Command) -> Option<i32> {
+    fuzzy::score(query, command.label()).max(fuzzy::score(query, command.english()))
 }
 
 /// Starts with the group whose first item fits best. Groups stay together, so that
@@ -153,18 +160,18 @@ impl Palette {
         cx: &mut Context<Self>,
     ) -> Self {
         let hint = match mode {
-            Mode::Everything => "Search files, commands and names, or :12 for a line",
-            Mode::Names => "Go to a function, type or heading in this file",
-            Mode::ProjectNames => "Go to a function, type or variable in the project",
-            Mode::Files => "Go to file",
-            Mode::Line => "Line, or line:column",
-            Mode::Themes => "Choose a theme",
-            Mode::Compare(_) => "Compare with",
-            Mode::Snippets(_, false) => "Insert a snippet",
-            Mode::Snippets(_, true) => "Surround with",
-            Mode::Tasks(_, false) => "Run a task",
-            Mode::Tasks(_, true) => "Change a task",
-            Mode::Programs(_) => "Debug a program that already runs",
+            Mode::Everything => t("Search files, commands and names, or :12 for a line"),
+            Mode::Names => t("Go to a function, type or heading in this file"),
+            Mode::ProjectNames => t("Go to a function, type or variable in the project"),
+            Mode::Files => t("Go to file"),
+            Mode::Line => t("Line, or line:column"),
+            Mode::Themes => t("Choose a theme"),
+            Mode::Compare(_) => t("Compare with"),
+            Mode::Snippets(_, false) => t("Insert a snippet"),
+            Mode::Snippets(_, true) => t("Surround with"),
+            Mode::Tasks(_, false) => t("Run a task"),
+            Mode::Tasks(_, true) => t("Change a task"),
+            Mode::Programs(_) => t("Debug a program that already runs"),
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let events = cx.subscribe_in(&input, window, |this, _, event, _, cx| match event {
@@ -278,7 +285,7 @@ impl Palette {
                 .iter()
                 .copied()
                 .filter(|&command| command != Command::Palette);
-            fuzzy::sort(query, all, |command| command.label())
+            fuzzy::sort_by(all, |&command| command_score(query, command))
                 .into_iter()
                 .map(Item::Command)
         };
@@ -433,7 +440,7 @@ impl Palette {
             ),
             Item::Line(line, _) => (
                 icon("arrow-right", 14., look.muted).into_any_element(),
-                format!("Go to line {line}"),
+                t!("Go to line {line}", line),
                 None,
             ),
             Item::Name(symbol) => (
@@ -443,7 +450,7 @@ impl Palette {
             ),
             Item::Elsewhere => (
                 icon("folder-open", 14., look.muted).into_any_element(),
-                "Another file on this computer…".to_owned(),
+                t("Another file on this computer…").to_owned(),
                 None,
             ),
             Item::Snippet(snippet) => (
@@ -480,7 +487,7 @@ impl Palette {
                         .children(colors)
                         .into_any_element(),
                     theme.name.clone(),
-                    Some(if theme.dark { "Dark" } else { "Light" }.to_owned()),
+                    Some(if theme.dark { t("Dark") } else { t("Light") }.to_owned()),
                 )
             }
         };
@@ -525,12 +532,12 @@ impl Render for Palette {
         let is_looking =
             self.asking.is_some() || (self.here.is_none() && self.looking_here.is_some());
         let nothing = match (&self.mode, self.input.read(cx).value().is_empty()) {
-            (Mode::Line, _) => "Write the number of a line",
-            _ if is_looking => "Looking",
-            (Mode::ProjectNames, true) => "Write a part of the name",
-            (Mode::Names, true) => "There are no names in this file",
-            (_, true) => "Nothing here yet",
-            _ => "Nothing found",
+            (Mode::Line, _) => t("Write the number of a line"),
+            _ if is_looking => t("Looking"),
+            (Mode::ProjectNames, true) => t("Write a part of the name"),
+            (Mode::Names, true) => t("There are no names in this file"),
+            (_, true) => t("Nothing here yet"),
+            _ => t("Nothing found"),
         };
         // A click beside it closes it.
         div()

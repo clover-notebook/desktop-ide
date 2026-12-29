@@ -7,7 +7,7 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use clover_cells::alone;
 use clover_cells::file::is_notebook;
@@ -26,6 +26,7 @@ use clover_toolchain::language;
 use clover_toolchain::options::Options;
 use clover_toolchain::part;
 use clover_toolchain::reports::Reporter;
+use clover_words::{msg, plural, t};
 use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
@@ -40,14 +41,13 @@ use crate::places;
 use crate::preferences::settings;
 use crate::terminal_view::{TerminalEvent, TerminalView, took};
 
-/// How often to look whether Apple's installer has finished.
-const APPLE_PAUSE: Duration = Duration::from_secs(5);
-
 /// The way out when a program is blocked.
-const SAFE_BOX: &str = "\n\nIt can still run in the safe box, inside Clover Notebook. There it has the \
+const SAFE_BOX: &str = msg(
+    "\n\nIt can still run in the safe box, inside Clover Notebook. There it has the \
                         terminal and the files of its folder, but it can't open windows, use the \
                         network or start threads. To run everything there, choose the safe box as \
-                        the compiler in Settings.";
+                        the compiler in Settings.",
+);
 
 /// What the status bar says about building.
 #[derive(Clone, Default, PartialEq)]
@@ -78,7 +78,9 @@ pub enum Goal {
     Build,
 }
 
-pub(super) const NOT_BOXED: &str = "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.";
+pub(super) const NOT_BOXED: &str = msg(
+    "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.",
+);
 
 /// What to run: a file, or a program that the project describes.
 #[derive(Clone, PartialEq)]
@@ -130,8 +132,6 @@ pub struct Runner {
     pub(super) task: Option<WeakEntity<TerminalView>>,
     /// The program of the last run, for "Run" in a header or another file.
     pub(super) last: Option<Target>,
-    /// What to do once Apple's compiler is installed.
-    waiting_for_apple: Option<(Target, Goal)>,
     /// What to do once CMake has read the project.
     pub(super) waiting_for_tool: Option<(Target, Goal)>,
 }
@@ -267,7 +267,12 @@ impl Plan {
         };
         let variables = reporter
             .start(|name| self.environment.get(name).cloned())
-            .map_err(|error| format!("The last reports of the checks can't be removed: {error}"))?;
+            .map_err(|error| {
+                t!(
+                    "The last reports of the checks can't be removed: {error}",
+                    error
+                )
+            })?;
         self.environment.extend(variables);
         Ok(Some(Checking::new(reporter, root, files)))
     }
@@ -464,7 +469,7 @@ impl Workbench {
                 return;
             }
             return tell(
-                "Open the C or C++ file that has main, then run it.",
+                t("Open the C or C++ file that has main, then run it."),
                 window,
                 cx,
             );
@@ -531,7 +536,7 @@ impl Workbench {
             let folder = target.main.parent().map_or(Ok(()), fs::create_dir_all);
             let written = folder.and_then(|()| save::write(&target.main, source.as_bytes()));
             if let Err(error) = written {
-                return failed(format!("The program can't be built: {error}"), window, cx);
+                return failed(t!("The program can't be built: {error}", error), window, cx);
             }
         }
         let saved = self.save_all(cx);
@@ -564,15 +569,17 @@ impl Workbench {
             .into_owned();
         let this = cx.entity();
         ask(
-            format!("Do you trust the code in {name}?"),
-            "A program can do everything that you can on this computer, such as reading and deleting files. Only run code that you wrote or trust. This is asked once for each folder.",
+            t!("Do you trust the code in {name}?", name),
+            t(
+                "A program can do everything that you can on this computer, such as reading and deleting files. Only run code that you wrote or trust. This is asked once for each folder.",
+            ),
             vec![
-                Answer::close("Cancel"),
+                Answer::close(t("Cancel")),
                 Answer::new(
                     if goal == Goal::Build {
-                        "Trust and build"
+                        t("Trust and build")
                     } else {
-                        "Trust and run"
+                        t("Trust and run")
                     },
                     move |window, cx| {
                         this.update(cx, |this, cx| {
@@ -606,10 +613,10 @@ impl Workbench {
             self.compiler(cx)
         };
         let Some(compiler) = compiler.cloned() else {
-            return self.explain_missing_compiler(target, goal, window, cx);
+            return self.explain_missing_compiler(goal, window, cx);
         };
         if goal == Goal::Debug && compiler.boxed {
-            return failed(NOT_BOXED, window, cx);
+            return failed(t(NOT_BOXED), window, cx);
         }
         let mut plan = match self.plan(target, compiler.clone()) {
             Ok(plan) => plan,
@@ -756,20 +763,29 @@ impl Workbench {
             Ok(Outcome::Built {
                 warnings, sources, ..
             }) => {
-                let files = match sources.len() {
+                let time: &dyn std::fmt::Display = &time;
+                let words = match (sources.len(), plan.compiler.boxed) {
                     // CMake doesn't say how many.
-                    0 | 1 => String::new(),
-                    count => format!(" from {count} files"),
+                    (0 | 1, false) => t!("Built in {time}", time),
+                    (0 | 1, true) => t!("Built for the safe box in {time}", time),
+                    (count, false) => plural(
+                        count,
+                        "Built from {count} file in {time}",
+                        "Built from {count} files in {time}",
+                        &[("time", time)],
+                    ),
+                    (count, true) => plural(
+                        count,
+                        "Built from {count} file for the safe box in {time}",
+                        "Built from {count} files for the safe box in {time}",
+                        &[("time", time)],
+                    ),
                 };
-                let place = match plan.compiler.boxed {
-                    true => " for the safe box",
-                    false => "",
-                };
-                let state = State::Done(format!("Built{files}{place} in {time}"), true);
+                let state = State::Done(words, true);
                 (warnings.clone(), String::new(), state)
             }
             Ok(Outcome::Failed { problems, details }) => {
-                let state = State::Done("The build failed".into(), false);
+                let state = State::Done(t("The build failed").into(), false);
                 (problems.clone(), details.clone(), state)
             }
             Ok(Outcome::NoMain { .. }) | Ok(Outcome::Stopped) => {
@@ -778,7 +794,7 @@ impl Workbench {
             Err(_) => (
                 Vec::new(),
                 String::new(),
-                State::Done("The build failed".into(), false),
+                State::Done(t("The build failed").into(), false),
             ),
         };
         self.runner.state = state;
@@ -793,7 +809,7 @@ impl Workbench {
                 self.finish_build(program, plan, goal, window, cx);
             }
             Ok(Outcome::Failed { problems, .. }) if goal == Goal::Test => {
-                let words = "These tests can't be built.";
+                let words = t("These tests can't be built.");
                 self.tests_not_built(&plan.target, problems, words, window, cx);
             }
             Ok(Outcome::Failed { problems, .. }) => {
@@ -805,7 +821,9 @@ impl Workbench {
             Ok(Outcome::Stopped) if goal == Goal::Test => self.stop_tests(cx),
             Ok(Outcome::Stopped) => {}
             Ok(Outcome::NoMain { .. }) if goal == Goal::Test => {
-                let words = "Nothing here starts these tests: no file that belongs to them has main, and no library of the project brings one.";
+                let words = t(
+                    "Nothing here starts these tests: no file that belongs to them has main, and no library of the project brings one.",
+                );
                 self.tests_not_built(&plan.target, Vec::new(), words, window, cx);
             }
             Ok(Outcome::NoMain { programs }) => {
@@ -815,7 +833,7 @@ impl Workbench {
                 if goal == Goal::Test {
                     self.stop_tests(cx);
                 }
-                failed(format!("The compiler can't start: {error}"), window, cx);
+                failed(t!("The compiler can't start: {error}", error), window, cx);
             }
         }
         // They wait for every build.
@@ -863,11 +881,11 @@ impl Workbench {
     ) {
         let name = self.short_path(&plan.target.main);
         let this = cx.entity();
-        let mut answers = vec![Answer::close("Cancel")];
+        let mut answers = vec![Answer::close(t("Cancel"))];
         let most = 3;
         answers.extend(programs.iter().take(most).map(|program| {
             let (this, program) = (this.clone(), program.clone());
-            let name = format!("Run {}", self.short_path(&program));
+            let name = t!("Run {place}", place = self.short_path(&program));
             Answer::new(name, move |window, cx| {
                 this.update(cx, |this, cx| {
                     this.run_target(program.clone().into(), goal, window, cx)
@@ -875,40 +893,41 @@ impl Workbench {
             })
         }));
         let detail = match programs.len() {
-            0 => "Programs start in a function called main, and no file of this folder that uses this one has it.".to_owned(),
-            count if count > most => format!("Programs start in a function called main. {count} programs use this file. Open the one you want and run it."),
-            _ => "Programs start in a function called main. These programs use this file.".to_owned(),
+            0 => t("Programs start in a function called main, and no file of this folder that uses this one has it.").to_owned(),
+            count if count > most => t!("Programs start in a function called main. {count} programs use this file. Open the one you want and run it.", count),
+            _ => t("Programs start in a function called main. These programs use this file.").to_owned(),
         };
         if programs.is_empty() {
             answers = vec![Answer::close("OK").main()];
         } else if let Some(last) = answers.pop() {
             answers.push(last.main());
         }
-        ask(format!("{name} has no main"), detail, answers, window, cx);
+        ask(t!("{name} has no main", name), detail, answers, window, cx);
     }
 
     pub(super) fn explain_missing_compiler(
         &mut self,
-        target: Target,
         goal: Goal,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.runner.compilers.is_none() {
             return tell(
-                "Still looking for the compiler. Try again in a moment.",
+                t("Still looking for the compiler. Try again in a moment."),
                 window,
                 cx,
             );
         }
         if goal == Goal::RunBoxed {
             let detail = if cfg!(windows) {
-                "It should be beside the app. Install Clover Notebook again."
+                t("It should be beside the app. Install Clover Notebook again.")
             } else {
-                "It only comes with the app for Windows, which often blocks programs that were just built. Use Run instead."
+                t(
+                    "It only comes with the app for Windows, which often blocks programs that were just built. Use Run instead.",
+                )
             };
             return ask(
-                "The safe box isn't here",
+                t("The safe box isn't here"),
                 detail,
                 vec![Answer::close("OK").main()],
                 window,
@@ -916,34 +935,19 @@ impl Workbench {
             );
         }
         let this = cx.entity();
-        if cfg!(target_os = "macos") {
-            return ask(
-                "Install Apple's compiler?",
-                "Apple gives it away for free, but doesn't let apps include it. Its installer opens next: choose Install there. It takes a few minutes, and your program starts by itself afterwards.",
-                vec![
-                    Answer::close("Not now"),
-                    Answer::new("Open the installer", move |window, cx| {
-                        this.update(cx, |this, cx| {
-                            this.install_apple_tools(target.clone(), goal, window, cx);
-                        });
-                    })
-                    .main(),
-                ],
-                window,
-                cx,
-            );
-        }
-        let detail = if cfg!(windows) {
-            "The compiler that belongs to the app is missing. Install Clover Notebook again."
+        let detail = if cfg!(not(target_os = "linux")) {
+            t("The compiler that belongs to the app is missing. Install Clover Notebook again.")
         } else {
-            "Install clang or gcc with the package manager of your system, for example with “sudo apt install clang”, then try again."
+            t(
+                "Install clang or gcc with the package manager of your system, for example with “sudo apt install clang”, then try again.",
+            )
         };
         ask(
-            "No compiler found",
+            t("No compiler found"),
             detail,
             vec![
-                Answer::close("Close"),
-                Answer::new("Look again", move |_, cx| {
+                Answer::close(t("Close")),
+                Answer::new(t("Look again"), move |_, cx| {
                     this.update(cx, |this, cx| this.find_compilers(cx));
                 })
                 .main(),
@@ -951,53 +955,6 @@ impl Workbench {
             window,
             cx,
         );
-    }
-
-    /// Opens Apple's installer, waits for it and then does what was asked for.
-    fn install_apple_tools(
-        &mut self,
-        target: Target,
-        goal: Goal,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        // Where Apple's window was closed without installing, this only ends with
-        // the app. Asking again opens the installer again, and one wait is enough.
-        let first = self.runner.waiting_for_apple.is_none();
-        self.runner.waiting_for_apple = Some((target, goal));
-        let timer = cx.background_executor().clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let opened = timer.spawn(async { compiler::install_apple_tools() }).await;
-            if let Err(error) = opened {
-                let _ = this.update_in(cx, |this, window, cx| {
-                    if first {
-                        this.runner.waiting_for_apple = None;
-                    }
-                    failed(format!("Apple's installer can't open: {error}"), window, cx);
-                });
-                return;
-            }
-            if !first {
-                return;
-            }
-            let found = loop {
-                timer.timer(APPLE_PAUSE).await;
-                let found = timer
-                    .spawn(async { compiler::find_all(&places::toolchain(), &places::safe_box()) })
-                    .await;
-                if !found.is_empty() {
-                    break found;
-                }
-            };
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.use_compilers(found, cx);
-                if let Some((target, goal)) = this.runner.waiting_for_apple.take() {
-                    tell("The compiler is installed.", window, cx);
-                    this.run_target(target, goal, window, cx);
-                }
-            });
-        })
-        .detach();
     }
 
     fn start_program(
@@ -1069,16 +1026,16 @@ impl Workbench {
     ) {
         let title = error
             .blocked
-            .map_or("The program can't start", |reason| reason.title());
+            .map_or(t("The program can't start"), |reason| reason.title());
         let mut detail = match error.blocked {
             Some(reason) => reason.explanation().to_owned(),
             None => error.message,
         };
-        let mut answers = vec![Answer::close("Close").main()];
+        let mut answers = vec![Answer::close(t("Close")).main()];
         // CMake can't build for the box.
         let can_help = error.blocked.is_some() && !is_boxed && target.built_as.is_none();
         if can_help && self.safe_box().is_some() {
-            detail.push_str(SAFE_BOX);
+            detail.push_str(t(SAFE_BOX));
             let this = cx.entity();
             let run = move |window: &mut Window, cx: &mut App| {
                 this.update(cx, |this, cx| {
@@ -1086,8 +1043,8 @@ impl Workbench {
                 });
             };
             answers = vec![
-                Answer::close("Close"),
-                Answer::new("Run in the safe box", run).main(),
+                Answer::close(t("Close")),
+                Answer::new(t("Run in the safe box"), run).main(),
             ];
         }
         ask(title, detail, answers, window, cx);
@@ -1155,7 +1112,10 @@ impl Workbench {
             self.terminals.pop();
             self.terminal = self.terminals.len().saturating_sub(1);
             return failed(
-                format!("The terminal can't start: {}", error.message),
+                t!(
+                    "The terminal can't start: {message}",
+                    message = error.message
+                ),
                 window,
                 cx,
             );
@@ -1227,7 +1187,7 @@ impl Workbench {
         match fs::remove_dir_all(&folder) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
                 failed(
-                    format!("The compiled files can't be removed: {error}"),
+                    t!("The compiled files can't be removed: {error}", error),
                     window,
                     cx,
                 );
@@ -1268,7 +1228,7 @@ impl Workbench {
             places.first()
         };
         let Some(problem) = next.or(first).map(|&problem| problem.clone()) else {
-            return tell("No problems. Build or run to look for some.", window, cx);
+            return tell(t("No problems. Build or run to look for some."), window, cx);
         };
         self.open_problem(&problem, window, cx);
     }

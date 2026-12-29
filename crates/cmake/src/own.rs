@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use clover_web::Failure;
+use clover_words::t;
 use clover_workspace::zip::unzip;
 use sha2::{Digest, Sha256};
 
@@ -159,15 +160,15 @@ pub enum Problem {
 impl fmt::Display for Problem {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Self::Stopped => formatter.write_str("It was stopped."),
+            Self::Stopped => formatter.write_str(t("It was stopped.")),
             Self::Offline(why) => {
                 let why = why.trim_start_matches("io: ");
-                write!(formatter, "It can't be downloaded: {why}. Check the connection and try again.")
+                formatter.write_str(&t!("It can't be downloaded: {why}. Check the connection and try again.", why))
             }
             Self::Changed => formatter.write_str(
-                "The file that came isn't the one that was checked for Clover Notebook, so it wasn't kept.",
+                t("The file that came isn't the one that was checked for Clover Notebook, so it wasn't kept."),
             ),
-            Self::Disk(error) => write!(formatter, "The files can't be written: {error}"),
+            Self::Disk(error) => formatter.write_str(&t!("The files can't be written: {error}", error)),
         }
     }
 }
@@ -182,7 +183,7 @@ impl From<Failure> for Problem {
     fn from(failure: Failure) -> Self {
         match failure {
             Failure::Stopped => Self::Stopped,
-            Failure::Gone => Self::Offline("the server doesn't have it anymore".into()),
+            Failure::Gone => Self::Offline(t("the server doesn't have it anymore").into()),
             Failure::Offline(why) => Self::Offline(why),
         }
     }

@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use clover_project::{FILE_NAME, Program, inside, join_arguments, split_arguments};
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{look, u, zoom};
+use crate::widgets::Titled;
 use crate::widgets::{column, main_button, paragraph, quiet_button, row, text};
 
 /// Gets the new name, or nothing if the program was removed.
@@ -38,8 +40,8 @@ pub fn open(
     cx: &mut App,
 ) {
     let title = match &before {
-        Some(name) => format!("Options of {name}"),
-        None => "A program of this project".to_owned(),
+        Some(name) => t!("Options of {name}", name),
+        None => t("A program of this project").to_owned(),
     };
     let is_known = before.is_some();
     let variables = program
@@ -61,7 +63,7 @@ pub fn open(
         main: field(&program.main, "src/main.c"),
         arguments: field(&program.arguments, "--size 20 \"my file.txt\""),
         input: field(&program.input, "data/numbers.txt"),
-        place: field(&program.folder, "The folder of the project"),
+        place: field(&program.folder, t("The folder of the project")),
         environment: field(&variables, "LEVEL=3 NAME=\"two words\""),
         folder,
         before,
@@ -75,7 +77,7 @@ pub fn open(
         let (save, enter, remove) = (form.clone(), form.clone(), form.clone());
         let mut buttons = row().w_full().gap(u(8.)).pt(u(6.));
         if is_known {
-            buttons = buttons.child(quiet_button("remove", "", "Remove", cx).on_click(
+            buttons = buttons.child(quiet_button("remove", "", t("Remove"), cx).on_click(
                 move |_, window, cx| {
                     if remove.update(cx, |form, cx| form.remove(cx)) {
                         window.close_dialog(cx);
@@ -83,16 +85,16 @@ pub fn open(
                 },
             ));
         }
-        let cancel = quiet_button("cancel", "", "Cancel", cx)
+        let cancel = quiet_button("cancel", "", t("Cancel"), cx)
             .on_click(|_, window, cx| window.close_dialog(cx));
-        let keep = main_button("keep", "", "Save", cx).on_click(move |_, window, cx| {
+        let keep = main_button("keep", "", t("Save"), cx).on_click(move |_, window, cx| {
             if save.update(cx, |form, cx| form.save(cx)) {
                 window.close_dialog(cx);
             }
         });
         dialog
             .w(px(560. * zoom(cx)))
-            .title(title.clone())
+            .titled(title.clone())
             .child(form.clone())
             .footer(buttons.child(div().flex_1()).child(cancel).child(keep))
             .close_button(false)
@@ -119,7 +121,7 @@ impl Form {
             let name = new.name.clone();
             self.change_project(|project| {
                 if before.as_ref() != Some(&name) && project.program(&name).is_some() {
-                    return Err(format!("There is already a program called “{name}”."));
+                    return Err(t!("There is already a program called “{name}”.", name));
                 }
                 project.put(before.as_deref(), new);
                 Ok(())
@@ -146,7 +148,7 @@ impl Form {
         let mut project = clover_project::load(&self.folder)?;
         change(&mut project)?;
         clover_project::save(&self.folder, &project)
-            .map_err(|error| format!("{FILE_NAME} can't be saved: {error}"))
+            .map_err(|error| t!("{FILE_NAME} can't be saved: {error}", FILE_NAME, error))
     }
 
     fn finish(&mut self, result: Result<Option<String>, String>, cx: &mut Context<Self>) -> bool {
@@ -179,7 +181,7 @@ impl Written {
     /// The program, or what is wrong. Fields that this window doesn't know stay.
     fn check(self, folder: &Path, old: &Program) -> Result<Program, String> {
         if self.name.is_empty() {
-            return Err("Give the program a name.".into());
+            return Err(t("Give the program a name.").into());
         }
         // Windows writes paths with backslashes, but the file goes everywhere.
         let slashes = |path: String| match cfg!(windows) {
@@ -194,13 +196,16 @@ impl Written {
         // The project knows by itself what its programs are made of.
         let is_ours = old.target.is_empty();
         if is_ours && (main.is_empty() || !inside(folder, &main).is_file()) {
-            return Err("Say which file has main, from the folder of the project.".into());
+            return Err(t("Say which file has main, from the folder of the project.").into());
         }
         if !input.is_empty() && !inside(folder, &input).is_file() {
-            return Err(format!("There is no file {input} to read the input from."));
+            return Err(t!(
+                "There is no file {input} to read the input from.",
+                input
+            ));
         }
         if !place.is_empty() && !inside(folder, &place).is_dir() {
-            return Err(format!("There is no folder {place} to run in."));
+            return Err(t!("There is no folder {place} to run in.", place));
         }
         split_arguments(&self.arguments)?;
         let mut environment = std::collections::BTreeMap::new();
@@ -210,8 +215,9 @@ impl Written {
                     environment.insert(name.to_owned(), value.to_owned());
                 }
                 _ => {
-                    return Err(format!(
-                        "Write environment variables as NAME=value. “{variable}” isn't one."
+                    return Err(t!(
+                        "Write environment variables as NAME=value. “{variable}” isn't one.",
+                        variable
                     ));
                 }
             }
@@ -249,38 +255,38 @@ impl Render for Form {
                 row()
                     .items_start()
                     .gap(u(12.))
-                    .child(field("Name", "", &self.name))
+                    .child(field(t("Name"), "", &self.name))
                     .map(|row| match self.program.target.as_str() {
-                        "" => row.child(field("File with main", "", &self.main)),
+                        "" => row.child(field(t("File with main"), "", &self.main)),
                         // Only the project decides what it is made of.
                         target => row.child(
                             column()
                                 .flex_1()
                                 .gap(u(5.))
-                                .child(text("Built by the project as", 13., look.fg))
+                                .child(text(t("Built by the project as"), 13., look.fg))
                                 .child(text(target.to_owned(), 13., look.muted).py(u(7.))),
                         ),
                     }),
             )
             .child(field(
-                "Arguments",
-                "What the program gets in argv, written as in a terminal.",
+                t("Arguments"),
+                t("What the program gets in argv, written as in a terminal."),
                 &self.arguments,
             ))
             .child(field(
-                "Read the input from a file",
-                "The program reads this file as if it were typed. Leave it empty to type yourself.",
+                t("Read the input from a file"),
+                t("The program reads this file as if it were typed. Leave it empty to type yourself."),
                 &self.input,
             ))
             .child(
                 row()
                     .items_start()
                     .gap(u(12.))
-                    .child(field("Run in this folder", "", &self.place))
-                    .child(field("Environment variables", "", &self.environment)),
+                    .child(field(t("Run in this folder"), "", &self.place))
+                    .child(field(t("Environment variables"), "", &self.environment)),
             )
             .child(paragraph(
-                format!("Kept in {FILE_NAME}, which also works in the web version."),
+                t!("Kept in {FILE_NAME}, which also works in the web version.", FILE_NAME),
                 12.,
                 look.hint,
             ))

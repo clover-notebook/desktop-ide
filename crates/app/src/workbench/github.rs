@@ -6,6 +6,7 @@ use clover_git::program;
 use clover_github::links::Place;
 use clover_github::repositories::{Repository, Wish};
 use clover_settings::commands::Command;
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::{Side, Workbench};
@@ -45,9 +46,9 @@ impl Workbench {
                 if folder.is_dir() {
                     self.open_folder(folder, window, cx);
                 } else {
-                    let words = format!(
-                        "{} isn't there anymore. A right click takes it out of the list.",
-                        folder.display()
+                    let words = t!(
+                        "{folder} isn't there anymore. A right click takes it out of the list.",
+                        folder = folder.display()
                     );
                     failed(words, window, cx);
                 }
@@ -99,10 +100,10 @@ impl Workbench {
         let (this, repository) = (cx.entity(), repository.clone());
         let full_name = &repository.name;
         let question = Question {
-            title: format!("Download {full_name}"),
+            title: t!("Download {name}", name = full_name),
             name: full_name.rsplit('/').next().unwrap_or(full_name).to_owned(),
             detail: None,
-            act: "Download",
+            act: t("Download"),
         };
         repository_form::place(
             question,
@@ -139,9 +140,9 @@ impl Workbench {
                         .update(cx, |panel, cx| panel.show_all(window, cx));
                     this.open_copy(folder, true, place, window, cx);
                 }
-                Err(program::Problem::Stopped) => tell("The download was stopped.", window, cx),
+                Err(program::Problem::Stopped) => tell(t("The download was stopped."), window, cx),
                 Err(problem) => {
-                    let words = format!("The repository can't be downloaded: {problem}");
+                    let words = t!("The repository can't be downloaded: {problem}", problem);
                     failed(words, window, cx);
                 }
             });
@@ -203,7 +204,7 @@ impl Workbench {
                     then(this, repository, window, cx);
                 }
                 Err(problem) => {
-                    let words = format!("The repository can't be created. {problem}");
+                    let words = t!("The repository can't be created. {problem}", problem);
                     failed(words, window, cx);
                 }
             });
@@ -242,7 +243,7 @@ impl Workbench {
         }
         if git.picture().has_server {
             return tell(
-                "This project is on a server already. Push your commits there.",
+                t("This project is on a server already. Push your commits there."),
                 window,
                 cx,
             );
@@ -250,15 +251,15 @@ impl Workbench {
         if git.picture().status.commit.is_none() {
             self.show_side(Side::Git, cx);
             return tell(
-                "Commit your files first. Then they can go to GitHub.",
+                t("Commit your files first. Then they can go to GitHub."),
                 window,
                 cx,
             );
         }
         if !self.is_signed_in(cx) {
             return self.offer_sign_in(
-                "Where should your commits go?",
-                "GitHub keeps a copy of your project and lets others work on it with you. Sign in, then the app can make the repository there. You can also add the address of any other server.",
+                t("Where should your commits go?"),
+                t("GitHub keeps a copy of your project and lets others work on it with you. Sign in, then the app can make the repository there. You can also add the address of any other server."),
                 window,
                 cx,
             );
@@ -290,8 +291,8 @@ impl Workbench {
         }
         let (address, page) = (repository.address, repository.page);
         self.git_work(
-            "Pushing",
-            "The repository is there, but your commits can't be pushed",
+            t("Pushing"),
+            t("The repository is there, but your commits can't be pushed"),
             window,
             cx,
             move |git, stop| {
@@ -301,10 +302,10 @@ impl Workbench {
             move |_, (), window, cx| {
                 let page = page.clone();
                 ask(
-                    "Your project is on GitHub",
+                    t("Your project is on GitHub"),
                     page.clone(),
                     vec![
-                        Answer::new("Show it", move |_, cx| cx.open_url(&page)),
+                        Answer::new(t("Show it"), move |_, cx| cx.open_url(&page)),
                         Answer::close("OK").main(),
                     ],
                     window,
@@ -324,9 +325,9 @@ impl Workbench {
     ) {
         let other = cx.entity();
         let has_server = self.git.read(cx).picture().has_server;
-        let mut answers = vec![Answer::close("Cancel")];
+        let mut answers = vec![Answer::close(t("Cancel"))];
         if !has_server {
-            answers.push(Answer::new("Other server…", move |window, cx| {
+            answers.push(Answer::new(t("Other server…"), move |window, cx| {
                 other.update(cx, |this, cx| this.add_server(window, cx));
             }));
         }
@@ -336,7 +337,7 @@ impl Workbench {
 
     pub(super) fn sign_in_answer(cx: &Context<Self>) -> Answer {
         let this = cx.entity();
-        Answer::new("Sign in to GitHub", move |_, cx| {
+        Answer::new(t("Sign in to GitHub"), move |_, cx| {
             this.update(cx, |this, cx| {
                 this.show_side(Side::GitHub, cx);
                 this.github.update(cx, |github, cx| {

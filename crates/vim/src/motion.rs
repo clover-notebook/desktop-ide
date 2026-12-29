@@ -1,5 +1,6 @@
 //! Where each motion and text object leads to.
 
+use clover_words::t;
 use std::ops::Range;
 
 use crate::command::Motion;
@@ -281,14 +282,14 @@ impl Session<'_> {
                 let typed = motion.text.as_deref().unwrap_or_default();
                 let text = match (typed, &self.vim.pattern) {
                     ("", Some(last)) => last.text.clone(),
-                    ("", None) => return complain("There is no last search"),
+                    ("", None) => return complain(t("There is no last search")),
                     _ => typed.to_owned(),
                 };
                 self.search_way(text, is_back, is_back, times)
             }
             "n" | "N" => {
                 let Some(last) = &self.vim.pattern else {
-                    return complain("There is no last search");
+                    return complain(t("There is no last search"));
                 };
                 let (text, is_back) = (last.text.clone(), last.is_back);
                 self.search_way(text, is_back, is_back ^ (name == "N"), times)
@@ -315,7 +316,7 @@ impl Session<'_> {
             }
             "gn" | "gN" => {
                 let Some(last) = &self.vim.pattern else {
-                    return complain("There is no last search");
+                    return complain(t("There is no last search"));
                 };
                 let pattern = self.vim.compile(&last.text).or_else(complain)?;
                 let here = pattern
@@ -331,7 +332,7 @@ impl Session<'_> {
                     return beep();
                 };
                 let Some(to) = self.mark(letter) else {
-                    return complain(format!("There is no mark {letter}"));
+                    return complain(t!("There is no mark {letter}", letter));
                 };
                 if !name.starts_with('g') {
                     self.note_jump();
@@ -534,7 +535,7 @@ impl Session<'_> {
         let mut at = self.me.cursor;
         for _ in 0..count {
             let Some(found) = find(&self.text, at, &pattern, is_back) else {
-                return complain(format!("Not found: {text}"));
+                return complain(t!("Not found: {text}", text));
             };
             at = found.start;
         }

@@ -1,5 +1,6 @@
 //! A whole project as one ZIP file, and a project from one.
 
+use clover_words::t;
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
@@ -158,15 +159,15 @@ fn wrapper(entries: &[(Entry, String)]) -> Option<String> {
 
 impl Package {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let damaged = |_| "This ZIP file can't be read. It may be damaged.".to_owned();
+        let damaged = |_| t("This ZIP file can't be read. It may be damaged.").to_owned();
         let size = fs::metadata(path).map_err(|error| error.to_string())?.len();
         if size > MOST_BYTES as u64 {
-            return Err("This ZIP file is too large. Up to 1 GB can be opened.".into());
+            return Err(t("This ZIP file is too large. Up to 1 GB can be opened.").into());
         }
         let archive = fs::read(path).map_err(|error| error.to_string())?;
         let all = zip::entries(&archive).map_err(damaged)?;
         if all.iter().any(|entry| entry.has_password) {
-            return Err("This ZIP file has a password. Unpack it with another program.".into());
+            return Err(t("This ZIP file has a password. Unpack it with another program.").into());
         }
         let mut left_out = Vec::new();
         let mut entries: Vec<(Entry, String)> = Vec::new();
@@ -188,17 +189,18 @@ impl Package {
         let files = entries.iter().filter(|(_, name)| !name.ends_with('/'));
         for (_, name) in files.clone() {
             if !taken.insert(name.to_lowercase()) {
-                return Err(format!("This ZIP file has two files called {name}."));
+                return Err(t!("This ZIP file has two files called {name}.", name));
             }
         }
         let bytes: usize = files.map(|(entry, _)| entry.size).sum();
         if taken.len() > MOST_FILES || bytes > MOST_BYTES {
-            return Err(
-                "This ZIP file is too large. Projects can have up to 20,000 files and 1 GB.".into(),
-            );
+            return Err(t(
+                "This ZIP file is too large. Projects can have up to 20,000 files and 1 GB.",
+            )
+            .into());
         }
         if taken.is_empty() {
-            return Err("There are no files in this ZIP file.".into());
+            return Err(t("There are no files in this ZIP file.").into());
         }
         if let Some(start) = wrapper(&entries) {
             for (_, name) in &mut entries {

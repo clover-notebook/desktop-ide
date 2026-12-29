@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use clover_words::t;
 use clover_workspace::compare::{self, Change};
 use clover_workspace::history::{History, Version};
 use clover_workspace::text;
@@ -14,6 +15,7 @@ use jiff::tz::TimeZone;
 
 use crate::document::Stores;
 use crate::look::{c, look, u};
+use crate::sides::Sides;
 use crate::widgets::{
     changed_lines, column, file_icon, heading, icon, icon_button, paragraph, row, text as words,
 };
@@ -133,40 +135,45 @@ impl HistoryPanel {
         let time = clock(version.when);
         let buttons = row()
             .absolute()
-            .right(u(8.))
+            .end(u(8.))
             .gap(u(2.))
             .bg(c(look.side))
             .rounded(u(7.))
             .invisible()
             .group_hover("version", |style| style.visible())
             .child(
-                icon_button(("copy", index), "copy", "Open as a new file", cx)
+                icon_button(("copy", index), "copy", t("Open as a new file"), cx)
                     .size(u(24.))
                     .on_click(event(HistoryEvent::Copy)),
             )
             .child(
-                icon_button(("back", index), "rotate-ccw", "Go back to this version", cx)
-                    .size(u(24.))
-                    .on_click(event(HistoryEvent::GoBack)),
+                icon_button(
+                    ("back", index),
+                    "rotate-ccw",
+                    t("Go back to this version"),
+                    cx,
+                )
+                .size(u(24.))
+                .on_click(event(HistoryEvent::GoBack)),
             );
         let line = self
             .line(("version", index), compared, cx)
-            .aria_label(format!("Version of {time}"))
+            .aria_label(t!("Version of {time}", time))
             .child(words(time, 13., look.fg))
             .when_some(change, |line, change| {
                 line.child(if *change == Change::default() {
-                    words("same text", 12., look.hint)
+                    words(t("same text"), 12., look.hint)
                 } else {
                     changed_lines(*change, cx)
                 })
             })
             .when(index + 1 == found.versions.len(), |line| {
-                line.child(words("first version", 12., look.hint))
+                line.child(words(t("first version"), 12., look.hint))
             })
             .child(div().flex_1());
         if is_now {
             let file = file.to_owned();
-            line.child(words("Now", 12., look.accent))
+            line.child(words(t("Now"), 12., look.accent))
                 .on_click(cx.listener(move |_, _, _, cx| {
                     cx.emit(HistoryEvent::ShowFile(file.clone()));
                 }))
@@ -254,9 +261,9 @@ pub fn day(when: SystemTime) -> String {
 
 fn day_name(day: Date, today: Date) -> String {
     if day == today {
-        "Today".into()
+        t("Today").into()
     } else if today.yesterday().is_ok_and(|yesterday| yesterday == day) {
-        "Yesterday".into()
+        t("Yesterday").into()
     } else if day.year() == today.year() {
         day.strftime("%-d %B").to_string()
     } else {
@@ -282,7 +289,7 @@ impl Render for HistoryPanel {
         match (&self.subject.file, &self.found) {
             (None, _) => {
                 list = list.child(note(
-                    "Open a saved file to see its earlier versions. The app keeps one each time it saves.",
+                    t("Open a saved file to see its earlier versions. The app keeps one each time it saves."),
                 ));
             }
             (Some(_), None) => {}
@@ -300,9 +307,9 @@ impl Render for HistoryPanel {
                     let file = file.clone();
                     let line = self
                         .line("unsaved", false, cx)
-                        .child(words("Not saved yet", 13., look.fg))
+                        .child(words(t("Not saved yet"), 13., look.fg))
                         .child(div().flex_1())
-                        .child(words("Now", 12., look.accent))
+                        .child(words(t("Now"), 12., look.accent))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(HistoryEvent::ShowFile(file.clone()));
                         }));
@@ -310,7 +317,7 @@ impl Render for HistoryPanel {
                 }
                 if found.versions.is_empty() {
                     list = list.child(note(
-                        "No earlier versions yet. The app keeps one each time it saves this file, for 90 days, and only on this computer.",
+                        t("No earlier versions yet. The app keeps one each time it saves this file, for 90 days, and only on this computer."),
                     ));
                 }
                 let mut last = String::new();
@@ -339,7 +346,7 @@ impl Render for HistoryPanel {
                     .h(u(38.))
                     .flex_none()
                     .px(u(14.))
-                    .child(heading("History", cx)),
+                    .child(heading(t("History"), cx)),
             )
             .child(list)
     }

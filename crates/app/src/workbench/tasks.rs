@@ -8,6 +8,7 @@ use clover_project::tasks::{self, Around, Start, Step, When};
 use clover_run::ending::Ending;
 use clover_run::terminal::Command as Launch;
 use clover_settings::commands::Command;
+use clover_words::{msg, t};
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
@@ -35,7 +36,7 @@ impl Entry {
     pub fn name(&self) -> &str {
         match &self.which {
             Which::Own(name) | Which::OfVsCode(name) => name,
-            Which::New => "New task…",
+            Which::New => t("New task…"),
         }
     }
 }
@@ -50,8 +51,8 @@ fn detail_of(when: When, command: &str) -> String {
     }
     match when {
         When::Asked => command,
-        When::BeforeBuild => format!("{command}   before each build"),
-        When::AfterBuild => format!("{command}   after each build"),
+        When::BeforeBuild => t!("{command}   before each build", command),
+        When::AfterBuild => t!("{command}   after each build", command),
     }
 }
 
@@ -63,12 +64,12 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(folder) = self.folder.clone() else {
-            return tell("Open the folder of your project first.", window, cx);
+            return tell(t("Open the folder of your project first."), window, cx);
         };
         if command == Command::RepeatTask {
             return match self.last_task.clone() {
                 Some(last) => self.run_task(&last, window, cx),
-                None => tell("No task ran yet.", window, cx),
+                None => tell(t("No task ran yet."), window, cx),
             };
         }
         let is_change = command == Command::ChangeTask;
@@ -85,7 +86,10 @@ impl Workbench {
             match tasks::of_vs_code(&folder) {
                 Ok(all) => list.extend(all.names().into_iter().map(|(name, command)| Entry {
                     which: Which::OfVsCode(name),
-                    detail: format!("{}   from VS Code", detail_of(When::Asked, &command)),
+                    detail: t!(
+                        "{words}   from VS Code",
+                        words = detail_of(When::Asked, &command)
+                    ),
                 })),
                 Err(problem) => failed(problem, window, cx),
             }
@@ -139,7 +143,7 @@ impl Workbench {
         let steps = match &which {
             Which::Own(name) => clover_project::load(&folder).and_then(|project| {
                 let task = project.tasks.iter().find(|task| task.name == *name);
-                let task = task.ok_or(format!("The project has no task “{name}” anymore."))?;
+                let task = task.ok_or(t!("The project has no task “{name}” anymore.", name))?;
                 Ok(vec![task.step(&around)?])
             }),
             Which::OfVsCode(name) => {
@@ -212,7 +216,11 @@ impl Workbench {
             .environment
             .extend(own.map(|(name, value)| (name.into(), value.into())));
         if let Err(error) = self.start_program_terminal(step.name.clone(), &command, cx) {
-            let words = format!("“{}” can't start: {}", step.name, error.message);
+            let words = t!(
+                "“{name}” can't start: {why}",
+                name = step.name,
+                why = error.message
+            );
             failed(words, window, cx);
             return None;
         }
@@ -254,7 +262,7 @@ impl Workbench {
             let name = step.name.clone();
             let started = this.update_in(cx, |this, window, cx| {
                 this.runner.state = State::Building;
-                this.runner.progress = Some(format!("Running {name}…"));
+                this.runner.progress = Some(t!("Running {name}…", name));
                 this.runner.building = Some((stop.clone(), Task::ready(())));
                 cx.notify();
                 let ending = this.start_step(step, window, cx)?;
@@ -278,7 +286,8 @@ impl Workbench {
                 if was_stopped || !is_failure {
                     return;
                 }
-                this.runner.state = State::Done(format!("“{name}” failed, so {lost}"), false);
+                this.runner.state =
+                    State::Done(clover_words::fill(t(lost), &[("name", &name)]), false);
                 let tab = started.and_then(|(_, terminal)| {
                     let mut all = this.terminals.iter();
                     all.position(|tab| tab.entity_id() == terminal.entity_id())
@@ -320,7 +329,7 @@ impl Workbench {
         if steps.is_empty() {
             return true;
         }
-        if !Self::run_around_build(this, steps, "nothing was built", cx).await {
+        if !Self::run_around_build(this, steps, t("nothing was built"), cx).await {
             return false;
         }
         // A source file that one of them made belongs to the program.
@@ -355,8 +364,8 @@ impl Workbench {
         // Taken at once, so that nothing else starts before the first one does.
         self.runner.building = Some((Arc::default(), Task::ready(())));
         let lost = match goal {
-            Goal::Build => "the build isn't complete",
-            _ => "the program didn't start",
+            Goal::Build => msg("“{name}” failed, so the build isn't complete"),
+            _ => msg("“{name}” failed, so the program didn't start"),
         };
         cx.spawn_in(window, async move |this, cx| {
             let went_well = Self::run_around_build(&this, steps, lost, cx).await;

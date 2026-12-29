@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use clover_settings::commands::Command;
 use clover_settings::shortcuts::for_system;
+use clover_words::{msg, t};
 use gpui_kit::component::WindowExt;
 use gpui_kit::{prelude::*, *};
 
@@ -26,7 +27,8 @@ const SETTLE: Duration = Duration::from_millis(50);
 /// How many times that long to wait for a place that takes keys.
 const PATIENCE: u32 = 5;
 
-const ELSEWHERE: &str = "The macro stopped, because the keys went to another part of the window.";
+const ELSEWHERE: &str =
+    msg("The macro stopped, because the keys went to another part of the window.");
 
 #[derive(Default)]
 enum State {
@@ -115,10 +117,11 @@ fn set_sending(is_now: bool, cx: &mut App) {
 /// How often someone wants it.
 fn times(written: &str) -> Result<u32, String> {
     match written.trim().parse() {
-        Ok(0) | Err(_) => Err("Write a number, such as 10.".into()),
-        Ok(times) if times > MOST_TIMES => {
-            Err(format!("A macro can play {MOST_TIMES} times at most."))
-        }
+        Ok(0) | Err(_) => Err(t("Write a number, such as 10.").into()),
+        Ok(times) if times > MOST_TIMES => Err(t!(
+            "A macro can play {MOST_TIMES} times at most.",
+            MOST_TIMES
+        )),
         Ok(times) => Ok(times),
     }
 }
@@ -147,8 +150,9 @@ impl Workbench {
         let history = cx.global::<Stores>().history.clone();
         let kept = history.keep(&document.path, &document.bytes(cx));
         if let Err(error) = &kept {
-            let words = format!(
-                "The macro wasn't played, because the text as it is can't be kept in the history: {error}"
+            let words = t!(
+                "The macro wasn't played, because the text as it is can't be kept in the history: {error}",
+                error
             );
             failed(words, window, cx);
         }
@@ -170,10 +174,10 @@ impl Workbench {
                 }
                 let this = cx.weak_entity();
                 ask_words(
-                    "Play the macro",
-                    "How many times? Escape stops it.",
+                    t("Play the macro"),
+                    t("How many times? Escape stops it."),
                     "10".into(),
-                    "Play",
+                    t("Play"),
                     move |written, window, cx| match times(&written) {
                         Ok(times) => {
                             let _ = this.update(cx, |this, cx| {
@@ -193,7 +197,7 @@ impl Workbench {
     /// Starts to record, or stops and keeps what was recorded.
     fn record_macro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.active_document().is_none() && !is_active(cx) {
-            return tell("Open a file first.", window, cx);
+            return tell(t("Open a file first."), window, cx);
         }
         let macros = cx.global_mut::<Macros>();
         match std::mem::take(&mut macros.state) {
@@ -210,7 +214,7 @@ impl Workbench {
                     keys.pop();
                 }
                 if keys.is_empty() {
-                    tell("No keys were recorded.", window, cx);
+                    tell(t("No keys were recorded."), window, cx);
                 } else {
                     cx.global_mut::<Macros>().last = keys;
                 }
@@ -244,12 +248,12 @@ impl Workbench {
     fn can_play(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let macros = cx.global::<Macros>();
         let problem = match &macros.state {
-            State::Recording(_) => "Stop the recording first.",
+            State::Recording(_) => t("Stop the recording first."),
             State::Playing { .. } => return false,
             State::Idle if macros.last.is_empty() => {
-                "Record a macro first, with Edit > Record a macro."
+                t("Record a macro first, with Edit > Record a macro.")
             }
-            State::Idle if self.active_document().is_none() => "Open a file first.",
+            State::Idle if self.active_document().is_none() => t("Open a file first."),
             State::Idle => return true,
         };
         tell(problem, window, cx);
@@ -286,7 +290,7 @@ impl Workbench {
                             // Someone clicked on the terminal, for example.
                             let _ = this.update_in(cx, |this, window, cx| {
                                 this.stop_macro(cx);
-                                tell(ELSEWHERE, window, cx);
+                                tell(t(ELSEWHERE), window, cx);
                             });
                             return;
                         }
@@ -328,12 +332,12 @@ impl Workbench {
         let words = match &cx.global::<Macros>().state {
             State::Idle => return None,
             State::Playing { .. } => {
-                let words = "Playing the macro. Escape stops it";
+                let words = t("Playing the macro. Escape stops it");
                 return Some(text(words, 12., look.accent).into_any_element());
             }
-            State::Recording(_) => "Recording a macro",
+            State::Recording(_) => t("Recording a macro"),
         };
-        let stop = hint_of("Stop and keep it", Some(Command::RecordMacro), cx);
+        let stop = hint_of(t("Stop and keep it"), Some(Command::RecordMacro), cx);
         let button = row()
             .id("macro")
             .role(Role::Button)

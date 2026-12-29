@@ -11,9 +11,10 @@ use std::thread;
 use clover_cmake::model::Model;
 use clover_cmake::project::{Outcome, failed};
 use clover_cmake::run::{Finished, run};
-use clover_toolchain::compiler::Compiler;
+use clover_toolchain::compiler::{Compiler, is_only_an_installer};
 use clover_toolchain::diagnostics::{self, Diagnostic};
 use clover_toolchain::process;
+use clover_words::t;
 
 use crate::goals::Goals;
 use crate::steps::{self, Folders};
@@ -44,7 +45,7 @@ pub fn find_make() -> Option<PathBuf> {
     let mut places = names
         .iter()
         .flat_map(|name| folders.iter().map(move |folder| folder.join(name)));
-    places.find(|place| place.is_file())
+    places.find(|place| place.is_file() && !is_only_an_installer(place))
 }
 
 /// As a word of a command, which a shell reads. It would drop the separators of Windows.
@@ -86,7 +87,8 @@ impl Setup {
         // At the end, for a Makefile that asks for a compiler which isn't there.
         let before = env::var_os("PATH").unwrap_or_default();
         let own = self.compiler.c.parent().map(Path::to_owned);
-        if let Ok(path) = env::join_paths(env::split_paths(&before).chain(own)) {
+        let first = self.compiler.stand_ins().into_iter();
+        if let Ok(path) = env::join_paths(first.chain(env::split_paths(&before)).chain(own)) {
             command.env("PATH", path);
         }
         command
@@ -180,7 +182,7 @@ impl Setup {
             let Ok(number) = number.parse() else { continue };
             let words = words.trim_end_matches("Stop.").trim_end();
             let words = if words.starts_with("missing separator") {
-                "Missing separator. The commands below a goal have to start with a tab, not with spaces."
+                t("Missing separator. The commands below a goal have to start with a tab, not with spaces.")
                     .to_owned()
             } else {
                 first_upper(words)

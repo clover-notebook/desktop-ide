@@ -4,6 +4,7 @@
 mod expand;
 mod tokens;
 
+use clover_words::t;
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -53,11 +54,13 @@ pub struct Answer {
 pub fn explain(question: &Question) -> Result<Answer, String> {
     fs::create_dir_all(&question.place).map_err(|error| {
         let place = question.place.display();
-        format!("{place} can't be used: {error}")
+        t!("{place} can't be used: {error}", place, error)
     })?;
     let all = tokens::read(&question.text);
     let start = match question.selected.is_empty() {
-        true => name_at(&all, question.selected.start).ok_or("Put the cursor on a name first.")?,
+        true => {
+            name_at(&all, question.selected.start).ok_or(t("Put the cursor on a name first."))?
+        }
         false => question.selected.start,
     };
     let line = question.text[..start].rfind('\n').map_or(0, |at| at + 1);
@@ -87,9 +90,9 @@ pub fn explain(question: &Question) -> Result<Answer, String> {
         steps,
     };
     if answer.steps.is_empty() && answer.end.is_none() && answer.value.is_none() {
-        return Err(format!(
-            "{} has no macros, and its value is only known when the program runs.",
-            short(&answer.code)
+        return Err(t!(
+            "{code} has no macros, and its value is only known when the program runs.",
+            code = short(&answer.code)
         ));
     }
     Ok(answer)
@@ -161,8 +164,13 @@ impl Question {
             Language::Cpp => "cpp",
         };
         let file = self.place.join(format!("{name}.{ending}"));
-        fs::write(&file, text)
-            .map_err(|error| format!("{} can't be written: {error}", file.display()))?;
+        fs::write(&file, text).map_err(|error| {
+            t!(
+                "{file} can't be written: {error}",
+                file = file.display(),
+                error
+            )
+        })?;
         let mut command = self.compiler.command(self.language);
         command.current_dir(&self.folder).args(&self.flags);
         if let Some(folder) = self.path.parent() {
@@ -172,8 +180,13 @@ impl Question {
         // Mistakes elsewhere in the file don't matter here.
         command.arg("-w").args(flags).arg(&file);
         let finished = process::run(command, &AtomicBool::new(false));
-        let finished = finished
-            .map_err(|error| format!("{} can't be started: {error}", self.compiler.name()))?;
+        let finished = finished.map_err(|error| {
+            t!(
+                "{compiler} can't be started: {error}",
+                compiler = self.compiler.name(),
+                error
+            )
+        })?;
         Ok(finished.expect("nothing stops it"))
     }
 
@@ -243,8 +256,8 @@ fn read_value(errors: &str) -> Option<String> {
 fn first_problem(errors: &str) -> String {
     let problem = errors.lines().find_map(|line| line.split_once("error: "));
     match problem {
-        Some((_, words)) => format!("The compiler can't read the code before it: {words}"),
-        None => "The code here is left out by a condition such as #if.".into(),
+        Some((_, words)) => t!("The compiler can't read the code before it: {words}", words),
+        None => t("The code here is left out by a condition such as #if.").into(),
     }
 }
 

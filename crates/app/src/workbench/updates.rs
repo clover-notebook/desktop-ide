@@ -2,6 +2,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
@@ -67,11 +68,11 @@ impl Workbench {
                         Some(version) => offer(version, window, cx),
                         None => {
                             let ours = Version::ours();
-                            tell(format!("Version {ours} is the newest."), window, cx);
+                            tell(t!("Version {ours} is the newest.", ours), window, cx);
                         }
                     }
                 }
-                Err(error) => failed(format!("GitHub didn't answer: {error}"), window, cx),
+                Err(error) => failed(t!("GitHub didn't answer: {error}", error), window, cx),
             });
         })
         .detach();
@@ -79,7 +80,7 @@ impl Workbench {
 
     pub(super) fn render_update(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let version = self.newer()?;
-        let words = format!("Version {version} is out");
+        let words = t!("Version {version} is out", version);
         let button = div()
             .id("update")
             .role(Role::Button)
@@ -93,13 +94,17 @@ impl Workbench {
 fn offer(version: Version, window: &mut Window, cx: &mut App) {
     let ours = Version::ours();
     ask(
-        format!("Version {version} is out"),
-        format!(
-            "You have {ours}. The page on GitHub says what is new and has the download. Installing it keeps your settings and projects."
+        t!("Version {version} is out", version),
+        t!(
+            "You have {ours}. The page on GitHub says what is new and has the download. Installing it keeps your settings and projects.",
+            ours
         ),
         vec![
-            Answer::close("Later"),
-            Answer::new("Open the page", move |_, cx| cx.open_url(&version.page())).main(),
+            Answer::close(t("Later")),
+            Answer::new(t("Open the page"), move |_, cx| {
+                cx.open_url(&version.page())
+            })
+            .main(),
         ],
         window,
         cx,

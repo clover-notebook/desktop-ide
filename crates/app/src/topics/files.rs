@@ -4,6 +4,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use clover_github::topics::{Changed, Check, Outcome, Page, Remark, Side, Thread};
+use clover_words::{plural, t};
 use gpui_kit::component::diff::{
     Diff, DiffAnnotation, DiffFile, DiffHunkSeparator, DiffLinePosition, DiffLineRange,
     DiffParseOptions, DiffSide,
@@ -148,7 +149,7 @@ impl TopicPage {
         let Some(files) = &self.files else {
             return div()
                 .p(u(28.))
-                .child(text("Reading the files…", 13.5, look.muted))
+                .child(text(t("Reading the files…"), 13.5, look.muted))
                 .into_any_element();
         };
         let notes = self.notes();
@@ -167,7 +168,7 @@ impl TopicPage {
                 noted.update(cx, |this, cx| this.render_note_at(note, window, cx))
             })
             .notice(move |_, _, _| {
-                let words = "GitHub shows nothing here: only the name changed, it isn't text, or it is too large.";
+                let words = t("GitHub shows nothing here: only the name changed, it isn't text, or it is too large.");
                 Some(div().p(u(14.)).child(paragraph(words, 12.5, muted)))
             })
             .when(may, |diff| {
@@ -178,9 +179,9 @@ impl TopicPage {
             })
             .size_full();
         let more = files.has_more.then(|| {
-            let words = format!(
-                "These are the first {} files. The rest is on GitHub.",
-                files.all.len()
+            let words = t!(
+                "These are the first {all} files. The rest is on GitHub.",
+                all = files.all.len()
             );
             div()
                 .flex_none()
@@ -207,10 +208,14 @@ impl TopicPage {
         let look = look(cx).clone();
         let words = match self.kept().count() {
             0 => return None,
-            1 => "1 remark waits to be sent with your review.".to_owned(),
-            count => format!("{count} remarks wait to be sent with your review."),
+            count => plural(
+                count,
+                "{count} remark waits to be sent with your review.",
+                "{count} remarks wait to be sent with your review.",
+                &[],
+            ),
         };
-        let button = main_button("finish", "", "Finish the review", cx).on_click(cx.listener(
+        let button = main_button("finish", "", t("Finish the review"), cx).on_click(cx.listener(
             |this, _, window, cx| {
                 this.open_section(super::page::Section::Talk, cx);
                 this.list.scroll_to_end();
@@ -276,23 +281,27 @@ impl TopicPage {
             .border_1()
             .border_color(c(look.accent))
             .bg(c(look.bg));
-        let drop = quiet_button(("drop", number), "", "Remove", cx)
+        let drop = quiet_button(("drop", number), "", t("Remove"), cx)
             .on_click(cx.listener(move |this, _, _, cx| this.drop_remark(number, cx)));
         if draft.is_kept {
-            let change = quiet_button(("change", number), "pencil", "Change", cx).on_click(
+            let change = quiet_button(("change", number), "pencil", t("Change"), cx).on_click(
                 cx.listener(move |this, _, window, cx| this.change_remark(number, window, cx)),
             );
             return card
-                .child(text("Waits for your review", 12., look.accent))
+                .child(text(t("Waits for your review"), 12., look.accent))
                 .child(paragraph(draft.remark.text.clone(), 13.5, look.fg))
                 .child(row().gap(u(8.)).child(change).child(drop))
                 .into_any_element();
         }
         let about = draft.remark.from.map(|(first, _)| {
-            let words = format!("About the lines {first} to {}", draft.remark.line);
+            let words = t!(
+                "About the lines {first} to {line}",
+                first,
+                line = draft.remark.line
+            );
             text(words, 12., look.muted)
         });
-        let keep = main_button(("keep", number), "", "Add to the review", cx)
+        let keep = main_button(("keep", number), "", t("Add to the review"), cx)
             .on_click(cx.listener(move |this, _, _, cx| this.keep_remark(number, cx)));
         card.children(about)
             .child(Textarea::new(&draft.field))
@@ -303,7 +312,9 @@ impl TopicPage {
     pub(super) fn render_checks(&self, page: &Page, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         if page.checks.is_empty() {
-            let words = "Nothing checks this pull request. With GitHub Actions, a repository can build and test every change by itself.";
+            let words = t(
+                "Nothing checks this pull request. With GitHub Actions, a repository can build and test every change by itself.",
+            );
             return div()
                 .p(u(28.))
                 .child(paragraph(words, 13.5, look.muted).max_w(u(560.)))
@@ -312,7 +323,7 @@ impl TopicPage {
         let line = |(at, check): (usize, &Check)| {
             let (sign, color, words) = match check.outcome {
                 Outcome::Bad => ("circle-x", look.bad, "failed"),
-                Outcome::Running => ("clock", look.warn, "still runs"),
+                Outcome::Running => ("clock", look.warn, t("still runs")),
                 Outcome::Good => ("circle-check", look.accent, ""),
                 Outcome::Neutral => ("circle-slash", look.muted, "skipped"),
             };

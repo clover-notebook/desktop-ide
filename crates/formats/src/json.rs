@@ -2,6 +2,7 @@
 //! large numbers, keep only the last of two equal names and don't say where a
 //! value is. Here every value is exactly as in the file.
 
+use clover_words::t;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -271,12 +272,12 @@ impl Reader<'_> {
                 return Ok(self.here());
             }
             if self.style == Style::Strict {
-                return self.wrong("JSON does not allow comments", self.at);
+                return self.wrong(t("JSON does not allow comments"), self.at);
             }
             let end = if is_long {
                 match rest[2..].find("*/") {
                     Some(end) => end + 4,
-                    None => return self.wrong("This comment has no end", self.at),
+                    None => return self.wrong(t("This comment has no end"), self.at),
                 }
             } else {
                 rest.find('\n').unwrap_or(rest.len())
@@ -287,11 +288,11 @@ impl Reader<'_> {
 
     fn document(&mut self) -> Step<()> {
         if self.next()?.is_none() {
-            return self.wrong("The file is empty", self.at);
+            return self.wrong(t("The file is empty"), self.at);
         }
         self.value(None, 0, 0, 0)?;
         if self.next()?.is_some() {
-            return self.wrong("There is more text after the end of the value", self.at);
+            return self.wrong(t("There is more text after the end of the value"), self.at);
         }
         Ok(())
     }
@@ -305,22 +306,23 @@ impl Reader<'_> {
     ) -> Step<()> {
         if self.nodes.len() == MOST_VALUES {
             return Err(Problem::TooLarge(
-                "It has more than a million values.".into(),
+                t("It has more than a million values.").into(),
             ));
         }
         if depth > DEEPEST {
-            return Err(Problem::TooLarge(format!(
-                "It has values inside each other for more than {DEEPEST} levels."
+            return Err(Problem::TooLarge(t!(
+                "It has values inside each other for more than {DEEPEST} levels.",
+                DEEPEST
             )));
         }
         let first = self.next()?;
         let start = self.at;
         let kind = match first {
-            None => return self.wrong("A value is missing at the end", start),
+            None => return self.wrong(t("A value is missing at the end"), start),
             Some(b'{') => Kind::Object,
             Some(b'[') => Kind::Array,
             Some(b'"') => Kind::Text,
-            Some(b'\'') => return self.wrong("Use double quotes around text", start),
+            Some(b'\'') => return self.wrong(t("Use double quotes around text"), start),
             Some(_) => self.word()?,
         };
         let number = self.nodes.len() as u32;
@@ -373,12 +375,15 @@ impl Reader<'_> {
         };
         let digits = word.strip_prefix(['-', '+', '.']).unwrap_or(word);
         let message = if digits.starts_with(|first: char| first.is_ascii_digit()) {
-            format!("“{short}” is not a valid JSON number")
+            t!("“{short}” is not a valid JSON number", short)
         } else if word.is_empty() {
             let letter = rest.chars().next().unwrap_or_default();
-            format!("A value should be here, not “{letter}”")
+            t!("A value should be here, not “{letter}”", letter)
         } else {
-            format!("“{short}” is not a JSON value. Put text in double quotes")
+            t!(
+                "“{short}” is not a JSON value. Put text in double quotes",
+                short
+            )
         };
         self.wrong(message, start)
     }
@@ -395,13 +400,13 @@ impl Reader<'_> {
             let mut key = None;
             if kind == Kind::Object {
                 if self.next()? != Some(b'"') {
-                    return self.wrong("A name in double quotes should be here", self.at);
+                    return self.wrong(t("A name in double quotes should be here"), self.at);
                 }
                 let start = self.at;
                 self.string()?;
                 key = Some(start..self.at);
                 if self.next()? != Some(b':') {
-                    return self.wrong("“:” is missing after the name", self.at);
+                    return self.wrong(t("“:” is missing after the name"), self.at);
                 }
                 self.at += 1;
             }
@@ -414,7 +419,7 @@ impl Reader<'_> {
                 }
                 Some(b',') => {}
                 _ => {
-                    let message = format!("“,” or “{}” is missing", char::from(end));
+                    let message = t!("“,” or “{from}” is missing", from = char::from(end));
                     return self.wrong(message, self.at);
                 }
             }
@@ -425,7 +430,7 @@ impl Reader<'_> {
                     self.at += 1;
                     return Ok(count);
                 }
-                let message = format!("Remove the comma before “{}”", char::from(end));
+                let message = t!("Remove the comma before “{sign}”", sign = char::from(end));
                 return self.wrong(message, comma);
             }
         }
@@ -451,18 +456,18 @@ impl Reader<'_> {
                             6
                         }
                         _ => {
-                            return self.wrong("This \\ does not start a valid escape", self.at);
+                            return self.wrong(t("This \\ does not start a valid escape"), self.at);
                         }
                     };
                 }
                 0..b' ' => {
-                    let message = "Write tabs and control characters as escapes, such as \\t";
+                    let message = t("Write tabs and control characters as escapes, such as \\t");
                     return self.wrong(message, self.at);
                 }
                 _ => self.at += 1,
             }
         }
-        self.wrong("This text has no closing quote", start)
+        self.wrong(t("This text has no closing quote"), start)
     }
 }
 

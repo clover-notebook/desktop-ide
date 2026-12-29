@@ -12,6 +12,7 @@ use clover_toolchain::build::Outcome;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::Options;
+use clover_words::{msg, t};
 use gpui_kit::{prelude::*, *};
 
 use super::run::{Goal, Target};
@@ -21,7 +22,9 @@ use crate::builder::System;
 use crate::edits::Edit;
 use crate::library_page::{LibraryEvent, LibraryPage};
 
-pub(super) const NO_COMPILER: &str = "Libraries are built for a compiler, and there is none on this computer yet. Run a program first: Clover Notebook then says how to get one.";
+pub(super) const NO_COMPILER: &str = msg(
+    "Libraries are built for a compiler, and there is none on this computer yet. Run a program first: Clover Notebook then says how to get one.",
+);
 
 impl Workbench {
     /// Brings the page to the front, with only the libraries that fit some words.
@@ -106,7 +109,11 @@ impl Workbench {
                     .update(cx, |libraries, cx| libraries.delete(library, cx));
                 if let Err(error) = deleted {
                     let name = &library.name;
-                    failed(format!("{name} can't be deleted: {error}"), window, cx);
+                    failed(
+                        t!("{name} can't be deleted: {error}", name, error),
+                        window,
+                        cx,
+                    );
                 }
                 self.set_up_code(cx);
             }
@@ -126,7 +133,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(compiler) = self.compiler(cx).cloned() else {
-            return failed(NO_COMPILER, window, cx);
+            return failed(t(NO_COMPILER), window, cx);
         };
         let work = self
             .libraries
@@ -158,7 +165,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(compiler) = self.compiler(cx).cloned() else {
-            return failed(NO_COMPILER, window, cx);
+            return failed(t(NO_COMPILER), window, cx);
         };
         let folder = self.folder.clone().filter(|folder| {
             // A program from elsewhere has nothing to do with the project.
@@ -225,7 +232,7 @@ impl Workbench {
         });
         if let Err(problem) = &result {
             failed(
-                format!("The project can't be changed: {problem}"),
+                t!("The project can't be changed: {problem}", problem),
                 window,
                 cx,
             );
@@ -256,7 +263,11 @@ impl Workbench {
         let is_open = |document: &Entity<_>| self.documents().contains(document);
         let document = document.filter(|document| is_open(document) && fits(document));
         let Some(document) = document else {
-            let words = format!("{library} can be used now. Write {line} to use it.");
+            let words = t!(
+                "{library} can be used now. Write {line} to use it.",
+                library,
+                line
+            );
             return tell(words, window, cx);
         };
         let mut is_new = false;
@@ -280,8 +291,16 @@ impl Workbench {
         });
         let name = document.read(cx).name();
         let words = match is_new {
-            true => format!("{library} can be used now, and {name} includes it."),
-            false => format!("{library} can be used now. {name} includes it already."),
+            true => t!(
+                "{library} can be used now, and {name} includes it.",
+                library,
+                name
+            ),
+            false => t!(
+                "{library} can be used now. {name} includes it already.",
+                library,
+                name
+            ),
         };
         tell(words, window, cx);
     }
@@ -318,41 +337,47 @@ impl Workbench {
             .folder
             .as_ref()
             .is_some_and(|folder| target.main.starts_with(folder));
-        let needs = format!("This program needs {}", library.name);
+        let needs = t!("This program needs {name}", name = library.name);
         if let Some(tool) = tool.filter(|tool| *tool != System::CMake) {
             let name = tool.name();
-            let words = format!(
-                "{} {name} builds this project, so its file has to say where {} comes from. Clover Notebook can only write that for CMake.",
-                library.summary, library.name
+            let words = t!(
+                "{summary} {name} builds this project, so its file has to say where {other} comes from. Clover Notebook can only write that for CMake.",
+                summary = library.summary,
+                name,
+                other = library.name
             );
-            let page = Answer::new("Open its page", |_, cx| cx.open_url(&library.documentation));
+            let page = Answer::new(t("Open its page"), |_, cx| {
+                cx.open_url(&library.documentation)
+            });
             return ask(
                 needs,
                 words,
-                vec![Answer::close("Close").main(), page],
+                vec![Answer::close(t("Close")).main(), page],
                 window,
                 cx,
             );
         }
         let is_cmake = tool.is_some();
         let act = match (is_in_project, goal) {
-            (true, Goal::Build) => "Add and build",
-            (true, _) => "Add and run",
-            (false, Goal::Build) => "Get and build",
-            (false, _) => "Get and run",
+            (true, Goal::Build) => t("Add and build"),
+            (true, _) => t("Add and run"),
+            (false, Goal::Build) => t("Get and build"),
+            (false, _) => t("Get and run"),
         };
         let detail = match is_in_project {
-            _ if is_cmake => {
-                "One button adds it to the CMake files of the project. CMake then downloads it and builds it with your program."
-            }
-            true => {
-                "One button downloads it, builds it for this computer and adds it to the project."
-            }
-            false => "One button downloads it and builds it for this computer.",
+            _ if is_cmake => t(
+                "One button adds it to the CMake files of the project. CMake then downloads it and builds it with your program.",
+            ),
+            true => t(
+                "One button downloads it, builds it for this computer and adds it to the project.",
+            ),
+            false => t("One button downloads it and builds it for this computer."),
         };
-        let detail = format!(
-            "{} {detail} Its license is {}.",
-            library.summary, library.license
+        let detail = t!(
+            "{summary} {detail} Its license is {license}.",
+            summary = library.summary,
+            detail,
+            license = library.license
         );
         let detail = match &library.terms {
             Some(terms) => format!("{detail} {terms}"),
@@ -364,8 +389,8 @@ impl Workbench {
             needs,
             detail,
             vec![
-                Answer::close("Cancel"),
-                Answer::new("Show it", move |window, cx| {
+                Answer::close(t("Cancel")),
+                Answer::new(t("Show it"), move |window, cx| {
                     page.update(cx, |this, cx| {
                         this.open_libraries(Some(&library.name), window, cx);
                     });
@@ -397,21 +422,25 @@ fn tell_results(
     let good: Vec<_> = good.map(|(recipe, _)| *recipe).collect();
     let words = match good.as_slice() {
         [] => None,
-        [one] => Some(format!(
-            "Every program can use {} now. Write {} to use it.",
-            one.name,
-            one.include_line()
+        [one] => Some(t!(
+            "Every program can use {name} now. Write {include_line} to use it.",
+            name = one.name,
+            include_line = one.include_line()
         )),
-        several => Some(format!(
-            "Every program can use these {} libraries now, as soon as it includes them.",
-            several.len()
+        several => Some(t!(
+            "Every program can use these {several} libraries now, as soon as it includes them.",
+            several = several.len()
         )),
     };
     let problems = results.iter().filter_map(|(recipe, result)| match result {
         Ok(()) | Err(Problem::Stopped) => None,
         // It says the name itself.
         Err(problem @ Problem::System(_)) => Some(problem.to_string()),
-        Err(problem) => Some(format!("{} can't be used yet. {problem}", recipe.name)),
+        Err(problem) => Some(t!(
+            "{name} can't be used yet. {problem}",
+            name = recipe.name,
+            problem
+        )),
     });
     (words, problems.collect())
 }
@@ -420,8 +449,9 @@ fn tell_results(
 pub(super) fn libraries_of(project: &Project) -> Result<Vec<String>, String> {
     let ids: Vec<String> = project.libraries.keys().cloned().collect();
     match ids.iter().find(|id| recipe::find(id).is_none()) {
-        Some(unknown) => Err(format!(
-            "The project uses the library “{unknown}”, which this version of Clover Notebook doesn't know. A newer one may."
+        Some(unknown) => Err(t!(
+            "The project uses the library “{unknown}”, which this version of Clover Notebook doesn't know. A newer one may.",
+            unknown
         )),
         None => Ok(ids),
     }

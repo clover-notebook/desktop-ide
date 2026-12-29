@@ -15,6 +15,7 @@ use clover_toolchain::build::Outcome;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::options::Ready;
+use clover_words::t;
 use clover_workspace::{files, relocate};
 use gpui_kit::{prelude::*, *};
 
@@ -85,12 +86,12 @@ impl Job {
     fn progress(&self, id: &str) -> Progress {
         let is_building = self.watch.is_building();
         let act = if is_building {
-            "Building"
+            t("Building")
         } else {
-            "Downloading"
+            t("Downloading")
         };
         let words = match self.watch.library() {
-            None => "Waiting".to_owned(),
+            None => t("Waiting").to_owned(),
             Some(library) if library.id == id => act.to_owned(),
             Some(library) => format!("{act} {}", library.name),
         };
@@ -407,16 +408,16 @@ impl Libraries {
             new.to_str().map(str::to_owned)
         };
         let Some(setting) = setting else {
-            return Task::ready(Err("The name of this folder has letters that can't be saved in the settings. Choose another one.".to_owned()));
+            return Task::ready(Err(t("The name of this folder has letters that can't be saved in the settings. Choose another one.").to_owned()));
         };
         if self.moving.is_some() || new == old {
             return Task::ready(Ok(()));
         }
         if places::is_ours(&new) && new != places::cache() {
-            return Task::ready(Err(
-                "This folder belongs to the downloads themselves. Choose one outside of it."
-                    .to_owned(),
-            ));
+            return Task::ready(Err(t(
+                "This folder belongs to the downloads themselves. Choose one outside of it.",
+            )
+            .to_owned()));
         }
         let percent = Arc::new(AtomicU8::new(0));
         self.moving = Some(percent.clone());
@@ -459,7 +460,7 @@ impl Libraries {
                     && cx.global::<Preferences>().unsaved.is_none()
             });
             let folders = result.map_err(|error| {
-                format!("The downloads stay where they are, because {} can't take them: {error}", new.display())
+                t!("The downloads stay where they are, because {new} can't take them: {error}", new = new.display(), error)
             })?;
             if !is_saved {
                 // After a restart, the app would look for them in the old folder.
@@ -470,7 +471,7 @@ impl Libraries {
                 .background_executor()
                 .spawn(async move { relocate::remove_folders(&folder, &folders) });
             work.await.map_err(|error| {
-                format!("Everything is in the new folder now, but some old files in {} are still there: {error}", old.display())
+                t!("Everything is in the new folder now, but some old files in {old} are still there: {error}", old = old.display(), error)
             })
         })
     }
@@ -506,8 +507,8 @@ impl Libraries {
         let job = self.jobs.iter().find(is_going_on)?;
         let name = job.watch.library()?.name;
         let act = match job.watch.is_building() {
-            true => "Building",
-            false => "Downloading",
+            true => t("Building"),
+            false => t("Downloading"),
         };
         Some(format!("{act} {name}, {} %", job.watch.percent()))
     }
@@ -528,7 +529,11 @@ fn explain(problem: &Problem, library: Option<Named>) -> Outcome {
     let message = match (problem, library) {
         // It says the name itself.
         (Problem::System(_), _) | (_, None) => problem.to_string(),
-        (_, Some(library)) => format!("{} can't be used yet. {problem}", library.name),
+        (_, Some(library)) => t!(
+            "{name} can't be used yet. {problem}",
+            name = library.name,
+            problem
+        ),
     };
     Outcome::Failed {
         problems: vec![Diagnostic::about_program(message)],

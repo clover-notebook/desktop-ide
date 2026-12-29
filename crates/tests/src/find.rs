@@ -1,5 +1,6 @@
 //! Finds tests in the code, without building anything.
 
+use clover_words::t;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -48,7 +49,7 @@ pub fn together<P: AsRef<Path>>(files: Vec<(P, Read)>) -> Vec<(P, Found)> {
         is_plain.then(|| {
             let test = Test {
                 suite: None,
-                name: "The whole program".into(),
+                name: t("The whole program").into(),
                 kind: Kind::Single,
                 line: 1,
             };

@@ -21,6 +21,7 @@ use clover_toolchain::build::Turns;
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::options::Options;
+use clover_words::{msg, t};
 use gpui_kit::{prelude::*, *};
 use serde::{Deserialize, Serialize};
 
@@ -33,8 +34,8 @@ const SETTLE: Duration = Duration::from_millis(700);
 pub const KINDS: [(&str, &str); 4] = [
     ("Debug", "Debug"),
     ("Release", "Release"),
-    ("RelWithDebInfo", "Release that can be debugged"),
-    ("MinSizeRel", "Smallest files"),
+    ("RelWithDebInfo", msg("Release that can be debugged")),
+    ("MinSizeRel", msg("Smallest files")),
 ];
 
 /// The name for everything that a project builds.
@@ -49,7 +50,7 @@ fn find_meson() -> Option<clover_meson::Tools> {
     if let Some(known) = MESON.read().expect("no thread fails").as_ref() {
         return known.clone();
     }
-    let found = clover_meson::find(&own::folders(&shelf()));
+    let found = clover_meson::find(&own_folders());
     *MESON.write().expect("no thread fails") = Some(found.clone());
     found
 }
@@ -430,7 +431,11 @@ impl Builder {
             }
             Err(error) => {
                 let system = self.wanted.as_ref().map_or(System::CMake, |it| it.system);
-                let words = format!("{} can't read the project: {error}", system.name());
+                let words = t!(
+                    "{name} can't read the project: {error}",
+                    name = system.name(),
+                    error
+                );
                 self.problems = vec![Diagnostic::about_program(words)];
                 self.state = State::Failed;
             }
@@ -596,8 +601,15 @@ pub fn shelf() -> PathBuf {
     places::downloads().join(places::TOOLS)
 }
 
+/// The folders of the tools that came with the app, then of those it downloaded.
+fn own_folders() -> Vec<PathBuf> {
+    let mut folders = own::folders(&places::build_tools());
+    folders.extend(own::folders(&shelf()));
+    folders
+}
+
 pub fn find_tools() -> Option<Tools> {
-    tools::find(&own::folders(&shelf()))
+    tools::find(&own_folders())
 }
 
 /// Where nothing can be downloaded, CMake may still know a way.

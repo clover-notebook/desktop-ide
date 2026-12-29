@@ -1,5 +1,6 @@
 //! Quotes that GitHub shows as a note or a warning, such as `> [!NOTE]`.
 
+use clover_words::t;
 use markdown::mdast::{Blockquote, Node};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,11 +15,22 @@ pub enum Alert {
 impl Alert {
     pub fn title(self) -> &'static str {
         match self {
-            Self::Note => "Note",
-            Self::Tip => "Tip",
-            Self::Important => "Important",
-            Self::Warning => "Warning",
-            Self::Caution => "Caution",
+            Self::Note => t("Note"),
+            Self::Tip => t("Tip"),
+            Self::Important => t("Important"),
+            Self::Warning => t("Warning"),
+            Self::Caution => t("Caution"),
+        }
+    }
+
+    /// The word in its marker, in small letters. It is the same in every language.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Note => "note",
+            Self::Tip => "tip",
+            Self::Important => "important",
+            Self::Warning => "warning",
+            Self::Caution => "caution",
         }
     }
 
@@ -46,7 +58,7 @@ impl Alert {
         ];
         let alert = all
             .into_iter()
-            .find(|alert| alert.title().eq_ignore_ascii_case(name))?;
+            .find(|alert| alert.id().eq_ignore_ascii_case(name))?;
         match rest {
             Some(rest) if !rest.is_empty() => text.value = rest,
             Some(_) => drop(first.children.remove(0)),

@@ -49,6 +49,11 @@ Copy-Item "$PSScriptRoot\..\example\*" $project
 & "$folder\toolchain\bin\lldb-dap.exe" --version | Out-Null
 Assert ($LASTEXITCODE -eq 0) 'the debugger starts'
 
+foreach ($tool in 'cmake', 'ninja') {
+    & (Get-Item "$folder\build-tools\$tool-*\bin\$tool.exe").FullName --version | Out-Null
+    Assert ($LASTEXITCODE -eq 0) "it has $tool"
+}
+
 # The safe box, as the app uses it.
 $box = "$folder\safe-box\clover-box.exe"
 Copy-Item "$PSScriptRoot\boxed.cpp" $project

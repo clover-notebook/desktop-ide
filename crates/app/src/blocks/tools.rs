@@ -1,12 +1,14 @@
 //! What people can add, beside the blocks.
 
 use clover_blocks::{Group, Role, Sort, Tool, What, tools};
+use clover_words::t;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::{prelude::*, *};
 
 use super::draw::color_of_tool;
 use super::{BlocksPage, Carried, Moving};
 use crate::look::{Look, c, look, u};
+use crate::sides::Sides;
 use crate::widgets::{column, hint, row, text};
 
 /// More names than this are a list to read, not one to choose from.
@@ -53,7 +55,7 @@ impl BlocksPage {
             if let Some(value) = value {
                 let names = program.names_at(value);
                 if !names.is_empty() {
-                    inside = inside.child(title("Names here", &look));
+                    inside = inside.child(title(t("Names here"), &look));
                 }
                 for (index, known) in names.into_iter().take(NAMES).enumerate() {
                     let words = match known.sort {
@@ -128,7 +130,7 @@ impl BlocksPage {
             .w(u(188.))
             .h_full()
             .bg(c(look.side))
-            .border_r_1()
+            .border_end()
             .border_color(c(look.edge))
             .overflow_y_scrollbar()
             .child(inside)
@@ -153,7 +155,7 @@ impl BlocksPage {
             .cursor_pointer()
             .hover(move |style| style.bg(hover))
             .role(gpui_kit::Role::Button)
-            .aria_label(format!("Add {name}"))
+            .aria_label(t!("Add {name}", name))
             .child(
                 div()
                     .flex_none()

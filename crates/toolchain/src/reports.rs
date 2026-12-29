@@ -5,11 +5,15 @@
 //! because lines in a terminal are mixed with what the program writes itself. Only GCC
 //! still writes mistakes with arithmetic to the terminal, so these are read there.
 
+use clover_words::{plural, t};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
+use crate::compiler::Compiler;
 use crate::diagnostics::{Diagnostic, Severity, unique};
+use crate::process;
 
 /// A program can make the same mistake in many places. Nobody reads more.
 const MOST: usize = 100;
@@ -30,6 +34,19 @@ pub struct Reports {
     pub problems: Vec<Diagnostic>,
     /// As the checks wrote it, for people who know them.
     pub text: String,
+}
+
+/// On a Mac, a program only names the files that know its lines, and the tool that the
+/// checks ask for them doesn't find its way through what our linker writes. So this puts
+/// the lines beside the program. Without them a report still says what is wrong, so
+/// nothing is lost if it fails.
+pub fn gather_lines(compiler: &Compiler, program: &Path, stop: &AtomicBool) {
+    let gatherer = compiler.c.with_file_name("dsymutil");
+    if cfg!(target_os = "macos") && gatherer.is_file() {
+        let mut command = process::command(&gatherer);
+        command.arg(program);
+        let _ = process::run(command, stop);
+    }
 }
 
 impl Reporter {
@@ -251,10 +268,8 @@ fn number_before(line: &str, word: &str) -> Option<u64> {
 }
 
 fn bytes(count: u64) -> String {
-    match count {
-        1 => "1 byte".to_owned(),
-        count => format!("{count} bytes"),
-    }
+    let count = usize::try_from(count).unwrap_or(usize::MAX);
+    plural(count, "{count} byte", "{count} bytes", &[])
 }
 
 type Own<'a> = &'a dyn Fn(&Path) -> Option<PathBuf>;
@@ -336,7 +351,7 @@ impl Block {
             ..note(first, message)
         };
         let callers = places.take(CALLERS);
-        let callers = callers.map(|place| note(place, "It was called from here.".to_owned()));
+        let callers = callers.map(|place| note(place, t("It was called from here.").to_owned()));
         problem.notes.extend(callers);
         problem
     }
@@ -385,14 +400,18 @@ impl Block {
         let problems = stacks.into_iter().map(|stack| {
             let size = number_before(&stack.title, " byte(s)").unwrap_or_default();
             let count = number_before(&stack.title, " object(s)").unwrap_or(1);
-            let blocks = match count {
-                1 => String::new(),
-                count => format!(" in {count} blocks"),
+            let size = bytes(size);
+            let words = match count {
+                1 => t!(
+                    "Memory that is requested here is never freed: {size}.",
+                    size
+                ),
+                count => t!(
+                    "Memory that is requested here is never freed: {size} in {count} blocks.",
+                    size,
+                    count
+                ),
             };
-            let words = format!(
-                "Memory that is requested here is never freed: {}{blocks}.",
-                bytes(size)
-            );
             self.at(Some(stack), Severity::Warning, words, own)
         });
         problems.collect()
@@ -400,63 +419,65 @@ impl Block {
 
     fn about_memory(&self, kind: &str, own: Own) -> Diagnostic {
         let name = kind.split([' ', ':']).next().unwrap_or_default();
-        let access = match (
-            self.line_with("WRITE of size"),
-            self.line_with("READ of size"),
-        ) {
-            (Some(_), _) => "writes",
-            (_, Some(_)) => "reads",
-            _ => "uses",
+        let writes = self.line_with("WRITE of size").is_some();
+        let access = |place: String| match writes {
+            true => t!("This writes memory {place}.", place),
+            false => t!("This reads memory {place}.", place),
         };
         let mut notes = Vec::new();
         let mut add = |found: Option<Diagnostic>| notes.extend(found);
         let message = match name {
             "heap-buffer-overflow" => {
                 add(self.requested(own));
-                format!("This {access} memory {}.", self.where_in_block())
+                access(self.where_in_block())
             }
             "stack-buffer-overflow"
             | "dynamic-stack-buffer-overflow"
             | "stack-buffer-underflow" => {
                 add(self.local(own));
-                let side = match self.line_with("underflows this variable").is_some()
+                let place = match self.line_with("underflows this variable").is_some()
                     || name.ends_with("underflow")
                 {
-                    true => "before the start",
-                    false => "after the end",
+                    true => t("before the start of a local variable"),
+                    false => t("after the end of a local variable"),
                 };
-                format!("This {access} memory {side} of a local variable.")
+                access(place.to_owned())
             }
             "global-buffer-overflow" => {
                 let (words, place) = self.global(own);
                 add(place);
-                format!("This {access} memory {words}.")
+                access(words)
             }
             "container-overflow" => {
                 add(self.requested(own));
-                format!(
-                    "This {access} an element that the container doesn't have, such as one after the end of a vector."
-                )
+                match writes {
+                    true => t(
+                        "This writes an element that the container doesn't have, such as one after the end of a vector.",
+                    ),
+                    false => t(
+                        "This reads an element that the container doesn't have, such as one after the end of a vector.",
+                    ),
+                }
+                .to_owned()
             }
             "heap-use-after-free" => {
                 add(self.freed(own));
                 add(self.requested(own));
-                format!("This {access} memory that was freed before.")
+                access(t("that was freed before").to_owned())
             }
             "stack-use-after-return" | "stack-use-after-scope" => {
                 add(self.local(own));
-                format!(
-                    "This {access} a local variable that is gone, because its function or block has ended."
-                )
+                t("This uses a local variable that is gone, because its function or block has ended.")
+                    .to_owned()
             }
             "attempting" if kind.contains("double-free") => {
                 add(self.freed(own));
                 add(self.requested(own));
-                "This frees memory that was freed before.".to_owned()
+                t("This frees memory that was freed before.").to_owned()
             }
             "attempting" => {
                 add(self.requested(own).or_else(|| self.local(own)));
-                "This frees something that isn't the start of requested memory.".to_owned()
+                t("This frees something that isn't the start of requested memory.").to_owned()
             }
             "alloc-dealloc-mismatch" => {
                 add(self.requested(own));
@@ -464,17 +485,17 @@ impl Block {
                     .split_once('(')
                     .and_then(|(_, rest)| rest.split_once(')'));
                 let pair = pair.and_then(|(pair, _)| pair.split_once(" vs "));
-                let (from, with) = pair.unwrap_or(("another function", "this one"));
+                let (from, with) = pair.unwrap_or((t("another function"), t("this one")));
                 let plain = |name: &str| name.replace("operator ", "").replace(" []", "[]");
-                format!(
-                    "Memory from {} is freed with {}, which doesn't belong to it.",
-                    plain(from),
-                    plain(with)
+                t!(
+                    "Memory from {from} is freed with {other}, which doesn't belong to it.",
+                    from = plain(from),
+                    other = plain(with)
                 )
             }
             "stack-overflow" => {
                 let words =
-                    "The stack is full, usually because a function calls itself without end.";
+                    t("The stack is full, usually because a function calls itself without end.");
                 let mut problem =
                     self.at(self.stacks.first(), Severity::Error, words.to_owned(), own);
                 // They are all the same.
@@ -482,23 +503,23 @@ impl Block {
                 return problem;
             }
             "SEGV" if self.line_with("zero page").is_some() => {
-                "This uses a null pointer.".to_owned()
+                t("This uses a null pointer.").to_owned()
             }
             "SEGV" | "BUS" | "access-violation" => {
-                "This uses memory that doesn't belong to the program, through a wrong pointer."
+                t("This uses memory that doesn't belong to the program, through a wrong pointer.")
                     .to_owned()
             }
-            "FPE" | "int-divide-by-zero" => "This divides a whole number by zero.".to_owned(),
-            "negative-size-param" => "The size is negative here.".to_owned(),
+            "FPE" | "int-divide-by-zero" => t("This divides a whole number by zero.").to_owned(),
+            "negative-size-param" => t("The size is negative here.").to_owned(),
             "allocation-size-too-big" | "calloc-overflow" | "requested" => {
-                "This requests more memory than there can be.".to_owned()
+                t("This requests more memory than there can be.").to_owned()
             }
-            "out-of-memory" => "There is not enough memory for this.".to_owned(),
+            "out-of-memory" => t("There is not enough memory for this.").to_owned(),
             _ if name.ends_with("-param-overlap") => {
                 let function = name.trim_end_matches("-param-overlap");
-                format!("The two places given to {function} overlap.")
+                t!("The two places given to {function} overlap.", function)
             }
-            _ => format!("The checks found a mistake here: {kind}."),
+            _ => t!("The checks found a mistake here: {kind}.", kind),
         };
         let mut problem = self.at(self.stacks.first(), Severity::Error, message, own);
         problem.notes.extend(notes);
@@ -510,8 +531,8 @@ impl Block {
         let line = self.line_with("-byte region").unwrap_or_default();
         let size = number_before(line, "-byte region");
         let block = match size {
-            Some(size) => format!("a block of {}", bytes(size)),
-            None => "a block".to_owned(),
+            Some(size) => t!("a block of {bytes}", bytes = bytes(size)),
+            None => t("a block").to_owned(),
         };
         let far = number_before(line, " bytes ").filter(|&far| far > 0);
         let far = far.map_or(String::new(), |far| format!("{} ", bytes(far)));
@@ -520,20 +541,20 @@ impl Block {
             line.contains(" before ") || line.contains(" left of "),
             line.contains(" inside "),
         ) {
-            (true, _) => format!("{far}before the start of {block}"),
-            (_, true) => format!("that reaches over the end of {block}"),
-            _ => format!("{far}after the end of {block}"),
+            (true, _) => t!("{far}before the start of {block}", far, block),
+            (_, true) => t!("that reaches over the end of {block}", block),
+            _ => t!("{far}after the end of {block}", far, block),
         }
     }
 
     fn requested(&self, own: Own) -> Option<Diagnostic> {
         let stack = self.stack_with("allocated by thread")?;
-        stack.note("The memory was requested here.", own)
+        stack.note(t("The memory was requested here."), own)
     }
 
     fn freed(&self, own: Own) -> Option<Diagnostic> {
         self.stack_with("freed by thread")?
-            .note("It was freed here.", own)
+            .note(t("It was freed here."), own)
     }
 
     /// Such as "[32, 44) 'a' (line 17) <== Memory access at offset 44 overflows this
@@ -548,7 +569,7 @@ impl Block {
             .into_iter()
             .next()?;
         (place.line, place.column) = (number, 1);
-        Some(note(place, "This is the variable.".to_owned()))
+        Some(note(place, t("This is the variable.").to_owned()))
     }
 
     /// Such as "0x5b0 is located 4 bytes after global variable 'table' defined in
@@ -556,19 +577,19 @@ impl Block {
     fn global(&self, own: Own) -> (String, Option<Diagnostic>) {
         let line = self.line_with("global variable '").unwrap_or_default();
         let mut quoted = line.split('\'').skip(1).step_by(2);
-        let name = quoted.next().unwrap_or("a global variable");
+        let name = quoted.next().unwrap_or(t("a global variable"));
         let place = quoted
             .next()
             .and_then(|place| read_frame(&format!("? {place}")));
         let place = place.and_then(|frame| {
             let file = own(&frame.file)?;
-            Some(note(Frame { file, ..frame }, format!("This is {name}.")))
+            Some(note(Frame { file, ..frame }, t!("This is {name}.", name)))
         });
-        let side = match line.contains(" before ") || line.contains(" left of ") {
-            true => "before the start",
-            false => "after the end",
+        let words = match line.contains(" before ") || line.contains(" left of ") {
+            true => t!("before the start of {name}", name),
+            false => t!("after the end of {name}", name),
         };
-        (format!("{side} of {name}"), place)
+        (words, place)
     }
 
     fn about_threads(&self, kind: &str, own: Own) -> Diagnostic {
@@ -578,51 +599,55 @@ impl Block {
         let message = if is_race {
             let line = self.line_with("Location is global '").unwrap_or_default();
             let what = match line.split('\'').nth(1) {
-                Some(name) => format!("Two threads use {name} at the same time"),
-                None => "Two threads use the same memory at the same time".to_owned(),
+                Some(name) => t!("Two threads use {name} at the same time", name),
+                None => t("Two threads use the same memory at the same time").to_owned(),
             };
-            format!(
-                "{what}, and at least one of them writes to it. A lock or an atomic variable makes that safe."
+            t!(
+                "{what}, and at least one of them writes to it. A lock or an atomic variable makes that safe.",
+                what
             )
         } else {
             let words = match kind {
-                kind if kind.starts_with("lock-order-inversion") => {
-                    "Threads take these locks in different orders, so they can wait for each other forever."
-                }
+                kind if kind.starts_with("lock-order-inversion") => t(
+                    "Threads take these locks in different orders, so they can wait for each other forever.",
+                ),
                 kind if kind.starts_with("thread leak") => {
-                    "Nothing waits for this thread to end. It needs a join or a detach."
+                    t("Nothing waits for this thread to end. It needs a join or a detach.")
                 }
-                "double lock of a mutex" => "This takes a lock that the thread already has.",
+                "double lock of a mutex" => t("This takes a lock that the thread already has."),
                 "unlock of an unlocked mutex (or by a wrong thread)" => {
-                    "This gives back a lock that the thread doesn't have."
+                    t("This gives back a lock that the thread doesn't have.")
                 }
-                "destroy of a locked mutex" => "This removes a lock that is still taken.",
+                "destroy of a locked mutex" => t("This removes a lock that is still taken."),
                 "heap-use-after-free" => {
-                    "This uses memory that was freed before, maybe by another thread."
+                    t("This uses memory that was freed before, maybe by another thread.")
                 }
                 _ => "",
             };
             match words {
-                "" => format!("The checks found a mistake between threads here: {kind}."),
+                "" => t!(
+                    "The checks found a mistake between threads here: {kind}.",
+                    kind
+                ),
                 words => words.to_owned(),
             }
         };
         for stack in self.stacks.iter().skip(1) {
             let title = stack.title.as_str();
             let words = if title.starts_with("Previous ") && kind == "heap-use-after-free" {
-                "It was freed here."
+                t("It was freed here.")
             } else if title.starts_with("Previous ") {
                 let is_write = title.to_lowercase().contains("write");
                 match is_write {
-                    true => "The other thread writes to it here.",
-                    false => "The other thread reads it here.",
+                    true => t("The other thread writes to it here."),
+                    false => t("The other thread reads it here."),
                 }
             } else if title.contains("acquired here") {
-                "Another thread takes them the other way around here."
+                t("Another thread takes them the other way around here.")
             } else if title.contains("heap block") {
-                "The memory was requested here."
+                t("The memory was requested here.")
             } else if title.starts_with("Thread ") && title.contains(" created ") {
-                "A thread starts here."
+                t("A thread starts here.")
             } else {
                 continue;
             };

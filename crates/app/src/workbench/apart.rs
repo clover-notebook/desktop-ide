@@ -1,6 +1,7 @@
 //! The terminals in a window of their own, such as on a second screen. They stay
 //! part of the main window, which this one only draws a second place for.
 
+use clover_words::{msg, t};
 use gpui_kit::component::{Root, TitleBar};
 use gpui_kit::{prelude::*, *};
 
@@ -8,9 +9,10 @@ use clover_settings::commands::Command;
 
 use super::{Panel, Workbench};
 use crate::look::{c, look, u};
+use crate::sides::Sides;
 use crate::widgets::{command_button, row};
 
-const TITLE: &str = "Terminal - Clover Notebook";
+const TITLE: &str = msg("Terminal - Clover Notebook");
 
 /// Where the terminals are.
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -129,7 +131,7 @@ impl Workbench {
         };
         let workbench = cx.entity();
         let opened = cx.open_window(options, move |window, cx| {
-            window.set_window_title(TITLE);
+            window.set_window_title(t(TITLE));
             let weak = workbench.downgrade();
             window.on_window_should_close(cx, move |_, cx| {
                 let _ = weak.update(cx, |this, cx| this.dock_terminals(cx));
@@ -164,7 +166,10 @@ impl Workbench {
             if let Err(error) = opened.await {
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.terminal_place = Place::Panel;
-                    let message = format!("The window for the terminal can't open: {error:#}");
+                    let message = t!(
+                        "The window for the terminal can't open: {error}",
+                        error = format!("{:#}", error)
+                    );
                     crate::ask::failed(message, window, cx);
                 });
             }
@@ -231,7 +236,7 @@ impl Workbench {
             .child(
                 row()
                     .size_full()
-                    .pr(u(8.))
+                    .pe(u(8.))
                     .child(self.render_terminal_tabs(true, cx))
                     .child(command_button("plus", Command::NewTerminal, cx))
                     .child(div().flex_1().min_w(u(24.)))

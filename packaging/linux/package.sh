@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Makes the packages for Linux from a folder with the program and its licenses:
 #   packaging/linux/package.sh contents 0.1.0 packages
-# One is for Debian, Ubuntu and what is built on them. The archive is for all others.
+# One is for Debian, Ubuntu and what is built on them, one for Fedora and openSUSE, and
+# the archive is for all others. With each, the system installs the compiler, the
+# debugger and what libraries with windows need, so that everything works at once.
 set -euo pipefail
 
 contents=$1
 version=$2
-packages=$3
+mkdir -p "$3"
+packages=$(cd "$3" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
-mkdir -p "$packages"
 
 root=$work/deb
 app=$root/usr/lib/clover-notebook
@@ -32,14 +34,45 @@ Homepage: https://clover-notebook.net
 Section: devel
 Priority: optional
 Installed-Size: $(du -sk "$root/usr" | cut -f 1)
-Depends: libc6 (>= $libc), libgcc-s1, libfontconfig1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libasound2t64 | libasound2, clang | g++
-Recommends: clangd, git, lldb, libx11-dev, libxrandr-dev, libxinerama-dev, libxcursor-dev, libxi-dev, libgl-dev, mesa-vulkan-drivers | vulkan-icd, libvulkan1, xdg-desktop-portal
+Depends: libc6 (>= $libc), libgcc-s1, libfontconfig1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libasound2t64 | libasound2, clang, clangd, lldb, git, libx11-dev, libxext-dev, libxrandr-dev, libxinerama-dev, libxcursor-dev, libxi-dev, libgl-dev
+Recommends: cmake, make, ninja-build, llvm, mesa-vulkan-drivers | vulkan-icd, libvulkan1, xdg-desktop-portal
 Description: IDE for C and C++
  Write, build and run C and C++ programs. It finds the files that belong to a
  program by itself, explains the mistakes that the compiler finds, and has a
  terminal, search and themes. The compiler is installed with it.
 END
 dpkg-deb --build --root-owner-group -Zxz "$root" "$packages/clover-notebook-$version-linux-x64.deb" > /dev/null
+
+# `pkgconfig(…)` and paths have the same names on Fedora and openSUSE, unlike packages.
+cat > "$work/clover-notebook.spec" <<END
+Name: clover-notebook
+Version: $version
+Release: 1
+Summary: IDE for C and C++
+License: MIT
+URL: https://clover-notebook.net
+# What rpm finds in the program itself is added to these.
+Requires: fontconfig, clang, lldb, git, /usr/bin/clangd
+Requires: pkgconfig(x11), pkgconfig(xext), pkgconfig(xrandr), pkgconfig(xinerama), pkgconfig(xcursor), pkgconfig(xi), pkgconfig(gl)
+Recommends: cmake, make, llvm, mesa-vulkan-drivers, vulkan-loader, xdg-desktop-portal
+%global _build_id_links none
+%global _binary_payload w19.zstdio
+%global __strip /bin/true
+%description
+Write, build and run C and C++ programs. It finds the files that belong to a program by
+itself, explains the mistakes that the compiler finds, and has a terminal, search and
+themes. The compiler is installed with it.
+%install
+cp -a "$root/usr" %{buildroot}/
+%files
+/usr/bin/clover-notebook
+/usr/lib/clover-notebook
+/usr/share/applications/clover-notebook.desktop
+/usr/share/icons/hicolor/scalable/apps/clover-notebook.svg
+%license /usr/share/doc/clover-notebook/copyright
+END
+rpmbuild -bb --quiet --target x86_64 --define "_topdir $work/rpm" --define "_rpmdir $packages" \
+  --define "_rpmfilename clover-notebook-%{version}-linux-x64.rpm" "$work/clover-notebook.spec"
 
 name=clover-notebook-$version-linux-x64
 mkdir "$work/$name"

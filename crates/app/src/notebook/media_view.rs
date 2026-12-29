@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clover_cells::media::{Picture, Sound, enlarged};
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
@@ -50,8 +51,12 @@ impl Render for PictureView {
             height,
             ..
         } = &*self.picture;
-        let words = if title.is_empty() { "Picture" } else { title };
-        let save = icon_button("save-picture", "download", "Save as a file", cx).on_click(
+        let words = if title.is_empty() {
+            t("Picture")
+        } else {
+            title
+        };
+        let save = icon_button("save-picture", "download", t("Save as a file"), cx).on_click(
             cx.listener(|this, _, window, cx| {
                 let picture = this.picture.clone();
                 let title = picture.title.clone();
@@ -180,14 +185,14 @@ impl Render for SoundView {
         let look = look(cx).clone();
         let is_on = self.is_on();
         let title = if self.sound.title.is_empty() {
-            "Sound"
+            t("Sound")
         } else {
             &self.sound.title
         };
         let (sign, words) = if is_on {
-            ("pause", "Pause")
+            ("pause", t("Pause"))
         } else {
-            ("play", "Play")
+            ("play", t("Play"))
         };
         let hover = c(look.solid_hover);
         let button = row()
@@ -243,7 +248,7 @@ impl Render for SoundView {
             }));
         let seconds = self.sound.seconds();
         let times = format!("{} / {}", time(self.place * seconds), time(seconds));
-        let save = icon_button("save-sound", "download", "Save as a file", cx).on_click(
+        let save = icon_button("save-sound", "download", t("Save as a file"), cx).on_click(
             cx.listener(|this, _, window, cx| {
                 let sound = this.sound.clone();
                 let title = sound.title.clone();

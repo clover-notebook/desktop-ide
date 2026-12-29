@@ -5,6 +5,7 @@ use std::path::Path;
 use clover_toolchain::analysis::{Question, problem_with};
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::language;
+use clover_words::{msg, t};
 
 use super::Code;
 use super::macros::flags_for;
@@ -19,9 +20,9 @@ impl Code {
         others: &[Compiler],
         place: usize,
     ) -> Result<Question, &'static str> {
-        const NO_COMPILER: &str = "There is no compiler yet. Choose one in the settings.";
-        let setup = self.setup.as_ref().ok_or(NO_COMPILER)?;
-        let language = language::of_source(path).ok_or("This isn't a source file.")?;
+        const NO_COMPILER: &str = msg("There is no compiler yet. Choose one in the settings.");
+        let setup = self.setup.as_ref().ok_or(t(NO_COMPILER))?;
+        let language = language::of_source(path).ok_or(t("This isn't a source file."))?;
         let mut compiler = &setup.compiler;
         if let Some(problem) = problem_with(compiler, language) {
             let can = |other: &&Compiler| problem_with(other, language).is_none();

@@ -2,6 +2,7 @@
 
 use clover_libraries::own::From;
 use clover_toolchain::language::{self, Language};
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::{Panel, Workbench};
@@ -33,7 +34,7 @@ impl Workbench {
                 let name = match result {
                     Ok(name) => name,
                     Err(problem) => {
-                        let words = format!("The library can't be added. {problem}");
+                        let words = t!("The library can't be added. {problem}", problem);
                         return failed(words, window, cx);
                     }
                 };
@@ -42,7 +43,7 @@ impl Workbench {
                 if libraries.problems(&name).is_empty()
                     && let Some(line) = libraries.find_own(&name).and_then(|own| own.include_line())
                 {
-                    let words = format!("{name} is ready. Write {line} to use it.");
+                    let words = t!("{name} is ready. Write {line} to use it.", name, line);
                     tell(words, window, cx);
                 }
             });
@@ -92,7 +93,11 @@ impl Workbench {
                         let extension = if is_cpp { "cpp" } else { "c" };
                         self.new_untitled(extension, &source, window, cx);
                     }
-                    Err(error) => failed(format!("{example} can't be read: {error}"), window, cx),
+                    Err(error) => failed(
+                        t!("{example} can't be read: {error}", example, error),
+                        window,
+                        cx,
+                    ),
                 }
             }
             OwnAct::Folder(_) => cx.reveal_path(&own.root()),
@@ -104,22 +109,28 @@ impl Workbench {
             OwnAct::Remove(_) => {
                 let name = name.clone();
                 let detail = if libraries.is_copy(&own) {
-                    "Its files in Clover Notebook are deleted. Programs that include it can't be built anymore."
+                    t(
+                        "Its files in Clover Notebook are deleted. Programs that include it can't be built anymore.",
+                    )
                 } else {
-                    "Its folder stays as it is. Programs that include it can't be built anymore."
+                    t("Its folder stays as it is. Programs that include it can't be built anymore.")
                 };
                 let this = cx.entity();
-                let title = format!("Remove {name}?");
-                let remove = Answer::new("Remove", move |window, cx| {
+                let title = t!("Remove {name}?", name);
+                let remove = Answer::new(t("Remove"), move |window, cx| {
                     let removed = this.update(cx, |this, cx| {
                         this.libraries
                             .update(cx, |libraries, cx| libraries.remove_own(&name, cx))
                     });
                     if let Err(error) = removed {
-                        failed(format!("{name} can't be removed: {error}"), window, cx);
+                        failed(
+                            t!("{name} can't be removed: {error}", name, error),
+                            window,
+                            cx,
+                        );
                     }
                 });
-                let answers = vec![Answer::close("Cancel"), remove.main()];
+                let answers = vec![Answer::close(t("Cancel")), remove.main()];
                 ask(title, detail, answers, window, cx);
             }
             OwnAct::Add => {}
@@ -150,8 +161,9 @@ impl Workbench {
         let name = own.entry.name.clone();
         let problems = libraries.problems(&name).to_vec();
         self.show_problems(problems, cx);
-        let words = format!(
-            "The program needs your library {name}, which can't be built. Its mistakes are in the list below."
+        let words = t!(
+            "The program needs your library {name}, which can't be built. Its mistakes are in the list below.",
+            name
         );
         tell(words, window, cx);
         true

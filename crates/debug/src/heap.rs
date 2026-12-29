@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::part;
+use clover_words::t;
 
 use crate::memory;
 
@@ -20,7 +21,7 @@ pub fn object(compiler: &Compiler, output: &Path) -> Result<PathBuf, String> {
     // through it.
     let options = ["-fexceptions", "-fno-builtin"];
     part::object(compiler, &output.join("heap"), "heap", SOURCE, &options)
-        .map_err(|why| format!("What notes the memory can't be built. {why}"))
+        .map_err(|why| t!("What notes the memory can't be built. {why}", why))
 }
 
 /// Where the program notes it, as an expression for the debugger.

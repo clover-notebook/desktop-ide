@@ -8,6 +8,7 @@ use clover_language::refactor::moving::Changes;
 use clover_templates::code::{self, Kind, Style, Wish};
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::CppStandard;
+use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -17,6 +18,7 @@ use crate::code::moving::{Found, file};
 use crate::code_form::{folder_of, short};
 use crate::look::{c, look, u, zoom};
 use crate::repository_form::{buttons, part};
+use crate::widgets::Titled;
 use crate::widgets::{column, paragraph, row, text as words};
 
 /// How many files the window proposes.
@@ -61,7 +63,7 @@ fn path_of(root: &Path, written: &str) -> Result<PathBuf, String> {
     })?;
     match language::of_source(&path).is_some() || language::is_header(&path) {
         true => Ok(path),
-        false => Err("Write a source file or header, such as tools.c or tools.h.".into()),
+        false => Err(t("Write a source file or header, such as tools.c or tools.h.").into()),
     }
 }
 
@@ -125,7 +127,7 @@ impl Around {
             true => self.new_text(&path, found.moving.from.is_cpp),
             false => self
                 .text(&path)
-                .ok_or_else(|| format!("{} can't be read.", short(&self.root, &path)))?,
+                .ok_or_else(|| t!("{short} can't be read.", short = short(&self.root, &path)))?,
         };
         let mut to = file(&path, text);
         if is_new && to.is_header {
@@ -160,15 +162,15 @@ impl MovingForm {
         let name = |path: &Path| short(&self.around.root, path);
         let mut lines = Vec::new();
         if chosen.is_new {
-            lines.push(format!("Makes {}.", name(&chosen.path)));
+            lines.push(t!("Makes {name}.", name = name(&chosen.path)));
         }
         let others = chosen.changes.keys();
         let others = others.filter(|path| **path != chosen.path && **path != from.path);
         let others: Vec<_> = others.map(|path| name(path)).collect();
         if !others.is_empty() {
-            lines.push(format!("Also changes {}.", others.join(", ")));
+            lines.push(t!("Also changes {names}.", names = others.join(", ")));
         }
-        lines.push("Every file gets the #include lines that it needs.".into());
+        lines.push(t("Every file gets the #include lines that it needs.").into());
         lines.join(" ")
     }
 
@@ -182,7 +184,7 @@ fn list(names: &[&str]) -> String {
     const MOST: usize = 6;
     let mut shown = names[..names.len().min(MOST)].join(", ");
     if names.len() > MOST {
-        shown += &format!(" and {} more", names.len() - MOST);
+        shown += &t!(" and {count} more", count = names.len() - MOST);
     }
     shown
 }
@@ -216,20 +218,20 @@ impl Render for MovingForm {
         let files: Vec<_> = files.collect();
         column()
             .gap(u(14.))
-            .child(part("Moves", paragraph(list(&names), 13., look.fg), cx))
+            .child(part(t("Moves"), paragraph(list(&names), 13., look.fg), cx))
             .when(!helpers.is_empty(), |form| {
                 form.child(part(
-                    "Comes along, because nothing else uses it",
+                    t("Comes along, because nothing else uses it"),
                     paragraph(list(&helpers), 13., look.fg),
                     cx,
                 ))
             })
-            .child(part("To", Input::new(&self.to), cx))
+            .child(part(t("To"), Input::new(&self.to), cx))
             .when(!files.is_empty(), |form| {
                 form.child(row().flex_wrap().gap(u(6.)).children(files))
             })
             .child(match &self.chosen {
-                None => paragraph("Choose a file, or write a new name.", 12.5, look.muted),
+                None => paragraph(t("Choose a file, or write a new name."), 12.5, look.muted),
                 Some(Ok(chosen)) => paragraph(self.meaning(chosen), 12.5, look.muted),
                 Some(Err(why)) => paragraph(why.clone(), 12.5, look.bad),
             })
@@ -276,9 +278,9 @@ pub fn open(
         };
         dialog
             .w(px(620. * zoom(cx)))
-            .title("Move to another file")
+            .titled(t("Move to another file"))
             .child(form.clone())
-            .footer(buttons("Move", act.clone(), cx))
+            .footer(buttons(t("Move"), act.clone(), cx))
             .on_ok(move |_, window, cx| act(window, cx))
     });
     window.defer(cx, move |window, cx| {

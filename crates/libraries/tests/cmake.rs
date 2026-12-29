@@ -11,6 +11,7 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
+use std::time::Duration;
 
 use clover_libraries::cmake;
 use clover_libraries::recipe::{Recipe, all};
@@ -34,11 +35,17 @@ fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     if let Some(toolchain) = std::env::var_os("CLOVER_TOOLCHAIN") {
         let bin = Path::new(&toolchain).join("bin");
         let path = std::env::var_os("PATH").unwrap_or_default();
-        let folders = std::iter::once(bin.clone()).chain(std::env::split_paths(&path));
+        // On a Mac without Apple's tools, those in /usr/bin only ask to install them.
+        let ours = [Path::new(&toolchain).join("stand-ins"), bin.clone()];
+        let folders = ours.into_iter().chain(std::env::split_paths(&path));
         command
             .env("CC", bin.join("clang"))
             .env("CXX", bin.join("clang++"))
-            .env("PATH", std::env::join_paths(folders).unwrap());
+            .env("PATH", std::env::join_paths(folders).unwrap())
+            .env(
+                "CLOVER_READY_LIBRARIES",
+                Path::new(&toolchain).join("libraries"),
+            );
     }
     command
 }
@@ -78,7 +85,19 @@ fn attempt(recipe: &'static Recipe) -> Result<(), String> {
     configure.arg("-S").arg(folder).arg("-B").arg(&built);
     // The app does this for GCC, which can't look for modules in a folder with accents.
     configure.args(["-DCMAKE_CXX_SCAN_FOR_MODULES=OFF", "--no-warn-unused-cli"]);
-    run(configure.args(["-G", "Ninja", "-Werror=dev"]))?;
+    configure.args(["-G", "Ninja", "-Werror=dev"]);
+    let mut result = run(&mut configure);
+    for pause in [10, 30, 60] {
+        // GitHub sometimes answers "502 Bad Gateway" for a short while, and CMake doesn't
+        // ask again after that. It says nothing about our files.
+        let is_busy = |problem: &String| problem.contains("The requested URL returned error: 50");
+        if !result.as_ref().is_err_and(is_busy) {
+            break;
+        }
+        thread::sleep(Duration::from_secs(pause));
+        result = run(&mut configure);
+    }
+    result?;
     run(command("cmake").arg("--build").arg(&built))?;
     if recipe.opens_window {
         return Ok(());

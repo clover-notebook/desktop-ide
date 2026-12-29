@@ -2,6 +2,7 @@
 //! half written: the new contents go into a file beside it, which then takes its
 //! place in one step.
 
+use clover_words::t;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -33,7 +34,7 @@ pub fn write(path: &Path, contents: &[u8]) -> io::Result<Stamp> {
     {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "the file is read-only",
+            t("the file is read-only"),
         ));
     }
     let folder = parent(&target);

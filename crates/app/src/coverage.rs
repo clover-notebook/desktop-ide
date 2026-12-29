@@ -11,6 +11,7 @@ use std::rc::Rc;
 use clover_coverage::{Line, Lines, State, Sum};
 use clover_settings::commands::Command;
 use clover_settings::themes::Color;
+use clover_words::t;
 use clover_workspace::compare;
 use gpui_kit::base::input::{LineDecoration, LineDecorationProvider};
 use gpui_kit::component::input::{EditorState, Rope};
@@ -20,6 +21,7 @@ use crate::beside;
 use crate::debug_marks::Place;
 use crate::look::{Look, c, look, u};
 use crate::notebook::{cell_number, cell_of};
+use crate::sides::Sides;
 use crate::widgets::{column, command_button, file_icon, row, text};
 
 /// A file or a cell as it was when the program was built.
@@ -164,7 +166,7 @@ impl Covered {
             Some((notebook, _)) => notebook.to_string_lossy().into_owned(),
             None => name.clone(),
         };
-        let label = format!("{name}, {} percent", sum.percent());
+        let label = t!("{name}, {percent} percent", name, percent = sum.percent());
         row()
             .id(("covered", index))
             .role(Role::Button)
@@ -184,9 +186,9 @@ impl Covered {
                     .child(text(folder, 12., look.hint).min_w_0().truncate()),
             )
             .when(ran.text.is_none(), |line| {
-                line.child(text("changed since", 12., look.muted))
+                line.child(text(t("changed since"), 12., look.muted))
             })
-            .child(text(counted(sum), 12., look.muted).w(u(280.)).text_right())
+            .child(text(counted(sum), 12., look.muted).w(u(280.)).text_end())
             .child(bar(sum, &look))
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.emit(CoveredEvent::Open(path.clone(), line));
@@ -205,7 +207,7 @@ pub fn name_of(root: &Path, path: &Path) -> (String, String) {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let parent = path.parent().map(short).unwrap_or_default();
     match cell_of(path).and(cell_number(&name)) {
-        Some(number) => (format!("Cell {number}"), parent),
+        Some(number) => (t!("Cell {number}", number), parent),
         None => (name.into_owned(), parent),
     }
 }
@@ -216,18 +218,23 @@ impl Render for Covered {
         let page = column().size_full();
         if self.is_empty() {
             let words =
-                "Run with coverage shows which lines of a program ran, and which never did.";
+                t("Run with coverage shows which lines of a program ran, and which never did.");
             return page
                 .items_center()
                 .justify_center()
                 .gap(u(12.))
                 .child(text(words, 13., look.muted))
                 .child(
-                    crate::widgets::quiet_button("start-covered", "play", "Run with coverage", cx)
-                        .on_click(|_, window, cx| {
-                            let run = crate::preferences::Do(Command::RunCovered);
-                            window.dispatch_action(Box::new(run), cx);
-                        }),
+                    crate::widgets::quiet_button(
+                        "start-covered",
+                        "play",
+                        t("Run with coverage"),
+                        cx,
+                    )
+                    .on_click(|_, window, cx| {
+                        let run = crate::preferences::Do(Command::RunCovered);
+                        window.dispatch_action(Box::new(run), cx);
+                    }),
                 );
         }
         let sum = self.sum();
@@ -238,9 +245,9 @@ impl Render for Covered {
                 .child(text(counted(&sum), 12.5, look.soft))
         });
         let silent = (!self.silent.is_empty()).then(|| {
-            let words = format!(
-                "{} crashed or was stopped, so nobody knows what it reached.",
-                self.silent.join(", ")
+            let words = t!(
+                "{names} crashed or was stopped, so nobody knows what it reached.",
+                names = self.silent.join(", ")
             );
             text(words, 12.5, look.warn).min_w_0().truncate()
         });
@@ -271,10 +278,19 @@ impl Render for Covered {
 }
 
 fn counted(sum: &Sum) -> String {
-    let lines = format!("{} of {} lines", sum.reached, sum.lines);
+    let lines = t!(
+        "{reached} of {lines} lines",
+        reached = sum.reached,
+        lines = sum.lines
+    );
     match sum.ways {
         0 => lines,
-        ways => format!("{lines}, {} of {ways} outcomes", sum.ways_taken),
+        ways => t!(
+            "{lines}, {taken} of {ways} outcomes",
+            lines,
+            taken = sum.ways_taken,
+            ways
+        ),
     }
 }
 
@@ -378,12 +394,17 @@ impl LineDecorationProvider for Marks {
 /// How often it ran.
 fn words_for(line: &Line) -> String {
     let times = match line.count {
-        0 => "never".to_owned(),
+        0 => t("never").to_owned(),
         count => format!("{}×", short(count)),
     };
     let taken = line.ways.iter().filter(|count| **count > 0).count();
     match line.state() {
-        State::Partly => format!("{times}, {taken} of {} outcomes", line.ways.len()),
+        State::Partly => t!(
+            "{times}, {taken} of {ways} outcomes",
+            times,
+            taken,
+            ways = line.ways.len()
+        ),
         _ => times,
     }
 }
@@ -392,9 +413,15 @@ fn words_for(line: &Line) -> String {
 fn short(count: u64) -> String {
     match count {
         0..10_000 => count.to_string(),
-        10_000..1_000_000 => format!("{} thousand", count / 1000),
-        1_000_000..1_000_000_000 => format!("{:.1} million", count as f64 / 1e6),
-        _ => format!("{:.1} billion", count as f64 / 1e9),
+        10_000..1_000_000 => t!("{count} thousand", count = count / 1000),
+        1_000_000..1_000_000_000 => t!(
+            "{amount} million",
+            amount = format!("{:.1}", count as f64 / 1e6)
+        ),
+        _ => t!(
+            "{amount} billion",
+            amount = format!("{:.1}", count as f64 / 1e9)
+        ),
     }
 }
 

@@ -7,6 +7,7 @@ use std::sync::atomic::AtomicBool;
 use clover_libraries::recipe;
 use clover_settings::commands::Command;
 use clover_templates::{Kind, Wish};
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
@@ -57,7 +58,7 @@ impl Workbench {
         let first = match clover_templates::write(folder, &clover_templates::files(wish)) {
             Ok(first) => first,
             Err(error) => {
-                let words = format!("The project can't be made: {error}");
+                let words = t!("The project can't be made: {error}", error);
                 return failed(words, window, cx);
             }
         };
@@ -78,13 +79,15 @@ impl Workbench {
         }
         let run = shortcut(Command::Run, cx);
         let words = match (wish.kind, run) {
-            (Kind::Library, _) => format!("{} is ready.", wish.name),
-            (_, Some(keys)) => format!("{} is ready. {keys} runs it.", wish.name),
-            (_, None) => format!("{} is ready.", wish.name),
+            (Kind::Library, _) => t!("{name} is ready.", name = wish.name),
+            (_, Some(keys)) => t!("{name} is ready. {keys} runs it.", name = wish.name, keys),
+            (_, None) => t!("{name} is ready.", name = wish.name),
         };
         let words = match coming {
-            Some(name) => format!(
-                "{words} {name} is on its way: until it is here, the editor doesn't know its names."
+            Some(name) => t!(
+                "{words} {name} is on its way: until it is here, the editor doesn't know its names.",
+                words,
+                name
             ),
             None => words,
         };

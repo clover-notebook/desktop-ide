@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use clover_words::t;
 use lsp_types::request::{DocumentSymbolRequest, GotoTypeDefinition, HoverRequest};
 use lsp_types::{
     DocumentSymbolParams, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents,
@@ -159,7 +160,7 @@ pub async fn read(server: &Server, which: Which) -> Result<Layout, String> {
         }
         Which::Known(_, known) => names.iter().position(|it| is_type(it) && it.name == *known),
     };
-    let at = at.ok_or("This type has no size of its own.")?;
+    let at = at.ok_or(t("This type has no size of its own."))?;
     let all = &names[at];
     let inside = inside(&names, at);
     // clangd answers all of these from the same reading.
@@ -202,20 +203,20 @@ pub async fn read(server: &Server, which: Which) -> Result<Layout, String> {
         let name = &names[index];
         let (label, kind) = match name.kind {
             Kind::Type => (members(&names, index), name.detail.clone()),
-            _ if name.name == "(anonymous)" => ("unnamed".to_owned(), name.detail.clone()),
+            _ if name.name == "(anonymous)" => (t("unnamed").to_owned(), name.detail.clone()),
             _ => (name.name.clone(), name.detail.clone()),
         };
         found.push((label, kind, name.place, facts(&words)));
     }
     let is_union = all.detail.ends_with("union");
     let unknown = || match all.detail.contains("template") {
-        true => format!(
-            "The size of “{}” depends on the types that it is used with.",
-            all.name
+        true => t!(
+            "The size of “{name}” depends on the types that it is used with.",
+            name = all.name
         ),
-        false => format!(
-            "The size of “{}” isn't known. Its code may have mistakes.",
-            all.name
+        false => t!(
+            "The size of “{name}” isn't known. Its code may have mistakes.",
+            name = all.name
         ),
     };
     let size = known.size.ok_or_else(unknown)?;
@@ -249,7 +250,7 @@ fn inside(names: &[Name], at: usize) -> Vec<usize> {
     };
     let takes_memory = |&index: &usize| match names[index].kind {
         Kind::Field => true,
-        Kind::Type => names[index].name.starts_with("unnamed ") && !has_field(index),
+        Kind::Type => names[index].is_unnamed && !has_field(index),
         _ => false,
     };
     inside.iter().copied().filter(takes_memory).collect()
@@ -287,7 +288,7 @@ fn place(found: Vec<Found>, is_union: bool) -> Option<Vec<Part>> {
         };
         end = start + size;
         // `int : 0;` only says where the next one starts.
-        if size == 0 && name == "unnamed" {
+        if size == 0 && name == t("unnamed") {
             continue;
         }
         parts.push(Part {

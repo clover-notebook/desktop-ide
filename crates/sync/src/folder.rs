@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use clover_words::t;
 use clover_workspace::files::{self, is_generated};
 use clover_workspace::history::History;
 use clover_workspace::save::{self, Stamp};
@@ -73,7 +74,7 @@ pub fn read(root: &Path, hash: Hash, memory: &mut Memory) -> io::Result<Contents
     if !root.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
-            format!("{} isn't there.", root.display()),
+            t!("{root} isn't there.", root = root.display()),
         ));
     }
     walk(root, "", hash, memory, &mut contents)?;
@@ -116,8 +117,9 @@ fn walk(
                 }
             }
             if contents.files.len() > MOST_FILES {
-                return Err(io::Error::other(format!(
-                    "This folder has more than {MOST_FILES} files. That is too much to sync."
+                return Err(io::Error::other(t!(
+                    "This folder has more than {MOST_FILES} files. That is too much to sync.",
+                    MOST_FILES
                 )));
             }
         }
@@ -153,7 +155,7 @@ fn contents(path: &Path) -> io::Result<Option<Vec<u8>>> {
 pub fn contents_of(root: &Path, path: &str) -> io::Result<Vec<u8>> {
     let path = place(root, path);
     let bytes = contents(&path).map_err(about(&path))?;
-    bytes.ok_or_else(|| about(&path)(io::Error::other("it became too large")))
+    bytes.ok_or_else(|| about(&path)(io::Error::other(t("it became too large"))))
 }
 
 #[cfg(unix)]

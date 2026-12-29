@@ -8,6 +8,7 @@ use clover_debug::followed::Followed;
 use clover_debug::values::Variable;
 use clover_settings::commands::Command;
 use clover_settings::themes::Color;
+use clover_words::t;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -22,6 +23,7 @@ use crate::debugger::{Content, Debugger, Line, REGISTERS, State};
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, place_name};
 use crate::preferences::Do;
+use crate::sides::Sides;
 use crate::widgets::{
     column, command_button, heading, hint, icon, icon_button, main_button, paragraph, row, text,
 };
@@ -53,7 +55,7 @@ pub struct DebugPanel {
 impl DebugPanel {
     pub fn new(debugger: Entity<Debugger>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let watch = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Add an expression, such as list[i].x")
+            InputState::new(window, cx).placeholder(t("Add an expression, such as list[i].x"))
         });
         let events = [
             cx.observe(&debugger, |_, _, cx| cx.notify()),
@@ -135,8 +137,8 @@ impl DebugPanel {
             .h(u(24.))
             .w_full()
             .flex_none()
-            .pl(u(12. + line.depth as f32 * 14.))
-            .pr(u(8.))
+            .ps(u(12. + line.depth as f32 * 14.))
+            .pe(u(8.))
             .gap(u(6.))
             .overflow_hidden()
             .font(code.clone())
@@ -168,7 +170,7 @@ impl DebugPanel {
                 .role(Role::Button)
                 .child(arrow(None))
                 .child(text(
-                    format!("The first {most}. Show more"),
+                    t!("The first {most}. Show more", most),
                     12.,
                     look.accent,
                 ))
@@ -191,7 +193,7 @@ impl DebugPanel {
                 open: false,
                 ..
             } => frame
-                .tooltip(hint("The program hasn't reached this variable yet."))
+                .tooltip(hint(t("The program hasn't reached this variable yet.")))
                 .child(arrow(None))
                 .child(text(label, 12.5, look.hint).flex_none())
                 .into_any_element(),
@@ -272,10 +274,10 @@ impl DebugPanel {
     fn hover_buttons(&self, buttons: impl Iterator<Item = Stateful<Div>>, cx: &App) -> Div {
         row()
             .absolute()
-            .right_0()
+            .end(px(0.))
             .h_full()
-            .pl(u(6.))
-            .pr(u(6.))
+            .ps(u(6.))
+            .pe(u(6.))
             .gap(u(2.))
             .bg(c(look(cx).side))
             .invisible()
@@ -288,7 +290,7 @@ impl DebugPanel {
     }
 
     fn forget_button(&self, expression: String, cx: &mut Context<Self>) -> Stateful<Div> {
-        self.small_button(format!("forget {expression}"), "x", "Remove", cx)
+        self.small_button(format!("forget {expression}"), "x", t("Remove"), cx)
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.debugger
@@ -298,7 +300,7 @@ impl DebugPanel {
 
     fn follow_button(&self, name: String, cx: &mut Context<Self>) -> Stateful<Div> {
         let id = format!("follow {name}");
-        self.small_button(id, "eye", "Stop when it changes", cx)
+        self.small_button(id, "eye", t("Stop when it changes"), cx)
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.debugger
@@ -308,7 +310,7 @@ impl DebugPanel {
 
     fn memory_button(&self, place: String, cx: &mut Context<Self>) -> Stateful<Div> {
         let id = format!("memory {place}");
-        self.small_button(id, "binary", "Show its memory", cx)
+        self.small_button(id, "binary", t("Show its memory"), cx)
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.stop_propagation();
                 cx.emit(DebugPanelEvent::Memory(place.clone()));
@@ -322,20 +324,20 @@ impl DebugPanel {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let id = format!("change {parent} {}", variable.name);
-        self.small_button(id, "pencil", "Change the value", cx)
+        self.small_button(id, "pencil", t("Change the value"), cx)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 let debugger = this.debugger.clone();
                 let name = variable.name.clone();
                 let detail = match &variable.kind {
-                    Some(kind) => format!("It has the type {kind}. The program goes on with it."),
-                    None => "The program goes on with it.".to_owned(),
+                    Some(kind) => t!("It has the type {kind}. The program goes on with it.", kind),
+                    None => t("The program goes on with it.").to_owned(),
                 };
                 ask_words(
-                    format!("New value of {name}"),
+                    t!("New value of {name}", name),
                     detail,
                     variable.value.clone(),
-                    "Change",
+                    t("Change"),
                     move |value, _, cx| {
                         debugger.update(cx, |debugger, cx| {
                             debugger.change(parent, &name, value.trim(), cx);
@@ -372,8 +374,8 @@ impl DebugPanel {
             for (index, thread) in picture.threads.iter().enumerate() {
                 let number = thread.id;
                 let name = match thread.name.as_str() {
-                    "" => format!("Thread {}", index + 1),
-                    name => format!("Thread {}, {name}", index + 1),
+                    "" => t!("Thread {index}", index = index + 1),
+                    name => t!("Thread {index}, {name}", index = index + 1, name),
                 };
                 lines.push(
                     line(("thread", index).into(), number == picture.thread)
@@ -392,7 +394,7 @@ impl DebugPanel {
             let place = frame.place().map(|(path, line)| {
                 let name = match cell_of(path) {
                     // The notebook is the same for all of them.
-                    Some((_, cell)) => format!("cell {}", cell + 1),
+                    Some((_, cell)) => t!("cell {number}", number = cell + 1),
                     None => place_name(path),
                 };
                 format!("{name}:{line}")
@@ -456,14 +458,14 @@ impl DebugPanel {
             }));
         let buttons = row()
             .absolute()
-            .right(u(8.))
+            .end(u(8.))
             .gap(u(2.))
             .bg(c(look.side))
             .rounded(u(7.))
             .invisible()
             .group_hover("breakpoint", |style| style.visible())
             .child(
-                icon_button(("edit", index), "pencil", "When to stop", cx)
+                icon_button(("edit", index), "pencil", t("When to stop"), cx)
                     .size(u(22.))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.stop_propagation();
@@ -471,7 +473,7 @@ impl DebugPanel {
                     })),
             )
             .child(
-                icon_button(("remove", index), "x", "Remove", cx)
+                icon_button(("remove", index), "x", t("Remove"), cx)
                     .size(u(22.))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -564,12 +566,12 @@ impl DebugPanel {
             }));
         let removed = name.clone();
         let remove = self
-            .small_button(format!("remove {name}"), "x", "Remove", cx)
+            .small_button(format!("remove {name}"), "x", t("Remove"), cx)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.debugger
                     .update(cx, |debugger, cx| debugger.remove_function(&removed, cx));
             }));
-        let detail = "when it is called".to_owned();
+        let detail = t("when it is called").to_owned();
         let line = self.render_other(id, format!("{name}()"), detail, color, cx);
         let line = line
             .child(self.hover_buttons([remove].into_iter(), cx))
@@ -581,9 +583,9 @@ impl DebugPanel {
         let sign = row().w(u(16.)).flex_none().justify_center().child(sign);
         row()
             .w_full()
-            .pl(u(14.))
+            .ps(u(14.))
             .child(sign)
-            .child(line.flex_1().min_w_0().pl(u(8.)))
+            .child(line.flex_1().min_w_0().ps(u(8.)))
             .into_any_element()
     }
 
@@ -591,12 +593,12 @@ impl DebugPanel {
         let look = look(cx).clone();
         let number = followed.number;
         let remove = self
-            .small_button(format!("unfollow {number}"), "x", "Remove", cx)
+            .small_button(format!("unfollow {number}"), "x", t("Remove"), cx)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.debugger
                     .update(cx, |debugger, cx| debugger.forget_change(number, cx));
             }));
-        let detail = "when it changes".to_owned();
+        let detail = t("when it changes").to_owned();
         let id = format!("followed {number}");
         let line = self.render_other(id, followed.name, detail, look.fg, cx);
         self.after_sign(
@@ -607,18 +609,20 @@ impl DebugPanel {
 
     fn render_breakpoints(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let debugger = self.debugger.read(cx);
-        let all = debugger.breakpoints.clone();
+        let [here, elsewhere] = debugger.listed_breakpoints();
         let functions = debugger.functions.clone();
         let picture = debugger.picture();
         let followed = picture.map(|picture| picture.followed.clone());
         let followed = followed.unwrap_or_default();
         let at_exceptions = debugger.at_exceptions;
         let mut lines = Vec::new();
-        if all.is_empty() && functions.is_empty() && followed.is_empty() {
-            let words = "Click beside a line number, and the program stops there. A right click also asks for a condition.";
+        if debugger.breakpoints.is_empty() && functions.is_empty() && followed.is_empty() {
+            let words = t(
+                "Click beside a line number, and the program stops there. A right click also asks for a condition.",
+            );
             lines.push(self.note(words, cx).into_any_element());
         }
-        for (index, breakpoint) in all.into_iter().enumerate() {
+        for (index, breakpoint) in here {
             lines.push(self.render_breakpoint(index, breakpoint, cx));
         }
         for function in functions {
@@ -627,9 +631,16 @@ impl DebugPanel {
         for one in followed {
             lines.push(self.render_followed(one, cx));
         }
+        if !elsewhere.is_empty() {
+            let words = t("In other folders");
+            lines.push(self.note(words, cx).into_any_element());
+        }
+        for (index, breakpoint) in elsewhere {
+            lines.push(self.render_breakpoint(index, breakpoint, cx));
+        }
         let exceptions = Checkbox::new("exceptions")
             .small()
-            .label("When C++ throws an exception")
+            .label(t("When C++ throws an exception"))
             .checked(at_exceptions)
             .on_click(cx.listener(|this, on: &bool, _, cx| {
                 this.debugger
@@ -649,7 +660,7 @@ impl DebugPanel {
         let look = look(cx).clone();
         let debugger = self.debugger.read(cx);
         let Some((words, good)) = debugger.status() else {
-            let start = main_button("debug-start", "bug", "Debug", cx)
+            let start = main_button("debug-start", "bug", t("Debug"), cx)
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(Do(Command::Debug)), cx));
             return column()
                 .flex_none()
@@ -657,7 +668,7 @@ impl DebugPanel {
                 .pb(u(12.))
                 .gap(u(10.))
                 .child(paragraph(
-                    "Run the program step by step and look at its values.",
+                    t("Run the program step by step and look at its values."),
                     12.5,
                     look.muted,
                 ))
@@ -668,7 +679,7 @@ impl DebugPanel {
             (Some(State::Stopped), true) => ("pause", look.warn, words),
             (Some(State::Stopped), false) => ("circle-x", look.bad, words),
             (Some(State::Starting), _) => ("bug", look.muted, words),
-            _ => ("play", look.accent, "The program is running".to_owned()),
+            _ => ("play", look.accent, t("The program is running").to_owned()),
         };
         row()
             .flex_none()
@@ -695,12 +706,12 @@ impl Render for DebugPanel {
             .overflow_y_scroll()
             .pb(u(12.));
         if is_active {
-            let mut variables = self.section(Section::Variables, "Variables", Vec::new(), cx);
+            let mut variables = self.section(Section::Variables, t("Variables"), Vec::new(), cx);
             if is_open(Section::Variables) {
                 let lines = self.debugger.read(cx).picture();
                 let lines = lines.map(|picture| picture.variables()).unwrap_or_default();
                 if has_picture && lines.is_empty() {
-                    variables = variables.child(self.note("This function has none.", cx));
+                    variables = variables.child(self.note(t("This function has none."), cx));
                 }
                 for line in lines {
                     variables = variables.child(self.render_line(line, false, cx));
@@ -708,7 +719,7 @@ impl Render for DebugPanel {
             }
             sections = sections.child(variables);
         }
-        let mut watch = self.section(Section::Watch, "Watch", Vec::new(), cx);
+        let mut watch = self.section(Section::Watch, t("Watch"), Vec::new(), cx);
         if is_open(Section::Watch) {
             let debugger = self.debugger.read(cx);
             let lines = match debugger.picture() {
@@ -736,13 +747,13 @@ impl Render for DebugPanel {
         }
         sections = sections.child(watch);
         if is_active {
-            let mut calls = self.section(Section::Calls, "Call stack", Vec::new(), cx);
+            let mut calls = self.section(Section::Calls, t("Call stack"), Vec::new(), cx);
             if is_open(Section::Calls) {
                 calls = calls.children(self.render_calls(cx));
             }
             sections = sections.child(calls);
         }
-        let add = icon_button("add-function", "plus", "Stop in a function…", cx)
+        let add = icon_button("add-function", "plus", t("Stop in a function…"), cx)
             .size(u(22.))
             .on_click(cx.listener(|_, _, window, cx| {
                 cx.stop_propagation();
@@ -752,7 +763,7 @@ impl Render for DebugPanel {
         let debugger = self.debugger.read(cx);
         let has_any = !debugger.breakpoints.is_empty() || !debugger.functions.is_empty();
         let remove_all = has_any.then(|| {
-            icon_button("remove-all", "trash", "Remove all breakpoints", cx)
+            icon_button("remove-all", "trash", t("Remove all breakpoints"), cx)
                 .size(u(22.))
                 .on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
@@ -762,7 +773,7 @@ impl Render for DebugPanel {
                 .into_any_element()
         });
         let buttons = [add].into_iter().chain(remove_all).collect();
-        let mut breakpoints = self.section(Section::Breakpoints, "Breakpoints", buttons, cx);
+        let mut breakpoints = self.section(Section::Breakpoints, t("Breakpoints"), buttons, cx);
         if is_open(Section::Breakpoints) {
             breakpoints = breakpoints.children(self.render_breakpoints(cx));
         }
@@ -774,9 +785,9 @@ impl Render for DebugPanel {
                 row()
                     .h(u(38.))
                     .flex_none()
-                    .pl(u(14.))
-                    .pr(u(8.))
-                    .child(heading("Debug", cx))
+                    .ps(u(14.))
+                    .pe(u(8.))
+                    .child(heading(t("Debug||menu"), cx))
                     .child(div().flex_1())
                     .child(command_button("scroll-text", Command::DebugConsole, cx)),
             )

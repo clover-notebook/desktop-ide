@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use clover_blocks::{Change, Control, Home, Kind, Part, Program, Role, Row, Tool, What};
 use clover_settings::commands::Command;
+use clover_words::t;
 use gpui_kit::component::input::{IndentInline, InputEvent, InputState, OutdentInline};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{VirtualListScrollHandle, v_virtual_list};
@@ -164,8 +165,8 @@ impl BlocksPage {
 
     pub fn title(&self) -> String {
         match &self.source {
-            Some(source) => format!("{} as blocks", source.title),
-            None => "Blocks".to_owned(),
+            Some(source) => t!("{title} as blocks", title = source.title),
+            None => t("Blocks").to_owned(),
         }
     }
 
@@ -462,7 +463,7 @@ impl BlocksPage {
             self.back.clear();
             self.forward.clear();
             self.tell(
-                "The text was changed elsewhere meanwhile. Undo it in the text.".to_owned(),
+                t("The text was changed elsewhere meanwhile. Undo it in the text.").to_owned(),
                 cx,
             );
             return;
@@ -491,7 +492,7 @@ impl BlocksPage {
         };
         if tool.group() == clover_blocks::Group::Values {
             let Some(value) = self.selected_value() else {
-                return self.tell("Choose a value in a block first.".to_owned(), cx);
+                return self.tell(t("Choose a value in a block first.").to_owned(), cx);
             };
             let start = program.start_of(tool, &program.names_at(value), Role::Steps);
             let answer = program.set_value(value, &start.text);
@@ -533,7 +534,7 @@ impl BlocksPage {
                 let role = program.lists[list].role;
                 match clover_blocks::tools(role, program.is_cpp).any(|it| it == tool) {
                     true => program.add(tool, list, at, &unit),
-                    false => Err(format!("“{}” can't be there.", tool.title())),
+                    false => Err(t!("“{title}” can't be there.", title = tool.title())),
                 }
             }
             Carried::Block(block, turn) if turn == self.turn => {
@@ -544,7 +545,7 @@ impl BlocksPage {
                 }
             }
             Carried::Block(..) => return,
-            Carried::Name(_) => Err("A name goes into a value of a block.".to_owned()),
+            Carried::Name(_) => Err(t("A name goes into a value of a block.").to_owned()),
         };
         let is_new = matches!(what, Carried::New(tool) if *tool != Tool::Main);
         if self.finish(answer, window, cx) && is_new {
@@ -582,7 +583,7 @@ impl BlocksPage {
                 let names = program.names_at(value);
                 program.start_of(*tool, &names, Role::Steps).text
             }
-            _ => return self.tell("Only a value fits there.".to_owned(), cx),
+            _ => return self.tell(t("Only a value fits there.").to_owned(), cx),
         };
         let answer = program.set_value(value, &words);
         self.finish(answer, window, cx);
@@ -590,7 +591,7 @@ impl BlocksPage {
 
     fn use_name(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some((program, value)) = self.program.clone().zip(self.selected_value()) else {
-            return self.tell("Choose a value in a block first.".to_owned(), cx);
+            return self.tell(t("Choose a value in a block first.").to_owned(), cx);
         };
         self.finish(program.set_value(value, name), window, cx);
     }
@@ -718,7 +719,7 @@ impl BlocksPage {
             });
             if name.is_empty() || !is_name {
                 self.tell(
-                    "A name has letters, digits and _, and starts with a letter.".to_owned(),
+                    t("A name has letters, digits and _, and starts with a letter.").to_owned(),
                     cx,
                 );
                 return false;
@@ -913,12 +914,17 @@ impl BlocksPage {
             .gap(u(2.))
             .when(is_wide, |bar| {
                 bar.child(
-                    icon_button("show-tools", "blocks", "Show or hide the blocks to add", cx)
-                        .when(self.shows_tools, |button| button.bg(c(look.pick)))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.shows_tools = !this.shows_tools;
-                            cx.notify();
-                        })),
+                    icon_button(
+                        "show-tools",
+                        "blocks",
+                        t("Show or hide the blocks to add"),
+                        cx,
+                    )
+                    .when(self.shows_tools, |button| button.bg(c(look.pick)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.shows_tools = !this.shows_tools;
+                        cx.notify();
+                    })),
                 )
                 .child(gap())
             })
@@ -934,7 +940,7 @@ impl BlocksPage {
                     icon_button(
                         "undo-block",
                         "undo-2",
-                        "Undo the last change of a block",
+                        t("Undo the last change of a block"),
                         cx,
                     ),
                 )
@@ -943,7 +949,7 @@ impl BlocksPage {
             .child(
                 line(
                     !self.forward.is_empty(),
-                    icon_button("redo-block", "redo-2", "Do it again", cx),
+                    icon_button("redo-block", "redo-2", t("Do it again"), cx),
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.step(true, window, cx))),
             )
@@ -951,7 +957,7 @@ impl BlocksPage {
             .child(
                 line(
                     can_change,
-                    icon_button("block-up", "arrow-up", "Move the block up (Alt+Up)", cx),
+                    icon_button("block-up", "arrow-up", t("Move the block up (Alt+Up)"), cx),
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.shift(false, window, cx))),
             )
@@ -961,7 +967,7 @@ impl BlocksPage {
                     icon_button(
                         "block-down",
                         "arrow-down",
-                        "Move the block down (Alt+Down)",
+                        t("Move the block down (Alt+Down)"),
                         cx,
                     ),
                 )
@@ -970,20 +976,20 @@ impl BlocksPage {
             .child(
                 line(
                     can_change,
-                    icon_button("copy-block", "copy", "Add the block once more", cx),
+                    icon_button("copy-block", "copy", t("Add the block once more"), cx),
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.duplicate(window, cx))),
             )
             .child(
                 line(
                     can_change,
-                    icon_button("remove-block", "trash", "Delete the block (Delete)", cx),
+                    icon_button("remove-block", "trash", t("Delete the block (Delete)"), cx),
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.remove(window, cx))),
             )
             .child(gap())
             .child(
-                icon_button("block-text", "file-text", "Show it in the text", cx).on_click(
+                icon_button("block-text", "file-text", t("Show it in the text"), cx).on_click(
                     cx.listener(|this, _, _, cx| {
                         let block = this.selected.or(match this.program {
                             Some(ref program) if !program.blocks.is_empty() => Some(0),
@@ -1002,14 +1008,14 @@ impl BlocksPage {
         let is_wrong = self.message.is_some();
         let words = match (&self.message, self.selected_value(), &self.program) {
             (Some(message), ..) => message.clone(),
-            (_, Some(_), _) => {
-                "Write a value, or choose one from the list. Any expression works, such as a * 2."
-                    .to_owned()
-            }
+            (_, Some(_), _) => t(
+                "Write a value, or choose one from the list. Any expression works, such as a * 2.",
+            )
+            .to_owned(),
             (.., Some(program)) if program.blocks.is_empty() => {
-                "Choose a block to begin. Main is where a program starts.".to_owned()
+                t("Choose a block to begin. Main is where a program starts.").to_owned()
             }
-            _ => "New blocks go below the chosen line. Drag blocks to move them.".to_owned(),
+            _ => t("New blocks go below the chosen line. Drag blocks to move them.").to_owned(),
         };
         let color = if is_wrong { look.warn } else { look.muted };
         row()
@@ -1069,7 +1075,7 @@ impl Render for BlocksPage {
         });
         let missing = self.is_too_large.then(|| {
             row().size_full().justify_center().child(text(
-                "This text is too long for blocks. You can still edit it as text.",
+                t("This text is too long for blocks. You can still edit it as text."),
                 13.,
                 look.muted,
             ))
@@ -1103,7 +1109,7 @@ impl Render for BlocksPage {
                             .id("block-list")
                             .track_focus(&self.focus)
                             .role(gpui_kit::Role::Tree)
-                            .aria_label("The program as blocks")
+                            .aria_label(t("The program as blocks"))
                             .flex_1()
                             .min_w_0()
                             .h_full()

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use clover_git::log::{Commit, Details, Touched};
+use clover_words::{plural, t};
 use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::{prelude::*, *};
 
@@ -10,6 +11,7 @@ use super::{Commits, CommitsEvent, WIDE, names, time};
 use crate::git_panel::color_of;
 use crate::history_panel::{clock, day};
 use crate::look::{c, look, u};
+use crate::sides::Sides;
 use crate::widgets::{column, file_icon, hint, icon, paragraph, row, text};
 
 /// A commit can touch every file. Nobody reads more than this here.
@@ -60,13 +62,13 @@ impl Commits {
                         row()
                             .id("copy-id")
                             .role(Role::Button)
-                            .aria_label("Copy the id")
+                            .aria_label(t("Copy the id"))
                             .h(u(20.))
                             .px(u(6.))
                             .gap(u(5.))
                             .rounded(u(5.))
                             .bg(c(look.hover))
-                            .tooltip(hint("Copy the id"))
+                            .tooltip(hint(t("Copy the id")))
                             .child(text(short, 11.5, look.soft).font(look.code_font.clone()))
                             .child(icon("copy", 11., look.hint))
                             .on_click(move |_, _, cx| {
@@ -83,7 +85,7 @@ impl Commits {
                 .map(|place| {
                     if self.width >= WIDE {
                         let place = place.w(relative(0.34)).max_w(u(460.));
-                        place.h_full().border_l_1()
+                        place.h_full().border_start()
                     } else {
                         place.w_full().h(relative(0.42)).border_t_1()
                     }
@@ -102,9 +104,8 @@ impl Commits {
         let look = look(cx).clone();
         let count = details.files.len();
         let words = match count {
-            0 => "No file changed".to_owned(),
-            1 => "1 file".to_owned(),
-            _ => format!("{count} files"),
+            0 => t("No file changed").to_owned(),
+            count => plural(count, "{count} file", "{count} files", &[]),
         };
         let more = count.saturating_sub(MOST_FILES);
         let files = details.files.iter().take(MOST_FILES).enumerate();
@@ -122,7 +123,7 @@ impl Commits {
             .children((more > 0).then(|| {
                 div()
                     .px(u(16.))
-                    .child(text(format!("And {more} more"), 12., look.muted))
+                    .child(text(t!("And {more} more", more), 12., look.muted))
             }))
     }
 
@@ -139,7 +140,7 @@ impl Commits {
         let color = color_of(file.kind, &look);
         let is_subject = self.subject.as_ref().is_some_and(|it| it.name == file.name);
         let tip = match &file.before {
-            Some(before) => format!("{before} is now {}", file.name),
+            Some(before) => t!("{before} is now {name}", before, name = file.name),
             None => file.name.clone(),
         };
         let (commit, clicked) = (commit.clone(), file.clone());

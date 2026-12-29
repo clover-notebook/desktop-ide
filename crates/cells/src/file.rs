@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use clover_words::t;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -119,20 +120,23 @@ pub fn is_notebook(path: &Path) -> bool {
 impl Notebook {
     pub fn read(text: &str) -> Result<Self, String> {
         let head: Value = serde_json::from_str(text)
-            .map_err(|error| format!("This notebook can't be read: {error}."))?;
+            .map_err(|error| t!("This notebook can't be read: {error}.", error))?;
         if head["format"] != FORMAT {
-            return Err("This file isn't a notebook of Clover Notebook.".into());
+            return Err(t("This file isn't a notebook of Clover Notebook.").into());
         }
         if head["version"] != 1 {
-            return Err("This notebook is from a newer version of Clover Notebook.".into());
+            return Err(t("This notebook is from a newer version of Clover Notebook.").into());
         }
         let mut notebook: Self = serde_json::from_value(head)
-            .map_err(|error| format!("This notebook is damaged: {error}."))?;
+            .map_err(|error| t!("This notebook is damaged: {error}.", error))?;
         if notebook.cells.len() > MOST_CELLS {
-            return Err(format!("A notebook can have up to {MOST_CELLS} cells."));
+            return Err(t!(
+                "A notebook can have up to {MOST_CELLS} cells.",
+                MOST_CELLS
+            ));
         }
         if !matches!(notebook.language.as_deref(), None | Some("c" | "c++")) {
-            return Err("This notebook is in a language that the app doesn't know.".into());
+            return Err(t("This notebook is in a language that the app doesn't know.").into());
         }
         if notebook.cells.is_empty() {
             notebook.cells.push(Cell::new(Kind::Code, ""));

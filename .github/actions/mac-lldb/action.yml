@@ -1,0 +1,27 @@
+name: LLDB for a Mac
+description: Puts it into the folder "lldb", from the cache if its script didn't change
+
+inputs:
+  processor:
+    description: arm64 or x86_64
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: cache
+      uses: actions/cache/restore@v5
+      with:
+        path: lldb/${{ inputs.processor }}
+        key: mac-lldb-${{ inputs.processor }}-${{ hashFiles('scripts/mac-lldb.sh') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        command -v ninja > /dev/null || brew install --quiet ninja
+        ./scripts/mac-lldb.sh lldb ${{ inputs.processor }}
+    # At once, because it takes long and something later can fail.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: lldb/${{ inputs.processor }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}

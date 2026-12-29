@@ -5,6 +5,7 @@ use gpui_kit::*;
 
 use super::{Panel, Side, Workbench};
 use crate::look::zoom;
+use crate::sides::Sides;
 use crate::tour::{Opens, Tour, TourEvent, invitation};
 
 /// Below this width, a panel would leave no room for the card.
@@ -100,7 +101,7 @@ impl Workbench {
             cx.listener(|this, _, _, cx| this.answer_invitation(cx)),
             cx,
         );
-        let place = div().absolute().right(crate::look::u(18.));
+        let place = div().absolute().end(crate::look::u(18.));
         Some(
             place
                 .bottom(crate::look::u(45.))

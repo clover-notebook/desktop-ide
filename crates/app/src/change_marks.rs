@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clover_git::program::{Problem, Repository};
+use clover_words::{plural, t};
 use clover_workspace::compare::{self, Part, meet};
 use clover_workspace::text;
 use gpui_kit::base::input::{
@@ -79,17 +80,13 @@ impl Mark {
     }
 
     fn title(&self) -> String {
-        let lines = |count: usize| match count {
-            1 => "1 line".to_owned(),
-            count => format!("{count} lines"),
-        };
+        let lines = |count: usize| plural(count, "{count} line", "{count} lines", &[]);
         let (before, after) = (self.part.before.len(), self.part.after.len());
         match (before, after) {
-            (0, 1) => "1 new line".to_owned(),
-            (0, after) => format!("{after} new lines"),
-            (before, 0) => format!("{} removed", lines(before)),
-            (before, after) if before == after => format!("{} changed", lines(after)),
-            (before, after) => format!("{} instead of {before}", lines(after)),
+            (0, after) => plural(after, "{count} new line", "{count} new lines", &[]),
+            (before, 0) => t!("{lines} removed", lines = lines(before)),
+            (before, after) if before == after => t!("{lines} changed", lines = lines(after)),
+            (before, after) => t!("{lines} instead of {before}", lines = lines(after), before),
         }
     }
 
@@ -420,8 +417,9 @@ impl ChangeMarks {
             (document.path.clone(), document.bytes(cx))
         };
         if let Err(error) = cx.global::<Stores>().history.keep(&path, &bytes) {
-            let message = format!(
-                "Nothing was changed, because your text now can't be kept in the history: {error}"
+            let message = t!(
+                "Nothing was changed, because your text now can't be kept in the history: {error}",
+                error
             );
             failed(message, window, cx);
             return true;
@@ -523,7 +521,7 @@ pub struct Choice {
 impl Choice {
     /// The rest of the file stays in the next commit as it was there.
     pub fn apply(&self, repository: &Repository) -> Result<(), Problem> {
-        let not_text = || Problem::Refused(format!("{} isn't text.", self.name));
+        let not_text = || Problem::Refused(t!("{name} isn't text.", name = self.name));
         let chosen = repository.file_at("", &self.name)?;
         let mut chosen = text::decode(&chosen).ok_or_else(not_text)?;
         chosen.source = if self.on {
@@ -611,7 +609,7 @@ impl Render for ChangeMarks {
         let choose = can_choose.then(|| {
             Checkbox::new("choose-change")
                 .small()
-                .label("In the next commit")
+                .label(t("In the next commit"))
                 .checked(self.is_chosen(open.mark))
                 .on_click(cx.listener(|this, _: &bool, _, cx| {
                     this.choose(cx);
@@ -638,13 +636,17 @@ impl Render for ChangeMarks {
             )
             .child(words(mark.title(), 13., look.fg).font_weight(FontWeight::SEMIBOLD))
             .when(many, |bar| {
-                let place = format!("{} of {}", open.mark + 1, self.marks.len());
+                let place = t!(
+                    "{index} of {all}",
+                    index = open.mark + 1,
+                    all = self.marks.len()
+                );
                 bar.child(words(place, 12., look.muted))
             })
             .child(div().flex_1())
             .children(choose)
             .child(
-                quiet_button("undo-change", "undo-2", "Undo", cx)
+                quiet_button("undo-change", "undo-2", t("Undo"), cx)
                     .h(u(26.))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.undo(window, cx);
@@ -656,14 +658,14 @@ impl Render for ChangeMarks {
                         .child(step(
                             "previous-change",
                             "chevron-up",
-                            "Previous change",
+                            t("Previous change"),
                             false,
                         ))
-                        .child(step("next-change", "chevron-down", "Next change", true)),
+                        .child(step("next-change", "chevron-down", t("Next change"), true)),
                 )
             })
             .child(
-                icon_button("close-change", "x", "Close", cx)
+                icon_button("close-change", "x", t("Close"), cx)
                     .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
             );
         let gutter = px(56. * zoom);

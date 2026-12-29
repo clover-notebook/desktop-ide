@@ -13,6 +13,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use clover_project::includes::{self, Graph};
+use clover_words::t;
 
 use super::{above, code_of, line_end, line_start};
 use crate::convert::Lines;
@@ -98,7 +99,11 @@ pub fn pieces(text: &str, names: &[Name]) -> Vec<Piece> {
         around.retain(|(depth, _)| *depth < name.depth);
         if name.kind == Kind::Namespace {
             if around.len() == name.depth {
-                around.push((name.depth, name.name.clone()));
+                let own = match name.is_unnamed {
+                    true => UNNAMED,
+                    false => &name.name,
+                };
+                around.push((name.depth, own.to_owned()));
             }
             continue;
         }
@@ -311,13 +316,13 @@ impl<'a> Plan<'a> {
     ) -> Result<Self, String> {
         let from = &moving.from;
         if to.path == from.path {
-            return Err("The code is in this file already.".into());
+            return Err(t("The code is in this file already.").into());
         }
         if !to.is_header && !from.is_header && to.is_cpp != from.is_cpp {
-            return Err("One of these files is C and the other C++.".into());
+            return Err(t("One of these files is C and the other C++.").into());
         }
         if moving.chosen.is_empty() {
-            return Err("There is nothing here that can move.".into());
+            return Err(t("There is nothing here that can move.").into());
         }
         let mut plan = Self {
             moving,
@@ -363,18 +368,21 @@ impl<'a> Plan<'a> {
         let piece = &self.moving.pieces[index];
         let name = &piece.name;
         if piece.is_crowded {
-            return Err(format!(
-                "“{name}” shares a line with something else. Give each its own line first."
+            return Err(t!(
+                "“{name}” shares a line with something else. Give each its own line first.",
+                name
             ));
         }
         if self.layout.is_conditional(piece.core.start) {
-            return Err(format!(
-                "“{name}” is inside of an “#if”, so it can't move alone."
+            return Err(t!(
+                "“{name}” is inside of an “#if”, so it can't move alone.",
+                name
             ));
         }
         if self.to.is_header && piece.namespace.iter().any(|name| name == UNNAMED) {
-            return Err(format!(
-                "“{name}” is in a namespace without a name, which only makes sense in a source file."
+            return Err(t!(
+                "“{name}” is in a namespace without a name, which only makes sense in a source file.",
+                name
             ));
         }
         // `World::update` belongs to its class, and a word alone says little.
@@ -385,8 +393,10 @@ impl<'a> Plan<'a> {
         let known: Vec<_> = uses.map(|it| it.range.clone()).collect();
         if Layout::new(&self.to.text).has_other(name, &known) {
             let file = short(&self.to.path);
-            return Err(format!(
-                "{file} already uses the name “{name}” for something else."
+            return Err(t!(
+                "{file} already uses the name “{name}” for something else.",
+                file,
+                name
             ));
         }
         Ok(())
@@ -446,10 +456,10 @@ impl<'a> Plan<'a> {
                 let head = self.head(piece);
                 let is_shared = text.trim_start().starts_with("extern");
                 if !(is_shared || head.is_constant || head.is_inline) {
-                    return Err(format!(
-                        "“{}” is a variable, and each file that includes {} would get its own.",
-                        piece.name,
-                        short(&self.to.path)
+                    return Err(t!(
+                        "“{name}” is a variable, and each file that includes {short} would get its own.",
+                        name = piece.name,
+                        short = short(&self.to.path)
                     ));
                 }
                 text.to_owned()
@@ -480,9 +490,9 @@ impl<'a> Plan<'a> {
         if head.is_static && !self.is_declared(index) {
             return Ok(text.replacen("static", "static inline", 1));
         }
-        Err(format!(
-            "“{}” is a whole function, which belongs in a source file. If that has a header beside it, others can use the function through it.",
-            piece.name
+        Err(t!(
+            "“{name}” is a whole function, which belongs in a source file. If that has a header beside it, others can use the function through it.",
+            name = piece.name
         ))
     }
 
@@ -525,9 +535,9 @@ impl<'a> Plan<'a> {
             false => {
                 let start = piece.core.start.min(piece.place.start);
                 let body = self.layout.body(piece.place.end).ok_or_else(|| {
-                    format!(
-                        "It isn't clear where “{}” begins, so nothing was changed.",
-                        piece.name
+                    t!(
+                        "It isn't clear where “{name}” begins, so nothing was changed.",
+                        name = piece.name
                     )
                 })?;
                 let line = self.moving.from.text[start..body].trim_end();
@@ -568,10 +578,10 @@ impl<'a> Plan<'a> {
     fn stays_needed(&self, index: usize, piece: &Piece) -> String {
         let mut others = self.outside(index).filter(|it| it.path != self.to.path);
         let user = others.next().map_or(&self.moving.from.path, |it| &it.path);
-        format!(
-            "“{}” is also used in {}. Choose a header, so that both can use it.",
-            piece.name,
-            short(user)
+        t!(
+            "“{name}” is also used in {short}. Choose a header, so that both can use it.",
+            name = piece.name,
+            short = short(user)
         )
     }
 
@@ -581,10 +591,10 @@ impl<'a> Plan<'a> {
                 return Ok(());
             }
             if reaches(&self.moving.graph, header, file) {
-                return Err(format!(
-                    "{} and {} would need each other. Move more of the code, or choose another file.",
-                    short(file),
-                    short(header)
+                return Err(t!(
+                    "{one} and {other} would need each other. Move more of the code, or choose another file.",
+                    one = short(file),
+                    other = short(header)
                 ));
             }
             if reaches(&self.moving.graph, file, header) {
@@ -635,10 +645,10 @@ impl<'a> Plan<'a> {
             lines.is_some_and(|lines| lines.contains(&Line::File(header.to_owned())))
         };
         if gets(self, &from.path, &self.to.path) && gets(self, &self.to.path, &from.path) {
-            return Err(format!(
-                "{} and {} would need each other. Move more of the code, or choose another file.",
-                short(&from.path),
-                short(&self.to.path)
+            return Err(t!(
+                "{one} and {other} would need each other. Move more of the code, or choose another file.",
+                one = short(&from.path),
+                other = short(&self.to.path)
             ));
         }
         Ok(())
@@ -651,11 +661,11 @@ impl<'a> Plan<'a> {
             Origin::Here(_) if from.is_header => {
                 self.include(&file.path, Line::File(from.path.clone()))
             }
-            Origin::Here(_) => Err(format!(
-                "“{}” uses “{}”, which other code in {} needs too. Move that to a header first.",
-                piece.name,
-                need.name,
-                short(&from.path)
+            Origin::Here(_) => Err(t!(
+                "“{name}” uses “{other}”, which other code in {short} needs too. Move that to a header first.",
+                name = piece.name,
+                other = need.name,
+                short = short(&from.path)
             )),
             Origin::File(path) if *path == file.path => Ok(()),
             Origin::File(path) => {
@@ -698,7 +708,10 @@ impl<'a> Plan<'a> {
             let text = match changes.remove(path) {
                 Some(text) => text,
                 None => self.others.get(path).cloned().ok_or_else(|| {
-                    format!("{} uses this code but can't be changed.", short(path))
+                    t!(
+                        "{file} uses this code but can't be changed.",
+                        file = short(path)
+                    )
                 })?,
             };
             changes.insert(path.clone(), self.with_lines(path, text, lines));
@@ -733,11 +746,11 @@ impl<'a> Plan<'a> {
             .flatten();
         let is_in_new = |need: &Need| need.origin == Origin::File(self.to.path.clone());
         match needs.find(|need| is_in_new(need)) {
-            Some(need) => Err(format!(
-                "{} uses “{}”, which itself needs “{}” from there, so there is no right place for it.",
-                short(&self.to.path),
-                self.moving.pieces[used].name,
-                need.name
+            Some(need) => Err(t!(
+                "{file} uses “{name}”, which itself needs “{other}” from there, so there is no right place for it.",
+                file = short(&self.to.path),
+                name = self.moving.pieces[used].name,
+                other = need.name
             )),
             None => Ok(true),
         }

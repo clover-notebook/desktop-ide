@@ -6,12 +6,14 @@ use std::rc::Rc;
 use clover_sync::REPOSITORY;
 use clover_sync::run::Other;
 use clover_sync::state::Synced;
+use clover_words::{plural, t};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable, WindowExt};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u, zoom};
 use crate::sync::{Sync, Wanted};
+use crate::widgets::Titled;
 use crate::widgets::{
     column, heading, hint, icon, icon_button, paragraph, quiet_button, row, text,
 };
@@ -59,7 +61,7 @@ pub fn open(
     window.open_dialog(cx, move |dialog, _, cx| {
         dialog
             .w(px(560. * zoom(cx)))
-            .title("Sync with your other computers")
+            .titled(t("Sync with your other computers"))
             .child(form.clone())
     });
 }
@@ -70,19 +72,23 @@ pub fn words_about(sync: &Sync, cx: &App) -> (String, bool) {
         return (problem.clone(), true);
     }
     if sync.is_working() {
-        return ("Syncing…".into(), false);
+        return (t("Syncing…").into(), false);
     }
     if !sync.is_signed_in(cx) {
-        return ("Sign in to GitHub first".into(), false);
+        return (t("Sign in to GitHub first").into(), false);
     }
     if !sync.state().is_on() {
-        return ("Off".into(), false);
+        return (t("Off").into(), false);
     }
     let words = match sync.last.map(|last| last.elapsed().as_secs() / 60) {
-        None => "Waiting for GitHub".into(),
-        Some(0) => "Up to date".into(),
-        Some(1) => "Up to date a minute ago".into(),
-        Some(minutes) => format!("Up to date {minutes} minutes ago"),
+        None => t("Waiting for GitHub").into(),
+        Some(0) => t("Up to date").into(),
+        Some(minutes) => plural(
+            minutes as usize,
+            "Up to date {count} minute ago",
+            "Up to date {count} minutes ago",
+            &[],
+        ),
     };
     (words, false)
 }
@@ -135,24 +141,28 @@ impl SyncForm {
             (None, Some(names)) => {
                 let count = names.len();
                 let words = match count {
-                    1 => format!("{} stays only on one side", names[0]),
-                    _ => format!("{} and {} more stay only on one side", names[0], count - 1),
+                    1 => t!("{names} stays only on one side", names = names[0]),
+                    _ => t!(
+                        "{names} and {count} more stay only on one side",
+                        names = names[0],
+                        count = count - 1
+                    ),
                 };
                 text(words, 12., look.warn).truncate()
             }
             _ => text(place.clone(), 12., look.muted).truncate(),
         };
         let tip = match left_out {
-            Some(names) => format!(
-                "Links, files over 4 MB and names that not every system allows aren't synced: {}",
-                names
+            Some(names) => t!(
+                "Links, files over 4 MB and names that not every system allows aren't synced: {names}",
+                names = names
                     .iter()
                     .take(12)
                     .cloned()
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            None => format!("Open {place}"),
+            None => t!("Open {place}", place),
         };
         let (hover, opened, stopped) = (c(look.hover), folder.clone(), folder.clone());
         row()
@@ -186,7 +196,7 @@ impl SyncForm {
                 icon_button(
                     SharedString::from(format!("stop {place}")),
                     "x",
-                    "Stop syncing it. It stays here and on GitHub.",
+                    t("Stop syncing it. It stays here and on GitHub."),
                     cx,
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -199,10 +209,7 @@ impl SyncForm {
 
     fn render_other(&self, other: &Other, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
-        let files = match other.files {
-            1 => "1 file".to_owned(),
-            count => format!("{count} files"),
-        };
+        let files = plural(other.files, "{count} file", "{count} files", &[]);
         let chosen = other.clone();
         row()
             .px(u(8.))
@@ -220,7 +227,7 @@ impl SyncForm {
                 quiet_button(
                     SharedString::from(format!("get {}", other.id)),
                     "",
-                    "Get it…",
+                    t("Get it…"),
                     cx,
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -258,20 +265,20 @@ impl Render for SyncForm {
                 if is_bad { look.bad } else { look.soft },
             )))
             .children(has_page.map(|page| {
-                quiet_button("sync-page", "external-link", "See it on GitHub", cx)
+                quiet_button("sync-page", "external-link", t("See it on GitHub"), cx)
                     .on_click(move |_, _, cx| cx.open_url(&page))
             }))
             .when(is_on && !is_working, |head| {
                 head.child(
-                    quiet_button("sync-now", "refresh-cw", "Sync now", cx)
+                    quiet_button("sync-now", "refresh-cw", t("Sync now"), cx)
                         .on_click(cx.listener(|this, _, _, cx| this.sync.update(cx, Sync::look))),
                 )
             });
         let project = open.map(|(folder, is_on, problem)| {
             let words = problem.clone().unwrap_or_else(|| {
-                "All its files, except what tools made, such as the build folder.".into()
+                t("All its files, except what tools made, such as the build folder.").into()
             });
-            let name = format!("The open project, {}", name_of(&folder));
+            let name = t!("The open project, {name}", name = name_of(&folder));
             let change = move |this: &mut Self, on: bool, cx: &mut Context<Self>| {
                 let wanted = match on {
                     true => Wanted::Share(Synced {
@@ -294,9 +301,9 @@ impl Render for SyncForm {
         });
         let line = Line {
             id: "sync-settings",
-            name: "Settings and snippets".into(),
+            name: t("Settings and snippets").into(),
             words: settings_problem.unwrap_or_else(|| {
-                "Themes, shortcuts, the editor and more. The size of the interface and paths, such as that of your compiler, stay as they are on each computer.".into()
+                t("Themes, shortcuts, the editor and more. The size of the interface and paths, such as that of your compiler, stay as they are on each computer.").into()
             }),
             is_on: has_settings,
             is_possible: true,
@@ -324,14 +331,12 @@ impl Render for SyncForm {
             .max_h(u(280.))
             .overflow_y_scroll()
             .gap(u(14.))
-            .children(part("Synced on this computer", here, cx))
-            .children(part("On your other computers", others, cx));
+            .children(part(t("Synced on this computer"), here, cx))
+            .children(part(t("On your other computers"), others, cx));
         column()
             .gap(u(16.))
             .child(paragraph(
-                format!(
-                    "What you choose is kept in the private repository {REPOSITORY} of your own GitHub account. Clover Notebook in the browser uses the same one, so you can go on there too."
-                ),
+                t!("What you choose is kept in the private repository {REPOSITORY} of your own GitHub account. Clover Notebook in the browser uses the same one, so you can go on there too.", REPOSITORY),
                 13.,
                 look.soft,
             ))

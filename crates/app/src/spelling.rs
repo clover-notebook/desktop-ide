@@ -9,6 +9,7 @@ use std::time::Duration;
 use clover_comments::spelling::{Language, Speller};
 use clover_language::lsp_types::CodeAction;
 use clover_project::todos::Comments;
+use clover_words::t;
 use gpui_kit::base::input::{CorrectSpelling, LearnSpelling, SpellChecker};
 use gpui_kit::component::input::{
     CodeActionProvider, EditorState, InputEvent, TextDecoration, TextDecorationCollection,
@@ -287,7 +288,7 @@ pub fn menu(
         let replacement = guess.clone();
         menu.menu(guess.clone(), Box::new(CorrectSpelling { replacement }))
     });
-    let keep = format!("Add “{}” to your words", mistake.word);
+    let keep = t!("Add “{word}” to your words", word = mistake.word);
     Ok(others.menu(keep, Box::new(LearnSpelling)).separator())
 }
 
@@ -330,7 +331,7 @@ impl CodeActionProvider for Corrections {
                 ..Default::default()
             });
             let keep = CodeAction {
-                title: format!("Add “{word}” to your words"),
+                title: t!("Add “{word}” to your words", word),
                 data: Some(json!({ "accept": word })),
                 ..Default::default()
             };

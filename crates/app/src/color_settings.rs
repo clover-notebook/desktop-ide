@@ -2,6 +2,7 @@
 
 use clover_settings::colors::{CHOICES, hard_to_read};
 use clover_settings::themes::Color;
+use clover_words::t;
 use gpui_kit::component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use gpui_kit::{prelude::*, *};
 
@@ -94,18 +95,21 @@ impl Render for ColorSettings {
                             .rounded(u(8.))
                             .border_1()
                             .border_color(c(look.line))
-                            .child(ColorPicker::new(picker).accessibility_label(name)),
+                            .child(ColorPicker::new(picker).accessibility_label(t(name))),
                     )
-                    .child(text(name, 13., look.fg))
+                    .child(text(t(name), 13., look.fg))
                     .when(own.contains_key(key), |line| {
                         line.child(
-                            icon_button(key, "rotate-ccw", "Back to the color of the theme", cx)
+                            icon_button(key, "rotate-ccw", t("Back to the color of the theme"), cx)
                                 .size(u(22.))
                                 .on_click(move |_, _, cx| set(key, None, cx)),
                         )
                     })
             });
-        let about = format!("These change {}. Every theme keeps its own.", theme.name);
+        let about = t!(
+            "These change {name}. Every theme keeps its own.",
+            name = theme.name
+        );
         let id = theme.id.clone();
         column()
             .w_full()
@@ -116,7 +120,7 @@ impl Render for ColorSettings {
                     .child(text(about, 13., look.muted))
                     .child(div().flex_1())
                     .when(!own.is_empty(), |line| {
-                        let button = quiet_button("reset-colors", "rotate-ccw", "Reset all", cx);
+                        let button = quiet_button("reset-colors", "rotate-ccw", t("Reset all"), cx);
                         line.child(button.on_click(move |_, _, cx| {
                             change(cx, |values| {
                                 values.appearance.theme_colors.remove(&id);
@@ -134,7 +138,7 @@ impl Render for ColorSettings {
             .when(!hard.is_empty(), |list| {
                 let names = hard.join(", ");
                 list.child(paragraph(
-                    format!("Hard to read on this background: {names}."),
+                    t!("Hard to read on this background: {names}.", names),
                     12.5,
                     look.warn,
                 ))

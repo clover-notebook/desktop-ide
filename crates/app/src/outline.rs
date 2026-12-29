@@ -7,11 +7,13 @@ use std::path::{Path, PathBuf};
 
 use clover_language::lsp_types::Position;
 use clover_language::outline::Kind;
+use clover_words::t;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::fuzzy;
 use crate::look::{c, look, u};
+use crate::sides::Sides;
 use crate::widgets::{column, heading, hint, icon, icon_button, paragraph, row, text};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,7 +64,7 @@ impl EventEmitter<OutlineEvent> for Outline {}
 
 impl Outline {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Find a name"));
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find a name")));
         let events = cx.subscribe(&filter, |this, _, event, cx| match event {
             InputEvent::Change => this.arrange(cx),
             InputEvent::PressEnter { .. } => {
@@ -248,7 +250,7 @@ impl Outline {
             .size(u(13.))
             .when_some(arrow, |slot, arrow| {
                 slot.role(Role::Button)
-                    .aria_label("Show or hide what is inside")
+                    .aria_label(t("Show or hide what is inside"))
                     .child(arrow)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -266,8 +268,8 @@ impl Outline {
             .tooltip(hint(words))
             .h(u(25.))
             .w_full()
-            .pl(u(10. + 13. * depth as f32))
-            .pr(u(10.))
+            .ps(u(10. + 13. * depth as f32))
+            .pe(u(10.))
             .gap(u(6.))
             .overflow_hidden()
             .when(is_current, |line| line.bg(c(look.pick)))
@@ -337,15 +339,15 @@ impl Render for Outline {
         let can_fold = !self.is_filtered(cx)
             && (0..self.symbols().len()).any(|symbol| self.has_inside(symbol));
         let (fold, words) = match self.folded.is_empty() {
-            true => ("chevrons-down-up", "Fold all"),
-            false => ("chevrons-up-down", "Open all"),
+            true => ("chevrons-down-up", t("Fold all")),
+            false => ("chevrons-up-down", t("Open all")),
         };
         let head = row()
             .flex_none()
             .h(u(38.))
-            .pl(u(14.))
-            .pr(u(8.))
-            .child(heading("Outline", cx))
+            .ps(u(14.))
+            .pe(u(8.))
+            .child(heading(t("Outline"), cx))
             .child(div().flex_1())
             .when(can_fold, |line| {
                 line.child(
@@ -355,15 +357,15 @@ impl Render for Outline {
             });
         let words = match &self.state {
             State::Nothing => Some(
-                "Open a file with code, a notebook or a Markdown text to see what is in it."
+                t("Open a file with code, a notebook or a Markdown text to see what is in it.")
                     .to_owned(),
             ),
-            State::Looking => Some("Reading the file".to_owned()),
+            State::Looking => Some(t("Reading the file").to_owned()),
             State::Unknown(why) => Some(why.clone()),
             State::Known(symbols) if symbols.is_empty() => {
-                Some("There are no functions, types or headings here yet.".to_owned())
+                Some(t("There are no functions, types or headings here yet.").to_owned())
             }
-            State::Known(_) if self.rows.is_empty() => Some("Nothing has this name.".to_owned()),
+            State::Known(_) if self.rows.is_empty() => Some(t("Nothing has this name.").to_owned()),
             State::Known(_) => None,
         };
         let filter = (!self.symbols().is_empty()).then(|| {

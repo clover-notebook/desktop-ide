@@ -9,6 +9,7 @@ use clover_language::refactor::moving::{self, File, Files, Moving};
 use clover_language::{clangd, outline};
 use clover_project::includes::Graph;
 use clover_toolchain::language::is_header;
+use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::*;
 
@@ -26,9 +27,11 @@ struct Texts {
 impl Files for Texts {
     fn path(&self, uri: &Uri) -> Result<PathBuf, String> {
         if !self.sheets.is_file(uri) {
-            return Err("This is used in a notebook, where moving code doesn't work yet.".into());
+            return Err(
+                t("This is used in a notebook, where moving code doesn't work yet.").into(),
+            );
         }
-        clangd::path(uri).ok_or_else(|| "A file has a strange name.".into())
+        clangd::path(uri).ok_or_else(|| t("A file has a strange name.").into())
     }
 
     fn text(&self, path: &Path) -> Option<String> {
@@ -76,7 +79,7 @@ impl Code {
         let names = self.names_in(&path, cx);
         let signs = self.outer_signs.clone();
         cx.spawn(async move |_, _| {
-            let names = names.ok_or("clangd isn't ready yet.")?.await?;
+            let names = names.ok_or(t("clangd isn't ready yet."))?.await?;
             let mut names: Vec<_> = names.into_iter().map(|(_, name)| name).collect();
             let from = file(&path, open.get(&path).cloned().unwrap_or_default());
             outline::add_macros(&mut names, &from.text);
@@ -89,9 +92,10 @@ impl Code {
             };
             moving.choose(&selection);
             if moving.chosen.is_empty() {
-                return Err(
-                    "Put the cursor in a function, type or macro first, or select several.".into(),
-                );
+                return Err(t(
+                    "Put the cursor in a function, type or macro first, or select several.",
+                )
+                .into());
             }
             let files = Texts {
                 sheets: asked.sheets.clone(),

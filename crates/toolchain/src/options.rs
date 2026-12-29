@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use clover_words::t;
 use serde::{Deserialize, Serialize};
 
 use crate::compiler::{Compiler, Family};
@@ -24,7 +25,7 @@ macro_rules! choices {
                 match self { $(Self::$variant => $id,)+ }
             }
             pub fn label(self) -> &'static str {
-                match self { $(Self::$variant => $label,)+ }
+                match self { $(Self::$variant => t($label),)+ }
             }
         }
     };
@@ -87,10 +88,10 @@ choices! {
 impl Strictness {
     pub fn detail(self) -> &'static str {
         match self {
-            Self::Relaxed => "Only likely mistakes, much like VS Code.",
-            Self::Balanced => "Also leftovers, such as unused variables.",
-            Self::Strict => "Also risky comparisons and unused parameters.",
-            Self::Expert => "Also every conversion that can lose a value.",
+            Self::Relaxed => t("Only likely mistakes, much like VS Code."),
+            Self::Balanced => t("Also leftovers, such as unused variables."),
+            Self::Strict => t("Also risky comparisons and unused parameters."),
+            Self::Expert => t("Also every conversion that can lose a value."),
         }
     }
 
@@ -313,10 +314,12 @@ impl Options {
     /// Why this compiler can't look for races between threads.
     pub fn problem_with_races(compiler: &Compiler) -> Option<&'static str> {
         if compiler.boxed {
-            return Some("The safe box has no threads. Choose another compiler to check them.");
+            return Some(t(
+                "The safe box has no threads. Choose another compiler to check them.",
+            ));
         }
         // Neither Clang nor GCC has this check there.
-        compiler.for_windows.then_some("No compiler for Windows can check threads yet. It works on Linux and macOS, and also in WSL.")
+        compiler.for_windows.then_some(t("No compiler for Windows can check threads yet. It works on Linux and macOS, and also in WSL."))
     }
 
     /// Whether a program with these options writes reports, for `Reporter`.

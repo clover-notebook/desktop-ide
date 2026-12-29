@@ -4,9 +4,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clover_formats::table::{Column, Separator, Table};
+use clover_words::{plural, t};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{EditorState, InputEvent, InputState};
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::component::table::{
     self, ColumnSort, DataTable, TableDelegate, TableEvent, TableState,
 };
@@ -15,6 +16,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u, zoom};
 use crate::pages::{self, PAUSE, PageEvent};
+use crate::widgets::menu_item;
 use crate::widgets::{column, hint, icon, icon_button, paragraph, row, text};
 
 const ROW: f32 = 28.;
@@ -87,7 +89,7 @@ impl Focusable for TablePage {
 
 impl TablePage {
     pub fn new(editor: Entity<EditorState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Filter rows"));
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder(t("Filter rows")));
         let page = cx.weak_entity();
         let rows = cx.new(|cx| {
             let rows = Rows {
@@ -270,7 +272,7 @@ impl TablePage {
                     .role(Role::Button)
                     .aria_label(separator.name())
                     .child(text(separator.name(), 12., color))
-                    .tooltip(hint("What is between two values"))
+                    .tooltip(hint(t("What is between two values")))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.separator = Some(separator);
                         this.read(Duration::ZERO, cx);
@@ -278,7 +280,7 @@ impl TablePage {
             );
         }
         let names = Checkbox::new("names")
-            .label("The first row has names")
+            .label(t("The first row has names"))
             .checked(read.has_names)
             .small()
             .on_click(cx.listener(|this, checked: &bool, _, cx| {
@@ -303,11 +305,11 @@ impl TablePage {
         let name = read.columns.get(column_)?.name.clone();
         let value = read.table.value(row_, column_);
         let (value, color) = match value {
-            None => ("No value: this row is shorter.".to_owned(), look.muted),
-            Some(value) if value.is_empty() => ("Empty".to_owned(), look.muted),
+            None => (t("No value: this row is shorter.").to_owned(), look.muted),
+            Some(value) if value.is_empty() => (t("Empty").to_owned(), look.muted),
             Some(value) => (short(&value, LONGEST), look.fg),
         };
-        let words = format!("Edit line {} as text", read.table.line(row_));
+        let words = t!("Edit line {line} as text", line = read.table.line(row_));
         Some(
             row()
                 .flex_none()
@@ -335,11 +337,11 @@ impl TablePage {
                         .child(paragraph(value, 12.5, color)),
                 )
                 .child(
-                    icon_button("copy-value", "copy", "Copy the value", cx).on_click(cx.listener(
-                        |this, _, _, cx| {
+                    icon_button("copy-value", "copy", t("Copy the value"), cx).on_click(
+                        cx.listener(|this, _, _, cx| {
                             this.copy(cx);
-                        },
-                    )),
+                        }),
+                    ),
                 )
                 .child(
                     icon_button("edit-value", "pencil", &words, cx)
@@ -351,13 +353,13 @@ impl TablePage {
     fn render_foot(&self, read: &Read, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let look = look(cx).clone();
         let rows = self.rows.read(cx).delegate();
-        let all = count(read.len(), "row");
+        let all = rows_of(read.len());
         let mut words = if rows.words.is_empty() {
             all
         } else {
-            format!("{} of {all}", rows.shown.len())
+            t!("{shown} of {all}", shown = rows.shown.len(), all)
         };
-        words = format!("{words} · {}", count(read.columns.len(), "column"));
+        words = format!("{words} · {}", columns_of(read.columns.len()));
         let hover = c(look.hover);
         let problem = problem(read).map(|(words, line)| {
             row()
@@ -372,7 +374,7 @@ impl TablePage {
                 .aria_label(words.clone())
                 .child(icon("triangle-alert", 13., look.warn))
                 .child(text(words, 12., look.soft).truncate())
-                .tooltip(hint("Show it in the text"))
+                .tooltip(hint(t("Show it in the text")))
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::GoTo(line, 1))))
         });
         row()
@@ -390,24 +392,42 @@ impl TablePage {
 /// What looks wrong with the file, and the line where that is.
 fn problem(read: &Read) -> Option<(String, u32)> {
     if let Some(line) = read.table.open_quote {
-        return Some((format!("The quote on line {line} is never closed"), line));
+        return Some((t!("The quote on line {line} is never closed", line), line));
     }
     let first = *read.uneven.first()?;
     let line = read.table.line(first);
     let expected = read.table.width(0);
     let words = if read.uneven.len() == 1 {
-        let width = count(read.table.width(first), "value");
-        format!("Line {line} has {width}, not {expected}")
+        let width = values_of(read.table.width(first));
+        t!(
+            "Line {line} has {width}, not {expected}",
+            line,
+            width,
+            expected
+        )
     } else {
-        let rows = count(read.uneven.len(), "row");
-        let width = count(expected, "value");
-        format!("{rows} don’t have {width}, first on line {line}")
+        let rows = rows_of(read.uneven.len());
+        let width = values_of(expected);
+        t!(
+            "{rows} don’t have {width}, first on line {line}",
+            rows,
+            width,
+            line
+        )
     };
     Some((words, line))
 }
 
-fn count(number: usize, what: &str) -> String {
-    format!("{number} {what}{}", if number == 1 { "" } else { "s" })
+fn rows_of(count: usize) -> String {
+    plural(count, "{count} row", "{count} rows", &[])
+}
+
+fn columns_of(count: usize) -> String {
+    plural(count, "{count} column", "{count} columns", &[])
+}
+
+fn values_of(count: usize) -> String {
+    plural(count, "{count} value", "{count} values", &[])
 }
 
 fn short(value: &str, most: usize) -> String {
@@ -549,7 +569,7 @@ impl TableDelegate for Rows {
         let (read, row) = (self.read.as_ref()?, *self.shown.get(row)?);
         match at.checked_sub(1) {
             Some(at) => Some(on_one_line(&read.table.value(row, at)?).into()),
-            None => Some(format!("Line {}", read.table.line(row)).into()),
+            None => Some(t!("Line {line}", line = read.table.line(row)).into()),
         }
     }
 
@@ -565,20 +585,18 @@ impl TableDelegate for Rows {
         };
         let line = read.table.line(row);
         let page = self.page.clone();
-        let show = format!("Edit line {line} as text");
+        let show = t!("Edit line {line} as text", line);
         let values = read.clone();
-        menu.item(PopupMenuItem::new(show).on_click(move |_, _, cx| {
+        menu.item(menu_item(show).on_click(move |_, _, cx| {
             let _ = page.update(cx, |_, cx| cx.emit(PageEvent::GoTo(line, 1)));
         }))
-        .item(
-            PopupMenuItem::new("Copy the row").on_click(move |_, _, cx| {
-                // With tabs, a spreadsheet puts each value in a cell of its own.
-                let table = &values.table;
-                let row = (0..table.width(row)).filter_map(|at| table.value(row, at));
-                let row: Vec<_> = row.map(|value| value.replace(['\t', '\n'], " ")).collect();
-                cx.write_to_clipboard(ClipboardItem::new_string(row.join("\t")));
-            }),
-        )
+        .item(menu_item(t("Copy the row")).on_click(move |_, _, cx| {
+            // With tabs, a spreadsheet puts each value in a cell of its own.
+            let table = &values.table;
+            let row = (0..table.width(row)).filter_map(|at| table.value(row, at));
+            let row: Vec<_> = row.map(|value| value.replace(['\t', '\n'], " ")).collect();
+            cx.write_to_clipboard(ClipboardItem::new_string(row.join("\t")));
+        }))
     }
 
     fn render_empty(
@@ -588,9 +606,9 @@ impl TableDelegate for Rows {
     ) -> impl IntoElement {
         let words = match &self.read {
             None => "",
-            Some(read) if read.len() > 0 => "No row has this.",
-            Some(read) if read.has_names => "This file only has the names of the columns.",
-            Some(_) => "This file is empty.",
+            Some(read) if read.len() > 0 => t("No row has this."),
+            Some(read) if read.has_names => t("This file only has the names of the columns."),
+            Some(_) => t("This file is empty."),
         };
         row()
             .size_full()
@@ -623,7 +641,7 @@ impl Render for TablePage {
             .with_size(Size::Size(height))
             .bordered(false)
             .focus_ring(false)
-            .accessibility_label("Table");
+            .accessibility_label(t("Table"));
         page.child(self.render_bar(&read, cx))
             .child(div().flex_1().min_h_0().child(table))
             .children(self.render_value(&read, cx))

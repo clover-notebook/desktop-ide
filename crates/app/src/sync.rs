@@ -14,6 +14,7 @@ use clover_sync::REPOSITORY;
 use clover_sync::run::{Memory, Report, Syncer};
 use clover_sync::settings::Shared;
 use clover_sync::state::{State, Synced};
+use clover_words::t;
 use clover_workspace::history::History;
 use gpui_kit::{prelude::*, *};
 
@@ -115,17 +116,34 @@ fn work(
     let folder = places::data();
     // Two windows of the app would take each other's news for changes of the person.
     let door = fs::create_dir_all(&folder).and_then(|()| File::create(folder.join("sync.lock")));
-    let door = door.map_err(|error| format!("{} can't be used: {error}", folder.display()))?;
+    let door = door.map_err(|error| {
+        t!(
+            "{folder} can't be used: {error}",
+            folder = folder.display(),
+            error
+        )
+    })?;
     door.lock()
-        .map_err(|error| format!("Another window is at it: {error}"))?;
-    let mut state =
-        State::load(&path).map_err(|error| format!("{} can't be read: {error}", path.display()))?;
+        .map_err(|error| t!("Another window is at it: {error}", error))?;
+    let mut state = State::load(&path).map_err(|error| {
+        t!(
+            "{path} can't be read: {error}",
+            path = path.display(),
+            error
+        )
+    })?;
     for it in wanted {
         decide(&mut state, it);
     }
     let save = |state: &State| {
         let saved = state.save(&path);
-        saved.map_err(|error| format!("{} can't be saved: {error}", path.display()))
+        saved.map_err(|error| {
+            t!(
+                "{path} can't be saved: {error}",
+                path = path.display(),
+                error
+            )
+        })
     };
     save(&state)?;
     let mut memory = memory.lock().unwrap_or_else(|broken| {
@@ -163,7 +181,7 @@ fn make_repository(keeper: &Keeper, login: &str, key: &Key) -> Result<(), Proble
     let wish = Wish {
         owner: login.to_owned(),
         name: REPOSITORY.into(),
-        description: "My projects and settings of Clover Notebook".into(),
+        description: t("My projects and settings of Clover Notebook").into(),
         is_private: true,
         has_readme: false,
     };
@@ -175,7 +193,11 @@ impl Sync {
         let (state, problem) = match State::load(&path()) {
             Ok(state) => (state, None),
             Err(error) => {
-                let words = format!("{} can't be read: {error}", path().display());
+                let words = t!(
+                    "{path} can't be read: {error}",
+                    path = path().display(),
+                    error
+                );
                 (State::default(), Some(words))
             }
         };
@@ -246,16 +268,16 @@ impl Sync {
     pub fn problem_with(&self, folder: &Path) -> Option<String> {
         if folder.join(".git").exists() {
             return Some(
-                "This project has its own Git. Push it to GitHub, and it is on all your computers with its whole history.".into(),
+                t("This project has its own Git. Push it to GitHub, and it is on all your computers with its whole history.").into(),
             );
         }
         let is_near = |it: &&Synced| {
             it.folder != folder && (it.folder.starts_with(folder) || folder.starts_with(&it.folder))
         };
         let other = self.state.folders.iter().find(is_near)?;
-        Some(format!(
-            "{} is synced already, and one folder can't be in two projects.",
-            other.folder.display()
+        Some(t!(
+            "{folder} is synced already, and one folder can't be in two projects.",
+            folder = other.folder.display()
         ))
     }
 

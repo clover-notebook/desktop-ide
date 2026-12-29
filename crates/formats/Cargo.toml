@@ -10,6 +10,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[dependencies]
+clover-words.workspace = true
+
 [dev-dependencies]
 serde_json.workspace = true
 tempfile.workspace = true

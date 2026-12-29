@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use clover_words::{plural, t};
 use clover_workspace::search::{self, Query};
 use gpui_kit::component::input::{
     Input, InputEvent, InputState, RangeDecoration, RangeDecorationStyle,
@@ -28,8 +29,8 @@ pub struct Finder {
 
 impl Finder {
     pub fn new(window: &mut Window, cx: &mut Context<NotebookView>) -> Self {
-        let words = cx.new(|cx| InputState::new(window, cx).placeholder("Find in all cells"));
-        let other = cx.new(|cx| InputState::new(window, cx).placeholder("Replace with"));
+        let words = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find in all cells")));
+        let other = cx.new(|cx| InputState::new(window, cx).placeholder(t("Replace with")));
         cx.subscribe_in(&words, window, |this, _, event, window, cx| match event {
             InputEvent::Change => {
                 this.find(cx);
@@ -285,10 +286,9 @@ impl NotebookView {
         let look = look(cx).clone();
         let count = match (self.finder.at, self.finder.matches.len()) {
             _ if self.finder.query.text.is_empty() => String::new(),
-            (_, 0) => "Nothing found".to_owned(),
-            (Some(at), count) => format!("{} of {count}", at + 1),
-            (None, 1) => "1 match".to_owned(),
-            (None, count) => format!("{count} matches"),
+            (_, 0) => t("Nothing found").to_owned(),
+            (Some(at), count) => t!("{at} of {count}", at = at + 1, count),
+            (None, count) => plural(count, "{count} match", "{count} matches", &[]),
         };
         let field = |input: &Entity<InputState>, sign: &str| {
             row()
@@ -316,8 +316,8 @@ impl NotebookView {
             .size(u(26.))
             .rounded(u(5.))
             .role(Role::CheckBox)
-            .aria_label("Match case")
-            .tooltip(hint("Match case"))
+            .aria_label(t("Match case"))
+            .tooltip(hint(t("Match case")))
             .hover(move |style| style.bg(hover))
             .when(is_exact, |button| button.bg(c(look.accent).opacity(0.18)))
             .child(
@@ -337,8 +337,8 @@ impl NotebookView {
             .gap(u(6.))
             .child(field(&self.finder.words, "search"))
             .child(case)
-            .child(step("find-back", "arrow-up", "Previous match", false))
-            .child(step("find-next", "arrow-down", "Next match", true))
+            .child(step("find-back", "arrow-up", t("Previous match"), false))
+            .child(step("find-next", "arrow-down", t("Next match"), true))
             .child(text(count, 12., look.muted).min_w(u(90.)));
         let button = |name: &'static str, words: &'static str| {
             row()
@@ -357,16 +357,18 @@ impl NotebookView {
             .gap(u(6.))
             .child(field(&self.finder.other, "replace"))
             .child(
-                button("replace", "Replace").on_click(cx.listener(|this, _, window, cx| {
+                button("replace", t("Replace")).on_click(cx.listener(|this, _, window, cx| {
                     this.replace_match(window, cx);
                 })),
             )
-            .child(button("replace-all", "Replace all").on_click(cx.listener(
-                |this, _, window, cx| {
-                    this.replace_all(window, cx);
-                },
-            )));
-        let close = icon_button("find-close", "x", "Close", cx)
+            .child(
+                button("replace-all", t("Replace all")).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        this.replace_all(window, cx);
+                    },
+                )),
+            );
+        let close = icon_button("find-close", "x", t("Close"), cx)
             .on_click(cx.listener(|this, _, window, cx| this.close_finder(window, cx)));
         let bar = row()
             .flex_none()

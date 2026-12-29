@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 use clover_toolchain::process;
+use clover_words::t;
 
 use crate::tools::Tools;
 
@@ -375,7 +376,7 @@ fn summary(text: &str) -> String {
         words.push_str(&plain(paragraph));
     }
     if let Some(version) = since {
-        words.push_str(&format!("\n\nSince CMake {}.", version.trim()));
+        words.push_str(&t!("\n\nSince CMake {version}.", version = version.trim()));
     }
     words
 }

@@ -2,6 +2,7 @@
 //! uses `\n` and has no byte order mark, so that positions are the same
 //! everywhere. This follows `textFormat.ts` of the web IDE.
 
+use clover_words::t;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,7 +41,7 @@ impl Encoding {
             Self::Utf8Bom => "UTF-8 with BOM",
             Self::Utf16Le => "UTF-16 LE",
             Self::Utf16Be => "UTF-16 BE",
-            Self::Windows1252 => "Windows-1252",
+            Self::Windows1252 => t("Windows-1252"),
         }
     }
 }

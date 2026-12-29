@@ -11,6 +11,7 @@ use clover_language::lsp_types::{
 use clover_snippets::body::{Context as Around, Expansion, expand};
 use clover_snippets::session::Session;
 use clover_snippets::{Snippet, builtin, file};
+use clover_words::t;
 use clover_workspace::{save, text};
 use gpui_kit::component::input::{
     EditorState, InputEditsEvent, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle,
@@ -69,10 +70,10 @@ pub fn path() -> PathBuf {
 pub fn read_file(path: &Path) -> Result<Vec<Snippet>, String> {
     let size = std::fs::metadata(path).map_err(|error| error.to_string())?;
     if size.len() > MOST_BYTES {
-        return Err("This file is too large for snippets.".into());
+        return Err(t("This file is too large for snippets.").into());
     }
     let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
-    let text = text::decode(&bytes).ok_or("This file isn't text.")?;
+    let text = text::decode(&bytes).ok_or(t("This file isn't text."))?;
     let is_of_language = path.extension().is_some_and(|end| end == "json");
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let language = (is_of_language && path != self::path()).then_some(&*stem);
@@ -357,15 +358,16 @@ impl Snippets {
         // Another program can have changed the file.
         self.read_again(cx);
         if let Some(problem) = &self.problem {
-            return Err(format!(
-                "The file {} has a mistake, so nothing was changed. {problem}",
-                path().display()
+            return Err(t!(
+                "The file {path} has a mistake, so nothing was changed. {problem}",
+                path = path().display(),
+                problem
             ));
         }
         let mut own = self.own.clone();
         edit(&mut own);
         save::write(&path(), file::write(&own).as_bytes())
-            .map_err(|error| format!("It can't be saved: {error}"))?;
+            .map_err(|error| t!("It can't be saved: {error}", error))?;
         self.own = own;
         cx.notify();
         Ok(())

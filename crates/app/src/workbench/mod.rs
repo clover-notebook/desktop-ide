@@ -69,6 +69,7 @@ use std::time::Duration;
 use clover_cells::file::is_notebook;
 use clover_github::links::is_for_app;
 use clover_settings::commands::Command;
+use clover_words::t;
 use clover_workspace::watch::Watch;
 use gpui_kit::{prelude::*, *};
 
@@ -112,6 +113,7 @@ use crate::profiler::Measured;
 use crate::search_panel::{SearchEvent, SearchPanel};
 use crate::session::Session;
 use crate::settings_view::SettingsView;
+use crate::sides::{Sides, is_right_to_left};
 use crate::start_page::{StartEvent, StartPage};
 use crate::sync::Sync;
 use crate::terminal_view::TerminalView;
@@ -123,7 +125,7 @@ use crate::topics::page::TopicPage;
 use crate::tour::{Spot, mark};
 use crate::type_layout::TypeLayout;
 use crate::vim::VimKeys;
-use crate::widgets::{column, row};
+use crate::widgets::{column, in_language, row};
 use clover_cells::plan::Which;
 
 pub use commands::system_menus;
@@ -429,9 +431,13 @@ impl Workbench {
                 if cx.global::<Preferences>().unsaved.is_some() {
                     let unsaved = cx.global_mut::<Preferences>().unsaved.take();
                     if let Some(error) = unsaved {
-                        let advice = "They are used until you close the app.";
+                        let advice = t("They are used until you close the app.");
                         crate::ask::failed(
-                            format!("Your settings can't be saved: {error}. {advice}"),
+                            t!(
+                                "Your settings can't be saved: {error}. {advice}",
+                                error,
+                                advice
+                            ),
                             window,
                             cx,
                         );
@@ -539,7 +545,7 @@ impl Workbench {
         this.restore(window, cx);
         this.look_for_updates(window, cx);
         for problem in problems {
-            let message = format!("Your settings file: {problem}");
+            let message = t!("Your settings file: {problem}", problem);
             // Messages need the window to be complete.
             window.defer(cx, |window, cx| crate::ask::failed(message, window, cx));
         }
@@ -884,7 +890,7 @@ impl Workbench {
             Edge::Side => handle
                 .top_0()
                 .bottom_0()
-                .right(px(-3.))
+                .end(px(-3.))
                 .w(px(5.))
                 .cursor_ew_resize(),
             Edge::Panel => handle
@@ -1000,14 +1006,17 @@ impl Render for Workbench {
             .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<Edge>, _, cx| {
                 if *drag.drag(cx) == Edge::Side {
                     let most = f32::from(drag.bounds.size.width) * 0.6;
-                    let width = f32::from(drag.event.position.x - drag.bounds.left());
+                    let width = f32::from(match is_right_to_left() {
+                        true => drag.bounds.right() - drag.event.position.x,
+                        false => drag.event.position.x - drag.bounds.left(),
+                    });
                     let width = width.min(most) / crate::look::zoom(cx);
                     this.session.sidebar_width = Some(width.max(170.));
                     cx.notify();
                 }
             }));
 
-        column()
+        in_language(column())
             .id("workbench")
             .key_context("Workbench")
             .track_focus(&self.focus)
@@ -1029,6 +1038,7 @@ impl Render for Workbench {
             .size_full()
             .bg(c(look.bg))
             .text_color(c(look.fg))
+            .text_start()
             .child(self.render_title_bar(window, cx))
             .child(
                 row()

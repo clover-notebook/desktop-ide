@@ -68,6 +68,7 @@ impl Setup {
             .compiler
             .library_folders()
             .into_iter()
+            .chain(self.compiler.stand_ins())
             .chain(env::split_paths(&before));
         env::join_paths(folders).ok()
     }

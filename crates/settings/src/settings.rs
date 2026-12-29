@@ -26,6 +26,8 @@ pub struct Settings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
+    /// Such as `fr`, or nothing for the language of the system.
+    pub language: String,
     pub follow_system: bool,
     pub light_theme: String,
     pub dark_theme: String,
@@ -209,6 +211,7 @@ pub struct Shortcuts {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
+            language: String::new(),
             follow_system: true,
             light_theme: "light".into(),
             dark_theme: "gray".into(),

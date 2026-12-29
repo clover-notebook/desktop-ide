@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use clover_cmake::model::{Configuration, Kind, Model, Target};
 use clover_toolchain::paths::joined;
+use clover_words::t;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -49,8 +50,8 @@ pub fn read(place: &Path, kind: &str) -> io::Result<Model> {
 }
 
 fn load<T: DeserializeOwned>(path: &Path) -> io::Result<T> {
-    let text =
-        fs::read(path).map_err(|_| io::Error::other("Meson didn't say what the project builds"))?;
+    let text = fs::read(path)
+        .map_err(|_| io::Error::other(t("Meson didn't say what the project builds")))?;
     Ok(serde_json::from_slice(&text)?)
 }
 

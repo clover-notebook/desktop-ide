@@ -425,7 +425,7 @@ While you write a CMake file, the app suggests commands, their words, variables,
 
 ![Suggestions in a CMake file](../pictures/cmake-help.webp)
 
-If CMake isn't on the computer, one button gets it, and then the program runs.
+CMake comes with the app on Windows and macOS. Where neither the app nor the computer has it, one button gets it, and then the program runs.
 
 ![The question whether to download CMake](../pictures/get-cmake.webp)
 
@@ -509,6 +509,16 @@ After the line of the cursor, grey words say who wrote it, when and in which com
 Groups on the left, search on top. Everything can also be edited as a text file and shared between computers. All the fun is in one place, with one switch to turn it off.
 
 ![Settings, the Look page](../pictures/settings.webp)
+
+### Languages
+
+The whole app, its messages and both tutorials come in the 11 languages of the web IDE. At first it speaks the one of the system, and a choice in the settings counts at once. Code, the words of compilers and Git, and what the app writes into your files stay as they are. No native speaker has checked the translations yet.
+
+![The languages in the settings](../pictures/languages.webp)
+
+In Arabic, everything is arranged from right to left, except for code:
+
+![A program in the Arabic app](../pictures/arabic.webp)
 
 ## Settings of a project
 

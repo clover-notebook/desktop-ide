@@ -18,6 +18,7 @@ use clover_debug::followed::Followed;
 use clover_debug::inline::{self, Known};
 use clover_debug::session::{Ask, Event, Go, Launch, Placed, Session, Stop};
 use clover_debug::values::{Frame, Scope, Thread, Variable, without_name};
+use clover_words::t;
 use gpui_kit::component::input::Rope;
 use gpui_kit::{prelude::*, *};
 
@@ -35,6 +36,14 @@ const PARTS_IN_A_HINT: usize = 8;
 /// A step is mostly over sooner than this. Emptying the panel for it would flicker.
 const SHORT: Duration = Duration::from_millis(250);
 const LONGEST_CONSOLE: usize = 1000;
+
+/// macOS wants the person's password before a debugger that isn't Apple's looks into a
+/// program. Its window can be behind ours, and until then nothing happens. After this
+/// time without a sign of the program, it's most likely waiting for that.
+const QUESTION: Option<Duration> = match cfg!(target_os = "macos") {
+    true => Some(Duration::from_secs(3)),
+    false => None,
+};
 
 /// What the names of groups start with, so that they can't be variables.
 pub const LOCALS: &str = "locals";
@@ -57,6 +66,8 @@ pub enum DebuggerEvent {
     /// There are new values for this file.
     Values(PathBuf),
     Failed(String),
+    /// The system may be asking the person whether programs can be debugged.
+    MayAsk,
     /// The condition of a breakpoint doesn't work, so the program stopped.
     BadCondition,
     Ended,
@@ -138,6 +149,9 @@ struct Run {
     looking: Option<Task<()>>,
     clearing: Option<Task<()>>,
     _listening: Task<()>,
+    /// Waits for the time when the system may be asking something. `None` once the
+    /// debugger has the program.
+    asking: Option<Task<()>>,
     has_joined: bool,
     /// Functions that this program doesn't have.
     missing: HashSet<String>,
@@ -165,6 +179,8 @@ pub struct Debugger {
     pub watches: Vec<String>,
     /// Stop when C++ throws an exception.
     pub at_exceptions: bool,
+    /// The open folder. Breakpoints elsewhere come last in the list.
+    pub project: Option<PathBuf>,
     /// Where "Run to the cursor" goes. It is forgotten at the next stop.
     until: Option<Breakpoint>,
     /// The folder of the user's own code, which matters more after a crash.
@@ -228,6 +244,16 @@ impl Debugger {
         }
     }
 
+    /// Those of the open folder with their places in the list of all, then the others.
+    pub fn listed_breakpoints(&self) -> [Vec<(usize, Breakpoint)>; 2] {
+        let all = self.breakpoints.iter().cloned().enumerate();
+        let (here, elsewhere) = all.partition(|(_, known)| {
+            let folder = self.project.as_ref();
+            folder.is_none_or(|folder| known.file.starts_with(folder))
+        });
+        [here, elsewhere]
+    }
+
     pub fn is_active(&self) -> bool {
         self.run.is_some()
     }
@@ -252,13 +278,13 @@ impl Debugger {
     pub fn status(&self) -> Option<(String, bool)> {
         let run = self.run.as_ref()?;
         Some(match (run.state, &run.picture) {
-            (State::Starting, _) => ("Starting the debugger…".into(), true),
+            (State::Starting, _) => (t("Starting the debugger…").into(), true),
             _ if self.recording.is_going() => (
-                format!("Recording step {}", self.recording.steps.len()),
+                t!("Recording step {steps}", steps = self.recording.steps.len()),
                 true,
             ),
             (State::Stopped, Some(picture)) => (picture.words(), !picture.stop.is_crash()),
-            _ => ("Debugging".into(), true),
+            _ => (t("Debugging").into(), true),
         })
     }
 
@@ -310,6 +336,12 @@ impl Debugger {
                 }
             }
         });
+        let asking = QUESTION.map(|time| {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(time).await;
+                let _ = this.update(cx, |_, cx| cx.emit(DebuggerEvent::MayAsk));
+            })
+        });
         self.run = Some(Run {
             session: Rc::new(session),
             state: State::Starting,
@@ -318,6 +350,7 @@ impl Debugger {
             looking: None,
             clearing: None,
             _listening: listening,
+            asking,
             has_joined,
             missing: HashSet::new(),
             follows: false,
@@ -332,6 +365,7 @@ impl Debugger {
         let Some(run) = &mut self.run else { return };
         match event {
             Event::Ready => {
+                run.asking = None;
                 run.session.stop_at_exceptions(self.at_exceptions);
                 let mut files: Vec<_> = self.all_places().map(|place| place.file.clone()).collect();
                 files.sort();
@@ -450,8 +484,9 @@ impl Debugger {
                     if let Some(run) = &mut this.run {
                         run.state = State::Stopped;
                         run.clearing = None;
-                        cx.emit(DebuggerEvent::Failed(format!(
-                            "The program can't go on: {problem}"
+                        cx.emit(DebuggerEvent::Failed(t!(
+                            "The program can't go on: {problem}",
+                            problem
                         )));
                         cx.notify();
                     }
@@ -648,8 +683,10 @@ impl Debugger {
             let answer = answer.get().await;
             let _ = this.update(cx, |this, cx| match answer {
                 Ok(_) => this.look_again(cx),
-                Err(problem) => cx.emit(DebuggerEvent::Failed(format!(
-                    "{name} keeps its value: {problem}"
+                Err(problem) => cx.emit(DebuggerEvent::Failed(t!(
+                    "{name} keeps its value: {problem}",
+                    name,
+                    problem
                 ))),
             });
         })
@@ -683,7 +720,7 @@ impl Debugger {
         self.say(Said::Question(question.to_owned()));
         cx.notify();
         let Some(run) = &self.run else {
-            return self.say(Said::Problem("No program is being debugged.".into()));
+            return self.say(Said::Problem(t("No program is being debugged.").into()));
         };
         let frame = run.picture.as_ref().and_then(Picture::frame_id);
         let answer = run.session.evaluate(question, frame, Ask::Console);
@@ -766,7 +803,7 @@ impl Debugger {
         let placed = &self.run.as_ref()?.placed;
         let placed = placed.get(&(breakpoint.file.clone(), breakpoint.line))?;
         (!placed.verified && !breakpoint.off)
-            .then_some("There is no code of this program at this line.")
+            .then_some(t("There is no code of this program at this line."))
     }
 
     /// Tells the debugger about the breakpoints of a file.
@@ -1110,8 +1147,8 @@ impl Picture {
             let open = self.parts.contains_key(&group.name);
             // A program without global variables needs no empty group.
             let label = match group.name.as_str() {
-                "Globals" => "Global variables",
-                "Registers" => "Registers",
+                "Globals" => t("Global variables"),
+                "Registers" => t("Registers"),
                 other => other,
             };
             lines.push(Line {
@@ -1261,6 +1298,20 @@ mod tests {
             beside: Vec::new(),
             followed: Vec::new(),
         }
+    }
+
+    #[test]
+    fn breakpoints_of_other_folders_come_last() {
+        let files = ["/b/other.c", "/a/one.c", "/a/two.c"];
+        let all = files.map(|file| Breakpoint::new(Path::new(file), 1));
+        let mut debugger = Debugger::new(all.to_vec(), Vec::new(), Vec::new(), false);
+        let places = |debugger: &Debugger| {
+            let lists = debugger.listed_breakpoints();
+            lists.map(|list| list.iter().map(|(place, _)| *place).collect::<Vec<_>>())
+        };
+        assert_eq!(places(&debugger), [vec![0, 1, 2], vec![]]);
+        debugger.project = Some("/a".into());
+        assert_eq!(places(&debugger), [vec![1, 2], vec![0]]);
     }
 
     #[test]

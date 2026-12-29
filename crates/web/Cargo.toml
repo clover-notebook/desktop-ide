@@ -11,5 +11,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+clover-words.workspace = true
 rustls.workspace = true
 ureq.workspace = true

@@ -21,6 +21,7 @@ use clover_cells::session::Session;
 use clover_page::Part;
 use clover_project::todos::Comments;
 use clover_toolchain::diagnostics::Diagnostic;
+use clover_words::{msg, t};
 use gpui_kit::component::input::{
     EditorState, InputEvent, InputState, RangeDecorationCollection, Rope,
 };
@@ -60,7 +61,7 @@ struct Drawings {
 }
 
 /// Above the cells whose code stands outside of `main`.
-const OUTSIDE: &str = "Declarations, outside of main";
+const OUTSIDE: &str = msg("Declarations, outside of main");
 
 pub struct Cell {
     /// Stays when the cell moves.
@@ -190,7 +191,7 @@ impl Focusable for NotebookView {
 impl NotebookView {
     pub fn new(path: &Path, file: Notebook, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Type for the program, then press Enter")
+            InputState::new(window, cx).placeholder(t("Type for the program, then press Enter"))
         });
         cx.subscribe_in(&input, window, |this, _, event, window, cx| {
             if let InputEvent::PressEnter { .. } = event {
@@ -293,7 +294,7 @@ impl NotebookView {
             parts.push(Part::Code {
                 text,
                 language: if self.is_cpp { "cpp" } else { "c" }.to_owned(),
-                label: (cell.kind == Kind::Declarations).then(|| OUTSIDE.to_owned()),
+                label: (cell.kind == Kind::Declarations).then(|| t(OUTSIDE).to_owned()),
             });
             if let Some(output) = cell.output.clone().filter(|_| !cell.hides_output) {
                 parts.push(Part::Output(output));
@@ -349,7 +350,11 @@ impl NotebookView {
 
     /// Such as "Cell 3", for the status bar.
     pub fn place(&self) -> String {
-        format!("Cell {} of {}", self.at() + 1, self.cells.len())
+        t!(
+            "Cell {at} of {cells}",
+            at = self.at() + 1,
+            cells = self.cells.len()
+        )
     }
 
     fn language(&self, kind: Kind) -> &'static str {
@@ -779,7 +784,7 @@ impl NotebookView {
     /// Adds a cell and goes there.
     fn insert(&mut self, at: usize, kind: Kind, source: String, cx: &mut Context<Self>) {
         if self.cells.len() >= MOST_CELLS {
-            let words = format!("A notebook can have up to {MOST_CELLS} cells.");
+            let words = t!("A notebook can have up to {MOST_CELLS} cells.", MOST_CELLS);
             return cx.emit(NotebookEvent::Say(words));
         }
         self.next += 1;
@@ -983,7 +988,7 @@ impl NotebookView {
             .is_some_and(|cell| cell.kind == Kind::Code);
         if !is_code {
             // Functions and types alone do nothing.
-            let words = "Choose a cell with code that runs, then debug it.".to_owned();
+            let words = t("Choose a cell with code that runs, then debug it.").to_owned();
             cx.emit(NotebookEvent::Say(words));
         } else if !self.is_busy() {
             cx.emit(NotebookEvent::Debug(Which::One(at)));

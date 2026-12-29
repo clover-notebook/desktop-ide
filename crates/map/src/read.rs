@@ -1,6 +1,7 @@
 //! Reads what each source declares and uses. `link.rs` finds out later what a name of
 //! another source means.
 
+use clover_words::t;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -262,7 +263,7 @@ impl<'a> Reader<'a> {
 
     fn start_cell(&mut self, number: usize, root: Node) {
         let what = What::Shown(Kind::Cell);
-        let cell = self.declare(what, format!("Cell {number}"), root, String::new());
+        let cell = self.declare(what, t!("Cell {number}", number), root, String::new());
         let declaration = &mut self.found.declarations[cell];
         declaration.place.end = declaration.place.start;
         declaration.steps = steps::read(root, self.source);

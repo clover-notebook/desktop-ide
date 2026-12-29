@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use clover_git::status::Change;
+use clover_words::t;
 use gpui_kit::*;
 
 use super::{Tab, Workbench};
@@ -44,7 +45,7 @@ impl Workbench {
         }
         match in_front.or(conflicts.first()).cloned() {
             Some(change) => self.show_conflict(&change, window, cx),
-            None => tell("No file has a conflict.", window, cx),
+            None => tell(t("No file has a conflict."), window, cx),
         }
     }
 
@@ -124,7 +125,7 @@ impl Workbench {
                 // Nothing is said after giving up.
                 if is_busy {
                     tell(
-                        "All conflicts are solved. Finish it in the list of changes.",
+                        t("All conflicts are solved. Finish it in the list of changes."),
                         window,
                         cx,
                     );

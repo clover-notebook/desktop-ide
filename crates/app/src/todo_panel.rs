@@ -6,12 +6,14 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use clover_project::todos::{Comments, Tag, Todo, find};
+use clover_words::t;
 use gpui_kit::base::input::TextDecoration;
 use gpui_kit::component::input::{EditorState, Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u};
 use crate::notebook::{cell_of, file_of};
+use crate::sides::Sides;
 use crate::widgets::{column, file_icon, heading, hint, icon, paragraph, row, text};
 
 pub enum TodoEvent {
@@ -94,7 +96,7 @@ pub fn color_tags(editor: &Entity<EditorState>, comments: Comments, cx: &mut App
 impl TodoPanel {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let filter =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Filter by words or file"));
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("Filter by words or file")));
         let events = cx.subscribe(&filter, |this, _, event, cx| match event {
             InputEvent::Change => this.arrange(cx),
             InputEvent::PressEnter { .. } => {
@@ -166,7 +168,7 @@ impl TodoPanel {
                 let on_disk = file_of(&path);
                 let name = on_disk.file_name().unwrap_or_default().to_string_lossy();
                 let shown = match cell_of(&path) {
-                    Some((_, cell)) => format!("{name}, cell {}", cell + 1),
+                    Some((_, cell)) => t!("{name}, cell {cell}", name, cell = cell + 1),
                     None => name.to_string(),
                 };
                 let folder = shorten(on_disk.parent().unwrap_or(on_disk), self.root.as_deref());
@@ -190,12 +192,12 @@ impl TodoPanel {
             }
             Line::Todo(file, at) => {
                 let todo = &found[file].1[at];
-                let line = format!("line {}", todo.line + 1);
+                let line = t!("line {line}", line = todo.line + 1);
                 let (words, tone) = match todo.words.as_str() {
                     "" => (line.clone(), look.hint),
                     words => (words.to_owned(), look.soft),
                 };
-                base.pl(u(31.))
+                base.ps(u(31.))
                     .gap(u(8.))
                     .tooltip(hint(format!("{words}, {line}")))
                     .child(
@@ -225,9 +227,9 @@ impl TodoPanel {
         row()
             .id(tag.label())
             .role(Role::CheckBox)
-            .aria_label(format!("Only {}", tag.label()))
+            .aria_label(t!("Only {label}", label = tag.label()))
             .aria_selected(is_on)
-            .tooltip(hint(format!("Show only {}", tag.label())))
+            .tooltip(hint(t!("Show only {label}", label = tag.label())))
             .h(u(24.))
             .px(u(9.))
             .gap(u(6.))
@@ -252,9 +254,9 @@ impl TodoPanel {
     fn render_help(&self, cx: &App) -> Div {
         let look = look(cx).clone();
         let examples = [
-            (Tag::Todo, "check the input"),
-            (Tag::Fixme, "the total is wrong"),
-            (Tag::Bug, "crashes on an empty file"),
+            (Tag::Todo, t("check the input")),
+            (Tag::Fixme, t("the total is wrong")),
+            (Tag::Bug, t("crashes on an empty file")),
         ];
         let examples = examples.map(|(tag, words)| {
             let part = |words: String| text(words, 12., look.muted).font(look.code_font.clone());
@@ -263,7 +265,9 @@ impl TodoPanel {
                 .child(part(tag.label().into()).text_color(color(tag, &look)))
                 .child(part(format!(": {words}")))
         });
-        let words = "Nothing is left to do. Comments like these show up here, from all files of the project:";
+        let words = t(
+            "Nothing is left to do. Comments like these show up here, from all files of the project:",
+        );
         column()
             .px(u(14.))
             .pt(u(6.))
@@ -311,7 +315,7 @@ impl Render for TodoPanel {
             .h(u(38.))
             .flex_none()
             .px(u(14.))
-            .child(heading("To do", cx));
+            .child(heading(t("To do"), cx));
         let Some(found) = &self.found else {
             return column().size_full().child(head);
         };
@@ -340,7 +344,7 @@ impl Render for TodoPanel {
         )
         .size_full();
         let nothing = self.lines.is_empty().then(|| {
-            text("Nothing found", 12., look.muted)
+            text(t("Nothing found"), 12., look.muted)
                 .px(u(14.))
                 .flex_none()
         });

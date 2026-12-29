@@ -8,6 +8,7 @@ mod link;
 mod read;
 mod steps;
 
+use clover_words::t;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -226,7 +227,7 @@ impl Map {
         let first = exits.next()?;
         let others = exits.count();
         if others > 0 {
-            return Some(format!("{} return statements", others + 1));
+            return Some(t!("{count} return statements", count = others + 1));
         }
         let text = self.text(first.place);
         let value = text.strip_prefix("return")?.trim().trim_end_matches(';');

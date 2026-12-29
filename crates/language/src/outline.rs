@@ -1,5 +1,6 @@
 //! The names in a file and in a project: functions, types and what is inside of them.
 
+use clover_words::t;
 use lsp_types::request::Request;
 use lsp_types::{
     DocumentSymbol, DocumentSymbolResponse, Position, Range, SymbolInformation, SymbolKind,
@@ -24,6 +25,8 @@ pub enum Kind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Name {
     pub name: String,
+    /// The code gives it none, so the one here is only for people.
+    pub is_unnamed: bool,
     /// Such as its type, or an empty text.
     pub detail: String,
     pub kind: Kind,
@@ -64,12 +67,14 @@ fn add(symbols: Vec<DocumentSymbol>, depth: usize, in_enum: bool, names: &mut Ve
             true => Kind::Value,
             false => kind_of(symbol.kind),
         };
+        let is_unnamed = is_unnamed(&symbol.name);
         let name = match symbol.name.strip_prefix("(anonymous ") {
-            Some(rest) => format!("unnamed {}", rest.trim_end_matches(')')),
+            Some(rest) => t!("unnamed {kind}", kind = rest.trim_end_matches(')')),
             None => symbol.name,
         };
         names.push(Name {
             name,
+            is_unnamed,
             detail: match kind {
                 // It only repeats the name around it.
                 Kind::Value => String::new(),
@@ -169,6 +174,7 @@ pub fn add_macros(names: &mut Vec<Name>, text: &str) {
         let around = names[..next].iter().rev().find(is_around);
         let added = Name {
             name: name.to_owned(),
+            is_unnamed: false,
             detail,
             kind: Kind::Macro,
             depth: around.map_or(0, |around| around.depth + 1),
@@ -189,6 +195,7 @@ mod tests {
         let at = |first, last| Range::new(Position::new(first, 0), Position::new(last, 0));
         let mut names = vec![Name {
             name: "Boat".to_owned(),
+            is_unnamed: false,
             detail: "struct".to_owned(),
             kind: Kind::Type,
             depth: 0,

@@ -1,6 +1,7 @@
 //! What people said about a topic, in the order of time, and the field to answer.
 
 use clover_github::topics::{Comment, Kind, Page, Said, Side, State, Thread, Verdict};
+use clover_words::{plural, t};
 use gpui_kit::component::input::Textarea;
 use gpui_kit::{prelude::*, *};
 
@@ -75,7 +76,7 @@ fn readable(source: &str) -> String {
                 is_hidden = true;
                 rest = after;
             } else if !in_words && let Some((alt, address, after)) = picture(rest) {
-                let alt = if alt.is_empty() { "Picture" } else { alt };
+                let alt = if alt.is_empty() { t("Picture") } else { alt };
                 readable.push_str(&format!("[{alt}]({address})"));
                 rest = after;
             } else {
@@ -142,7 +143,7 @@ impl TopicPage {
             Some(Part::Comment(at)) => self.render_card(&page.comments[*at], cx),
             Some(Part::Thread(at)) => self.render_thread(&page.threads[*at], false, cx),
             Some(Part::More) => {
-                let words = "This conversation is very long. The rest is on GitHub.";
+                let words = t("This conversation is very long. The rest is on GitHub.");
                 paragraph(words, 13., muted).into_any_element()
             }
             Some(Part::Write) => self.render_write(&page, cx),
@@ -162,10 +163,10 @@ impl TopicPage {
         let look = look(cx).clone();
         let (sign, color, words) = match comment.said {
             Said::Comment => (None, look.muted, ""),
-            Said::Approved => (Some("circle-check"), look.accent, "approved this"),
-            Said::WantsChanges => (Some("circle-x"), look.bad, "wants changes"),
-            Said::Reviewed => (Some("eye"), look.muted, "reviewed this"),
-            Said::Dismissed => (Some("eye"), look.muted, "reviewed an earlier version"),
+            Said::Approved => (Some("circle-check"), look.accent, t("approved this")),
+            Said::WantsChanges => (Some("circle-x"), look.bad, t("wants changes")),
+            Said::Reviewed => (Some("eye"), look.muted, t("reviewed this")),
+            Said::Dismissed => (Some("eye"), look.muted, t("reviewed an earlier version")),
         };
         let head = row()
             .px(u(14.))
@@ -184,7 +185,7 @@ impl TopicPage {
         let is_topic = comment.id == 0;
         let is_empty = comment.text.trim().is_empty();
         let shown = if is_empty && is_topic {
-            Some(text("Nothing is written here.", 13.5, look.hint).into_any_element())
+            Some(text(t("Nothing is written here."), 13.5, look.hint).into_any_element())
         } else if is_empty {
             None
         } else {
@@ -252,16 +253,16 @@ impl TopicPage {
                 )
             })
             .when(thread.is_old, |head| {
-                head.child(text("The code is another one now", 12., look.warn))
+                head.child(text(t("The code is another one now"), 12., look.warn))
             })
             .when(thread.is_solved, |head| {
-                let words = format!("Solved · {}", thread.comments[0].author);
+                let words = t!("Solved · {author}", author = thread.comments[0].author);
                 head.child(icon("circle-check", 13., look.accent))
                     .child(text(words, 12.5, look.muted))
             })
             .child(div().flex_1())
             .when(thread.is_solved, |head| {
-                let words = if is_folded { "Show" } else { "Hide" };
+                let words = if is_folded { t("Show") } else { t("Hide") };
                 head.child(
                     quiet_button(("fold", first), "", words, cx)
                         .h(u(24.))
@@ -349,9 +350,9 @@ impl TopicPage {
         let is_solved = thread.is_solved;
         let solve = thread.node.clone().map(|node| {
             let words = if is_solved {
-                "Open it again"
+                t("Open it again")
             } else {
-                "Mark as solved"
+                t("Mark as solved")
             };
             quiet_button(("solve", first), "", words, cx).on_click(cx.listener(
                 move |this, _, window, cx| {
@@ -366,14 +367,14 @@ impl TopicPage {
             .border_t_1()
             .border_color(c(look.line));
         let Some(field) = self.answers.get(&first).cloned() else {
-            let answer = quiet_button(("answer", first), "reply", "Answer", cx).on_click(
+            let answer = quiet_button(("answer", first), "reply", t("Answer"), cx).on_click(
                 cx.listener(move |this, _, window, cx| this.begin_answer(first, window, cx)),
             );
             return Some(place.child(row().gap(u(8.)).child(answer).children(solve)));
         };
-        let send = main_button(("send", first), "", "Send", cx)
+        let send = main_button(("send", first), "", t("Send"), cx)
             .on_click(cx.listener(move |this, _, window, cx| this.send_answer(first, window, cx)));
-        let cancel = quiet_button(("cancel", first), "", "Cancel", cx).on_click(cx.listener(
+        let cancel = quiet_button(("cancel", first), "", t("Cancel"), cx).on_click(cx.listener(
             move |this, _, _, cx| {
                 this.answers.remove(&first);
                 cx.notify();
@@ -392,11 +393,15 @@ impl TopicPage {
     fn render_write(&self, page: &Page, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         if !is_signed_in(&self.github, cx) {
-            let button = quiet_button("sign-in", "folder-git-2", "Sign in to GitHub", cx)
+            let button = quiet_button("sign-in", "folder-git-2", t("Sign in to GitHub"), cx)
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::SignIn)));
             return column()
                 .gap(u(10.))
-                .child(paragraph("Sign in to take part in this.", 13., look.muted))
+                .child(paragraph(
+                    t("Sign in to take part in this."),
+                    13.,
+                    look.muted,
+                ))
                 .child(row().child(button))
                 .into_any_element();
         }
@@ -407,21 +412,22 @@ impl TopicPage {
         let may_review = page.pull.is_some() && state.is_open();
         let mut buttons = row().flex_wrap().gap(u(8.));
         if kept > 0 {
-            let words = match kept {
-                1 => "Send with 1 remark".to_owned(),
-                count => format!("Send with {count} remarks"),
-            };
+            let words = plural(
+                kept,
+                "Send with {count} remark",
+                "Send with {count} remarks",
+                &[],
+            );
             buttons = buttons.child(main_button("review", "", &words, cx).on_click(cx.listener(
                 |this, _, window, cx| {
                     this.send_review(Verdict::Comment, window, cx);
                 },
             )));
         } else {
-            buttons =
-                buttons
-                    .child(main_button("comment", "", "Comment", cx).on_click(
-                        cx.listener(|this, _, window, cx| this.send_comment(window, cx)),
-                    ));
+            buttons = buttons.child(
+                main_button("comment", "", t("Comment||on GitHub"), cx)
+                    .on_click(cx.listener(|this, _, window, cx| this.send_comment(window, cx))),
+            );
         }
         // Nobody can judge their own changes.
         if may_review && !is_mine {
@@ -431,11 +437,11 @@ impl TopicPage {
                 )
             };
             buttons = buttons
-                .child(verdict("approve", "check", "Approve", Verdict::Approve))
+                .child(verdict("approve", "check", t("Approve"), Verdict::Approve))
                 .child(verdict(
                     "ask",
                     "pencil",
-                    "Ask for changes",
+                    t("Ask for changes"),
                     Verdict::AskForChanges,
                 ));
         }
@@ -444,7 +450,7 @@ impl TopicPage {
             buttons = buttons.children(self.render_close(page, cx));
         }
         let waiting = (kept > 0).then(|| {
-            let words = "Your remarks on the files are sent together with this, once you press one of the buttons.";
+            let words = t("Your remarks on the files are sent together with this, once you press one of the buttons.");
             paragraph(words, 12.5, look.muted)
         });
         column()
@@ -466,21 +472,21 @@ impl TopicPage {
         let button = match (page.topic.kind, page.topic.state) {
             (_, State::Merged) => return None,
             (_, State::Done | State::Closed) => {
-                let button = quiet_button("open-again", "", "Open again", cx);
+                let button = quiet_button("open-again", "", t("Open again"), cx);
                 button.on_click(act(true, false)).into_any_element()
             }
             (Kind::Pull, _) => {
-                let button = quiet_button("close-pull", "", "Close without merging", cx);
+                let button = quiet_button("close-pull", "", t("Close without merging"), cx);
                 button.on_click(act(false, false)).into_any_element()
             }
             (Kind::Issue, _) => row()
                 .gap(u(8.))
                 .child(
-                    quiet_button("close-issue", "", "Close without doing it", cx)
+                    quiet_button("close-issue", "", t("Close without doing it"), cx)
                         .on_click(act(false, false)),
                 )
                 .child(
-                    quiet_button("done-issue", "circle-check", "It is done", cx)
+                    quiet_button("done-issue", "circle-check", t("It is done"), cx)
                         .on_click(act(false, true)),
                 )
                 .into_any_element(),

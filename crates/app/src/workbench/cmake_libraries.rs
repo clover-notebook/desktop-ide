@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use clover_cmake::{FILE_NAME, uses};
 use clover_libraries::recipe::{self, Recipe};
 use clover_libraries::{check, cmake};
+use clover_words::t;
 use clover_workspace::save;
 use gpui_kit::{prelude::*, *};
 
@@ -56,19 +57,29 @@ fn write_files(folder: &Path, library: &'static Recipe) -> Result<(), String> {
     for (file, _) in &files {
         let path = folder.join(uses::FOLDER).join(file);
         if path.exists() && !read(&path).is_some_and(|text| is_ours(&text)) {
-            return Err(format!(
-                "The project has a file {} of its own already.",
-                name(file)
+            return Err(t!(
+                "The project has a file {name} of its own already.",
+                name = name(file)
             ));
         }
     }
-    std::fs::create_dir_all(folder.join(uses::FOLDER))
-        .map_err(|error| format!("The folder {} can't be made: {error}", uses::FOLDER))?;
+    std::fs::create_dir_all(folder.join(uses::FOLDER)).map_err(|error| {
+        t!(
+            "The folder {uses} can't be made: {error}",
+            uses = uses::FOLDER,
+            error
+        )
+    })?;
     for (file, text) in files {
         let path = folder.join(uses::FOLDER).join(&file);
         if read(&path).as_ref() != Some(&text) {
-            save::write(&path, text.as_bytes())
-                .map_err(|error| format!("{} can't be written: {error}", name(&file)))?;
+            save::write(&path, text.as_bytes()).map_err(|error| {
+                t!(
+                    "{name} can't be written: {error}",
+                    name = name(&file),
+                    error
+                )
+            })?;
         }
     }
     Ok(())
@@ -133,12 +144,12 @@ impl Workbench {
             return;
         };
         let Some(compiler) = self.compiler(cx).cloned() else {
-            return failed(NO_COMPILER, window, cx);
+            return failed(t(NO_COMPILER), window, cx);
         };
         let Some(target) = target.or_else(|| self.cmake_target_in_front(cx)) else {
-            let words = format!(
-                "This project has several programs. Open a file of the one that needs {}, then add it again.",
-                library.name
+            let words = t!(
+                "This project has several programs. Open a file of the one that needs {name}, then add it again.",
+                name = library.name
             );
             return tell(words, window, cx);
         };
@@ -160,12 +171,7 @@ impl Workbench {
             };
             let Some(file) = file.filter(is_clear) else {
                 write_files(&place, library)?;
-                return Err(format!(
-                    "It isn't clear where this project makes {target}, so the last step is yours. The file {folder}/{file} is ready. Write these two lines in your CMakeLists.txt, the first before {target} is made and the second after it:\n\ninclude({folder}/{file})\ntarget_link_libraries({target} PRIVATE {id})",
-                    folder = uses::FOLDER,
-                    file = cmake::file_name(&library.id),
-                    id = library.id,
-                ));
+                return Err(t!("It isn't clear where this project makes {target}, so the last step is yours. The file {folder}/{file} is ready. Write these two lines in your CMakeLists.txt, the first before {target} is made and the second after it:\n\ninclude({folder}/{file})\ntarget_link_libraries({target} PRIVATE {id})", target, folder = uses::FOLDER, file = cmake::file_name(&library.id), id = library.id));
             };
             let has = |path, line: &dyn Fn(&str) -> Option<String>| {
                 read(path).is_some_and(|text| line(&text).as_ref() == Some(&text))
@@ -174,10 +180,7 @@ impl Workbench {
                 && has(&file, &|text| uses::link(text, &target, &library.id));
             if is_there && is_for_run {
                 // Adding it again would only fail again.
-                return Err(format!(
-                    "{target} uses {} already, but the compiler doesn't find this header in it. The library may have another name for it now.",
-                    library.name
-                ));
+                return Err(t!("{target} uses {name} already, but the compiler doesn't find this header in it. The library may have another name for it now.", target, name = library.name));
             }
             write_files(&place, library)?;
             Ok((root, file, target))
@@ -254,7 +257,10 @@ impl Workbench {
                 this.files_changed(window, cx);
                 this.read_project(window, cx);
                 tell(
-                    format!("The project doesn't use {} anymore.", library.name),
+                    t!(
+                        "The project doesn't use {name} anymore.",
+                        name = library.name
+                    ),
                     window,
                     cx,
                 );

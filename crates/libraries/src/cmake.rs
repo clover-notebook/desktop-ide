@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::make::c_linkage;
+use crate::make::{COMPILED_FOR_MAC, c_linkage};
 use crate::pattern::fits;
 use crate::recipe::{Build, Recipe, Site, Source, with_needs};
 
@@ -35,6 +35,9 @@ fn file(recipe: &Recipe) -> String {
     }
     text.push('\n');
     text += &download(recipe);
+    if COMPILED_FOR_MAC.contains(&id.as_str()) {
+        text += &compiled_for_mac(recipe);
+    }
     let systems = [&build.windows, &build.macos, &build.linux];
     let is_only_headers = build.sources.is_empty() && build.written.is_empty();
     let visible = if is_only_headers {
@@ -46,6 +49,7 @@ fn file(recipe: &Recipe) -> String {
         let _ = writeln!(text, "add_library({id} INTERFACE)");
     } else {
         text += &languages(build);
+        text += language_of_the_mac(build);
         let _ = writeln!(text, "add_library({id} STATIC)");
         text += &sources(recipe, &build.sources, "");
         text += &written(id, &build.written, "");
@@ -111,6 +115,42 @@ fn file(recipe: &Recipe) -> String {
     text + &by_system(&parts)
 }
 
+/// `CLOVER_READY_LIBRARIES` is only there when the app builds with its own compiler on a
+/// Mac. See `COMPILED_FOR_MAC`.
+fn compiled_for_mac(recipe: &Recipe) -> String {
+    let (id, build) = (&recipe.id, &recipe.build);
+    let archive = format!("$ENV{{CLOVER_READY_LIBRARIES}}/{id}-{}.a", recipe.mark());
+    let include: Vec<_> = build
+        .include
+        .iter()
+        .map(|inner| inside(id, inner))
+        .collect();
+    let defines: Vec<_> = build
+        .defines
+        .iter()
+        .chain(&build.macos.defines)
+        .cloned()
+        .collect();
+    let links = format!("{} {}", recipe.needs.join(" "), links(&build.macos.links));
+    let mut text = format!(
+        "# Compiled before, for a Mac without Xcode.\nif(APPLE AND EXISTS \"{archive}\")\n    \
+         {}add_library({id} STATIC IMPORTED GLOBAL)\n    \
+         set_target_properties({id} PROPERTIES IMPORTED_LOCATION \"{archive}\")\n    \
+         target_include_directories({id} SYSTEM INTERFACE\n        {}\n    )\n",
+        indented(&languages(build)),
+        include.join("\n        ")
+    );
+    text += &options(id, "INTERFACE", &defines, &[], "    ");
+    if !links.trim().is_empty() {
+        let _ = writeln!(
+            text,
+            "    target_link_libraries({id} INTERFACE {})",
+            links.trim()
+        );
+    }
+    text + "    return()\nendif()\n\n"
+}
+
 /// Leaves out the systems without anything special.
 fn by_system([windows, mac, others]: &[String; 3]) -> String {
     let mut text = String::new();
@@ -144,7 +184,6 @@ fn languages(build: &Build) -> String {
     let written = systems.iter().flat_map(|system| system.written.keys());
     let names = all.into_iter().flatten();
     let names: Vec<&String> = names.chain(build.written.keys()).chain(written).collect();
-    let mac = build.macos.sources.iter().chain(build.macos.written.keys());
     let mut text = String::new();
     if names.iter().any(|name| name.ends_with(".c")) {
         text += "enable_language(C)\n";
@@ -155,10 +194,21 @@ fn languages(build: &Build) -> String {
     {
         text += "enable_language(CXX)\n";
     }
-    if { mac }.any(|name| name.ends_with(".m")) {
-        text += "if(APPLE)\n    enable_language(OBJC)\nendif()\n";
-    }
     text
+}
+
+fn language_of_the_mac(build: &Build) -> &'static str {
+    let mut files = build.macos.sources.iter().chain(build.macos.written.keys());
+    if files.any(|name| name.ends_with(".m")) {
+        "if(APPLE)\n    enable_language(OBJC)\nendif()\n"
+    } else {
+        ""
+    }
+}
+
+/// Lines for the inside of an `if`, before one that is there already.
+fn indented(text: &str) -> String {
+    text.replace('\n', "\n    ")
 }
 
 fn inside(id: &str, path: &str) -> String {
@@ -384,6 +434,13 @@ mod tests {
         assert!(glfw.contains("\"-framework Cocoa\""), "{glfw}");
         assert!(glfw.contains("if(APPLE)\n    enable_language(OBJC)"));
         assert!(glfw.contains("if(WIN32)\n") && glfw.contains("elseif(APPLE)\n"));
+        assert!(glfw.contains("if(APPLE AND EXISTS \"$ENV{CLOVER_READY_LIBRARIES}/glfw-3.5.1-"));
+        assert!(!text("json").contains("CLOVER_READY"));
+        // A project in C++ can have an example in C, also with a library that comes ready.
+        let raylib = text("raylib");
+        let (ready, built) = raylib.rsplit_once("    return()\nendif()\n\n").unwrap();
+        assert!(ready.contains("\n    enable_language(C)\n    add_library(raylib STATIC IMPORTED"));
+        assert!(built.contains("enable_language(C)\n"), "{raylib}");
         assert!(text("json").contains("add_library(json INTERFACE)"));
         assert!(text("kann").contains("if(UNIX AND NOT APPLE)\n"));
         assert!(text("asio").contains("elseif(NOT APPLE)\n"));

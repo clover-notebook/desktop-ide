@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use clover_words::t;
 use clover_workspace::files::new_path;
 use clover_workspace::history::Version;
 use clover_workspace::text;
@@ -197,8 +198,9 @@ impl Workbench {
             return;
         }
         if let Err(error) = cx.global::<Stores>().history.keep(file, &before) {
-            let message = format!(
-                "Nothing was changed, because your text now can't be kept in the history: {error}"
+            let message = t!(
+                "Nothing was changed, because your text now can't be kept in the history: {error}",
+                error
             );
             return failed(message, window, cx);
         }
@@ -206,7 +208,11 @@ impl Workbench {
         self.history.update(cx, |panel, cx| panel.refresh(cx));
         let (day, time) = (day(version.when), clock(version.when));
         tell(
-            format!("Version from {day}, {time}. Undo brings your newer text back."),
+            t!(
+                "Version from {day}, {time}. Undo brings your newer text back.",
+                day,
+                time
+            ),
             window,
             cx,
         );
@@ -240,11 +246,11 @@ impl Workbench {
 
 fn read(version: &Version, window: &mut Window, cx: &mut App) -> Option<String> {
     let read = version.read().map_err(|error| error.to_string());
-    let text = read.and_then(|bytes| text::decode(&bytes).ok_or("it is not text".into()));
+    let text = read.and_then(|bytes| text::decode(&bytes).ok_or(t("it is not text").into()));
     match text {
         Ok(text) => Some(text.source),
         Err(error) => {
-            failed(format!("This version can't be read: {error}"), window, cx);
+            failed(t!("This version can't be read: {error}", error), window, cx);
             None
         }
     }

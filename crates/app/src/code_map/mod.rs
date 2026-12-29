@@ -13,12 +13,14 @@ use std::sync::Arc;
 use clover_map::drawing::{Colors, svg};
 use clover_map::layout::{Card, Choices, Layout, Scope};
 use clover_map::{Kind, Map};
+use clover_words::{plural, t};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u, zoom};
 use crate::save_file::save_file;
 use crate::sheet::Sheet;
+use crate::sides::Sides;
 use crate::widgets::{column, hint, icon, icon_button, row, text};
 
 /// With less room than this, the details go below the picture.
@@ -117,7 +119,7 @@ impl Focusable for CodeMap {
 
 impl CodeMap {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a name"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find a name")));
         let events = cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
             InputEvent::Change => cx.notify(),
             InputEvent::PressEnter { .. } => {
@@ -427,7 +429,7 @@ impl CodeMap {
             }
             (View::File, _, Some(file), _) => name(file),
             (.., Some(root)) => name(root),
-            _ => "Code map".to_owned(),
+            _ => t("Code map").to_owned(),
         }
     }
 
@@ -452,10 +454,10 @@ impl CodeMap {
             .root
             .clone()
             .or_else(|| Some(self.file.as_ref()?.parent()?.to_owned()));
-        let name = format!("{title} map");
+        let name = t!("{title} map", title);
         save_file(
             &name,
-            "code map",
+            t("code map"),
             "svg",
             &folder.unwrap_or_default(),
             move |_| Ok(svg(&map, &layout, &title, &colors).into_bytes()),
@@ -496,7 +498,7 @@ impl CodeMap {
             views.push((
                 View::File,
                 name.into_owned(),
-                "This file and what it is connected with",
+                t("This file and what it is connected with"),
             ));
         }
         if let Some((map, symbol)) = self.map.as_ref().zip(self.selected) {
@@ -504,11 +506,11 @@ impl CodeMap {
             let name = clover_map::drawing::shorten(name, 28);
             views.push((
                 View::Around,
-                format!("Around {name}"),
-                "Only the selected block and what it is directly connected with",
+                t!("Around {name}", name),
+                t("Only the selected block and what it is directly connected with"),
             ));
         }
-        views.push((View::All, "All files".to_owned(), "The whole project"));
+        views.push((View::All, t("All files").to_owned(), t("The whole project")));
         let views = views.into_iter().map(|(view, name, about)| {
             choice(
                 ("map-view", view as usize),
@@ -523,14 +525,14 @@ impl CodeMap {
         let views: Vec<_> = views.collect();
         let extras = [
             (
-                "Variables",
+                t("Variables"),
                 self.variables,
-                "Parameters, variables and what each function returns",
+                t("Parameters, variables and what each function returns"),
             ),
             (
-                "Library",
+                t("Library"),
                 self.library,
-                "Functions of libraries, and calls through pointers",
+                t("Functions of libraries, and calls through pointers"),
             ),
         ];
         let extras = extras.map(|(name, is_on, about)| {
@@ -577,7 +579,7 @@ impl CodeMap {
                 icon_button(
                     "map-save",
                     "download",
-                    "Save the map as a picture (SVG)",
+                    t("Save the map as a picture (SVG)"),
                     cx,
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
@@ -589,7 +591,7 @@ impl CodeMap {
         let buttons = self.sheet.controls(|this: &mut Self| &mut this.sheet, cx);
         buttons.when(!self.moved.is_empty(), |buttons| {
             buttons.child(
-                icon_button("map-reset", "rotate-ccw", "Put moved blocks back", cx)
+                icon_button("map-reset", "rotate-ccw", t("Put moved blocks back"), cx)
                     .on_click(cx.listener(|this, _, _, cx| this.move_back(cx))),
             )
         })
@@ -601,18 +603,24 @@ impl CodeMap {
         let mut notes = Vec::new();
         if self.layout.left_out > 0 {
             let count = self.layout.left_out;
-            notes.push(format!(
-                "{count} more blocks have no room here. Search finds them."
+            notes.push(plural(
+                count,
+                "{count} more block has no room here. Search finds it.",
+                "{count} more blocks have no room here. Search finds them.",
+                &[],
             ));
         }
         if self.left_out > 0 {
             let count = self.left_out;
-            notes.push(format!(
-                "{count} files are left out, because the project is very large."
+            notes.push(plural(
+                count,
+                "{count} file is left out, because the project is very large.",
+                "{count} files are left out, because the project is very large.",
+                &[],
             ));
         }
         if map.is_incomplete {
-            notes.push("Some code couldn't be read, so arrows can be missing.".to_owned());
+            notes.push(t("Some code couldn't be read, so arrows can be missing.").to_owned());
         }
         (!notes.is_empty()).then(|| notes.join(" "))
     }
@@ -648,8 +656,8 @@ impl CodeMap {
         );
         let is_moving = matches!(self.drag, Some(Drag::Picture(_)));
         let words = match self.map {
-            None => Some("Reading the code…"),
-            Some(_) if is_empty => Some("There are no functions here yet."),
+            None => Some(t("Reading the code…")),
+            Some(_) if is_empty => Some(t("There are no functions here yet.")),
             _ => None,
         };
         let words = words.map(|words| {
@@ -662,7 +670,7 @@ impl CodeMap {
         let note = self.note().map(|note| {
             row()
                 .absolute()
-                .right(u(12.))
+                .end(u(12.))
                 .bottom(u(12.))
                 .max_w(relative(0.6))
                 .px(u(10.))
@@ -681,7 +689,12 @@ impl CodeMap {
                 div()
                     .id("code-map")
                     .role(Role::Image)
-                    .aria_label(format!("A map with {count} blocks"))
+                    .aria_label(plural(
+                        count,
+                        "A map with {count} block",
+                        "A map with {count} blocks",
+                        &[],
+                    ))
                     .track_focus(&self.focus)
                     .size_full()
                     .map(|area| match (is_moving, self.hovered) {

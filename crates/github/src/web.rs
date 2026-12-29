@@ -3,6 +3,7 @@
 use std::fmt;
 use std::time::Duration;
 
+use clover_words::t;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -27,16 +28,17 @@ pub enum Problem {
 impl fmt::Display for Problem {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Self::Offline(why) => write!(formatter, "GitHub can't be reached: {why}"),
-            Self::Key => {
-                formatter.write_str("GitHub doesn't accept your sign-in anymore. Sign in again.")
-            }
-            Self::Limit => formatter
-                .write_str("GitHub answers no more questions for now. Try again in a few minutes."),
+            Self::Offline(why) => formatter.write_str(&t!("GitHub can't be reached: {why}", why)),
+            Self::Key => formatter.write_str(t(
+                "GitHub doesn't accept your sign-in anymore. Sign in again.",
+            )),
+            Self::Limit => formatter.write_str(t(
+                "GitHub answers no more questions for now. Try again in a few minutes.",
+            )),
             Self::Missing => {
-                formatter.write_str("GitHub can't find it, or your account may not see it.")
+                formatter.write_str(t("GitHub can't find it, or your account may not see it."))
             }
-            Self::Refused(words) => write!(formatter, "GitHub says: {words}"),
+            Self::Refused(words) => formatter.write_str(&t!("GitHub says: {words}", words)),
         }
     }
 }
@@ -252,7 +254,7 @@ fn read<T: DeserializeOwned>(answer: Result<Response<Body>, ureq::Error>) -> Res
         // After a deletion there is nothing to say.
         let text = if text.is_empty() { "null" } else { &text };
         return serde_json::from_str(text)
-            .map_err(|error| Problem::Refused(format!("something unexpected ({error})")));
+            .map_err(|error| Problem::Refused(t!("something unexpected ({error})", error)));
     }
     Err(explain(status, is_used_up, &text))
 }
@@ -279,7 +281,7 @@ fn explain(status: u16, is_used_up: bool, text: &str) -> Problem {
     let mut reasons: Vec<_> = reasons.collect();
     if reasons.is_empty() {
         reasons.push(match refusal.message.is_empty() {
-            true => format!("error {status}"),
+            true => t!("error {status}", status),
             false => refusal.message,
         });
     }

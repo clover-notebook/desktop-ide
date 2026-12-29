@@ -2,7 +2,7 @@
 # Installs a package like a person would, runs a program in the app, and removes it
 # again. It is for a fresh system without anything installed, such as a container:
 #   packaging/linux/try.sh clover-notebook-0.1.0-linux-x64.deb pictures
-# It also takes the .tar.xz archive.
+# It also takes the .rpm for Fedora and the .tar.xz archive.
 set -euo pipefail
 
 package=$(realpath "$1")
@@ -23,7 +23,7 @@ wait_until() { # seconds, command
 }
 absent() { [ ! -e "$1" ]; }
 
-apt-get update -qq
+if command -v apt-get > /dev/null; then apt-get update -qq; fi
 case $package in
   *.deb)
     # Before anything else, so that a dependency that the package forgot is noticed.
@@ -33,11 +33,18 @@ case $package in
     entry=/usr/share/applications/clover-notebook.desktop
     remove() { apt-get remove -y -qq clover-notebook > /dev/null; }
     ;;
+  *.rpm)
+    dnf install -y -q "$package" > "$pictures/install.log"
+    program=/usr/bin/clover-notebook
+    installed=/usr/lib/clover-notebook
+    entry=/usr/share/applications/clover-notebook.desktop
+    remove() { dnf remove -y -q clover-notebook > /dev/null; }
+    ;;
   *)
-    apt-get install -y -qq xz-utils desktop-file-utils g++ libfontconfig1 libxkbcommon-x11-0 libasound2 mesa-vulkan-drivers > "$pictures/install.log"
+    apt-get install -y -qq xz-utils desktop-file-utils libfontconfig1 libxkbcommon-x11-0 libasound2 mesa-vulkan-drivers > "$pictures/install.log"
     unpacked=$(mktemp -d)
     tar -xf "$package" -C "$unpacked"
-    "$unpacked"/*/install.sh
+    "$unpacked"/*/install.sh >> "$pictures/install.log"
     program=$HOME/.local/bin/clover-notebook
     installed=$HOME/.local/lib/clover-notebook
     entry=$HOME/.local/share/applications/clover-notebook.desktop
@@ -48,7 +55,12 @@ ok "the program is there" test -x "$program"
 ok "the licenses are there" test -f "$installed/licenses.html"
 ok "every library is found" sh -c "! ldd '$installed/clover-notebook' | grep 'not found'"
 
-apt-get install -y -qq xvfb xdotool imagemagick desktop-file-utils libglib2.0-bin > /dev/null
+for tool in clang clang++ clangd lldb git; do ok "it has $tool" command -v "$tool"; done
+if command -v apt-get > /dev/null; then
+  apt-get install -y -qq xvfb xdotool imagemagick desktop-file-utils libglib2.0-bin > /dev/null
+else
+  dnf install -y -q xorg-x11-server-Xvfb xdotool ImageMagick desktop-file-utils glib2 findutils procps-ng > /dev/null
+fi
 ok "the menu entry is right" desktop-file-validate "$entry"
 
 # A project with C++ and C, in a folder with a space and an accent.

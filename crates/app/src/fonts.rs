@@ -2,9 +2,11 @@
 //! `scripts/fonts.py` made most of the files.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
 
 use clover_print::Source;
+use clover_words::Language;
 use gpui_kit::*;
 
 pub const INTERFACE_FONT: &str = "Inter";
@@ -13,6 +15,33 @@ pub const CODE_FONT: &str = "JetBrains Mono";
 /// The renderer of SVG pictures only knows the fonts of the system and these two.
 pub const CODE_IN_PICTURES: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
 pub const TITLE_IN_PICTURES: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
+
+/// Which fonts have the letters of a language that Inter lacks, on Windows, macOS
+/// and Linux. Without a name, the system may take any font, and Japanese and
+/// Chinese share many signs that each writes in its own way.
+pub fn for_language(language: Language) -> Option<FontFallbacks> {
+    static FOUND: LazyLock<HashMap<&str, FontFallbacks>> = LazyLock::new(|| {
+        let fonts = |names: [&str; 3]| {
+            FontFallbacks::from_fonts(names.iter().map(|&name| name.to_owned()).collect())
+        };
+        HashMap::from([
+            ("ar", fonts(["Segoe UI", "Geeza Pro", "Noto Sans Arabic"])),
+            (
+                "ja",
+                fonts(["Yu Gothic UI", "Hiragino Sans", "Noto Sans CJK JP"]),
+            ),
+            (
+                "ko",
+                fonts(["Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR"]),
+            ),
+            (
+                "zh",
+                fonts(["Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC"]),
+            ),
+        ])
+    });
+    FOUND.get(language.id()).cloned()
+}
 
 pub struct CodeFont {
     pub name: &'static str,

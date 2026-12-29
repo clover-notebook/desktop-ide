@@ -20,6 +20,7 @@ use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::{self, Diagnostic};
 use clover_toolchain::language;
 use clover_toolchain::options::Ready;
+use clover_words::t;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -208,9 +209,9 @@ impl OwnShelf {
             mark: String::new(),
         };
         if !entry.folder.is_dir() {
-            return broken(format!(
-                "Its folder isn't there anymore: {}",
-                entry.folder.display()
+            return broken(t!(
+                "Its folder isn't there anymore: {folder}",
+                folder = entry.folder.display()
             ));
         }
         let found = match place::list(&entry.folder) {
@@ -229,7 +230,9 @@ impl OwnShelf {
         for file in &found {
             let bytes = match fs::read(&file.path) {
                 Ok(bytes) => bytes,
-                Err(error) => return broken(format!("{} can't be read: {error}", file.name)),
+                Err(error) => {
+                    return broken(t!("{file} can't be read: {error}", file = file.name, error));
+                }
             };
             mark.update(file.name.as_bytes());
             mark.update([0]);

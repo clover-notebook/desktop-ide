@@ -6,6 +6,7 @@ use std::rc::Rc;
 use clover_cells::file::is_notebook;
 use clover_language::lsp_types::Position;
 use clover_project::includes::Graph;
+use clover_words::t;
 use gpui_kit::*;
 
 use super::{Panel, Workbench};
@@ -26,8 +27,12 @@ impl Workbench {
             let found = item.map(|item| item.map(|item| function(item, &asked.sheets)));
             let _ = this.update_in(cx, |this, window, cx| match found {
                 Ok(Some(found)) => this.show_hierarchy(Subject::Calls, found, None, cx),
-                Ok(None) => tell(format!("“{name}” is no function."), window, cx),
-                Err(error) => failed(format!("“{name}” can't be looked up: {error}"), window, cx),
+                Ok(None) => tell(t!("“{name}” is no function.", name), window, cx),
+                Err(error) => failed(
+                    t!("“{name}” can't be looked up: {error}", name, error),
+                    window,
+                    cx,
+                ),
             });
         })
         .detach();
@@ -42,8 +47,12 @@ impl Workbench {
             let found = item.map(|item| item.map(|item| type_(item, &asked.sheets)));
             let _ = this.update_in(cx, |this, window, cx| match found {
                 Ok(Some(found)) => this.show_hierarchy(Subject::Types, found, None, cx),
-                Ok(None) => tell(format!("“{name}” is no class or structure."), window, cx),
-                Err(error) => failed(format!("“{name}” can't be looked up: {error}"), window, cx),
+                Ok(None) => tell(t!("“{name}” is no class or structure.", name), window, cx),
+                Err(error) => failed(
+                    t!("“{name}” can't be looked up: {error}", name, error),
+                    window,
+                    cx,
+                ),
             });
         })
         .detach();
@@ -60,7 +69,7 @@ impl Workbench {
                 document.path.join(name)
             }
             None if matches!(document.language, "c" | "cpp") => document.path.clone(),
-            None => return tell("Only files with C and C++ include others.", window, cx),
+            None => return tell(t("Only files with C and C++ include others."), window, cx),
         };
         let folders = self.include_folders(cx);
         let graph = self.includes(folders, cx);

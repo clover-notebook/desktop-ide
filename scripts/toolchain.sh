@@ -11,7 +11,7 @@ checksum=3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797
 
 folder=$1
 archive=$(mktemp -d)/toolchain.zip
-curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+curl --fail --silent --show-error --location --connect-timeout 30 --speed-limit 1000 --speed-time 60 --retry 3 --output "$archive" \
   "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/$name.zip"
 
 actual=$(sha256sum "$archive" | cut -d ' ' -f 1)

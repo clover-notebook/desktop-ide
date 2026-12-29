@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use clover_settings::commands::Command;
+use clover_words::t;
 use gpui_kit::*;
 
 use super::Workbench;
@@ -19,7 +20,7 @@ impl Workbench {
     ) {
         let document = self.active_document();
         let Some(document) = document.filter(|document| document.read(cx).has_text()) else {
-            return tell("Open a file with text first.", window, cx);
+            return tell(t("Open a file with text first."), window, cx);
         };
         let read = document.read(cx);
         let path = read.path.clone();
@@ -28,7 +29,7 @@ impl Workbench {
             Command::CompareClipboard => {
                 let copied = cx.read_from_clipboard().and_then(|item| item.text());
                 let Some(text) = copied.filter(|text| !text.is_empty()) else {
-                    return tell("Copy a text first.", window, cx);
+                    return tell(t("Copy a text first."), window, cx);
                 };
                 let chosen = read.editor_in_use(cx).and_then(|editor| {
                     let editor = editor.read(cx);
@@ -44,7 +45,7 @@ impl Workbench {
                 let before = Before::Clipboard { text, part: chosen };
                 self.compare(&path, before, window, cx);
             }
-            _ if read.untitled => tell("This file was never saved.", window, cx),
+            _ if read.untitled => tell(t("This file was never saved."), window, cx),
             _ => self.compare(&path, Before::Saved, window, cx),
         }
     }

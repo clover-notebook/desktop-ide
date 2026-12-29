@@ -4,10 +4,13 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use clover_toolchain::macros::Answer;
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u, zoom};
+use crate::sides::Sides;
+use crate::widgets::Titled;
 use crate::widgets::{column, heading, main_button, paragraph, quiet_button, row, text};
 
 type Put = dyn Fn(String, &mut Window, &mut App);
@@ -30,7 +33,7 @@ pub fn open(
     window.open_dialog(cx, move |dialog, _, cx| {
         dialog
             .w(px(680. * zoom(cx)))
-            .title("What it becomes")
+            .titled(t("What it becomes"))
             .child(form.clone())
     });
 }
@@ -84,7 +87,7 @@ impl Render for MacroForm {
         let answer = &self.answer;
         let steps = answer.steps.iter().map(|step| {
             let rule = match step.body.as_str() {
-                "" => format!("{} is empty", step.head),
+                "" => t!("{head} is empty", head = step.head),
                 body => format!("{}  →  {body}", step.head),
             };
             column()
@@ -102,7 +105,7 @@ impl Render for MacroForm {
             column()
                 .gap(u(3.))
                 .child(text(
-                    "What the compiler fills in at the end",
+                    t("What the compiler fills in at the end"),
                     11.5,
                     look.muted,
                 ))
@@ -119,7 +122,7 @@ impl Render for MacroForm {
         let value = answer.value.clone().map(|value| {
             column()
                 .gap(u(4.))
-                .child(heading("Value", cx))
+                .child(heading(t("Value"), cx))
                 .child(code(with_hex(&value), 0..0, cx).text_size(u(17.)))
         });
         let has_changed = self.end() != answer.code;
@@ -131,7 +134,7 @@ impl Render for MacroForm {
             .children(value)
             .when(!has_changed, |form| {
                 form.child(paragraph(
-                    "There are no macros in it. The compiler works the value out before the program runs.",
+                    t("There are no macros in it. The compiler works the value out before the program runs."),
                     12.5,
                     look.muted,
                 ))
@@ -139,14 +142,14 @@ impl Render for MacroForm {
             .when(has_changed, |form| {
                 form.child(
                     row()
-                        .justify_end()
+                        .at_end()
                         .gap(u(8.))
-                        .child(quiet_button("copy", "copy", "Copy", cx).on_click(
+                        .child(quiet_button("copy", "copy", t("Copy"), cx).on_click(
                             move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
                             },
                         ))
-                        .child(main_button("put", "", "Put it in the code", cx).on_click(
+                        .child(main_button("put", "", t("Put it in the code"), cx).on_click(
                             move |_, window, cx| {
                                 window.close_dialog(cx);
                                 put(whole.clone(), window, cx);

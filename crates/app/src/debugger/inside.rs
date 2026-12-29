@@ -2,6 +2,7 @@
 
 use clover_debug::machine;
 use clover_debug::memory::{self, Memory};
+use clover_words::t;
 use gpui_kit::{Context, Task};
 
 use super::{Debugger, DebuggerEvent, State};
@@ -76,8 +77,9 @@ impl Debugger {
                         run.state = State::Stopped;
                         run.clearing = None;
                     }
-                    cx.emit(DebuggerEvent::Failed(format!(
-                        "The program can't go on: {problem}"
+                    cx.emit(DebuggerEvent::Failed(t!(
+                        "The program can't go on: {problem}",
+                        problem
                     )));
                     cx.notify();
                 });

@@ -5,6 +5,7 @@ use std::ops::Range;
 use clover_settings::commands::Command;
 use clover_snippets::Snippet;
 use clover_snippets::body::{expand, from_code};
+use clover_words::t;
 use gpui_kit::component::input::{EditorState, Rope, RopeExt};
 use gpui_kit::component::{WindowExt, input};
 use gpui_kit::{prelude::*, *};
@@ -157,7 +158,7 @@ impl Workbench {
             Some((document, editor))
         });
         let Some((document, editor)) = found else {
-            return tell("Open a file with text first.", window, cx);
+            return tell(t("Open a file with text first."), window, cx);
         };
         let has_selection = !editor.read(cx).selected_range().is_empty();
         if command == Command::NewSnippet {
@@ -183,12 +184,12 @@ impl Workbench {
         });
         if list.is_empty() {
             let advice = match is_around {
-                true => {
-                    "There is nothing to put around text in this kind of file. Your own snippets can, with $TM_SELECTED_TEXT."
-                }
-                false => {
-                    "There are no snippets for this kind of file. You can add your own in the settings."
-                }
+                true => t(
+                    "There is nothing to put around text in this kind of file. Your own snippets can, with $TM_SELECTED_TEXT.",
+                ),
+                false => t(
+                    "There are no snippets for this kind of file. You can add your own in the settings.",
+                ),
             };
             return tell(advice, window, cx);
         }

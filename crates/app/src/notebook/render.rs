@@ -3,9 +3,10 @@
 use clover_cells::chapters;
 use clover_cells::file::{Kind, Mode};
 use clover_settings::commands::Command;
+use clover_words::{plural, t};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Editor, EditorState, Input, MoveDown, MoveUp, RopeExt};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, Size, WindowExt};
 use gpui_kit::{prelude::*, *};
@@ -18,7 +19,9 @@ use crate::look::{Look, c, look, u};
 use crate::markdown;
 use crate::preferences::settings;
 use crate::profiler;
+use crate::sides::Sides;
 use crate::vim;
+use crate::widgets::menu_item;
 use crate::widgets::{column, hint, hint_of, icon, icon_button, row, text};
 
 /// Longer output scrolls in its place, so that the next cell stays near.
@@ -53,30 +56,30 @@ impl NotebookView {
         let code = tool(
             "add-code",
             "plus",
-            "Code",
-            keys("Add a cell with code", Command::AddCodeCell),
+            t("Code"),
+            keys(t("Add a cell with code"), Command::AddCodeCell),
         )
         .on_click(add(Kind::Code));
         let markdown = tool(
             "add-markdown",
             "plus",
             "Markdown",
-            keys("Add a cell with text", Command::AddMarkdownCell),
+            keys(t("Add a cell with text"), Command::AddMarkdownCell),
         )
         .on_click(add(Kind::Markdown));
         let declarations = tool(
             "add-declarations",
             "file-braces",
-            "Declarations",
-            "Add a cell for functions, types and globals, which stand outside of main".into(),
+            t("Declarations"),
+            t("Add a cell for functions, types and globals, which stand outside of main").into(),
         )
         .on_click(add(Kind::Declarations));
         let restart = tool(
             "restart",
             "rotate-ccw",
-            "Restart",
+            t("Restart"),
             keys(
-                "Forget the variables. The outputs stay.",
+                t("Forget the variables. The outputs stay."),
                 Command::RestartNotebook,
             ),
         )
@@ -84,9 +87,9 @@ impl NotebookView {
         let clear = tool(
             "clear",
             "x",
-            "Clear outputs",
+            t("Clear outputs"),
             keys(
-                "Remove all outputs. The variables stay.",
+                t("Remove all outputs. The variables stay."),
                 Command::ClearOutputs,
             ),
         )
@@ -94,8 +97,8 @@ impl NotebookView {
         let restore = tool(
             "restore",
             "undo-2",
-            "Undo delete",
-            "Bring the last removed cell back".into(),
+            t("Undo delete"),
+            t("Bring the last removed cell back").into(),
         )
         .on_click(cx.listener(|this, _, _, cx| this.restore(cx)));
         row()
@@ -129,27 +132,27 @@ impl NotebookView {
             .text_size(u(12.5))
             .disabled(self.is_busy())
             .tooltip(match mode {
-                Mode::Free => "Free: a cell goes on with the variables of what ran last",
-                Mode::TopToBottom => "Top to bottom: each run starts again from the first cell",
+                Mode::Free => t("Free: a cell goes on with the variables of what ran last"),
+                Mode::TopToBottom => t("Top to bottom: each run starts again from the first cell"),
             })
             .label(match mode {
-                Mode::Free => "Free",
-                Mode::TopToBottom => "Top to bottom",
+                Mode::Free => t("Free"),
+                Mode::TopToBottom => t("Top to bottom"),
             });
         button
             .dropdown_menu(move |menu, _, _| {
                 let item = |words, other: Mode| {
                     let this = this.clone();
-                    PopupMenuItem::new(words)
+                    menu_item(words)
                         .checked(mode == other)
                         .on_click(move |_, _, cx| {
                             this.update(cx, |this, cx| this.set_mode(other, cx));
                         })
                 };
-                menu.label("What running a cell does")
-                    .item(item("Free: go on with the variables", Mode::Free))
+                menu.label(t("What running a cell does"))
+                    .item(item(t("Free: go on with the variables"), Mode::Free))
                     .item(item(
-                        "Top to bottom: start again from the first cell",
+                        t("Top to bottom: start again from the first cell"),
                         Mode::TopToBottom,
                     ))
             })
@@ -173,7 +176,7 @@ impl NotebookView {
         };
         let Some((id, index)) = id.and_then(|id| Some((id, self.index_of(id)?))) else {
             let end = row()
-                .pl(u(GUTTER))
+                .ps(u(GUTTER))
                 .pt(u(14.))
                 .pb(u(90.))
                 .gap(u(8.))
@@ -185,7 +188,7 @@ impl NotebookView {
             .group("between")
             .h(u(24.))
             .w_full()
-            .pl(u(GUTTER))
+            .ps(u(GUTTER))
             .justify_center()
             .when(index > 0, |strip| {
                 let buttons = row()
@@ -209,7 +212,7 @@ impl NotebookView {
     ) -> AnyElement {
         let look = look(cx).clone();
         let words = if kind == Kind::Code {
-            "Code"
+            t("Code")
         } else {
             "Markdown"
         };
@@ -217,7 +220,7 @@ impl NotebookView {
         row()
             .id(SharedString::from(format!("{place}-{words}-{at}")))
             .role(Role::Button)
-            .aria_label(format!("Add {words} here"))
+            .aria_label(t!("Add {words} here", words))
             .h(u(22.))
             .px(u(9.))
             .gap(u(5.))
@@ -261,7 +264,7 @@ impl NotebookView {
             self.render_folded(id, index, cx)
         } else {
             let editor = self.make_editor(index, window, cx);
-            let name = format!("Cell {}", index + 1);
+            let name = t!("Cell {index}", index = index + 1);
             let view = self
                 .render_editor(&editor, usize::MAX, window, cx)
                 .aria_label(name)
@@ -275,7 +278,7 @@ impl NotebookView {
         };
         let is_plain = is_rendered && !is_active;
         let label = (self.cells[index].kind == Kind::Declarations && !is_folded)
-            .then(|| text(OUTSIDE, 11., look.hint).px(u(14.)).pt(u(7.)));
+            .then(|| text(t(OUTSIDE), 11., look.hint).px(u(14.)).pt(u(7.)));
         let block = column()
             .id(("cell", id))
             .track_focus(&self.cells[index].focus)
@@ -324,9 +327,9 @@ impl NotebookView {
                 return gutter.into_any_element();
             }
             let (sign, words) = if cell.is_closed {
-                ("chevron-right", "Show the cells of this chapter")
+                ("chevron-right", t("Show the cells of this chapter"))
             } else {
-                ("chevron-down", "Hide the cells of this chapter")
+                ("chevron-down", t("Hide the cells of this chapter"))
             };
             let button = icon_button(("chapter", id), sign, words, cx)
                 .on_click(cx.listener(move |this, _, _, cx| this.close_chapter(id, cx)));
@@ -335,9 +338,9 @@ impl NotebookView {
         let is_waiting = self.is_waiting(id);
         let runs = is_waiting && self.is_running();
         let words = match (runs, self.mode()) {
-            (true, _) => "Stop",
-            (_, Mode::Free) => "Run this cell",
-            (_, Mode::TopToBottom) => "Run from the first cell to this one",
+            (true, _) => t("Stop"),
+            (_, Mode::Free) => t("Run this cell"),
+            (_, Mode::TopToBottom) => t("Run from the first cell to this one"),
         };
         let hover = c(look.hover);
         let (sign, color) = match (runs, is_waiting) {
@@ -379,7 +382,7 @@ impl NotebookView {
                 text(format!("[{number}]"), 11., look.hint)
                     .font(look.code_font.clone())
                     .id(("number", id))
-                    .tooltip(hint("When it ran last in this session")),
+                    .tooltip(hint(t("When it ran last in this session"))),
             )
             .into_any_element()
     }
@@ -404,13 +407,18 @@ impl NotebookView {
         };
         let markdown = (cell.kind == Kind::Markdown).then(|| {
             if cell.is_edited {
-                button("page", "check", "Show as a page", |this, window, cx| {
+                button("page", "check", t("Show as a page"), |this, window, cx| {
                     this.edit_markdown(this.active, false, window, cx);
                 })
             } else {
-                button("text", "pencil", "Change the text", |this, window, cx| {
-                    this.edit_markdown(this.active, true, window, cx);
-                })
+                button(
+                    "text",
+                    "pencil",
+                    t("Change the text"),
+                    |this, window, cx| {
+                        this.edit_markdown(this.active, true, window, cx);
+                    },
+                )
             }
         });
         let this = cx.entity();
@@ -418,12 +426,12 @@ impl NotebookView {
             .ghost()
             .xsmall()
             .child(icon("ellipsis", 15., look.muted))
-            .tooltip("More")
+            .tooltip(t("More"))
             .dropdown_menu(move |menu, _, cx| Self::menu(&this, id, menu, cx));
         row()
             .absolute()
             .top(u(-15.))
-            .right(u(10.))
+            .end(u(10.))
             .h(u(29.))
             .px(u(3.))
             .rounded(u(8.))
@@ -438,16 +446,21 @@ impl NotebookView {
                     .group_hover("cell", |style| style.visible())
             })
             .children(markdown)
-            .child(button("up", "arrow-up", "Move up", |this, _, cx| {
+            .child(button("up", "arrow-up", t("Move up"), |this, _, cx| {
                 this.move_cell(false, cx);
             }))
-            .child(button("down", "arrow-down", "Move down", |this, _, cx| {
-                this.move_cell(true, cx);
-            }))
-            .child(button("copy", "copy", "Duplicate", |this, _, cx| {
+            .child(button(
+                "down",
+                "arrow-down",
+                t("Move down"),
+                |this, _, cx| {
+                    this.move_cell(true, cx);
+                },
+            ))
+            .child(button("copy", "copy", t("Duplicate"), |this, _, cx| {
                 this.duplicate(cx);
             }))
-            .child(button("remove", "trash", "Delete", |this, _, cx| {
+            .child(button("remove", "trash", t("Delete"), |this, _, cx| {
                 this.remove(cx);
             }))
             .child(menu)
@@ -457,7 +470,7 @@ impl NotebookView {
     fn menu(this: &Entity<Self>, id: u64, menu: PopupMenu, cx: &App) -> PopupMenu {
         let item = |words: &'static str, act: Act| {
             let this = this.clone();
-            PopupMenuItem::new(words).on_click(move |_, window, cx| {
+            menu_item(words).on_click(move |_, window, cx| {
                 this.update(cx, |this, cx| {
                     this.active = id;
                     act(this, window, cx);
@@ -470,13 +483,13 @@ impl NotebookView {
         };
         let (kind, is_folded) = (cell.kind, cell.is_folded);
         let mut menu = menu
-            .label("Kind of cell")
+            .label(t("Kind of cell"))
             .item(
-                item("Code", |this, _, cx| this.convert(Kind::Code, cx))
+                item(t("Code"), |this, _, cx| this.convert(Kind::Code, cx))
                     .checked(kind == Kind::Code),
             )
             .item(
-                item("Declarations", |this, _, cx| {
+                item(t("Declarations"), |this, _, cx| {
                     this.convert(Kind::Declarations, cx);
                 })
                 .checked(kind == Kind::Declarations),
@@ -486,31 +499,33 @@ impl NotebookView {
                     .checked(kind == Kind::Markdown),
             )
             .separator()
-            .item(item("Insert code above", |this, _, cx| {
+            .item(item(t("Insert code above"), |this, _, cx| {
                 this.insert(this.at(), Kind::Code, String::new(), cx);
             }))
-            .item(item("Insert code below", |this, _, cx| {
+            .item(item(t("Insert code below"), |this, _, cx| {
                 this.add(Kind::Code, cx);
             }));
         if kind.runs() {
             let fold = if is_folded {
-                "Show the code"
+                t("Show the code")
             } else {
-                "Hide the code"
+                t("Hide the code")
             };
             menu = menu
                 .separator()
                 .item(
-                    item("Run all to this cell", |this, _, cx| this.run_through(cx))
-                        .disabled(read.is_busy()),
+                    item(t("Run all to this cell"), |this, _, cx| {
+                        this.run_through(cx)
+                    })
+                    .disabled(read.is_busy()),
                 )
                 .item(
-                    item("Debug cell", |this, _, cx| this.debug_chosen(cx))
+                    item(t("Debug cell"), |this, _, cx| this.debug_chosen(cx))
                         .disabled(read.is_busy()),
                 )
                 .item(item(fold, |this, _, cx| this.fold(this.active, cx)))
                 .item(
-                    item("Clear output", |this, _, cx| {
+                    item(t("Clear output"), |this, _, cx| {
                         this.clear_output(this.active, cx);
                     })
                     .disabled(cell.output.is_none()),
@@ -524,17 +539,14 @@ impl NotebookView {
         let cell = &self.cells[index];
         let source = cell.source(cx);
         let content = if source.trim().is_empty() {
-            text("Double-click to write something", 13.5, look.hint).into_any_element()
+            text(t("Double-click to write something"), 13.5, look.hint).into_any_element()
         } else {
             let folder = self.path.parent().map(std::path::Path::to_owned);
             markdown::page(("page", id), source, folder, cx).into_any_element()
         };
         let hidden = cell.is_closed.then(|| {
             let count = self.chapters(cx).get(index).map_or(0, |place| place.inside);
-            let words = match count {
-                1 => "1 hidden cell".to_owned(),
-                count => format!("{count} hidden cells"),
-            };
+            let words = plural(count, "{count} hidden cell", "{count} hidden cells", &[]);
             row()
                 .id(("hidden", id))
                 .pt(u(6.))
@@ -561,10 +573,7 @@ impl NotebookView {
         let look = look(cx).clone();
         let source = self.cells[index].source(cx);
         let first = source.lines().find(|line| !line.trim().is_empty());
-        let words = match source.lines().count() {
-            0 | 1 => "1 line".to_owned(),
-            count => format!("{count} lines"),
-        };
+        let words = plural(source.lines().count(), "{count} line", "{count} lines", &[]);
         row()
             .id(("folded", id))
             .h(u(36.))
@@ -651,9 +660,9 @@ impl NotebookView {
                 "chevron-down"
             },
             if is_hidden {
-                "Show the output"
+                t("Show the output")
             } else {
-                "Hide the output"
+                t("Hide the output")
             },
             cx,
         )
@@ -668,13 +677,13 @@ impl NotebookView {
             row()
                 .id(("through", id))
                 .role(Role::Button)
-                .aria_label("Run all to this cell")
-                .tooltip(hint(
+                .aria_label(t("Run all to this cell"))
+                .tooltip(hint(t(
                     "Start again and run everything from the first cell to this one",
-                ))
+                )))
                 .gap(u(5.))
                 .child(icon("play", 11., look.accent))
-                .child(text("Run all to this cell", 12., look.accent))
+                .child(text(t("Run all to this cell"), 12., look.accent))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.active = id;
                     this.run_through(cx);
@@ -683,13 +692,13 @@ impl NotebookView {
         let head = (note.is_some() || is_hidden || through.is_some()).then(|| {
             row()
                 .gap(u(12.))
-                .pl(u(12.))
-                .pr(u(34.))
+                .ps(u(12.))
+                .pe(u(34.))
                 .pt(u(7.))
                 .pb(u(if is_hidden { 7. } else { 0. }))
                 .children(note.map(|words| text(words, 12., look.hint)))
                 .when(is_hidden, |head| {
-                    head.child(text("Output hidden", 12., look.hint))
+                    head.child(text(t("Output hidden"), 12., look.hint))
                 })
                 .children(through)
         });
@@ -700,16 +709,16 @@ impl NotebookView {
                 self.render_editor(&shown, MOST_ROWS, window, cx)
                     .readonly(true)
                     .text_color(c(color))
-                    .aria_label(format!("Output of cell {}", index + 1)),
+                    .aria_label(t!("Output of cell {index}", index = index + 1)),
             )
         });
         let more = (has_more && !is_hidden).then(|| {
             column()
                 .items_start()
                 .gap(u(14.))
-                .pl(u(12.))
+                .ps(u(12.))
                 // Below the button that hides the output, or beside it.
-                .pr(u(if body.is_some() { 12. } else { 36. }))
+                .pe(u(if body.is_some() { 12. } else { 36. }))
                 .py(u(10.))
                 .when(is_old, |more| more.opacity(0.6))
                 .children(charts)
@@ -725,7 +734,7 @@ impl NotebookView {
             .children(head)
             .children(body)
             .children(more)
-            .child(div().absolute().top(u(5.)).right(u(6.)).child(toggle));
+            .child(div().absolute().top(u(5.)).end(u(6.)).child(toggle));
         Some(output.into_any_element())
     }
 
@@ -735,9 +744,9 @@ impl NotebookView {
         if self.is_waiting(cell.id) && cell.is_fresh {
             None
         } else if !cell.is_fresh {
-            Some("From the last time")
+            Some(t("From the last time"))
         } else if output.stale {
-            Some("From before the change")
+            Some(t("From before the change"))
         } else {
             None
         }
@@ -763,15 +772,15 @@ impl NotebookView {
         let end = icon_button(
             "end-input",
             "circle-check",
-            "Nothing more to type: the program reaches the end of its input",
+            t("Nothing more to type: the program reaches the end of its input"),
             cx,
         )
         .on_click(cx.listener(|this, _, _, cx| this.end_input(cx)));
         let field = row()
             .border_t_1()
             .border_color(c(look.edge))
-            .pl(u(12.))
-            .pr(u(6.))
+            .ps(u(12.))
+            .pe(u(6.))
             .h(u(38.))
             .gap(u(8.))
             .child(icon("keyboard", 15., look.accent))

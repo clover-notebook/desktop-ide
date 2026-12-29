@@ -12,6 +12,7 @@ use std::thread;
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::{self, Diagnostic, Severity};
 use clover_toolchain::process;
+use clover_words::t;
 
 use crate::messages;
 use crate::model::{self, Model};
@@ -69,6 +70,13 @@ impl Setup {
         command.env("CMAKE_COLOR_DIAGNOSTICS", "OFF");
         command.env("CLICOLOR_FORCE", "0");
         command.env("NINJA_STATUS", "[%f/%t] ");
+        if cfg!(target_os = "macos")
+            && self.compiler.included
+            && let Some(root) = self.compiler.c.parent().and_then(|bin| bin.parent())
+        {
+            // `cmake.rs` in `crates/libraries` asks for it.
+            command.env("CLOVER_READY_LIBRARIES", root.join("libraries"));
+        }
         // CMake 4 refuses old projects that name a version before this one, although
         // nearly all of them still work.
         if env::var_os("CMAKE_POLICY_VERSION_MINIMUM").is_none() {
@@ -110,6 +118,7 @@ impl Setup {
             .compiler
             .library_folders()
             .into_iter()
+            .chain(self.compiler.stand_ins())
             .chain(ninja.map(Path::to_owned))
             .chain(env::split_paths(&before));
         env::join_paths(folders).ok()
@@ -236,7 +245,8 @@ pub fn failed<T>(mut problems: Vec<Diagnostic>, finished: Finished) -> Outcome<T
             .collect();
         if reasons.is_empty() {
             let reason = diagnostics::link_problem(&finished.output);
-            reasons.push(reason.unwrap_or("The build stopped. Its messages say why.".to_owned()));
+            reasons
+                .push(reason.unwrap_or(t("The build stopped. Its messages say why.").to_owned()));
         }
         problems.splice(0..0, reasons.into_iter().map(Diagnostic::about_program));
     }

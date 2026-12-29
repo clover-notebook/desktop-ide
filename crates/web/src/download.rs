@@ -1,5 +1,6 @@
 //! Downloads that can be followed and stopped, and that try again.
 
+use clover_words::t;
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -63,7 +64,7 @@ fn ask(agent: &Agent, address: &str) -> Result<impl Read, Failure> {
     match answer.status().as_u16() {
         200 => Ok(answer.into_body().into_reader()),
         404 => Err(Failure::Gone),
-        status => Err(Failure::Offline(format!("the server says {status}"))),
+        status => Err(Failure::Offline(t!("the server says {status}", status))),
     }
 }
 

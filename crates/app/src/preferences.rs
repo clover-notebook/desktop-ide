@@ -1,11 +1,14 @@
 //! The settings while the app runs: changing them shows at once and saves them.
 
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 use clover_settings::commands::{Command, Group};
 use clover_settings::shortcuts::{display, for_system};
 use clover_settings::themes::Theme;
 use clover_settings::{Settings, store};
+use clover_words::{Language, set_language};
+use gpui_kit::base::LayoutDirection;
 use gpui_kit::*;
 
 use crate::{look, places};
@@ -91,8 +94,33 @@ pub fn reload(cx: &mut App) -> Vec<String> {
     loaded.problems
 }
 
+/// The language that someone chose, or the one of the system.
+fn use_language(id: &str, cx: &mut App) {
+    static OF_SYSTEM: LazyLock<Language> = LazyLock::new(|| {
+        let name = sys_locale::get_locale();
+        let known = name.and_then(|name| Language::of_system(&name));
+        known.unwrap_or(Language::English)
+    });
+    let language = Language::of_id(id).unwrap_or(*OF_SYSTEM);
+    set_language(language);
+    // The toolkit has a few texts of its own, such as those of a color picker.
+    gpui_kit::component::set_locale(match language {
+        Language::Chinese => "zh-CN",
+        Language::Portuguese => "pt-BR",
+        other => other.id(),
+    });
+    let direction = match language.is_right_to_left() {
+        true => LayoutDirection::Rtl,
+        false => LayoutDirection::Ltr,
+    };
+    direction.set_global(cx);
+    // A Mac shows these beside the clock, outside of the window.
+    cx.set_menus(crate::workbench::system_menus());
+}
+
 pub fn apply(cx: &mut App) {
     let settings = settings(cx).clone();
+    use_language(&settings.appearance.language, cx);
     look::apply(&settings, cx);
     let toolkit = cx.global::<Preferences>().toolkit.clone();
     cx.clear_key_bindings();

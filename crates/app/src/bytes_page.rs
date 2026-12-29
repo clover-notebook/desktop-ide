@@ -10,15 +10,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use clover_formats::bytes::{Bytes, bytes_of, place_of, values};
+use clover_words::{plural, t};
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenu};
 use gpui_kit::component::scroll::{ScrollableElement, ScrollbarHandle};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u, zoom};
 use crate::pages::{self, PageEvent};
 use crate::preferences::settings;
+use crate::widgets::menu_item;
 use crate::widgets::{column, hint, icon_button, quiet_button, row, text};
 
 /// The file is read in parts of this size, when they come on the screen.
@@ -214,8 +216,8 @@ fn open(path: &Path) -> Result<Bytes, String> {
 
 impl BytesPage {
     pub fn new(path: &Path, behind: Behind, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let finder = cx.new(|cx| InputState::new(window, cx).placeholder("Find text"));
-        let goer = cx.new(|cx| InputState::new(window, cx).placeholder("Go to 1F40"));
+        let finder = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find text")));
+        let goer = cx.new(|cx| InputState::new(window, cx).placeholder(t("Go to 1F40")));
         let changes = [
             cx.subscribe(&finder, |this, _, event, cx| match event {
                 InputEvent::Change => {
@@ -376,10 +378,10 @@ impl BytesPage {
         let words = self.goer.read(cx).value();
         match place_of(&words) {
             _ if words.trim().is_empty() => return,
-            None => self.message = Some("Write a place like 1F40".into()),
+            None => self.message = Some(t("Write a place like 1F40").into()),
             Some(place) if place >= self.len() => {
                 let last = self.len().saturating_sub(1);
-                self.message = Some(format!("The file ends at {last:X}"));
+                self.message = Some(t!("The file ends at {last}", last = format!("{:X}", last)));
             }
             Some(place) => {
                 self.lead_to(place, 1, cx);
@@ -408,7 +410,7 @@ impl BytesPage {
             Some(words.as_bytes().to_vec())
         };
         let Some(wanted) = wanted else {
-            self.message = Some("Write bytes like 7F 45".into());
+            self.message = Some(t("Write bytes like 7F 45").into());
             return cx.notify();
         };
         let start = *self.selected().start();
@@ -429,7 +431,7 @@ impl BytesPage {
                 this.search = None;
                 match found {
                     Ok(Some(at)) => this.lead_to(at, count, cx),
-                    Ok(None) => this.message = Some("Nothing found".into()),
+                    Ok(None) => this.message = Some(t("Nothing found").into()),
                     Err(error) => this.message = Some(error.to_string()),
                 }
                 cx.notify();
@@ -448,16 +450,18 @@ impl BytesPage {
             return;
         }
         if count > MOST_COPIED {
-            self.message = Some("Select at most 1 MB to copy".into());
+            self.message = Some(t("Select at most 1 MB to copy").into());
             return cx.notify();
         }
         match file.read(*self.selected().start(), count as usize) {
             Ok(bytes) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(form.write(&bytes)));
-                self.message = Some(match count {
-                    1 => "1 byte copied".into(),
-                    _ => format!("{} bytes copied", grouped(count)),
-                });
+                self.message = Some(plural(
+                    count as usize,
+                    "{count} byte copied",
+                    "{count} bytes copied",
+                    &[("count", &grouped(count))],
+                ));
             }
             Err(error) => self.message = Some(error.to_string()),
         }
@@ -684,45 +688,47 @@ impl BytesPage {
         let place = format!("{:X}", page.read(cx).selected().start());
         let copy = |label: &'static str, form: Form| {
             let this = this.clone();
-            PopupMenuItem::new(label).on_click(move |_, _, cx| {
+            menu_item(label).on_click(move |_, _, cx| {
                 let _ = this.update(cx, |this, cx| this.copy(form, cx));
             })
         };
-        menu.item(copy("Copy the bytes", Form::Hex))
-            .item(copy("Copy as text", Form::Text))
-            .item(copy("Copy as an array in C", Form::Array))
+        menu.item(copy(t("Copy the bytes"), Form::Hex))
+            .item(copy(t("Copy as text"), Form::Text))
+            .item(copy(t("Copy as an array in C"), Form::Array))
             .separator()
-            .item(
-                PopupMenuItem::new("Copy the place").on_click(move |_, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(place.clone()));
-                }),
-            )
+            .item(menu_item(t("Copy the place")).on_click(move |_, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(place.clone()));
+            }))
     }
 
     fn render_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let look = look(cx).clone();
         let (behind, name) = match self.behind {
             Behind::Nothing => (None, ""),
-            Behind::Text => (Some("Show the text"), "pencil"),
-            Behind::Notebook => (Some("Show the notebook"), "notebook-text"),
-            Behind::Picture => (Some("Show the picture"), "image"),
-            Behind::Pdf => (Some("Show the pages"), "file-text"),
+            Behind::Text => (Some(t("Show the text")), "pencil"),
+            Behind::Notebook => (Some(t("Show the notebook")), "notebook-text"),
+            Behind::Picture => (Some(t("Show the picture")), "image"),
+            Behind::Pdf => (Some(t("Show the pages")), "file-text"),
         };
         let words = match (&self.message, &self.search) {
             (Some(message), _) => message.clone(),
-            (None, Some(_)) => "Searching…".into(),
+            (None, Some(_)) => t("Searching…").into(),
             (None, None) => String::new(),
         };
         let mut forms = row().flex_none().gap(u(2.));
-        for (label, as_bytes) in [("Text", false), ("Bytes", true)] {
+        for (label, as_bytes) in [(t("Text"), false), (t("Bytes"), true)] {
             let is_on = self.as_bytes == as_bytes;
             forms = forms.child(
                 choice(label, is_on, &look)
-                    .tooltip(hint("What to find"))
+                    .tooltip(hint(t("What to find")))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.as_bytes = as_bytes;
                         this.message = None;
-                        let words = if as_bytes { "Find 7F 45" } else { "Find text" };
+                        let words = if as_bytes {
+                            t("Find 7F 45")
+                        } else {
+                            t("Find text")
+                        };
                         this.finder.update(cx, |finder, cx| {
                             finder.set_placeholder(words, window, cx);
                             finder.focus(window, cx);
@@ -758,11 +764,11 @@ impl BytesPage {
             .child(forms)
             .child(pages::finder(&self.finder))
             .child(
-                icon_button("find-before", "arrow-up", "The one before", cx)
+                icon_button("find-before", "arrow-up", t("The one before"), cx)
                     .on_click(cx.listener(|this, _, _, cx| this.find(true, cx))),
             )
             .child(
-                icon_button("find-next", "arrow-down", "The next one", cx)
+                icon_button("find-next", "arrow-down", t("The next one"), cx)
                     .on_click(cx.listener(|this, _, _, cx| this.find(false, cx))),
             )
     }
@@ -799,14 +805,14 @@ impl BytesPage {
         let mut orders = row().flex_none().gap(u(2.));
         for (label, is_little, words) in [
             (
-                "Little",
+                t("Little"),
                 true,
-                "The smallest byte first, as on nearly every computer",
+                t("The smallest byte first, as on nearly every computer"),
             ),
             (
-                "Big",
+                t("Big"),
                 false,
-                "The largest byte first, as in many file formats",
+                t("The largest byte first, as in many file formats"),
             ),
         ] {
             orders = orders.child(
@@ -844,7 +850,7 @@ impl BytesPage {
                         .truncate(),
                 )
                 .when_some(copied, |row, value| {
-                    row.tooltip(hint("Copy")).on_click(move |_, _, cx| {
+                    row.tooltip(hint(t("Copy"))).on_click(move |_, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
                     })
                 })
@@ -864,7 +870,7 @@ impl BytesPage {
                     row()
                         .px(u(8.))
                         .pb(u(6.))
-                        .child(text("As a number", 12.5, look.soft).flex_1())
+                        .child(text(t("As a number"), 12.5, look.soft).flex_1())
                         .child(orders),
                 )
                 .children(list)
@@ -884,15 +890,17 @@ impl BytesPage {
         let look = look(cx);
         let start = *self.selected().start();
         let count = self.selected_count();
-        let mut words = match self.len() {
-            1 => "1 byte".to_owned(),
-            length => format!("{} bytes", grouped(length)),
-        };
+        let mut words = plural(
+            self.len() as usize,
+            "{count} byte",
+            "{count} bytes",
+            &[("count", &grouped(self.len()))],
+        );
         if count > 0 {
             words = format!("{words} · at {start:X} ({})", grouped(start));
         }
         if count > 1 {
-            words = format!("{words} · {} selected", grouped(count));
+            words = t!("{words} · {count} selected", words, count = grouped(count));
         }
         row()
             .h(u(28.))
@@ -1033,9 +1041,9 @@ impl Render for BytesPage {
             .on_key_down(cx.listener(Self::on_key))
             .child(self.render_bar(cx));
         let problem = match &self.file {
-            Ok(file) if file.is_empty() => Some("This file is empty.".to_owned()),
+            Ok(file) if file.is_empty() => Some(t("This file is empty.").to_owned()),
             Ok(_) => None,
-            Err(error) => Some(format!("This file can’t be read: {error}")),
+            Err(error) => Some(t!("This file can’t be read: {error}", error)),
         };
         if let Some(words) = problem {
             return page.child(
@@ -1068,7 +1076,7 @@ impl Render for BytesPage {
                     .track_focus(&self.focus)
                     .size_full()
                     .role(Role::Grid)
-                    .aria_label("Bytes")
+                    .aria_label(t("Bytes"))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_press))
                     .on_mouse_down(MouseButton::Right, cx.listener(Self::on_press))
                     .on_mouse_move(cx.listener(Self::on_move))

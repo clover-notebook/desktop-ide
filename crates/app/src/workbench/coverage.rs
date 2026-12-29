@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use clover_cells::plan::Plan as Cells;
 use clover_coverage::{Coverage, Lines, Recorder};
+use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::component::input::Rope;
 use gpui_kit::{prelude::*, *};
@@ -62,7 +63,7 @@ impl Recording {
     ) -> Result<(Self, Vec<(String, String)>), String> {
         let variables = recorder
             .start()
-            .map_err(|error| format!("What the last run counted can't be removed: {error}"))?;
+            .map_err(|error| t!("What the last run counted can't be removed: {error}", error))?;
         let recording = Self {
             recorder,
             programs: vec![program.to_owned()],

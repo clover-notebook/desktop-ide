@@ -2,6 +2,7 @@
 
 use super::tree::{Tree, Use};
 use super::{Edit, Place, Refusal, because, line_start, types};
+use clover_words::t;
 
 pub fn variable(place: &Place, tree: &Tree) -> Result<Vec<Edit>, Refusal> {
     let text = place.text;
@@ -25,7 +26,7 @@ pub fn variable(place: &Place, tree: &Tree) -> Result<Vec<Edit>, Refusal> {
         });
     let variable = named.map(|mention| mention.declaration).or(declared);
     let Some(variable) = variable.filter(|&part| tree.kind(part) == "Var") else {
-        return because("Put the cursor on a variable of this function first.");
+        return because(t("Put the cursor on a variable of this function first."));
     };
     let name = tree.detail(variable);
     let uses: Vec<usize> = all
@@ -35,8 +36,9 @@ pub fn variable(place: &Place, tree: &Tree) -> Result<Vec<Edit>, Refusal> {
         .collect();
     let value = tree[variable].children.last().copied();
     let Some(value) = value.filter(|&part| tree.is_expression(part)) else {
-        return because(format!(
-            "“{name}” gets its value later and not where it is declared."
+        return because(t!(
+            "“{name}” gets its value later and not where it is declared.",
+            name
         ));
     };
     let kind = types::first(tree.arcana(variable)).unwrap_or_default();
@@ -45,19 +47,21 @@ pub fn variable(place: &Place, tree: &Tree) -> Result<Vec<Edit>, Refusal> {
         "InitList" | "CXXConstruct" | "ParenListInit"
     );
     if types::is_array(kind) || kind.ends_with('&') || !is_whole {
-        return because(format!("The value of “{name}” can't stand anywhere else."));
+        return because(t!("The value of “{name}” can't stand anywhere else.", name));
     }
     if tree.arcana(variable).contains("' static") {
-        return because(format!(
-            "“{name}” is static, so it keeps its value for the next call."
+        return because(t!(
+            "“{name}” is static, so it keeps its value for the next call.",
+            name
         ));
     }
     if uses.is_empty() {
-        return because(format!("“{name}” is never used."));
+        return because(t!("“{name}” is never used.", name));
     }
     if uses.iter().any(|&part| tree.use_of(part) == Use::Write) {
-        return because(format!(
-            "“{name}” changes later, so it isn't always this value."
+        return because(t!(
+            "“{name}” changes later, so it isn't always this value.",
+            name
         ));
     }
     let line = tree[variable].parent.filter(|&line| {
@@ -68,8 +72,9 @@ pub fn variable(place: &Place, tree: &Tree) -> Result<Vec<Edit>, Refusal> {
                 .is_some_and(|above| tree.kind(above) == "Compound")
     });
     let Some(line) = line else {
-        return because(format!(
-            "“{name}” is declared together with something else."
+        return because(t!(
+            "“{name}” is declared together with something else.",
+            name
         ));
     };
     check_moment(tree, line, value, &uses, name)?;
@@ -81,8 +86,9 @@ pub fn variable(place: &Place, tree: &Tree) -> Result<Vec<Edit>, Refusal> {
     let written = tree.written(value);
     for part in uses {
         if tree.written(part) != name {
-            return because(format!(
-                "A macro uses “{name}”, so its value can't stand there."
+            return because(t!(
+                "A macro uses “{name}”, so its value can't stand there.",
+                name
             ));
         }
         let new = fitting(place, tree, value, part, written, kind);
@@ -133,8 +139,9 @@ fn check_moment(
             })
         });
         if uses.len() > 1 || !is_next || is_repeated || !is_alone {
-            return because(format!(
-                "The value of “{name}” could be another one where it is used, because it comes from a function or from memory that can change."
+            return because(t!(
+                "The value of “{name}” could be another one where it is used, because it comes from a function or from memory that can change.",
+                name
             ));
         }
         return Ok(());
@@ -160,9 +167,10 @@ fn check_moment(
         changes.any(|change| change.part <= last || is_repeated(change.part))
     });
     match changed {
-        Some(part) => because(format!(
-            "“{}” changes before “{name}” is used, so its value would be another one.",
-            tree.detail(part.declaration)
+        Some(part) => because(t!(
+            "“{detail}” changes before “{name}” is used, so its value would be another one.",
+            detail = tree.detail(part.declaration),
+            name
         )),
         None => Ok(()),
     }

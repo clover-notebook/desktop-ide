@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::part;
+use clover_words::t;
 
 use crate::{Profile, read};
 
@@ -27,7 +28,7 @@ impl Profiler {
     /// `output` is the folder for the build of the program.
     pub fn new(compiler: &Compiler, output: &Path) -> Result<Self, String> {
         if compiler.boxed {
-            return Err("The profiler can't look into the safe box. Choose another compiler in Settings to measure this program.".to_owned());
+            return Err(t("The profiler can't look into the safe box. Choose another compiler in Settings to measure this program.").to_owned());
         }
         let folder = output.join("profile");
         let profiler = Self {
@@ -35,7 +36,7 @@ impl Profiler {
             record: folder.join("samples"),
         };
         part::object(compiler, &folder, "sampler", SAMPLER, &[])
-            .map_err(|why| format!("What measures the program can't be built. {why}"))?;
+            .map_err(|why| t!("What measures the program can't be built. {why}", why))?;
         Ok(profiler)
     }
 

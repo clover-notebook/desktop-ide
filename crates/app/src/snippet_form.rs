@@ -2,6 +2,7 @@
 
 use clover_snippets::Snippet;
 use clover_snippets::body::{Context as Around, expand};
+use clover_words::{msg, t};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::{prelude::*, *};
@@ -9,14 +10,15 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{c, look, u, zoom};
 use crate::repository_form::{buttons, part};
 use crate::snippets;
+use crate::widgets::Titled;
 use crate::widgets::{column, paragraph, row, text};
 
 /// The files a snippet can be for. A snippet from elsewhere can have other ones.
 const CHOICES: &[(&str, &[&str])] = &[
-    ("C and C++", &["c", "cpp"]),
+    (msg("C and C++"), &["c", "cpp"]),
     ("C", &["c"]),
     ("C++", &["cpp"]),
-    ("Every file", &[]),
+    (msg("Every file"), &[]),
 ];
 
 struct SnippetForm {
@@ -47,17 +49,20 @@ fn words(line: &str) -> Vec<String> {
 
 fn problem_of(new: &Snippet, own: &[Snippet], place: Option<usize>) -> Option<String> {
     if new.name.is_empty() {
-        return Some("Write a name first.".into());
+        return Some(t("Write a name first.").into());
     }
     if new.body.trim().is_empty() {
-        return Some("Write the code first.".into());
+        return Some(t("Write the code first.").into());
     }
     let others = own.iter().enumerate();
     let mut others = others.filter(|(index, _)| Some(*index) != place);
     // The file has one entry for each name.
-    others
-        .any(|(_, other)| other.name == new.name)
-        .then(|| format!("You already have a snippet with the name {}.", new.name))
+    others.any(|(_, other)| other.name == new.name).then(|| {
+        t!(
+            "You already have a snippet with the name {name}.",
+            name = new.name
+        )
+    })
 }
 
 impl SnippetForm {
@@ -122,14 +127,14 @@ impl SnippetForm {
         let mut options = Vec::new();
         for (name, choice) in CHOICES {
             let is_on = is_same(&self.languages, choice);
-            let option = self.option(name, is_on, cx);
+            let option = self.option(t(name), is_on, cx);
             options.push(option.on_click(cx.listener(move |this, _, _, cx| {
                 this.languages = choice.iter().map(|&own| own.to_owned()).collect();
                 cx.notify();
             })));
         }
         if let Some(others) = self.others.clone() {
-            let option = self.option("As before", self.languages == others, cx);
+            let option = self.option(t("As before"), self.languages == others, cx);
             options.push(option.on_click(cx.listener(move |this, _, _, cx| {
                 this.languages = others.clone();
                 cx.notify();
@@ -154,23 +159,23 @@ impl Render for SnippetForm {
             .child(
                 row()
                     .gap(u(12.))
-                    .child(part("Name", Input::new(&self.name), cx).flex_1().min_w_0())
+                    .child(part(t("Name"), Input::new(&self.name), cx).flex_1().min_w_0())
                     .child(
-                        part("Words to type", Input::new(&self.words), cx)
+                        part(t("Words to type"), Input::new(&self.words), cx)
                             .flex_1()
                             .min_w_0(),
                     ),
             )
-            .child(part("For", self.choices(cx), cx))
-            .child(part("Code", code(Textarea::new(&self.body)), cx))
+            .child(part(t("For"), self.choices(cx), cx))
+            .child(part(t("Code"), code(Textarea::new(&self.body)), cx))
             .child(paragraph(
-                "$1, $2 and so on are the places to fill in, one after the other, and $0 is the last one. ${1:text} already has a text, and the same number twice changes together. $TM_SELECTED_TEXT stands for the lines to surround. Write \\$ for a dollar sign.",
+                t("$1, $2 and so on are the places to fill in, one after the other, and $0 is the last one. ${1:text} already has a text, and the same number twice changes together. $TM_SELECTED_TEXT stands for the lines to surround. Write \\$ for a dollar sign."),
                 12.5,
                 look.muted,
             ))
             .when(!shown.trim().is_empty(), |form| {
                 form.child(part(
-                    "What it writes",
+                    t("What it writes"),
                     div()
                         .id("shown")
                         .max_h(u(170.))
@@ -200,7 +205,7 @@ pub fn open(snippet: Snippet, place: Option<usize>, window: &mut Window, cx: &mu
                 .placeholder(example)
         })
     };
-    let name = field(snippet.name.clone(), "Read a number");
+    let name = field(snippet.name.clone(), t("Read a number"));
     let words = field(snippet.words.join(", "), "readnum");
     let example = "int ${1:number} = 0;\nscanf(\"%d\", &$1);\n$0";
     let body = cx.new(|cx| {
@@ -238,12 +243,12 @@ pub fn open(snippet: Snippet, place: Option<usize>, window: &mut Window, cx: &mu
             move |_: &mut Window, cx: &mut App| form.update(cx, |form, cx| form.finish(cx))
         };
         let (title, words) = match is_new {
-            true => ("New snippet", "Add"),
-            false => ("Change the snippet", "Save"),
+            true => (t("New snippet"), t("Add")),
+            false => (t("Change the snippet"), t("Save")),
         };
         dialog
             .w(px(620. * zoom(cx)))
-            .title(title)
+            .titled(title)
             .child(form)
             .footer(buttons(words, act.clone(), cx))
             .close_button(false)

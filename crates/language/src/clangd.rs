@@ -84,6 +84,14 @@ pub fn start(
     command.arg(joined("--compile-commands-dir=", place));
     command.arg(format!("--enable-config={trusted}"));
     command.arg(format!("--clang-tidy={advice}"));
+    // On a Mac it starts `xcrun`, which it takes from the first folder that has one.
+    if let Some(folder) = compiler.stand_ins() {
+        let before = env::var_os("PATH").unwrap_or_default();
+        let folders = std::iter::once(folder).chain(env::split_paths(&before));
+        if let Ok(path) = env::join_paths(folders) {
+            command.env("PATH", path);
+        }
+    }
     // It may ask only this compiler where its headers are.
     let mut drivers = joined("--query-driver=", &compiler.c);
     drivers.push(",");

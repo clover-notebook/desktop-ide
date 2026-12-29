@@ -1,5 +1,6 @@
 //! Writes new tests, into a file that has some or into a new one.
 
+use clover_words::t;
 use std::path::Path;
 
 use crate::find::{self, Found, in_file, together};
@@ -93,11 +94,11 @@ pub fn problem(wish: &Wish, others: &[Test]) -> Option<String> {
         return None;
     }
     if wish.name.trim().is_empty() {
-        return Some("Write what the test checks.".into());
+        return Some(t("Write what the test checks.").into());
     }
     let has_words = matches!(wish.framework, Framework::Catch2 | Framework::Doctest);
     if !has_words && parts(wish.name).is_empty() {
-        return Some("Use some letters from A to Z in the name.".into());
+        return Some(t("Use some letters from A to Z in the name.").into());
     }
     if wish.framework == Framework::GoogleTest {
         let is_word = |suite: &str| {
@@ -105,15 +106,16 @@ pub fn problem(wish: &Wish, others: &[Test]) -> Option<String> {
             !suite.starts_with(|first: char| first.is_ascii_digit()) && suite.chars().all(is_part)
         };
         if wish.suite.is_empty() || !is_word(wish.suite) {
-            return Some("Write a group such as WordCount, with letters, digits and _.".into());
+            return Some(t("Write a group such as WordCount, with letters, digits and _.").into());
         }
         let mut others = others.iter();
         let has_values =
             others.any(|it| it.suite.as_deref() == Some(wish.suite) && it.kind != Kind::Single);
         if has_values {
             let suite = wish.suite;
-            return Some(format!(
-                "The tests of {suite} run with several values or types. Choose another group."
+            return Some(t!(
+                "The tests of {suite} run with several values or types. Choose another group.",
+                suite
             ));
         }
     }
@@ -126,7 +128,7 @@ pub fn problem(wish: &Wish, others: &[Test]) -> Option<String> {
     others
         .iter()
         .any(is_same)
-        .then(|| "This file already has a test with this name.".into())
+        .then(|| t("This file already has a test with this name.").into())
 }
 
 /// The first line of the test, up to its bracket.

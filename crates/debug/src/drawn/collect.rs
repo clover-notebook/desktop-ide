@@ -1,5 +1,6 @@
 //! Asks the debugger for everything that belongs in the drawing.
 
+use clover_words::t;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -161,7 +162,7 @@ impl Watcher {
         }
         if !globals.is_empty() {
             moment.areas.push(Area {
-                name: "Global variables".to_owned(),
+                name: t("Global variables").to_owned(),
                 things: globals,
                 ..Area::default()
             });

@@ -7,12 +7,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use clover_words::{plural, t};
 use clover_workspace::search::{FileMatches, Query, find_in_files};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, file_of, with_cells};
+use crate::sides::Sides;
 use crate::widgets::{column, file_icon, heading, hint, icon, quiet_button, row, text};
 
 /// More results help nobody, and drawing the count of them is honest.
@@ -57,8 +59,8 @@ enum Line {
 
 impl SearchPanel {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search in all files"));
-        let replacement = cx.new(|cx| InputState::new(window, cx).placeholder("Replace with"));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search in all files")));
+        let replacement = cx.new(|cx| InputState::new(window, cx).placeholder(t("Replace with")));
         let events = [
             cx.subscribe(&input, |this, _, event, cx| {
                 if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
@@ -206,7 +208,7 @@ impl SearchPanel {
                     .to_string_lossy()
                     .into_owned();
                 let shown = match cell_of(&path) {
-                    Some((_, cell)) => format!("{name}, cell {}", cell + 1),
+                    Some((_, cell)) => t!("{name}, cell {cell}", name, cell = cell + 1),
                     None => name.clone(),
                 };
                 let folder = on_disk
@@ -242,9 +244,13 @@ impl SearchPanel {
                     background_color: Some(c(look.accent).opacity(0.14)),
                     ..Default::default()
                 };
-                base.pl(u(32.))
+                base.ps(u(32.))
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_left()
                             .font(look.code_font.clone())
                             .text_size(u(12.))
                             .text_color(c(look.soft))
@@ -287,7 +293,7 @@ impl Render for SearchPanel {
         let field = |input: &Entity<InputState>| {
             row()
                 .h(u(30.))
-                .pr(u(4.))
+                .pe(u(4.))
                 .gap(u(2.))
                 .rounded(u(7.))
                 .bg(c(look.field))
@@ -304,7 +310,7 @@ impl Render for SearchPanel {
             self.toggle_button(
                 "case",
                 "Aa",
-                "Match upper and lower case",
+                t("Match upper and lower case"),
                 self.query.match_case,
                 |query| query.match_case ^= true,
                 cx,
@@ -312,7 +318,7 @@ impl Render for SearchPanel {
             self.toggle_button(
                 "word",
                 "ab|",
-                "Whole words",
+                t("Whole words"),
                 self.query.whole_word,
                 |query| query.whole_word ^= true,
                 cx,
@@ -320,7 +326,7 @@ impl Render for SearchPanel {
             self.toggle_button(
                 "pattern",
                 ".*",
-                "Regular expression",
+                t("Regular expression"),
                 self.query.pattern,
                 |query| query.pattern ^= true,
                 cx,
@@ -331,16 +337,19 @@ impl Render for SearchPanel {
         let status = match (&self.problem, self.running.is_some(), total) {
             (Some(problem), ..) => problem.clone(),
             _ if self.query.text.is_empty() => String::new(),
-            (_, true, 0) => "Searching…".into(),
-            (_, _, 0) => "Nothing found".into(),
-            (_, _, 1) => "1 result".into(),
-            (_, _, MOST..) => format!("The first {total} results"),
+            (_, true, 0) => t("Searching…").into(),
+            (_, _, 0) => t("Nothing found").into(),
+            (_, _, 1) => plural(1, "{count} result", "{count} results", &[]),
+            (_, _, MOST..) => t!("The first {total} results", total),
             _ => {
                 let files = self.found.iter().map(|file| file_of(&file.path));
-                match files.collect::<HashSet<_>>().len() {
-                    1 => format!("{total} results in 1 file"),
-                    files => format!("{total} results in {files} files"),
-                }
+                let files = files.collect::<HashSet<_>>().len();
+                plural(
+                    files,
+                    "{total} results in {count} file",
+                    "{total} results in {count} files",
+                    &[("total", &total)],
+                )
             }
         };
         let color = if self.problem.is_some() {
@@ -359,7 +368,7 @@ impl Render for SearchPanel {
             }),
         )
         .size_full();
-        let replace = quiet_button("replace", "", "Replace all", cx).on_click(cx.listener(
+        let replace = quiet_button("replace", "", t("Replace all"), cx).on_click(cx.listener(
             |this, _, _, cx| {
                 cx.emit(SearchEvent::Replace {
                     query: this.query.clone(),
@@ -375,7 +384,7 @@ impl Render for SearchPanel {
                     .h(u(38.))
                     .flex_none()
                     .px(u(14.))
-                    .child(heading("Search", cx)),
+                    .child(heading(t("Search"), cx)),
             )
             .child(
                 column()

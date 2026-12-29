@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use clover_debug::memory::{Memory, address_of};
+use clover_words::t;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
@@ -37,7 +38,7 @@ pub struct MemoryView {
 impl MemoryView {
     pub fn new(debugger: Entity<Debugger>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("A pointer, a variable or an address")
+            InputState::new(window, cx).placeholder(t("A pointer, a variable or an address"))
         });
         let events = [
             cx.observe(&debugger, |_, _, cx| cx.notify()),
@@ -211,11 +212,13 @@ impl Render for MemoryView {
             self.read(cx);
         }
         let problem = match &self.memory {
-            _ if !is_active => Some("Start the program with Debug and let it stop somewhere."),
-            _ if !has_picture => Some("The program is running. It shows its memory when it stops."),
-            _ if self.place.is_empty() => Some(
+            _ if !is_active => Some(t("Start the program with Debug and let it stop somewhere.")),
+            _ if !has_picture => Some(t(
+                "The program is running. It shows its memory when it stops.",
+            )),
+            _ if self.place.is_empty() => Some(t(
                 "Write what to look at. In the list of variables, a button beside each one brings its memory here.",
-            ),
+            )),
             Some(Err(problem)) => Some(problem.as_str()),
             _ => None,
         };
@@ -257,8 +260,8 @@ impl Render for MemoryView {
                     .py(u(6.))
                     .gap(u(4.))
                     .child(div().w(u(320.)).child(input))
-                    .child(button("earlier", "arrow-up", "Before this", false))
-                    .child(button("later", "arrow-down", "After this", true)),
+                    .child(button("earlier", "arrow-up", t("Before this"), false))
+                    .child(button("later", "arrow-down", t("After this"), true)),
             )
             .child(div().flex_1().min_h_0().child(content))
     }

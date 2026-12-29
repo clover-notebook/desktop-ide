@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use clover_toolchain::analysis::{Answer as Found, look};
 use clover_toolchain::diagnostics::{Diagnostic, Severity, unique};
 use clover_toolchain::language;
+use clover_words::{plural, t};
 use clover_workspace::files::new_path;
 use gpui_kit::component::input::Rope;
 use gpui_kit::*;
@@ -74,7 +75,7 @@ impl Deeper {
 
     pub fn status(&self) -> Option<String> {
         let Asked { done, total, .. } = self.asked.as_ref()?;
-        Some(format!("Looking deeper, {done} of {total}"))
+        Some(t!("Looking deeper, {done} of {total}", done, total))
     }
 
     fn stop(&mut self) {
@@ -197,31 +198,40 @@ fn follow(
 
 /// `advice` counts what harms nobody, such as a value that is never read.
 fn summary(asked: &Asked, mistakes: usize, advice: usize) -> String {
-    let count = |count: usize, one: &str, many: &str| match count {
-        0 => None,
-        1 => Some(format!("1 {one}")),
-        _ => Some(format!("{count} {many}")),
-    };
-    let files = |all| count(all, "file", "files").unwrap_or_else(|| "no file".to_owned());
     let found: Vec<String> = [
-        count(mistakes, "deeper mistake", "deeper mistakes"),
-        count(advice, "piece of advice", "pieces of advice"),
+        (mistakes > 0).then(|| {
+            plural(
+                mistakes,
+                "{count} deeper mistake",
+                "{count} deeper mistakes",
+                &[],
+            )
+        }),
+        (advice > 0).then(|| super::advice::pieces_of_advice(advice)),
     ]
     .into_iter()
     .flatten()
     .collect();
-    let looked = files(asked.total - asked.unread);
+    let looked = match asked.total - asked.unread {
+        0 => t("no file").to_owned(),
+        count => super::code::files(count),
+    };
     let mut words = match found.is_empty() {
-        true => format!("Looked through {looked}, and nothing found."),
-        false => format!("Looked through {looked}: {}.", found.join(", ")),
+        true => t!("Looked through {looked}, and nothing found.", looked),
+        false => t!(
+            "Looked through {looked}: {names}.",
+            looked,
+            names = found.join(", ")
+        ),
     };
     if asked.unread > 0 {
-        let does = if asked.unread == 1 {
-            "doesn't"
-        } else {
-            "don't"
-        };
-        words += &format!(" {} {does} compile yet.", files(asked.unread));
+        words.push(' ');
+        words += &plural(
+            asked.unread,
+            "{count} file doesn't compile yet.",
+            "{count} files don't compile yet.",
+            &[],
+        );
     }
     if let Some(problem) = asked.problem {
         words += &format!(" {problem}");
@@ -235,7 +245,7 @@ impl Workbench {
         if self.deeper.asked.is_some() {
             self.deeper.stop();
             cx.notify();
-            return tell("The search was stopped.", window, cx);
+            return tell(t("The search was stopped."), window, cx);
         }
         let root = self.folder.clone();
         let files: Vec<_> = match &root {
@@ -255,7 +265,7 @@ impl Workbench {
             }
         };
         if files.is_empty() {
-            return tell("There is no source file in C or C++ here.", window, cx);
+            return tell(t("There is no source file in C or C++ here."), window, cx);
         }
         let saved = self.save_all(cx);
         cx.spawn_in(window, async move |this, cx| {
@@ -431,7 +441,7 @@ impl Workbench {
 
     pub(super) fn explain_deeper(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
-        let stop = Answer::new("Stop the search", move |window, cx| {
+        let stop = Answer::new(t("Stop the search"), move |window, cx| {
             let _ = this.update(cx, |this, cx| {
                 // It can be over by now.
                 if this.deeper.asked.is_some() {
@@ -440,9 +450,11 @@ impl Workbench {
             });
         });
         ask(
-            "Every way through your program is being followed",
-            "This takes seconds for each file. You can work meanwhile. What is found goes to the list of problems.",
-            vec![Answer::close("Go on").main(), stop],
+            t("Every way through your program is being followed"),
+            t(
+                "This takes seconds for each file. You can work meanwhile. What is found goes to the list of problems.",
+            ),
+            vec![Answer::close(t("Go on")).main(), stop],
             window,
             cx,
         );

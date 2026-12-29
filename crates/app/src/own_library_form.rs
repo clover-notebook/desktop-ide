@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use clover_libraries::own::{From, Origin};
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{prelude::*, *};
@@ -10,6 +11,8 @@ use gpui_kit::{prelude::*, *};
 use crate::ask::no_file_window;
 use crate::look::{c, look, u, zoom};
 use crate::repository_form::{buttons, part};
+use crate::widgets::Titled;
+use crate::widgets::medium;
 use crate::widgets::{column, icon, paragraph, row, text};
 
 type Done = Rc<dyn Fn(From, &mut Window, &mut App)>;
@@ -37,7 +40,7 @@ pub fn open(
     let done: Done = Rc::new(done);
     let form = cx.new(|cx| Form {
         address: cx.new(|cx| {
-            InputState::new(window, cx).placeholder("DaveGamble/cJSON, or the link of a page")
+            InputState::new(window, cx).placeholder(t("DaveGamble/cJSON, or the link of a page"))
         }),
         has_problem: false,
         done: done.clone(),
@@ -59,9 +62,9 @@ pub fn open(
         let enter = act.clone();
         dialog
             .w(px(540. * zoom(cx)))
-            .title("Add your own library")
+            .titled(t("Add your own library"))
             .child(form.clone())
-            .footer(buttons("Add from GitHub", act, cx))
+            .footer(buttons(t("Add from GitHub"), act, cx))
             .close_button(false)
             .on_ok(move |_, window, cx| enter(window, cx))
     });
@@ -119,16 +122,18 @@ impl Render for Form {
                     row()
                         .gap(u(9.))
                         .child(icon(sign, 16., look.accent))
-                        .child(text(title, 13., look.fg).font_weight(FontWeight::MEDIUM)),
+                        .child(text(title, 13., look.fg).font_weight(medium())),
                 )
                 .child(paragraph(about, 12., look.muted))
                 .on_click(move |_, window, cx| choose(is_folder, done.clone(), window, cx))
         };
-        let problem = "Write it as owner/name, such as DaveGamble/cJSON, or paste the link of its page on GitHub. A link can also lead to a folder of a repository.";
+        let problem = t(
+            "Write it as owner/name, such as DaveGamble/cJSON, or paste the link of its page on GitHub. A link can also lead to a folder of a repository.",
+        );
         column()
             .gap(u(16.))
             .child(paragraph(
-                "A library is a folder with headers and code in C or C++. Clover Notebook finds out how to build it, and every program that includes one of its headers can use it.",
+                t("A library is a folder with headers and code in C or C++. Clover Notebook finds out how to build it, and every program that includes one of its headers can use it."),
                 13.,
                 look.soft,
             ))
@@ -139,17 +144,17 @@ impl Render for Form {
                     .child(place(
                         true,
                         "folder-open",
-                        "Choose a folder…",
-                        "It stays where it is. What you change there counts at the next run.",
+                        t("Choose a folder…"),
+                        t("It stays where it is. What you change there counts at the next run."),
                     ))
                     .child(place(
                         false,
                         "archive",
-                        "Choose a ZIP file…",
-                        "Its code is copied, so you don't need the file anymore.",
+                        t("Choose a ZIP file…"),
+                        t("Its code is copied, so you don't need the file anymore."),
                     )),
             )
-            .child(part("Or from GitHub", Input::new(&self.address), cx))
+            .child(part(t("Or from GitHub"), Input::new(&self.address), cx))
             .children(self.has_problem.then(|| paragraph(problem, 12.5, look.bad)))
     }
 }

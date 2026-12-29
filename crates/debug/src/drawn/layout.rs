@@ -1,6 +1,7 @@
 //! Gives everything in the drawing its place: functions below each other on the left, and
 //! what pointers lead to on the right, further away with each pointer.
 
+use clover_words::{plural, t};
 use std::collections::HashMap;
 
 use super::{Block, Leads, Moment, Thing};
@@ -174,7 +175,7 @@ pub fn arrange(moment: &Moment, before: Option<&Moment>) -> Drawing {
             },
             about: match is_globals {
                 true => String::new(),
-                false => format!("line {}", area.line),
+                false => t!("line {line}", line = area.line),
             },
             x: 0.,
             y,
@@ -220,9 +221,9 @@ pub fn arrange(moment: &Moment, before: Option<&Moment>) -> Drawing {
 
 impl Maker<'_> {
     fn block(&mut self, block: &Block, x: f32, y: f32) -> (f32, f32) {
-        let bytes = block.size.map(|size| match size {
-            1 => "1 byte".to_owned(),
-            _ => format!("{size} bytes"),
+        let bytes = block.size.map(|size| {
+            let count = usize::try_from(size).unwrap_or(usize::MAX);
+            plural(count, "{count} byte", "{count} bytes", &[])
         });
         let card = Card {
             kind: match block.is_lost {
@@ -263,13 +264,13 @@ impl Maker<'_> {
         };
         let mut notes = Vec::new();
         if things.is_empty() && spot.is_none() {
-            notes.push("No variables yet".to_owned());
+            notes.push(t("No variables yet").to_owned());
         }
         if more > 0 {
-            notes.push(format!("and {more} more"));
+            notes.push(t!("and {more} more", more));
         }
         if card.kind == CardKind::Lost {
-            notes.push("Nothing here leads to it any more".to_owned());
+            notes.push(t("Nothing here leads to it any more").to_owned());
         }
         for note in notes {
             let size = small(&note);
@@ -350,7 +351,7 @@ impl Maker<'_> {
     fn array(&mut self, thing: &Thing, x: f32, y: f32) -> (f32, f32) {
         let (mut width, mut height) = self.elements(&thing.parts, x, y);
         if thing.more {
-            let note = "and more".to_owned();
+            let note = t("and more").to_owned();
             width = width.max(small(&note));
             self.words(Look::Note, x, y + height + 4., small(&note), 16., note);
             height += 20.;
@@ -495,7 +496,7 @@ fn plain(kind: &str) -> String {
 
 fn name_of(thing: &Thing) -> String {
     let name = match thing.name.is_empty() {
-        true => "(no name)",
+        true => t("(no name)"),
         false => &thing.name,
     };
     shorten(name, 24)

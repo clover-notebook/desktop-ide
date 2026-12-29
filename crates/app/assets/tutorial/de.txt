@@ -1,0 +1,39 @@
+Erste Schritte mit Clover Notebook
+
+Diese Datei ist ein vollständiges C-Programm.
+Drücken Sie oben rechts auf "Ausführen" oder die Taste {run}.
+@
+Ihre eigenen Funktionen kommen hierher, über main.
+@
+1. Das Programm beginnt hier, am Anfang von main.
+Diese Zeile zeigt ihren Text im Terminal.
+Ändern Sie den Text und führen Sie das Programm erneut aus.
+@
+2. Jetzt wartet das Programm auf Sie.
+Tippen Sie im Terminal eine Zahl und drücken Sie Enter.
+@
+3. Die Antwort geht durch die Funktion oben.
+@
+Wenn etwas schiefgeht
+
+- Entfernen Sie ein Semikolon und führen Sie das Programm aus.
+  Der Fehler wird im Code markiert, und "Probleme" listet
+  alle auf. Setzen Sie es wieder ein.
+- Wenn ein Programm nie endet, drücken Sie {stop} oder
+  "Stoppen", an der Stelle von "Ausführen".
+- "Mit Prüfungen ausführen", {checked}, hält beim ersten
+  Speicherfehler an, zum Beispiel beim Lesen hinter dem Ende
+  eines Arrays.
+
+Wie es weitergeht
+
+- {search} findet jeden Befehl und jede Datei.
+- Jede Datei mit eigenem main ist ein eigenes Programm.
+  Führen Sie die aus, die geöffnet ist.
+- Ein Programm kann mehrere Dateien verwenden. Öffnen Sie ihren
+  Ordner und führen Sie die mit main aus. Die anderen nötigen
+  werden für Sie gefunden.
+
+Diese Datei gehört Ihnen, ändern Sie alles, was Sie möchten.
+Speichern Sie sie, um sie zu behalten. Eine neue Kopie gibt es
+auf der Startseite unter "Quelldatei-Einführung".

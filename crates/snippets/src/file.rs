@@ -1,5 +1,6 @@
 //! Reads and writes files with snippets, in the form of VS Code.
 
+use clover_words::t;
 use clover_workspace::json::plain as plain_json;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -51,10 +52,10 @@ pub fn read(text: &str, language: Option<&str>) -> Result<Vec<Snippet>, String> 
         return Ok(Vec::new());
     }
     let all: Map<String, Value> =
-        serde_json::from_str(&text).map_err(|error| format!("It can't be read: {error}."))?;
+        serde_json::from_str(&text).map_err(|error| t!("It can't be read: {error}.", error))?;
     let all = all.into_iter().map(|(name, value)| {
         let entry: Entry = serde_json::from_value(value)
-            .map_err(|_| format!("The snippet \"{name}\" has no code."))?;
+            .map_err(|_| t!("The snippet \"{name}\" has no code.", name))?;
         let own = entry.scope.split(',').map(str::trim);
         let mut languages: Vec<String> = own
             .filter(|own| !own.is_empty())

@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use clover_git::log::Commit;
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::{Tab, Workbench};
@@ -21,7 +22,7 @@ impl Workbench {
     ) {
         let subject = file.map(|path| self.subject(path, cx));
         if matches!(subject, Some(None)) {
-            return tell("This file isn't in the repository.", window, cx);
+            return tell(t("This file isn't in the repository."), window, cx);
         }
         let commits = self.open_commits(window, cx);
         commits.update(cx, |commits, cx| commits.show(subject.flatten(), cx));
@@ -101,33 +102,33 @@ impl Workbench {
             Act::NewBranch => self.branch_at(commit, window, cx),
             Act::NewTag => self.tag_at(commit, window, cx),
             Act::TakeOver => self.git_work(
-                "Bringing a change",
-                "The change can't be brought here",
+                t("Bringing a change"),
+                t("The change can't be brought here"),
                 window,
                 cx,
                 move |git, _| git.take_over(&commit),
-                |_, (), window, cx| tell("This branch has the change now.", window, cx),
+                |_, (), window, cx| tell(t("This branch has the change now."), window, cx),
             ),
             Act::Undo => self.git_work(
-                "Undoing a commit",
-                "The commit can't be undone",
+                t("Undoing a commit"),
+                t("The commit can't be undone"),
                 window,
                 cx,
                 move |git, _| git.undo_commit(&commit),
                 |_, (), window, cx| {
-                    let words = "A new commit undoes it. The old one stays in the list.";
+                    let words = t("A new commit undoes it. The old one stays in the list.");
                     tell(words, window, cx);
                 },
             ),
             Act::TakeBack => self.take_back(commit, window, cx),
             Act::Visit => self.git_work(
-                "Switching",
-                "The files stay as they are",
+                t("Switching"),
+                t("The files stay as they are"),
                 window,
                 cx,
                 move |git, _| git.visit(&commit.id),
                 |_, (), window, cx| {
-                    let words = "The files are as they were at this commit. No branch is checked out: to work from here, make a new branch, and to go back, choose a branch in the Git panel.";
+                    let words = t("The files are as they were at this commit. No branch is checked out: to work from here, make a new branch, and to go back, choose a branch in the Git panel.");
                     tell(words, window, cx);
                 },
             ),
@@ -138,12 +139,12 @@ impl Workbench {
             Act::PushTag(name) => {
                 let name = name.clone();
                 self.git_work(
-                    "Pushing",
-                    "The tag can't be pushed",
+                    t("Pushing"),
+                    t("The tag can't be pushed"),
                     window,
                     cx,
                     move |git, stop| git.push_tag(&name, stop),
-                    |_, (), window, cx| tell("The server has the tag now.", window, cx),
+                    |_, (), window, cx| tell(t("The server has the tag now."), window, cx),
                 );
             }
         }
@@ -152,13 +153,13 @@ impl Workbench {
     fn branch_at(&mut self, commit: Arc<Commit>, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity();
         ask_words(
-            "New branch",
-            format!(
-                "It starts at “{}”. Your files change to how they were there.",
-                commit.subject
+            t("New branch"),
+            t!(
+                "It starts at “{subject}”. Your files change to how they were there.",
+                subject = commit.subject
             ),
             String::new(),
-            "Create",
+            t("Create"),
             move |name, window, cx| {
                 let name = super::git::branch_name(&name);
                 let id = commit.id.clone();
@@ -167,8 +168,8 @@ impl Workbench {
                 }
                 this.update(cx, |this, cx| {
                     this.git_work(
-                        "Switching",
-                        "No branch was made",
+                        t("Switching"),
+                        t("No branch was made"),
                         window,
                         cx,
                         move |git, _| git.new_branch_at(&name, &id),
@@ -184,13 +185,13 @@ impl Workbench {
     fn tag_at(&mut self, commit: Arc<Commit>, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity();
         ask_words(
-            "New tag",
-            format!(
-                "A name that stays at “{}”, for example for a version: v1.0",
-                commit.subject
+            t("New tag"),
+            t!(
+                "A name that stays at “{subject}”, for example for a version: v1.0",
+                subject = commit.subject
             ),
             String::new(),
-            "Create",
+            t("Create"),
             move |name, window, cx| {
                 let name = super::git::branch_name(&name);
                 let id = commit.id.clone();
@@ -199,8 +200,8 @@ impl Workbench {
                 }
                 this.update(cx, |this, cx| {
                     this.git_work(
-                        "Making a tag",
-                        "No tag was made",
+                        t("Making a tag"),
+                        t("No tag was made"),
                         window,
                         cx,
                         move |git, _| git.new_tag(&name, &id),
@@ -216,16 +217,16 @@ impl Workbench {
     fn delete_tag(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity();
         ask(
-            format!("Delete the tag “{name}”?"),
-            "The commit stays. If the server has the tag too, it keeps it.",
+            t!("Delete the tag “{name}”?", name),
+            t("The commit stays. If the server has the tag too, it keeps it."),
             vec![
-                Answer::close("Keep it"),
-                Answer::new("Delete", move |window, cx| {
+                Answer::close(t("Keep it")),
+                Answer::new(t("Delete"), move |window, cx| {
                     let name = name.clone();
                     this.update(cx, |this, cx| {
                         this.git_work(
-                            "Deleting",
-                            "The tag can't be deleted",
+                            t("Deleting"),
+                            t("The tag can't be deleted"),
                             window,
                             cx,
                             move |git, _| git.delete_tag(&name),
@@ -242,8 +243,8 @@ impl Workbench {
 
     fn take_back(&mut self, commit: Arc<Commit>, window: &mut Window, cx: &mut Context<Self>) {
         self.git_work(
-            "Taking back",
-            "The commit can't be taken back",
+            t("Taking back"),
+            t("The commit can't be taken back"),
             window,
             cx,
             move |git, _| {
@@ -258,7 +259,7 @@ impl Workbench {
                         message.set_value(last, window, cx);
                     }
                 });
-                let words = "The commit is gone. Its changes wait in the Git panel.";
+                let words = t("The commit is gone. Its changes wait in the Git panel.");
                 tell(words, window, cx);
             },
         );

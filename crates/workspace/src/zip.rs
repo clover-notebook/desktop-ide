@@ -1,6 +1,7 @@
 //! Reads and writes ZIP archives of the usual form: without passwords, up to 4 GB and
 //! 65,535 files. It says no to everything else.
 
+use clover_words::t;
 use std::io::{self, Read, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -48,7 +49,7 @@ impl Entry {
 }
 
 fn damaged() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, "the archive is damaged")
+    io::Error::new(io::ErrorKind::InvalidData, t("the archive is damaged"))
 }
 
 /// Everything in an archive, in its order.
@@ -91,7 +92,7 @@ fn read_entries(archive: &[u8]) -> Option<Vec<Entry>> {
 /// The bytes of a file.
 pub fn contents(archive: &[u8], entry: &Entry) -> io::Result<Vec<u8>> {
     if entry.has_password {
-        return Err(io::Error::other("the archive has a password"));
+        return Err(io::Error::other(t("the archive has a password")));
     }
     read_contents(archive, entry).ok_or_else(damaged)
 }
@@ -172,7 +173,7 @@ impl<W: Write> Writer<W> {
         if packed.len() >= bytes.len() {
             (packed, method) = (bytes.to_vec(), STORED);
         }
-        let too_large = |_| io::Error::other("it is too large for a ZIP file");
+        let too_large = |_| io::Error::other(t("it is too large for a ZIP file"));
         let start = u32::try_from(self.written).map_err(too_large)?;
         let size = u32::try_from(bytes.len()).map_err(too_large)?;
         let packed_size = u32::try_from(packed.len()).map_err(too_large)?;
@@ -226,8 +227,8 @@ impl<W: Write> Writer<W> {
     }
 
     pub fn finish(mut self) -> io::Result<W> {
-        let too_many = |_| io::Error::other("there are too many files for a ZIP file");
-        let too_large = |_| io::Error::other("it is too large for a ZIP file");
+        let too_many = |_| io::Error::other(t("there are too many files for a ZIP file"));
+        let too_large = |_| io::Error::other(t("it is too large for a ZIP file"));
         let count = u16::try_from(self.count).map_err(too_many)?.to_le_bytes();
         let size = u32::try_from(self.list.len()).map_err(too_large)?;
         let start = u32::try_from(self.written).map_err(too_large)?;

@@ -234,6 +234,7 @@ impl Render for MarkdownPage {
         let side = ((self.width - u(WIDEST).to_pixels(window.rem_size())) / 2.)
             .max(u(28.).to_pixels(window.rem_size()));
         let view = markdown::dressed(TextView::new(&self.view), folders, Some(on_link), cx)
+            .text_left()
             .scrollable(true)
             .size_full()
             .px(side)

@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use clover_debug::machine::{Instruction, Line};
 use clover_settings::commands::Command;
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::Debugger;
@@ -111,10 +112,10 @@ impl Render for MachineView {
             self.read(cx);
         }
         let problem = match &self.lines {
-            _ if !is_active => Some("Start the program with Debug and let it stop somewhere."),
-            _ if function.is_none() => {
-                Some("The program is running. It shows its machine code when it stops.")
-            }
+            _ if !is_active => Some(t("Start the program with Debug and let it stop somewhere.")),
+            _ if function.is_none() => Some(t(
+                "The program is running. It shows its machine code when it stops.",
+            )),
             Some(Err(problem)) => Some(problem.as_str()),
             _ => None,
         };

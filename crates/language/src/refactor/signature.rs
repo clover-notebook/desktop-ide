@@ -3,6 +3,7 @@
 //! What a place is comes from clangd. The lists themselves are read from the text, so
 //! that everything that doesn't change stays as people wrote it.
 
+use clover_words::{msg, t};
 use std::ops::Range;
 
 use super::{Node, tree::Tree};
@@ -51,7 +52,7 @@ pub struct Signature {
 pub fn site(text: &str, name: Range<usize>, node: &Node) -> Result<Site, String> {
     let word = &text[name.clone()];
     if !text[name.end..].trim_start().starts_with('(') {
-        return Err(format!("“{word}” is used without calling it here"));
+        return Err(t!("“{word}” is used without calling it here", word));
     }
     if node.role == "expression" {
         let kind = Kind::Call;
@@ -61,9 +62,9 @@ pub fn site(text: &str, name: Range<usize>, node: &Node) -> Result<Site, String>
     if !matches!(node.kind.as_str(), "Function" | "CXXMethod") {
         return Err(match node.kind.as_str() {
             "CXXConstructor" | "CXXDestructor" => {
-                "Constructors can't be changed this way yet".to_owned()
+                t("Constructors can't be changed this way yet").to_owned()
             }
-            _ => format!("It isn't clear what “{word}” is here"),
+            _ => t!("It isn't clear what “{word}” is here", word),
         });
     }
     let tree = Tree::new(text, node);
@@ -73,7 +74,7 @@ pub fn site(text: &str, name: Range<usize>, node: &Node) -> Result<Site, String>
     });
     let is_word = |own: &str| super::has_word(head, own);
     if is_word("virtual") || is_word("override") || is_word("final") {
-        return Err("Virtual functions can't be changed this way yet".to_owned());
+        return Err(t("Virtual functions can't be changed this way yet").to_owned());
     }
     if tree.body().is_none() {
         let kind = Kind::Declaration;
@@ -136,15 +137,15 @@ pub fn change(
             let before = name_of(old.parameters.get(*number).map_or("", String::as_str));
             let after = new.iter().find(|new| new.from == Some(*number));
             let Some(after) = after else {
-                return Err(format!(
-                    "“{}” is still used in the function, so it can't go.",
-                    &text[range.clone()]
+                return Err(t!(
+                    "“{range}” is still used in the function, so it can't go.",
+                    range = &text[range.clone()]
                 ));
             };
             let after = name_of(&after.text);
             // A macro can name it too, whose text stays.
             if after != before && before == Some(&text[range.clone()]) {
-                let after = after.ok_or("A parameter that is used needs a name.")?;
+                let after = after.ok_or(t("A parameter that is used needs a name."))?;
                 steps.push((range.clone(), Step::Name(after.to_owned())));
             }
         }
@@ -201,12 +202,12 @@ struct List {
     items: Vec<Range<usize>>,
 }
 
-const UNCLEAR: &str = "One of the places can't be read for certain, so nothing was changed";
+const UNCLEAR: &str = msg("One of the places can't be read for certain, so nothing was changed");
 
 fn unclear(text: &str, at: usize) -> String {
     let start = super::line_start(text, at);
     let line = text[start..].lines().next().unwrap_or_default().trim();
-    format!("{UNCLEAR}: {line}")
+    format!("{}: {line}", t(UNCLEAR))
 }
 
 fn parameters(
@@ -238,8 +239,10 @@ fn parameters(
         if default.is_none()
             && let Some(before) = &last_default
         {
-            return Err(format!(
-                "“{written}” would come after “{before}”, which calls can leave out. Put it before that one."
+            return Err(t!(
+                "“{written}” would come after “{before}”, which calls can leave out. Put it before that one.",
+                written,
+                before
             ));
         }
         words.push(match &default {

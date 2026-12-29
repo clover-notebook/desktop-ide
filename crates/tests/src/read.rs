@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use clover_run::ending::Ending;
+use clover_words::t;
 
 use crate::boost::{self, Line};
 use crate::ctest;
@@ -118,7 +119,7 @@ impl Reader {
         } else if let Some(mut report) = self.current.take() {
             report.failures.push(Failure {
                 message: match ending.is_success() {
-                    true => "The program ended in the middle of this test.".to_owned(),
+                    true => t("The program ended in the middle of this test.").to_owned(),
                     false => explain(ending),
                 },
                 ..Failure::default()

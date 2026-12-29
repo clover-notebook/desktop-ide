@@ -9,6 +9,7 @@ use clover_language::refactor::{
 };
 use clover_language::{clangd, convert, hierarchy};
 use clover_toolchain::language;
+use clover_words::{msg, t};
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::*;
 
@@ -20,7 +21,7 @@ use crate::macro_form;
 /// No program has it, so it tells whether a change is possible before anyone thinks
 /// of a better name.
 const TRIAL: &str = "clover_trial_name";
-const OUTSIDE: &str = "This works inside of one function.";
+const OUTSIDE: &str = msg("This works inside of one function.");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Change {
@@ -71,7 +72,7 @@ impl Workbench {
             return;
         };
         let Some(editor) = document.read(cx).editor_in_use(cx) else {
-            return tell("Put the cursor on a name first.", window, cx);
+            return tell(t("Put the cursor on a name first."), window, cx);
         };
         let text = editor.read(cx).text().clone();
         let answer = self
@@ -86,7 +87,11 @@ impl Workbench {
                     let put = move |code: String, window: &mut Window, cx: &mut App| {
                         editor.update(cx, |editor, cx| {
                             if *editor.text() != text {
-                                return tell("The code changed meanwhile. Ask again.", window, cx);
+                                return tell(
+                                    t("The code changed meanwhile. Ask again."),
+                                    window,
+                                    cx,
+                                );
                             }
                             editor.set_selected_range(range.clone(), cx);
                             editor.replace(code, window, cx);
@@ -106,7 +111,7 @@ impl Workbench {
         let document = document.read(cx);
         if document.notebook().is_some() {
             tell(
-                "This works in source files and headers, not in notebooks yet.",
+                t("This works in source files and headers, not in notebooks yet."),
                 window,
                 cx,
             );
@@ -120,8 +125,8 @@ impl Workbench {
         let selection = editor.selected_range();
         if selection.is_empty() && matches!(change, Change::Function | Change::Variable) {
             let what = match change {
-                Change::Function => "Select the lines for the new function first.",
-                _ => "Select the value that needs a name first.",
+                Change::Function => t("Select the lines for the new function first."),
+                _ => t("Select the value that needs a name first."),
             };
             tell(what, window, cx);
             return;
@@ -143,14 +148,14 @@ impl Workbench {
             let found = async {
                 let names: Vec<_> = names.await?.into_iter().map(|(_, name)| name).collect();
                 let Some(function) = hierarchy::around(&names, range.start) else {
-                    return Err(OUTSIDE.to_owned());
+                    return Err(t(OUTSIDE).to_owned());
                 };
                 let tree = asked.server.request::<ReadTree>(ReadTreeParams {
                     text_document: TextDocumentIdentifier::new(asked.uri.clone()),
                     range: function,
                 });
                 let tree = tree.get().await.map_err(|error| error.to_string())?;
-                tree.ok_or_else(|| OUTSIDE.to_owned())
+                tree.ok_or_else(|| t(OUTSIDE).to_owned())
             };
             let found = found.await;
             let _ = this.update_in(cx, |this, window, cx| match found {
@@ -188,12 +193,12 @@ impl Workbench {
         };
         let (title, detail) = match change {
             Change::Function => (
-                "Name of the new function",
-                "It gets the selected lines, and what they need as parameters.",
+                t("Name of the new function"),
+                t("It gets the selected lines, and what they need as parameters."),
             ),
             Change::Variable => (
-                "Name of the new variable",
-                "It gets the selected value, in the line before.",
+                t("Name of the new variable"),
+                t("It gets the selected value, in the line before."),
             ),
             Change::Inline | Change::Create => {
                 self.apply_edit(scene.edit(edits), scene.texts, window, cx);
@@ -216,7 +221,7 @@ impl Workbench {
                 Err(Refusal::InClass) => {}
             }
         };
-        ask_words(title, detail, String::new(), "Extract", act, window, cx);
+        ask_words(title, detail, String::new(), t("Extract"), act, window, cx);
     }
 
     /// A function of a class needs a declaration too, which clangd can write.
@@ -242,7 +247,7 @@ impl Workbench {
             let _ = this.update_in(cx, |_, window, cx| {
                 let Some(changes) = changes else {
                     tell(
-                        "These lines can't become a function, because this one is written apart from its class. Whole lines without “return” work best.",
+                        t("These lines can't become a function, because this one is written apart from its class. Whole lines without “return” work best."),
                         window,
                         cx,
                     );
@@ -266,10 +271,10 @@ impl Workbench {
                     this.update(cx, |this, cx| this.apply_edit(edit, scene.texts, window, cx));
                 };
                 ask_words(
-                    "Name of the new function",
-                    "It gets the selected lines and becomes a part of the class.",
+                    t("Name of the new function"),
+                    t("It gets the selected lines and becomes a part of the class."),
                     String::new(),
-                    "Extract",
+                    t("Extract"),
                     act,
                     window,
                     cx,

@@ -6,6 +6,7 @@ use crate::charts::{
     Titles,
 };
 use crate::media::{self, Picture, Sound, encode_png};
+use clover_words::{msg, t};
 
 /// Longer names are cut, in bytes.
 const LONGEST_NAME: usize = 128;
@@ -46,7 +47,7 @@ struct Parts<'a>(&'a [u8]);
 
 impl<'a> Parts<'a> {
     fn take<const N: usize>(&mut self) -> Result<[u8; N], String> {
-        let (part, rest) = self.0.split_first_chunk().ok_or(DAMAGED)?;
+        let (part, rest) = self.0.split_first_chunk().ok_or(t(DAMAGED))?;
         self.0 = rest;
         Ok(*part)
     }
@@ -60,7 +61,11 @@ impl<'a> Parts<'a> {
     }
 
     fn text(&mut self, most: usize) -> Result<String, String> {
-        let end = self.0.iter().position(|&byte| byte == 0).ok_or(DAMAGED)?;
+        let end = self
+            .0
+            .iter()
+            .position(|&byte| byte == 0)
+            .ok_or(t(DAMAGED))?;
         let (text, rest) = self.0.split_at(end);
         self.0 = &rest[1..];
         let text = String::from_utf8_lossy(text);
@@ -81,7 +86,7 @@ impl<'a> Parts<'a> {
     }
 }
 
-const DAMAGED: &str = "The program sent a drawing that can't be read.";
+const DAMAGED: &str = msg("The program sent a drawing that can't be read.");
 
 impl Recorder {
     /// Everything that was drawn until now. What comes next starts anew, but counts
@@ -139,7 +144,8 @@ impl Recorder {
             'N' => {
                 let count = usize::try_from(parts.whole()?).ok();
                 let count = count.filter(|&count| count <= MOST_BINS);
-                let count = count.ok_or("Choose 1 to 200 histogram bins, or 0 for automatic.")?;
+                let count =
+                    count.ok_or(t("Choose 1 to 200 histogram bins, or 0 for automatic."))?;
                 self.bins = Some(count).filter(|&count| count > 0);
                 if self.goes_on
                     && let Some(Chart {
@@ -161,7 +167,7 @@ impl Recorder {
     fn count(&mut self) -> Result<(), String> {
         self.points += 1;
         if self.points > MOST_POINTS {
-            return Err("Plot limit reached (20,000 points per run).".into());
+            return Err(t("Plot limit reached (20,000 points per run).").into());
         }
         Ok(())
     }
@@ -173,12 +179,12 @@ impl Recorder {
         if self.started.is_some() || !is_same {
             self.add(empty)?;
         }
-        Ok(&mut self.drawn.charts.last_mut().ok_or(DAMAGED)?.data)
+        Ok(&mut self.drawn.charts.last_mut().ok_or(t(DAMAGED))?.data)
     }
 
     fn add(&mut self, data: Data) -> Result<(), String> {
         if self.drawn.charts.len() >= MOST_CHARTS {
-            return Err("A cell can show up to 16 charts.".into());
+            return Err(t("A cell can show up to 16 charts.").into());
         }
         let titles = self.started.take().unwrap_or_default();
         self.drawn.charts.push(Chart { titles, data });
@@ -196,7 +202,7 @@ impl Recorder {
             let fits = |data: &Data| matches!(data, Data::Lines(_));
             match self.chart(fits, Data::Lines(Vec::new()))? {
                 Data::Lines(series) => series,
-                _ => return Err(DAMAGED.into()),
+                _ => return Err(t(DAMAGED).into()),
             }
         };
         named(series, name, Vec::new)?.push(point);
@@ -211,14 +217,14 @@ impl Recorder {
             series: Vec::new(),
         };
         let Data::Bars { labels, series } = self.chart(fits, empty)? else {
-            return Err(DAMAGED.into());
+            return Err(t(DAMAGED).into());
         };
         named(series, name.clone(), || vec![None; labels.len()])?;
         let index = labels.iter().position(|known| *known == label);
         let index = match index {
             Some(index) => index,
             None if labels.len() >= MOST_LABELS => {
-                return Err("A bar chart can contain up to 200 labels.".into());
+                return Err(t("A bar chart can contain up to 200 labels.").into());
             }
             None => {
                 labels.push(label);
@@ -238,7 +244,7 @@ impl Recorder {
             series: Vec::new(),
         };
         let Data::Histogram { series, .. } = self.chart(fits, empty)? else {
-            return Err(DAMAGED.into());
+            return Err(t(DAMAGED).into());
         };
         named(series, name, Vec::new)?.push(value);
         Ok(())
@@ -252,15 +258,16 @@ impl Recorder {
             .zip(usize::try_from(columns).ok());
         let size = size.and_then(|(rows, columns)| Some((rows.checked_mul(columns)?, columns)));
         let size = size.filter(|(count, _)| (1..=MOST_HEAT).contains(count));
-        let (count, columns) =
-            size.ok_or("plot_heatmap needs at least one row and column, and up to 65,536 values.")?;
+        let (count, columns) = size.ok_or(t(
+            "plot_heatmap needs at least one row and column, and up to 65,536 values.",
+        ))?;
         self.heat += count;
         if self.heat > MOST_HEAT {
-            return Err("Heatmap limit reached (65,536 values per run).".into());
+            return Err(t("Heatmap limit reached (65,536 values per run).").into());
         }
         let values = parts.rest().as_chunks().0;
         if values.len() != count {
-            return Err("plot_heatmap needs a pointer to its double values.".into());
+            return Err(t("plot_heatmap needs a pointer to its double values.").into());
         }
         // Six digits are more than colors can show, and keep notebooks small.
         let short = |value: f64| format!("{value:.5e}").parse().ok();
@@ -281,11 +288,11 @@ impl Recorder {
         let (width, height, channels) = (parts.whole()?, parts.whole()?, parts.whole()?);
         let title = parts.text(LONGEST_TITLE)?;
         let (Some(width), Some(height)) = (side(width), side(height)) else {
-            return Err("show_picture needs a size from 1 to 4,096 pixels.".into());
+            return Err(t("show_picture needs a size from 1 to 4,096 pixels.").into());
         };
         let channels = u8::try_from(channels).ok();
         let channels = channels.filter(|channels| (1..=4).contains(channels));
-        let channels = channels.ok_or("show_picture needs 1, 2, 3 or 4 channels.")?;
+        let channels = channels.ok_or(t("show_picture needs 1, 2, 3 or 4 channels."))?;
         let pixels = parts.rest();
         if pixels.len() != (width * height * u32::from(channels)) as usize {
             return Err(no_data("show_picture"));
@@ -293,13 +300,13 @@ impl Recorder {
         self.pictures += 1;
         if self.pictures > media::MOST_PICTURES {
             return Err(
-                "A cell can show up to 24 pictures. Use raylib or SDL for animations.".into(),
+                t("A cell can show up to 24 pictures. Use raylib or SDL for animations.").into(),
             );
         }
         let png = encode_png(pixels, width, height, channels)?;
         self.picture_bytes += png.len();
         if self.picture_bytes > media::MOST_PICTURE_BYTES {
-            return Err("The pictures of one run can take up to 32 MiB.".into());
+            return Err(t("The pictures of one run can take up to 32 MiB.").into());
         }
         Ok(Picture {
             title,
@@ -314,21 +321,21 @@ impl Recorder {
         let title = parts.text(LONGEST_TITLE)?;
         let channels = u16::try_from(channels).ok();
         let channels = channels.filter(|channels| (1..=2).contains(channels));
-        let channels = channels.ok_or("play_sound needs 1 or 2 channels.")?;
+        let channels = channels.ok_or(t("play_sound needs 1 or 2 channels."))?;
         let rate = u32::try_from(rate).ok();
         let rate = rate.filter(|rate| (3000..=192_000).contains(rate));
-        let rate = rate.ok_or("play_sound needs a rate from 3,000 to 192,000.")?;
+        let rate = rate.ok_or(t("play_sound needs a rate from 3,000 to 192,000."))?;
         let count = usize::try_from(frames).unwrap_or(0) * usize::from(channels);
         if count == 0 {
-            return Err("play_sound needs at least one frame.".into());
+            return Err(t("play_sound needs at least one frame.").into());
         }
         self.sounds += 1;
         if self.sounds > media::MOST_SOUNDS {
-            return Err("A cell can add up to 24 sounds.".into());
+            return Err(t("A cell can add up to 24 sounds.").into());
         }
         self.sound_bytes = self.sound_bytes.saturating_add(count.saturating_mul(2));
         if self.sound_bytes > media::MOST_SOUND_BYTES {
-            return Err("The sounds of one run can take up to 64 MiB.".into());
+            return Err(t("The sounds of one run can take up to 64 MiB.").into());
         }
         let samples = parts.rest().as_chunks().0;
         if samples.len() != count {
@@ -347,7 +354,10 @@ impl Recorder {
 }
 
 fn no_data(function: &str) -> String {
-    format!("{function} does not point to enough data. Check the pointer and the sizes.")
+    t!(
+        "{function} does not point to enough data. Check the pointer and the sizes.",
+        function
+    )
 }
 
 /// The values under this name.
@@ -360,7 +370,7 @@ fn named<T>(
     let index = match index {
         Some(index) => index,
         None if series.len() >= MOST_SERIES => {
-            return Err("A plot can contain up to 16 series.".into());
+            return Err(t("A plot can contain up to 16 series.").into());
         }
         None => {
             let values = values();

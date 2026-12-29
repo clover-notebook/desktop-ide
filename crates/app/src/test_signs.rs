@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use clover_tests::find::{in_file, together};
 use clover_tests::{Framework, Test};
+use clover_words::t;
 use gpui_kit::base::input::{GutterColumn, InputHitArea, LineDecoration, LineDecorationProvider};
 use gpui_kit::component::input::{EditorState, InputEvent};
 use gpui_kit::{prelude::*, *};
@@ -198,7 +199,7 @@ pub fn around(editor_view: AnyElement, signs: &Entity<TestSigns>, cx: &App) -> A
             }
         })
         .when(is_pointed, |frame| {
-            frame.tooltip(hint("Run this test. A right click debugs it."))
+            frame.tooltip(hint(t("Run this test. A right click debugs it.")))
         })
         .into_any_element()
 }

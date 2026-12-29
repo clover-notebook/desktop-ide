@@ -10,6 +10,7 @@ use clover_cells::charts::{Chart, Data};
 use clover_cells::drawing::{Colors, Reading, Size, View, series_color};
 use clover_cells::media::encode_png;
 use clover_settings::themes::Color;
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::{prelude::*, *};
 
@@ -79,7 +80,7 @@ fn draw(
     let pixels = |length: f64| DevicePixels::from(small(length * wanted.scale).round() as i32);
     let size = size(pixels(wanted.size.width), pixels(wanted.size.height));
     let picture = parsed.and_then(|svg| renderer.render_parsed(&svg, SvgSize::ExactSize(size)));
-    picture.map_err(|error| format!("The chart can't be drawn: {error}."))
+    picture.map_err(|error| t!("The chart can't be drawn: {error}.", error))
 }
 
 /// What a saved file has inside. Its name decides between a drawing and pixels.
@@ -208,7 +209,7 @@ impl ChartView {
         });
         let title: SharedString = match &self.chart.titles.title {
             Some(title) => title.clone().into(),
-            None => "Chart".into(),
+            None => t("Chart").into(),
         };
         let wide = f32::from(window.viewport_size().width) - 80.;
         window.open_dialog(cx, move |dialog, _, cx| {
@@ -234,9 +235,9 @@ impl ChartView {
                 .id(("series", index))
                 .role(Role::Button)
                 .aria_label(if is_hidden {
-                    format!("Show {name}")
+                    t!("Show {name}", name)
                 } else {
-                    format!("Hide {name}")
+                    t!("Hide {name}", name)
                 })
                 .h(u(24.))
                 .max_w(u(260.))
@@ -261,10 +262,10 @@ impl ChartView {
             .flex_wrap()
             .gap(u(4.))
             .children(names);
-        let save = icon_button("save-chart", "download", "Save as a picture", cx)
+        let save = icon_button("save-chart", "download", t("Save as a picture"), cx)
             .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)));
         let expand = (!self.is_large).then(|| {
-            icon_button("expand-chart", "maximize-2", "Show it larger", cx)
+            icon_button("expand-chart", "maximize-2", t("Show it larger"), cx)
                 .on_click(cx.listener(|this, _, window, cx| this.expand(window, cx)))
         });
         row()
@@ -338,7 +339,7 @@ fn render_reading(
         .child(text(reading.title.clone(), 11.5, look.fg).font_weight(FontWeight::SEMIBOLD))
         .children(rows)
         .when(more > 0, |probe| {
-            probe.child(text(format!("and {more} more"), 11.5, look.muted))
+            probe.child(text(t!("and {more} more", more), 11.5, look.muted))
         });
     // On the side with more room.
     parts.push(if pointer.0 > size.width / 2. {

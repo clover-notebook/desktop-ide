@@ -2,6 +2,7 @@
 
 use clover_language::advice::page;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
@@ -22,7 +23,7 @@ impl Workbench {
                 .justify_center()
                 .gap(u(9.))
                 .child(icon("circle-check", 16., look.accent))
-                .child(text("No problems found", 13., look.muted))
+                .child(text(t("No problems found"), 13., look.muted))
                 .into_any_element();
         }
         let mut list = column()
@@ -31,7 +32,7 @@ impl Workbench {
             .overflow_y_scroll()
             .py(u(6.));
         if self.runner.outdated {
-            let words = "The code changed since this build. Build again to check it.";
+            let words = t("The code changed since this build. Build again to check it.");
             list = list.child(text(words, 12., look.muted).px(u(16.)).py(u(4.)));
         }
         for (index, problem) in problems.iter().enumerate() {
@@ -40,6 +41,7 @@ impl Workbench {
         if !details.is_empty() {
             list = list.child(
                 paragraph(details, 12., look.muted)
+                    .text_left()
                     .font(look.code_font.clone())
                     .px(u(40.))
                     .py(u(8.)),

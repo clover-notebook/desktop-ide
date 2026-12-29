@@ -6,6 +6,7 @@ use std::rc::Rc;
 use clover_templates::code::{self, Folders, Kind, Style, Wish};
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::CppStandard;
+use clover_words::{all_of, t};
 use clover_workspace::names;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -13,6 +14,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u, zoom};
 use crate::repository_form::{buttons, part};
+use crate::widgets::Titled;
 use crate::widgets::{column, paragraph, row, text};
 
 /// A program or library of a CMake file.
@@ -61,10 +63,10 @@ struct CodeForm {
 
 fn words(kind: Kind) -> &'static str {
     match kind {
-        Kind::Pair => "Header and source",
-        Kind::Class => "Class",
-        Kind::Header => "Header",
-        Kind::Source => "Source file",
+        Kind::Pair => t("Header and source"),
+        Kind::Class => t("Class"),
+        Kind::Header => t("Header"),
+        Kind::Source => t("Source file"),
     }
 }
 
@@ -87,7 +89,7 @@ pub fn folder_of(root: &Path, written: &str) -> Result<PathBuf, String> {
                 }
                 folder.push(name);
             }
-            _ => return Err("Write a folder of this project, such as src.".into()),
+            _ => return Err(t("Write a folder of this project, such as src.").into()),
         }
     }
     Ok(folder)
@@ -187,8 +189,9 @@ impl CodeForm {
         let files = code::files(&wish, &folders, &self.around.include_folders);
         if let Some((path, _)) = files.iter().find(|(path, _)| path.exists()) {
             let name = short(&self.around.root, path);
-            return Err(format!(
-                "There is already a file {name}. Choose another name."
+            return Err(t!(
+                "There is already a file {name}. Choose another name.",
+                name
             ));
         }
         let target = self.target(cx).filter(|_| self.kind.has_source());
@@ -243,11 +246,12 @@ impl CodeForm {
             ));
             options.push(option);
         }
-        let none =
-            option("Nothing yet", chosen.is_none(), cx).on_click(cx.listener(|this, _, _, cx| {
+        let none = option(t("Nothing yet"), chosen.is_none(), cx).on_click(cx.listener(
+            |this, _, _, cx| {
                 this.target = Some(None);
                 cx.notify();
-            }));
+            },
+        ));
         options.push(none);
         row().flex_wrap().gap(u(6.)).children(options)
     }
@@ -259,7 +263,7 @@ impl CodeForm {
             return String::new();
         };
         if wish.name.is_empty() {
-            return "The files look like the others in this project.".into();
+            return t("The files look like the others in this project.").into();
         }
         if let Some(problem) = code::problem(&wish) {
             return problem;
@@ -269,7 +273,7 @@ impl CodeForm {
             .iter()
             .map(|(path, _)| short(&self.around.root, path))
             .collect();
-        format!("Makes {}.", names.join(" and "))
+        t!("Makes {names}.", names = all_of(&names))
     }
 }
 
@@ -289,29 +293,29 @@ impl Render for CodeForm {
                     .items_end()
                     .justify_between()
                     .gap(u(12.))
-                    .child(part("New", self.kinds(cx), cx))
-                    .child(part("Language", self.languages(cx), cx).flex_none()),
+                    .child(part(t("New"), self.kinds(cx), cx))
+                    .child(part(t("Language"), self.languages(cx), cx).flex_none()),
             )
             .child(
                 row()
                     .gap(u(12.))
-                    .child(field("Name", &self.name, cx))
+                    .child(field(t("Name"), &self.name, cx))
                     .when(is_cpp && self.kind != Kind::Source, |line| {
-                        line.child(field("Namespace", &self.namespace, cx))
+                        line.child(field(t("Namespace"), &self.namespace, cx))
                     }),
             )
             .child(
                 row()
                     .gap(u(12.))
                     .when(has_header, |line| {
-                        line.child(field("Folder of the header", &self.header, cx))
+                        line.child(field(t("Folder of the header"), &self.header, cx))
                     })
                     .when(has_source, |line| {
-                        line.child(field("Folder of the source file", &self.source, cx))
+                        line.child(field(t("Folder of the source file"), &self.source, cx))
                     }),
             )
             .when(has_targets, |form| {
-                form.child(part("CMake builds it into", self.targets(cx), cx))
+                form.child(part(t("CMake builds it into"), self.targets(cx), cx))
             })
             .child(match &self.problem {
                 Some(problem) => paragraph(problem.clone(), 12.5, look.bad),
@@ -334,9 +338,9 @@ pub fn open(
                 .default_value(value)
         })
     };
-    let name = field("Name", String::new());
-    let namespace = field("None", String::new());
-    let main = "The folder of the project";
+    let name = field(t("Name"), String::new());
+    let namespace = field(t("None"), String::new());
+    let main = t("The folder of the project");
     let source = field(main, short(&around.root, &around.folders.source));
     let header = field(main, short(&around.root, &around.folders.header));
     let first = name.clone();
@@ -389,9 +393,9 @@ pub fn open(
         let enter = act.clone();
         dialog
             .w(px(640. * zoom(cx)))
-            .title("New class or header")
+            .titled(t("New class or header"))
             .child(form.clone())
-            .footer(buttons("Create", act, cx))
+            .footer(buttons(t("Create"), act, cx))
             .on_ok(move |_, window, cx| enter(window, cx))
     });
     window.defer(cx, move |window, cx| {

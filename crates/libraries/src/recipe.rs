@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use clover_toolchain::language::Language;
+use clover_words::t;
 use serde::{Deserialize, Serialize};
 
 /// The order is the one of the panel.
@@ -37,15 +38,15 @@ impl Category {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Games => "Games and graphics",
-            Self::Windows => "Windows and tools",
-            Self::Math => "Math and science",
-            Self::Data => "Data and files",
-            Self::Internet => "Internet",
-            Self::Everyday => "Everyday helpers",
-            Self::Learning => "Neural networks",
-            Self::Sound => "Sound",
-            Self::Testing => "Testing",
+            Self::Games => t("Games and graphics"),
+            Self::Windows => t("Windows and tools"),
+            Self::Math => t("Math and science"),
+            Self::Data => t("Data and files"),
+            Self::Internet => t("Internet"),
+            Self::Everyday => t("Everyday helpers"),
+            Self::Learning => t("Neural networks"),
+            Self::Sound => t("Sound"),
+            Self::Testing => t("Testing"),
         }
     }
 }
@@ -300,6 +301,12 @@ pub fn with_needs(ids: &[&str]) -> Vec<&'static Recipe> {
 }
 
 impl Recipe {
+    /// Says exactly which files of it someone has.
+    pub fn mark(&self) -> String {
+        let mark = self.source.fingerprint.get(..12).unwrap_or_default();
+        format!("{}-{mark}", self.version)
+    }
+
     pub fn is_cpp(&self) -> bool {
         self.language == Tongue::Cpp
     }

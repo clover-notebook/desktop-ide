@@ -4,6 +4,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+use clover_toolchain::compiler::is_only_an_installer;
 use clover_toolchain::process;
 
 /// Older ones can't say what a project builds, or don't listen to `CMAKE_GENERATOR`.
@@ -63,7 +64,7 @@ pub(crate) fn find_in(folders: &[PathBuf]) -> Option<Tools> {
     } else {
         "make"
     };
-    let has_make = named(make).next().is_some();
+    let has_make = named(make).any(|make| !is_only_an_installer(&make));
     named("cmake").find_map(|cmake| {
         let (version, number) = ask(&cmake)?;
         (number >= OLDEST).then(|| Tools {

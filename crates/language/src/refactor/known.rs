@@ -1,5 +1,6 @@
 //! The changes that clangd makes by itself, in words that say what happens.
 
+use clover_words::{msg, t};
 use lsp_types::{CodeAction, CodeActionOrCommand};
 
 /// clangd's own way to make a function, for lines in a class.
@@ -8,19 +9,19 @@ const EXTRACT_FUNCTION: &str = "ExtractFunction";
 pub const NAME_OF_CLANGD: &str = "extracted";
 
 const TITLES: [(&str, &str); 13] = [
-    ("AddUsing", "Add “using” for this name"),
-    ("DefineInline", "Move the body to the declaration"),
-    ("DefineOutline", "Move the body to the source file"),
-    ("ExpandDeducedType", "Write the type instead of “auto”"),
-    ("ExpandMacro", "Replace the macro with its code"),
-    ("MemberwiseConstructor", "Write a constructor"),
-    ("OverridePureVirtuals", "Write the missing overrides"),
-    ("PopulateSwitch", "Add the missing cases"),
-    ("RawStringLiteral", "Write as a raw string"),
-    ("RemoveUsingNamespace", "Remove “using namespace”"),
-    ("ScopifyEnum", "Turn into an “enum class”"),
-    ("SpecialMembers", "Declare copying and moving"),
-    ("SwapIfBranches", "Swap “if” and “else”"),
+    ("AddUsing", msg("Add “using” for this name")),
+    ("DefineInline", msg("Move the body to the declaration")),
+    ("DefineOutline", msg("Move the body to the source file")),
+    ("ExpandDeducedType", msg("Write the type instead of “auto”")),
+    ("ExpandMacro", msg("Replace the macro with its code")),
+    ("MemberwiseConstructor", msg("Write a constructor")),
+    ("OverridePureVirtuals", msg("Write the missing overrides")),
+    ("PopulateSwitch", msg("Add the missing cases")),
+    ("RawStringLiteral", msg("Write as a raw string")),
+    ("RemoveUsingNamespace", msg("Remove “using namespace”")),
+    ("ScopifyEnum", msg("Turn into an “enum class”")),
+    ("SpecialMembers", msg("Declare copying and moving")),
+    ("SwapIfBranches", msg("Swap “if” and “else”")),
 ];
 
 /// What `action` is called in clangd. Its titles differ between versions.
@@ -39,7 +40,7 @@ pub fn offers(answer: Vec<CodeActionOrCommand>) -> Vec<CodeAction> {
         };
         let known = id(&action)?;
         let (_, title) = TITLES.iter().find(|(id, _)| *id == known)?;
-        action.title = (*title).to_owned();
+        action.title = t(title).to_owned();
         Some(action)
     });
     offers.collect()

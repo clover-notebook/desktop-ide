@@ -6,6 +6,7 @@
 
 use clover_page::Style;
 use clover_settings::settings::{Design, Inks, Print};
+use clover_words::{plural, t};
 use kurbo::{BezPath, Circle, Rect, RoundedRect, Shape};
 
 use crate::brand::{self, Part};
@@ -142,10 +143,6 @@ fn between(from: Color, to: Color, amount: f32) -> Color {
     part(16) | part(8) | part(0)
 }
 
-fn count(number: usize, one: &str, more: &str) -> String {
-    format!("{number} {}", if number == 1 { one } else { more })
-}
-
 /// A rectangle without its upper right and both lower outer corners, as in our buttons.
 fn cut_corners(area: Rect) -> BezPath {
     let mut path = BezPath::new();
@@ -209,7 +206,7 @@ impl Drawer<'_> {
             Content::Contents(files, is_first) => {
                 if *is_first {
                     let colors = sheet.colors;
-                    sheet.text(SIDE, top + 16., 17., colors.ink, Cut::Bold, "Contents");
+                    sheet.text(SIDE, top + 16., 17., colors.ink, Cut::Bold, t("Contents"));
                     top += CONTENTS_TITLE;
                 }
                 for file in files.clone() {
@@ -504,8 +501,8 @@ impl Sheet<'_> {
         let is_bare = options.design == Design::Simple && !options.border;
         let inset = if is_bare { 0. } else { 10. };
         let detail = match is_first {
-            true => count(section.written(), "line", "lines"),
-            false => "continued".to_owned(),
+            true => plural(section.written(), "{count} line", "{count} lines", &[]),
+            false => t("continued").to_owned(),
         };
         let right = self.right() - inset - self.long(&detail, SMALL);
         self.text(right, middle, SMALL, colors.quiet, Cut::Regular, &detail);
@@ -666,8 +663,8 @@ impl Sheet<'_> {
         let written: usize = of.sections.iter().map(Section::written).sum();
         let amount = format!(
             "{} · {}",
-            count(of.sections.len(), "file", "files"),
-            count(written, "line", "lines")
+            plural(of.sections.len(), "{count} file", "{count} files", &[]),
+            plural(written, "{count} line", "{count} lines", &[])
         );
         // Everything on one line if it fits.
         let mut facts: Vec<Vec<(String, Cut)>> = vec![Vec::new()];

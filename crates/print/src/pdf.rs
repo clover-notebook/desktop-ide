@@ -1,6 +1,7 @@
 //! Writes the pages as a PDF. Its text can be searched and copied, and only the letters
 //! that it needs of the fonts are inside.
 
+use clover_words::t;
 use krilla::annotation::{LinkAnnotation, Target};
 use krilla::color::rgb;
 use krilla::destination::XyzDestination;
@@ -153,5 +154,5 @@ pub fn make(
     }
     document.set_metadata(about);
     let written = document.finish();
-    Some(written.map_err(|_| "The PDF can’t be made with this font. Choose another one.".into()))
+    Some(written.map_err(|_| t("The PDF can’t be made with this font. Choose another one.").into()))
 }

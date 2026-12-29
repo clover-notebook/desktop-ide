@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicBool;
 
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::process;
+use clover_words::t;
 
 use crate::{Coverage, Lines, gcov, lcov};
 
@@ -35,7 +36,7 @@ impl Recorder {
     /// Says what is missing where it can't work. It can start programs.
     pub fn new(compiler: &Compiler, output: &Path) -> Result<Self, String> {
         if compiler.boxed {
-            return Err("The safe box can't count which lines run. Choose another compiler in the menu beside Run or in Settings.".to_owned());
+            return Err(t("The safe box can't count which lines run. Choose another compiler in the menu beside Run or in Settings.").to_owned());
         }
         let tools = match compiler.family {
             Family::Clang => Tools::Llvm {
@@ -43,9 +44,10 @@ impl Recorder {
                 cov: llvm_tool(compiler, "llvm-cov")?,
             },
             Family::Gcc if compiler.major < FIRST_GCC => {
-                return Err(format!(
-                    "Coverage needs GCC {FIRST_GCC} or newer. This is {}.",
-                    compiler.name()
+                return Err(t!(
+                    "Coverage needs GCC {first_gcc} or newer. This is {compiler}.",
+                    first_gcc = FIRST_GCC,
+                    compiler = compiler.name()
                 ));
             }
             Family::Gcc => Tools::Gcov(gcov_tool(compiler)?),
@@ -184,13 +186,13 @@ fn records_beside_objects(output: &Path) -> Vec<(String, String)> {
 fn answer(command: Command) -> Result<String, String> {
     let name = Path::new(command.get_program()).file_name();
     let name = name.unwrap_or_default().to_string_lossy().into_owned();
-    let failed = |why: &str| format!("{name} can't tell which lines ran: {why}");
+    let failed = |why: &str| t!("{name} can't tell which lines ran: {why}", name, why);
     match process::run(command, &AtomicBool::new(false)) {
         Ok(Some(answer)) if answer.status.success() => Ok(answer.output),
         Ok(answer) => {
             let errors = answer.map_or(String::new(), |answer| answer.errors);
             let first = errors.lines().find(|line| !line.trim().is_empty());
-            Err(failed(first.unwrap_or("it failed")))
+            Err(failed(first.unwrap_or(t("it failed"))))
         }
         Err(error) => Err(failed(&error.to_string())),
     }
@@ -229,9 +231,9 @@ fn llvm_tool(compiler: &Compiler, name: &str) -> Result<PathBuf, String> {
         places.extend(answer(command).map(|path| PathBuf::from(path.trim())));
     }
     places.into_iter().find(|path| path.is_file()).ok_or_else(|| {
-        let words = format!("Coverage needs {name}, which belongs to {} but isn't beside it.", compiler.name());
+        let words = t!("Coverage needs {name}, which belongs to {compiler} but isn't beside it.", name, compiler = compiler.name());
         match cfg!(target_os = "linux") {
-            true => format!("{words} On Ubuntu and Debian it is in the package llvm-{version}. GCC needs no other package."),
+            true => t!("{words} On Ubuntu and Debian it is in the package llvm-{version}. GCC needs no other package.", words, version),
             false => words,
         }
     })
@@ -248,9 +250,9 @@ fn gcov_tool(compiler: &Compiler) -> Result<PathBuf, String> {
     });
     let found = places.into_iter().find(|path| path.is_file());
     found.ok_or_else(|| {
-        format!(
-            "Coverage needs gcov, which belongs to {} but isn't beside it.",
-            compiler.name()
+        t!(
+            "Coverage needs gcov, which belongs to {compiler} but isn't beside it.",
+            compiler = compiler.name()
         )
     })
 }

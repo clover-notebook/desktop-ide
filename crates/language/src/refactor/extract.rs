@@ -1,5 +1,6 @@
 //! A new function from selected lines, or from one value.
 
+use clover_words::t;
 use std::ops::Range;
 
 use super::tree::{Mention, Tree, Use};
@@ -44,13 +45,15 @@ pub fn function(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Ref
     let text = place.text;
     let selected = trimmed(text, &place.selection);
     if selected.is_empty() {
-        return because("Select the lines or the value that become a function first.");
+        return because(t(
+            "Select the lines or the value that become a function first.",
+        ));
     }
     let (parts, range, is_whole) = match statements(tree, &selected) {
         Some((parts, range)) => (parts, range, true),
         None => {
             let Some(value) = value(tree, &selected) else {
-                return because("Select whole lines, or one whole value.");
+                return because(t("Select whole lines, or one whole value."));
             };
             (vec![value], selected.clone(), false)
         }
@@ -65,9 +68,9 @@ pub fn function(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Ref
         let last = parts[parts.len() - 1];
         let is_last = tree.kind(last) == "Return" || is_end_of_function(tree, last);
         if !is_last {
-            return because(
+            return because(t(
                 "There is a “return” in the middle of these lines, so the new function can't do the same. Select up to the last “return”.",
-            );
+            ));
         }
     }
 
@@ -98,9 +101,9 @@ pub fn function(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Ref
         [one] => {
             let kind = tree.type_of(one).unwrap_or_default();
             if types::is_array(kind) || kind.ends_with('&') || tree.kind(one) == "Binding" {
-                return because(format!(
-                    "“{}” is declared in these lines and used below them. Declare it above them first.",
-                    tree.detail(one)
+                return because(t!(
+                    "“{detail}” is declared in these lines and used below them. Declare it above them first.",
+                    detail = tree.detail(one)
                 ));
             }
             check_type(tree, kind)?;
@@ -109,9 +112,9 @@ pub fn function(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Ref
         }
         _ => {
             let names: Vec<_> = left.iter().map(|&one| tree.detail(one)).collect();
-            return because(format!(
-                "These lines declare more than one variable that is used below them: {}. Declare them above first.",
-                names.join(", ")
+            return because(t!(
+                "These lines declare more than one variable that is used below them: {names}. Declare them above first.",
+                names = names.join(", ")
             ));
         }
     }
@@ -280,7 +283,7 @@ pub fn type_there<'a>(tree: &Tree<'a>, part: usize) -> Result<&'a str, Refusal> 
     };
     let kind = types::without_const(kind.unwrap_or_default());
     if types::is_array(kind) {
-        return because("An array can't be a value of its own in C and C++.");
+        return because(t("An array can't be a value of its own in C and C++."));
     }
     check_type(tree, kind)?;
     Ok(kind)
@@ -304,14 +307,17 @@ fn check_type(tree: &Tree, kind: &str) -> Result<(), Refusal> {
     let is_part = |letter: char| !(letter.is_alphanumeric() || letter == '_');
     let own = tree.own_types();
     if let Some(own) = kind.split(is_part).find(|word| own.contains(word)) {
-        return because(format!(
-            "The type “{own}” is only known inside of this function. Move it above the function first."
+        return because(t!(
+            "The type “{own}” is only known inside of this function. Move it above the function first.",
+            own
         ));
     }
     if types::can_be_written(kind) {
         return Ok(());
     }
-    because("The type of something here has no name that another function could use.")
+    because(t(
+        "The type of something here has no name that another function could use.",
+    ))
 }
 
 fn is_loop(tree: &Tree, part: usize) -> bool {
@@ -334,7 +340,7 @@ fn refuse_what_cannot_move(tree: &Tree, inside: &Range<usize>) -> Result<(), Ref
         .around(inside.start)
         .any(|part| tree.kind(part) == "Lambda")
     {
-        return because("Code inside of a lambda can't become a function yet.");
+        return because(t("Code inside of a lambda can't become a function yet."));
     }
     for part in inside.clone() {
         let kind = tree.kind(part);
@@ -347,23 +353,25 @@ fn refuse_what_cannot_move(tree: &Tree, inside: &Range<usize>) -> Result<(), Ref
         let is_loop = |around| is_loop(tree, around);
         match kind {
             "Break" if !ends_before(&|around| is_loop(around) || tree.kind(around) == "Switch") => {
-                return because("There is a “break” for a loop that isn't selected.");
+                return because(t("There is a “break” for a loop that isn't selected."));
             }
             "Continue" if !ends_before(&is_loop) => {
-                return because("There is a “continue” for a loop that isn't selected.");
+                return because(t("There is a “continue” for a loop that isn't selected."));
             }
             "Case" | "Default" if !ends_before(&|around| tree.kind(around) == "Switch") => {
-                return because("Select the whole “switch”, or only what is below one “case”.");
+                return because(t(
+                    "Select the whole “switch”, or only what is below one “case”.",
+                ));
             }
             "Goto" | "Label" | "IndirectGoto" => {
-                return because("Lines with “goto” can't become a function.");
+                return because(t("Lines with “goto” can't become a function."));
             }
             kind if kind.starts_with("Co")
                 && kind.len() > 7
                 && !kind.starts_with("Com")
                 && !kind.starts_with("Con") =>
             {
-                return because("Lines with a coroutine can't become a function.");
+                return because(t("Lines with a coroutine can't become a function."));
             }
             _ => {}
         }
@@ -391,9 +399,9 @@ fn needed<'a>(
         }
         let declaration = mention.declaration;
         if tree.kind(declaration) == "Binding" {
-            return because(format!(
-                "“{}” is a part of something else, which can't be given to a function yet.",
-                tree.detail(declaration)
+            return because(t!(
+                "“{detail}” is a part of something else, which can't be given to a function yet.",
+                detail = tree.detail(declaration)
             ));
         }
         needed.push(Needed {
@@ -417,9 +425,9 @@ fn needed<'a>(
                 .is_some_and(|part| tree.kind(part) == "UnaryExprOrTypeTrait")
         });
         if types::is_array(kind) && is_measured {
-            return because(format!(
-                "“sizeof {}” would be the size of an address in another function. Put it in a variable above first.",
-                needed.name
+            return because(t!(
+                "“sizeof {name}” would be the size of an address in another function. Put it in a variable above first.",
+                name = needed.name
             ));
         }
         let mut writes = needed
@@ -545,7 +553,7 @@ fn write(place: &Place, tree: &Tree, name: &str, lines: &Extracted) -> Result<Ve
         Outcome::Value => {
             let kind = type_there(tree, lines.parts[0])?;
             if is_changed(tree, lines.parts[0]) {
-                return because("This is a place that changes, not only a value.");
+                return because(t("This is a place that changes, not only a value."));
             }
             (kind.to_owned(), format!("{base}return {old};"), call)
         }
@@ -560,7 +568,9 @@ fn write(place: &Place, tree: &Tree, name: &str, lines: &Extracted) -> Result<Ve
         Outcome::Ends => {
             let line = types::first(after_name(tree.arcana(0))).unwrap_or_default();
             let Some(kind) = result_of(line) else {
-                return because("The result of this function has a type that is too unusual.");
+                return because(t(
+                    "The result of this function has a type that is too unusual.",
+                ));
             };
             (kind.to_owned(), body, format!("return {call};"))
         }
@@ -619,8 +629,9 @@ pub fn result_of(line: &str) -> Option<&str> {
 fn through_pointer(tree: &Tree, part: usize, name: &str) -> Result<Edit, Refusal> {
     let range = tree.range(part).unwrap_or_default();
     if tree.written(part) != name {
-        return because(format!(
-            "A macro changes “{name}” in these lines, so they can't become a function."
+        return because(t!(
+            "A macro changes “{name}” in these lines, so they can't become a function.",
+            name
         ));
     }
     let text = tree.text;

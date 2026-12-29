@@ -5,6 +5,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use clover_words::{msg, t};
 use serde::{Deserialize, Serialize};
 
 use super::read::{is_never_part, may_belong};
@@ -16,10 +17,12 @@ const MOST_BYTES: u64 = 64 << 20;
 /// Someone can choose a folder with everything they have.
 const MOST_NAMES: usize = 200_000;
 
-const TOO_LARGE: &str = "This is too large for one library. Clover Notebook takes up to 5,000 files of code and 64 MB. Choose the folder of the library itself.";
+const TOO_LARGE: &str = msg(
+    "This is too large for one library. Clover Notebook takes up to 5,000 files of code and 64 MB. Choose the folder of the library itself.",
+);
 
 fn too_large() -> io::Error {
-    io::Error::other(TOO_LARGE)
+    io::Error::other(t(TOO_LARGE))
 }
 
 /// A repository on GitHub, or one folder of it.
@@ -128,7 +131,7 @@ fn is_wanted(path: &str) -> bool {
 }
 
 pub fn unzip(path: &Path) -> Result<Files, Problem> {
-    let damaged = |_| io::Error::other("This ZIP file can't be read. It may be damaged.");
+    let damaged = |_| io::Error::other(t("This ZIP file can't be read. It may be damaged."));
     if fs::metadata(path)?.len() > 4 * MOST_BYTES {
         return Err(too_large().into());
     }

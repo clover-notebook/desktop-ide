@@ -1,5 +1,6 @@
 //! What the debugger and its breakpoints say, and questions to it.
 
+use clover_words::t;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
@@ -22,8 +23,9 @@ pub struct DebugConsole {
 impl DebugConsole {
     pub fn new(debugger: Entity<Debugger>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Ask for a value, or give LLDB a command such as “bt all”")
+            InputState::new(window, cx).placeholder(t(
+                "Ask for a value, or give LLDB a command such as “bt all”",
+            ))
         });
         let events = [
             cx.observe(&debugger, |_, _, cx| cx.notify()),
@@ -92,6 +94,7 @@ impl Render for DebugConsole {
                 .child(div().pt(u(3.)).child(icon(sign, 12., look.hint)))
                 .child(
                     paragraph(words.clone(), 12.5, color)
+                        .text_left()
                         .font(look.code_font.clone())
                         .flex_1()
                         .min_w_0(),

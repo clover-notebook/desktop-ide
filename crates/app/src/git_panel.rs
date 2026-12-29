@@ -10,17 +10,20 @@ use clover_git::status::{Change, Doing, Kind, Status};
 use clover_git::worktrees::Worktree;
 use clover_settings::commands::Command;
 use clover_settings::themes::Color;
+use clover_words::{plural, t};
 use clover_workspace::compare;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::{prelude::*, *};
 
 use crate::fuzzy;
 use crate::git::{Git, State};
 use crate::look::{Look, c, look, u};
 use crate::preferences::Do;
+use crate::sides::Sides;
+use crate::widgets::menu_item;
 use crate::widgets::{
     changed_lines, column, command_button, heading, hint, icon, icon_button, main_button,
     paragraph, quiet_button, row, text,
@@ -34,6 +37,8 @@ pub enum GitPanelEvent {
     Trust(PathBuf),
     Create,
     LookAgain,
+    /// Opens the installer of Apple, which has Git.
+    InstallGit,
     /// Shows what changed in a file.
     Compare(Change),
     Open(PathBuf),
@@ -97,9 +102,9 @@ impl GitPanel {
         let message = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(3, 10)
-                .placeholder("What changes, and why")
+                .placeholder(t("What changes, and why"))
         });
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Find a branch"));
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find a branch")));
         let events = [
             cx.observe(&git, |_, _, cx| cx.notify()),
             cx.subscribe_in(&message, window, |_, _, event, _, cx| match event {
@@ -195,41 +200,46 @@ impl GitPanel {
             State::Ready => return None,
             State::Looking => place,
             State::NoFolder => place
-                .child(words("Open a folder to see its changes and its history."))
-                .child(row().child(quiet_button("open", "folder", "Open folder", cx).on_click(
+                .child(words(t("Open a folder to see its changes and its history.")))
+                .child(row().child(quiet_button("open", "folder", t("Open folder"), cx).on_click(
                     |_, window, cx| {
                         window.dispatch_action(Box::new(Do(Command::OpenFolder)), cx);
                     },
                 ))),
             State::NoGit => {
                 let how = if cfg!(windows) {
-                    "Install Git for Windows from git-scm.com, then try again. The usual options are fine."
+                    t("Install Git for Windows from git-scm.com, then try again. The usual options are fine.")
                 } else if cfg!(target_os = "macos") {
-                    "Open a terminal, run “xcode-select --install”, then try again."
+                    t("Apple gives it away for free. Its installer opens with this button and takes a few minutes. Then try again.")
                 } else {
-                    "Install the package “git” with your system, then try again."
+                    t("Install the package “git” with your system, then try again.")
                 };
+                let install = cfg!(target_os = "macos").then(|| {
+                    main_button("install", "download", t("Install Git"), cx).on_click(
+                        cx.listener(|_, _, _, cx| cx.emit(GitPanelEvent::InstallGit)),
+                    )
+                });
                 place
-                    .child(words("Clover Notebook uses the Git of your computer, and there is none yet."))
+                    .child(words(t("Clover Notebook uses the Git of your computer, and there is none yet.")))
                     .child(words(how))
-                    .child(row().child(quiet_button("again", "refresh-cw", "Try again", cx).on_click(
+                    .child(row().gap(u(8.)).children(install).child(quiet_button("again", "refresh-cw", t("Try again"), cx).on_click(
                         cx.listener(|_, _, _, cx| cx.emit(GitPanelEvent::LookAgain)),
                     )))
             }
             State::Untrusted(root) => place
-                .child(words("This folder has a Git repository. A repository can make Git start other programs, so it is only read once you trust it."))
-                .child(row().child(main_button("trust", "shield-check", "Trust this folder", cx).on_click(
+                .child(words(t("This folder has a Git repository. A repository can make Git start other programs, so it is only read once you trust it.")))
+                .child(row().child(main_button("trust", "shield-check", t("Trust this folder"), cx).on_click(
                     cx.listener(move |_, _, _, cx| cx.emit(GitPanelEvent::Trust(root.clone()))),
                 ))),
             State::NoRepository => place
-                .child(words("Git keeps every version of your project that you commit, and lets you work on it with others."))
-                .child(row().child(main_button("create", "git-branch-plus", "Create a repository", cx).on_click(
+                .child(words(t("Git keeps every version of your project that you commit, and lets you work on it with others.")))
+                .child(row().child(main_button("create", "git-branch-plus", t("Create a repository"), cx).on_click(
                     cx.listener(|_, _, _, cx| cx.emit(GitPanelEvent::Create)),
                 ))),
             State::Failed(problem) => place
-                .child(words("Git can't read this repository:"))
+                .child(words(t("Git can't read this repository:")))
                 .child(paragraph(problem, 12.5, look.bad))
-                .child(row().child(quiet_button("again", "refresh-cw", "Try again", cx).on_click(
+                .child(row().child(quiet_button("again", "refresh-cw", t("Try again"), cx).on_click(
                     cx.listener(|_, _, _, cx| cx.emit(GitPanelEvent::LookAgain)),
                 ))),
         };
@@ -248,7 +258,7 @@ impl GitPanel {
         };
         let words = match &status.branch {
             Some(branch) => branch.clone(),
-            None => format!("Commit {}", status.place()),
+            None => t!("Commit {place}", place = status.place()),
         };
         let field = |id: &'static str| {
             row()
@@ -262,7 +272,7 @@ impl GitPanel {
                 .border_color(c(look.line))
         };
         let branch = field("branch")
-            .aria_label(format!("Branch {words}"))
+            .aria_label(t!("Branch {words}", words))
             .flex_1()
             .min_w_0()
             .bg(c(look.field))
@@ -285,11 +295,11 @@ impl GitPanel {
                 .gap(u(4.))
                 .child(
                     field("pull")
-                        .aria_label("Pull")
+                        .aria_label(t("Pull"))
                         .tooltip(hint(if status.behind > 0 {
-                            "Pull the new commits of the server"
+                            t("Pull the new commits of the server")
                         } else {
-                            "Pull: look for new commits on the server"
+                            t("Pull: look for new commits on the server")
                         }))
                         .gap(u(4.))
                         .hover(move |style| style.bg(hover))
@@ -299,11 +309,11 @@ impl GitPanel {
                 )
                 .child(
                     field("push")
-                        .aria_label("Push")
+                        .aria_label(t("Push"))
                         .tooltip(hint(if status.upstream.is_none() {
-                            "Push this branch to the server for the first time"
+                            t("Push this branch to the server for the first time")
                         } else {
-                            "Push your commits to the server"
+                            t("Push your commits to the server")
                         }))
                         .gap(u(4.))
                         .hover(move |style| style.bg(hover))
@@ -356,7 +366,7 @@ impl GitPanel {
                     .child(Input::new(&self.filter).small()),
             )
             .child(
-                action("new", "git-branch-plus", "New branch…").on_click(cx.listener(
+                action("new", "git-branch-plus", t("New branch…")).on_click(cx.listener(
                     |this, _, window, cx| {
                         this.branches = false;
                         window.dispatch_action(Box::new(Do(Command::NewBranch)), cx);
@@ -366,18 +376,18 @@ impl GitPanel {
             )
             .when(!has_server, |list| {
                 list.child(
-                    action("server", "cloud-upload", "Put it on a server…")
+                    action("server", "cloud-upload", t("Put it on a server…"))
                         .on_click(command(Command::Publish)),
                 )
             });
         if found.is_empty() {
-            list = list.child(note("No branch has this name.", cx));
+            list = list.child(note(t("No branch has this name."), cx));
         }
         for (index, branch) in found.into_iter().enumerate() {
             list = list.child(self.render_one_branch(index, branch, cx));
         }
         if more > 0 {
-            list = list.child(note(&format!("And {more} more. Type to find them."), cx));
+            list = list.child(note(&t!("And {more} more. Type to find them.", more), cx));
         }
         list = list.children(self.render_folders(cx));
         list.into_any_element()
@@ -425,7 +435,7 @@ impl GitPanel {
             .context_menu(move |menu, _, _| {
                 let item = |words: String, make: fn(String) -> GitPanelEvent| {
                     let (this, name) = (this.clone(), branch.name.clone());
-                    PopupMenuItem::new(words).on_click(move |_, _, cx| {
+                    menu_item(words).on_click(move |_, _, cx| {
                         this.update(cx, |this, cx| {
                             this.branches = false;
                             cx.emit(make(name.clone()));
@@ -437,30 +447,29 @@ impl GitPanel {
                 if !branch.is_current {
                     let (this, beside) = (this.clone(), branch.clone());
                     if !is_elsewhere {
-                        menu =
-                            menu.item(PopupMenuItem::new("Open in a folder of its own").on_click(
-                                move |_, _, cx| {
-                                    this.update(cx, |this, cx| {
-                                        this.branches = false;
-                                        cx.emit(GitPanelEvent::OpenBeside(beside.clone()));
-                                        cx.notify();
-                                    });
-                                },
-                            ));
+                        menu = menu.item(menu_item(t("Open in a folder of its own")).on_click(
+                            move |_, _, cx| {
+                                this.update(cx, |this, cx| {
+                                    this.branches = false;
+                                    cx.emit(GitPanelEvent::OpenBeside(beside.clone()));
+                                    cx.notify();
+                                });
+                            },
+                        ));
                     }
                     menu = menu.item(item(
-                        "Merge into the current branch".into(),
+                        t("Merge into the current branch").into(),
                         GitPanelEvent::Merge,
                     ));
                 }
                 if !branch.is_remote {
-                    menu = menu.item(item("Rename…".into(), GitPanelEvent::RenameBranch));
+                    menu = menu.item(item(t("Rename…").into(), GitPanelEvent::RenameBranch));
                 }
                 if !branch.is_remote && !branch.is_current {
-                    menu = menu.item(item("Delete…".into(), GitPanelEvent::DeleteBranch));
+                    menu = menu.item(item(t("Delete…").into(), GitPanelEvent::DeleteBranch));
                 }
                 let name = branch.name.clone();
-                menu.item(PopupMenuItem::new("Copy name").on_click(move |_, _, cx| {
+                menu.item(menu_item(t("Copy name")).on_click(move |_, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(name.clone()));
                 }))
             })
@@ -472,11 +481,13 @@ impl GitPanel {
         let doing = status.doing?;
         let look = look(cx).clone();
         let words = if status.has_conflicts() {
-            "Both sides changed the files with “!”. Click each to put both together, or choose a side with a right click."
+            t(
+                "Both sides changed the files with “!”. Click each to put both together, or choose a side with a right click.",
+            )
         } else if doing == Doing::Merge {
-            "All conflicts are solved. Commit to finish."
+            t("All conflicts are solved. Commit to finish.")
         } else {
-            "All conflicts are solved. Go on to finish."
+            t("All conflicts are solved. Go on to finish.")
         };
         Some(
             column()
@@ -494,11 +505,11 @@ impl GitPanel {
                         .child(text(doing.words(), 13., look.fg).font_weight(FontWeight::SEMIBOLD)),
                 )
                 .child(paragraph(words, 12.5, look.soft))
-                .child(
-                    row().child(quiet_button("give-up", "undo-2", "Give up", cx).on_click(
+                .child(row().child(
+                    quiet_button("give-up", "undo-2", t("Give up"), cx).on_click(
                         cx.listener(move |_, _, _, cx| cx.emit(GitPanelEvent::GiveUp(doing))),
-                    )),
-                )
+                    ),
+                ))
                 .into_any_element(),
         )
     }
@@ -515,14 +526,14 @@ impl GitPanel {
         row()
             .h(u(32.))
             .flex_none()
-            .pl(u(14.))
-            .pr(u(10.))
+            .ps(u(14.))
+            .pe(u(10.))
             .gap(u(9.))
             .when(count > 0, |line| {
                 line.child(
                     Checkbox::new("choose-all")
                         .small()
-                        .accessibility_label("Take all changes into the next commit")
+                        .accessibility_label(t("Take all changes into the next commit"))
                         .checked(every)
                         .indeterminate(!every && status.has_chosen())
                         .on_click(cx.listener(|this, on: &bool, _, cx| {
@@ -530,20 +541,19 @@ impl GitPanel {
                         })),
                 )
             })
-            .child(heading("Changes", cx))
+            .child(heading(t("Changes"), cx))
             .child(div().flex_1())
             .child(text(
                 match count {
-                    0 => "none".to_owned(),
-                    1 => "1 file".to_owned(),
-                    count => format!("{count} files"),
+                    0 => t("none").to_owned(),
+                    count => plural(count, "{count} file", "{count} files", &[]),
                 },
                 12.,
                 look.muted,
             ))
             .when(count > 0, |line| {
                 line.child(
-                    icon_button("undo-all", "undo-2", "Undo all changes", cx)
+                    icon_button("undo-all", "undo-2", t("Undo all changes"), cx)
                         .size(u(24.))
                         .on_click(cx.listener(|this, _, _, cx| {
                             cx.emit(GitPanelEvent::Undo(this.all_changes(cx)));
@@ -564,7 +574,7 @@ impl GitPanel {
             None => (String::new(), change.name.clone()),
         };
         let about = match &change.before {
-            Some(before) => format!("{}, before: {before}", kind.words()),
+            Some(before) => t!("{words}, before: {before}", words = kind.words(), before),
             None => kind.words().to_owned(),
         };
         let is_part = change.chosen.is_some() && change.open.is_some();
@@ -573,12 +583,13 @@ impl GitPanel {
         let (chosen, undone, clicked) = (change.clone(), change.clone(), change.clone());
         let choose = Checkbox::new(("choose", index))
             .small()
-            .accessibility_label(format!("Take {name} into the next commit"))
+            .accessibility_label(t!("Take {name} into the next commit", name))
             .checked(change.chosen.is_some())
             .indeterminate(is_part)
             .when(is_part, |choose| {
-                choose
-                    .tooltip("It changed again since you ticked it. Click to take the newest text.")
+                choose.tooltip(t(
+                    "It changed again since you ticked it. Click to take the newest text.",
+                ))
             })
             .on_click(cx.listener(move |_, on: &bool, _, cx| {
                 cx.emit(GitPanelEvent::Choose(vec![chosen.clone()], *on));
@@ -592,7 +603,7 @@ impl GitPanel {
         });
         let undo = row()
             .absolute()
-            .right(u(30.))
+            .end(u(30.))
             .bg(c(look.side))
             .rounded(u(7.))
             .invisible()
@@ -601,7 +612,7 @@ impl GitPanel {
                 icon_button(
                     ("undo", index),
                     "undo-2",
-                    "Undo the changes of this file",
+                    t("Undo the changes of this file"),
                     cx,
                 )
                 .size(u(24.))
@@ -619,8 +630,8 @@ impl GitPanel {
             .relative()
             .h(u(LINE))
             .w_full()
-            .pl(u(14.))
-            .pr(u(12.))
+            .ps(u(14.))
+            .pe(u(12.))
             .gap(u(9.))
             .overflow_hidden()
             .when(marked, |line| line.bg(c(look.pick)))
@@ -669,29 +680,29 @@ impl GitPanel {
             .context_menu(move |menu, _, _| {
                 let item = |words: &'static str, make: fn(Change) -> GitPanelEvent| {
                     let (this, change) = (this.clone(), change.clone());
-                    PopupMenuItem::new(words).on_click(move |_, _, cx| {
+                    menu_item(words).on_click(move |_, _, cx| {
                         this.update(cx, |_, cx| cx.emit(make(change.clone())));
                     })
                 };
                 let mut menu = menu;
                 if kind == Kind::Conflict {
                     menu = menu
-                        .item(item("Take my version", |change| {
+                        .item(item(t("Take my version"), |change| {
                             GitPanelEvent::Take(change, true)
                         }))
-                        .item(item("Take the version that comes in", |change| {
+                        .item(item(t("Take the version that comes in"), |change| {
                             GitPanelEvent::Take(change, false)
                         }))
                         .separator();
                 }
                 if kind != Kind::Deleted && change.submodule.is_none() {
-                    menu = menu.item(item("Open the file", |change| {
+                    menu = menu.item(item(t("Open the file"), |change| {
                         GitPanelEvent::Open(change.path)
                     }));
                 }
-                menu.item(item("Show what changed", GitPanelEvent::Compare))
+                menu.item(item(t("Show what changed"), GitPanelEvent::Compare))
                     .separator()
-                    .item(item("Undo the changes…", |change| {
+                    .item(item(t("Undo the changes…"), |change| {
                         GitPanelEvent::Undo(vec![change])
                     }))
             })
@@ -702,10 +713,10 @@ impl GitPanel {
         if status.changes.is_empty() {
             let words = match (&status.commit, status.ahead) {
                 (None, _) => {
-                    "There is no commit yet. The first one can have all files of the folder."
+                    t("There is no commit yet. The first one can have all files of the folder.")
                 }
-                (_, 0) => "Everything is committed.",
-                _ => "Everything is committed. Push it to put it on the server too.",
+                (_, 0) => t("Everything is committed."),
+                _ => t("Everything is committed. Push it to put it on the server too."),
             };
             return div().flex_1().child(note(words, cx)).into_any_element();
         }
@@ -731,15 +742,14 @@ impl GitPanel {
         let is_continued = status.doing.is_some_and(|doing| doing != Doing::Merge);
         let chosen = status.changes.iter().filter(|c| c.chosen.is_some()).count();
         let words = if is_continued {
-            "Go on".to_owned()
+            t("Go on").to_owned()
         } else if self.amend {
-            "Replace the last commit".to_owned()
+            t("Replace the last commit").to_owned()
         } else {
             match chosen {
-                0 if status.changes.is_empty() => "Commit".to_owned(),
-                0 => "Commit everything".to_owned(),
-                1 => "Commit 1 file".to_owned(),
-                count => format!("Commit {count} files"),
+                0 if status.changes.is_empty() => t("Commit").to_owned(),
+                0 => t("Commit everything").to_owned(),
+                count => plural(count, "Commit {count} file", "Commit {count} files", &[]),
             }
         };
         let can = busy.is_none()
@@ -755,7 +765,7 @@ impl GitPanel {
         let amend = (status.commit.is_some() && status.doing.is_none()).then(|| {
             Checkbox::new("amend")
                 .small()
-                .label("Change the last commit instead")
+                .label(t("Change the last commit instead"))
                 .checked(self.amend)
                 .on_click(cx.listener(|_, on: &bool, _, cx| cx.emit(GitPanelEvent::Amend(*on))))
         });
@@ -765,7 +775,7 @@ impl GitPanel {
                 .child(icon("refresh-cw", 13., look.accent))
                 .child(text(format!("{words}…"), 12.5, look.soft).flex_1())
                 .child(
-                    icon_button("stop-git", "x", "Stop", cx)
+                    icon_button("stop-git", "x", t("Stop"), cx)
                         .size(u(22.))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(GitPanelEvent::Stop))),
                 )
@@ -779,7 +789,7 @@ impl GitPanel {
             .when(!is_continued, |place| {
                 place.child(
                     Textarea::new(&self.message)
-                        .aria_label("Message of the commit")
+                        .aria_label(t("Message of the commit"))
                         .text_size(u(13.)),
                 )
             })
@@ -804,7 +814,7 @@ impl GitPanel {
         let head = row()
             .id("aside")
             .role(Role::Button)
-            .aria_label("Changes that are put aside")
+            .aria_label(t("Changes that are put aside"))
             .h(u(32.))
             .flex_none()
             .px(u(12.))
@@ -812,7 +822,7 @@ impl GitPanel {
             .hover(move |style| style.bg(hover))
             .child(icon(sign, 13., look.muted))
             .child(icon("archive", 14., look.muted))
-            .child(text("Put aside", 13., look.soft).flex_1())
+            .child(text(t("Put aside"), 13., look.soft).flex_1())
             .child(text(entries.len().to_string(), 12., look.muted))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.aside ^= true;
@@ -827,20 +837,20 @@ impl GitPanel {
                 .id(("aside", index))
                 .h(u(LINE))
                 .flex_none()
-                .pl(u(33.))
-                .pr(u(8.))
+                .ps(u(33.))
+                .pe(u(8.))
                 .gap(u(4.))
                 .tooltip(hint(name))
                 .child(text(words, 13., look.fg).flex_1().min_w_0().truncate())
                 .child(
-                    icon_button(("bring", index), "archive-restore", "Bring back", cx)
+                    icon_button(("bring", index), "archive-restore", t("Bring back"), cx)
                         .size(u(24.))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(GitPanelEvent::BringBack(index));
                         })),
                 )
                 .child(
-                    icon_button(("drop", index), "trash", "Delete", cx)
+                    icon_button(("drop", index), "trash", t("Delete"), cx)
                         .size(u(24.))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(GitPanelEvent::DropAside(index, dropped.clone()));
@@ -883,8 +893,8 @@ impl Render for GitPanel {
         let head = row()
             .h(u(38.))
             .flex_none()
-            .pl(u(14.))
-            .pr(u(8.))
+            .ps(u(14.))
+            .pe(u(8.))
             .child(heading("Git", cx))
             .child(div().flex_1())
             .when(is_ready, |head| {

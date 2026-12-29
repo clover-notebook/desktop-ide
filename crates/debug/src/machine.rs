@@ -1,6 +1,7 @@
 //! What the compiler made of a function, as LLDB prints it.
 
 use crate::memory::address_of;
+use clover_words::t;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
@@ -37,7 +38,9 @@ pub fn read(answer: &str) -> Result<Vec<Line>, String> {
         return Ok(lines);
     }
     let problem = answer.lines().find_map(|line| line.strip_prefix("error: "));
-    Err(problem.unwrap_or("The debugger gave no answer.").to_owned())
+    Err(problem
+        .unwrap_or(t("The debugger gave no answer."))
+        .to_owned())
 }
 
 fn read_line(line: &str) -> Option<Line> {

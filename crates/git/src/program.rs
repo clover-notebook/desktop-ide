@@ -11,8 +11,9 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use clover_toolchain::compiler::apple_tools_installed;
+use clover_toolchain::compiler::is_only_an_installer;
 use clover_toolchain::process;
+use clover_words::t;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
@@ -25,7 +26,7 @@ pub enum Problem {
 impl fmt::Display for Problem {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Self::Stopped => formatter.write_str("it was stopped"),
+            Self::Stopped => formatter.write_str(t("it was stopped")),
             Self::Refused(words) => formatter.write_str(words),
         }
     }
@@ -33,7 +34,7 @@ impl fmt::Display for Problem {
 
 impl From<io::Error> for Problem {
     fn from(error: io::Error) -> Self {
-        Self::Refused(format!("Git can't be started: {error}"))
+        Self::Refused(t!("Git can't be started: {error}", error))
     }
 }
 
@@ -132,11 +133,6 @@ pub fn find() -> Option<PathBuf> {
         .find(|program| program.is_file() && !is_only_an_installer(program))
 }
 
-/// On a Mac without Apple's tools, this file only opens their installer.
-fn is_only_an_installer(program: &Path) -> bool {
-    cfg!(target_os = "macos") && program.starts_with("/usr/bin") && !apple_tools_installed()
-}
-
 /// How to get into a server that the app signed in to.
 #[derive(Clone)]
 pub struct Access {
@@ -196,7 +192,7 @@ impl Repository {
     pub fn create(program: &Path, folder: &Path) -> Result<Self, Problem> {
         run(program, folder, &["init", "-b", "main"], None, &NEVER)?;
         Self::around(program, folder)
-            .ok_or_else(|| Problem::Refused("The new repository can't be read".into()))
+            .ok_or_else(|| Problem::Refused(t("The new repository can't be read").into()))
     }
 
     /// Downloads a repository into a new folder. `percent` tells how far it is.

@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
+use clover_words::t;
 use lsp_types::{Diagnostic, NumberOrString, Position, TextEdit};
 
 pub const FILE_NAME: &str = ".clang-tidy";
@@ -36,23 +37,23 @@ impl Topic {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Mistakes => "Likely mistakes",
-            Self::Speed => "Slow code",
-            Self::Modern => "Newer ways to write it",
-            Self::Reading => "Easier to read",
+            Self::Mistakes => t("Likely mistakes"),
+            Self::Speed => t("Slow code"),
+            Self::Modern => t("Newer ways to write it"),
+            Self::Reading => t("Easier to read"),
             Self::Guidelines => "C++ Core Guidelines",
-            Self::Security => "Secure coding by CERT",
+            Self::Security => t("Secure coding by CERT"),
         }
     }
 
     pub fn detail(self) -> &'static str {
         match self {
-            Self::Mistakes => "Such as a division that loses its rest",
-            Self::Speed => "Such as a copy that nobody needs",
-            Self::Modern => "Such as nullptr in place of NULL",
-            Self::Reading => "Such as an else after a return",
-            Self::Guidelines => "The strict rules of the makers of C++",
-            Self::Security => "Such as a random number that can be guessed",
+            Self::Mistakes => t("Such as a division that loses its rest"),
+            Self::Speed => t("Such as a copy that nobody needs"),
+            Self::Modern => t("Such as nullptr in place of NULL"),
+            Self::Reading => t("Such as an else after a return"),
+            Self::Guidelines => t("The strict rules of the makers of C++"),
+            Self::Security => t("Such as a random number that can be guessed"),
         }
     }
 

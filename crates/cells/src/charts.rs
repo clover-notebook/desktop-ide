@@ -1,6 +1,7 @@
 //! The charts that a program can draw, and how a notebook file keeps them. The
 //! form and the limits are those of the web IDE (`src/charts.ts`).
 
+use clover_words::t;
 use serde_json::{Map, Value, json};
 
 use crate::file::Output;
@@ -72,10 +73,10 @@ impl Chart {
     /// In words, for people who can't see it.
     pub fn description(&self) -> String {
         let kind = match self.data {
-            Data::Lines(_) => "Line plot",
-            Data::Bars { .. } => "Bar chart",
-            Data::Histogram { .. } => "Histogram",
-            Data::Heatmap { .. } => "Heatmap",
+            Data::Lines(_) => t("Line plot"),
+            Data::Bars { .. } => t("Bar chart"),
+            Data::Histogram { .. } => t("Histogram"),
+            Data::Heatmap { .. } => t("Heatmap"),
         };
         let title = self.titles.title.iter().map(|title| format!("{title}. "));
         format!(

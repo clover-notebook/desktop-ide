@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use clover_language::convert::{self, Signature};
 use clover_language::lsp_types::{SignatureHelpParams, request};
+use clover_words::t;
 use gpui_kit::component::input::{EditorState, InputEvent, RopeExt};
 use gpui_kit::{prelude::*, *};
 
@@ -253,7 +254,7 @@ impl Render for Hints {
             .shadow_md()
             .children(ways)
             .when(more > 0, |hint| {
-                hint.child(text(format!("and {more} more"), 11.5, look.soft))
+                hint.child(text(t!("and {more} more", more), 11.5, look.soft))
             })
             .when(!comment.is_empty(), |hint| {
                 hint.child(

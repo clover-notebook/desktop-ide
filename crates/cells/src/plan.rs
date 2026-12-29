@@ -3,6 +3,7 @@
 //! Each code cell opens a block inside the block of the one before. So it sees the
 //! variables of the earlier cells and can declare the same name again.
 
+use clover_words::t;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -57,7 +58,7 @@ impl Plan {
         past: &[Step],
         is_cpp: bool,
     ) -> Result<Self, String> {
-        let nothing = || "Choose a cell with code to run.".to_owned();
+        let nothing = || t("Choose a cell with code to run.").to_owned();
         let wanted = |index: usize| match which {
             Which::All => true,
             Which::One(one) if mode == Mode::Free => index == one,
@@ -82,7 +83,9 @@ impl Plan {
         }
         let length: usize = steps.iter().map(|step| step.source.len()).sum();
         if steps.len() > MOST_STEPS || length > MOST_SOURCE {
-            return Err("This session has become too long. Restart it, or run all cells.".into());
+            return Err(
+                t("This session has become too long. Restart it, or run all cells.").into(),
+            );
         }
         let extension = if is_cpp { "cpp" } else { "c" };
         let names: Vec<_> = steps

@@ -1,5 +1,6 @@
 //! Finds the function and the line of an address.
 
+use clover_words::t;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -85,7 +86,7 @@ impl<'a> Places<'a> {
         let Some((module, known)) = self.known(address) else {
             // Such as code that a graphics driver made while the program ran.
             return vec![Frame {
-                name: "unknown code".to_owned(),
+                name: t("unknown code").to_owned(),
                 place: None,
                 library: Some("unknown".to_owned()),
             }];

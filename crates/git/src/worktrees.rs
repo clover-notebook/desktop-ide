@@ -1,5 +1,6 @@
 //! Several folders of one repository, each with a branch of its own.
 
+use clover_words::t;
 use std::path::{Path, PathBuf};
 
 use crate::branches::Branch;
@@ -110,7 +111,7 @@ impl Repository {
         };
         places
             .find(is_free)
-            .ok_or_else(|| Problem::Refused("There is no free name for the folder.".into()))
+            .ok_or_else(|| Problem::Refused(t("There is no free name for the folder.").into()))
     }
 
     /// Makes a folder with this branch, beside the main one. The open folder stays as
@@ -119,7 +120,7 @@ impl Repository {
         let name = wanted.name();
         let place = self.place_for(name)?;
         let folder = place.to_str().ok_or_else(|| {
-            Problem::Refused("The name of the folder has letters that Git can't read.".into())
+            Problem::Refused(t("The name of the folder has letters that Git can't read.").into())
         })?;
         let add = ["worktree", "add", "-q"];
         let more: Vec<&str> = match wanted {

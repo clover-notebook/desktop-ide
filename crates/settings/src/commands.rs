@@ -1,6 +1,7 @@
 //! Everything the app can do, in one list. The menus, the search with Ctrl K, the
 //! shortcuts and later the extensions all use it.
 
+use clover_words::t;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Group {
     File,
@@ -17,15 +18,15 @@ pub enum Group {
 impl Group {
     pub fn label(self) -> &'static str {
         match self {
-            Self::File => "File",
-            Self::Edit => "Edit",
-            Self::View => "View",
-            Self::Go => "Go",
-            Self::Build => "Build",
-            Self::Debug => "Debug",
-            Self::Git => "Git",
-            Self::Notebook => "Notebook",
-            Self::Help => "Help",
+            Self::File => t("File"),
+            Self::Edit => t("Edit"),
+            Self::View => t("View"),
+            Self::Go => t("Go"),
+            Self::Build => t("Build||menu"),
+            Self::Debug => t("Debug||menu"),
+            Self::Git => t("Git"),
+            Self::Notebook => t("Notebook"),
+            Self::Help => t("Help"),
         }
     }
 }
@@ -47,7 +48,12 @@ macro_rules! commands {
                 match self { $(Self::$name => $id,)+ }
             }
             pub fn label(self) -> &'static str {
-                match self { $(Self::$name => $label,)+ }
+                match self { $(Self::$name => t($label),)+ }
+            }
+            /// Its name in English, by which people find it in every language.
+            pub fn english(self) -> &'static str {
+                let label = match self { $(Self::$name => $label,)+ };
+                label.split("||").next().unwrap_or(label)
             }
             pub fn group(self) -> Group {
                 match self { $(Self::$name => Group::$group,)+ }

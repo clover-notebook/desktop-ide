@@ -2,6 +2,7 @@
 //! (`src/ui/paintChart.ts`), and tells what is under the pointer. The window and a
 //! saved file show the same picture.
 
+use clover_words::t;
 use std::collections::HashSet;
 use std::fmt::Write;
 
@@ -330,7 +331,7 @@ impl<'a> View<'a> {
             let (from, to) = (at.to_x(from), at.to_x(to));
             Some((from, at.top, to - from, at.bottom - at.top))
         };
-        let shown = |value: Option<f64>| value.map_or("no value".to_owned(), pretty);
+        let shown = |value: Option<f64>| value.map_or(t("no value").to_owned(), pretty);
         let reading = match &self.chart.data {
             Data::Heatmap {
                 name,
@@ -342,7 +343,7 @@ impl<'a> View<'a> {
                 let row = whole(at.value_of_y(y)).min(rows - 1);
                 let (width, height) = self.heat_size(&at);
                 Reading {
-                    title: format!("row {row}, column {column}"),
+                    title: t!("row {row}, column {column}", row, column),
                     rows: vec![(0, name.clone(), shown(values[row * columns + column]))],
                     marks: Vec::new(),
                     area: Some((
@@ -394,7 +395,11 @@ impl<'a> View<'a> {
                 let bin = &self.bins[slot.min(self.bins.len() - 1)];
                 let rows = self.active.iter().zip(&bin.counts);
                 Reading {
-                    title: format!("{} to {}", pretty(bin.from), pretty(bin.to)),
+                    title: t!(
+                        "{from} to {to}",
+                        from = pretty(bin.from),
+                        to = pretty(bin.to)
+                    ),
                     rows: rows
                         .map(|(&index, count)| {
                             (index, series[index].name.clone(), count.to_string())

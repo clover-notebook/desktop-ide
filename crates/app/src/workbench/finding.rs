@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use clover_settings::commands::Command;
+use clover_words::t;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
@@ -138,7 +139,11 @@ impl Workbench {
             has_match
         });
         if !has_match {
-            tell(format!("“{}” isn't in this file.", last.words), window, cx);
+            tell(
+                t!("“{words}” isn't in this file.", words = last.words),
+                window,
+                cx,
+            );
         }
     }
 }

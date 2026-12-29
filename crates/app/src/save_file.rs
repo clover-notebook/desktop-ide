@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use clover_words::t;
 use clover_workspace::save;
 use gpui_kit::*;
 
@@ -46,7 +47,7 @@ pub fn save_file<T: 'static>(
         };
         let work = cx.background_executor().spawn(async move {
             let bytes = make(&path)?;
-            save::write(&path, &bytes).map_err(|error| format!("It wasn't saved: {error}."))
+            save::write(&path, &bytes).map_err(|error| t!("It wasn't saved: {error}.", error))
         });
         if let Err(problem) = work.await {
             let _ = this.update_in(cx, |_, window, cx| failed(problem, window, cx));

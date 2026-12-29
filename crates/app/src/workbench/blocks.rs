@@ -7,6 +7,7 @@ use clover_cells::file::Kind;
 use clover_settings::commands::Command;
 use clover_toolchain::diagnostics::Severity;
 use clover_toolchain::language::{self, Language};
+use clover_words::{msg, t};
 use gpui_kit::component::WindowExt;
 use gpui_kit::*;
 
@@ -32,9 +33,9 @@ impl Workbench {
     }
 
     pub(super) fn show_blocks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        const NONE: &str = "Open a C or C++ file, or a notebook at a cell with code, first.";
+        const NONE: &str = msg("Open a C or C++ file, or a notebook at a cell with code, first.");
         let Some(document) = self.active_document() else {
-            return tell(NONE, window, cx);
+            return tell(t(NONE), window, cx);
         };
         let shown = {
             let document = document.read(cx);
@@ -54,7 +55,7 @@ impl Workbench {
             }
         };
         let Some(shown) = shown else {
-            return tell(NONE, window, cx);
+            return tell(t(NONE), window, cx);
         };
         let editor = document.read(cx).editor_in_use(cx);
         let cursor = editor.map(|editor| editor.read(cx).cursor());
@@ -148,7 +149,11 @@ impl Workbench {
                     };
                     Source {
                         key: format!("{} {cell:?}", document.path.display()),
-                        title: format!("{}, cell {}", name(&document.path), index + 1),
+                        title: t!(
+                            "{name}, cell {index}",
+                            name = name(&document.path),
+                            index = index + 1
+                        ),
                         is_cpp: notebook.is_cpp(),
                         has_steps: kind == Kind::Code,
                         unit: unit(&text, cx),
@@ -207,7 +212,11 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some((_, path)) = self.place_of_blocks(cx) else {
-            return tell("The text of these blocks isn't open anymore.", window, cx);
+            return tell(
+                t("The text of these blocks isn't open anymore."),
+                window,
+                cx,
+            );
         };
         match event {
             BlocksEvent::Change(before, after) => {
@@ -221,7 +230,9 @@ impl Workbench {
             }
             BlocksEvent::Rename(place, name) => {
                 let Some((asked, old)) = self.ask_at(&path, *place, cx) else {
-                    let words = "Names can't be changed yet, because the code is still being read. Try again in a moment.";
+                    let words = t(
+                        "Names can't be changed yet, because the code is still being read. Try again in a moment.",
+                    );
                     return page.update(cx, |page, cx| page.tell(words.to_owned(), cx));
                 };
                 self.rename_to(asked, old, name.clone(), window, cx);

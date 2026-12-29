@@ -13,9 +13,10 @@ use std::time::Duration;
 use clover_github::topics::{Filter, Id, Kind, Label, PAGE, State, Topic, Which};
 use clover_github::web::Problem;
 use clover_settings::themes::Color;
+use clover_words::t;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::{prelude::*, *};
 
 use crate::commits::time;
@@ -23,6 +24,8 @@ use crate::git::{self, Git};
 use crate::github::{self, GitHub};
 use crate::history_panel::{clock, day};
 use crate::look::{Look, c, look, u, zoom};
+use crate::widgets::medium;
+use crate::widgets::menu_item;
 use crate::widgets::{column, icon, icon_button, main_button, paragraph, quiet_button, row, text};
 
 const LINE: f32 = 52.;
@@ -78,8 +81,8 @@ impl Topics {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let filter =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Words, a number, or label:bug"));
+        let filter = cx
+            .new(|cx| InputState::new(window, cx).placeholder(t("Words, a number, or label:bug")));
         let mut is_in = is_signed_in(&github, cx);
         let events = [
             cx.subscribe(&filter, |this, _, event, cx| {
@@ -121,8 +124,8 @@ impl Topics {
 
     pub fn name(&self) -> &'static str {
         match self.kind {
-            Kind::Pull => "Pull requests",
-            Kind::Issue => "Issues",
+            Kind::Pull => t("Pull requests"),
+            Kind::Issue => t("Issues"),
         }
     }
 
@@ -303,19 +306,19 @@ impl Topics {
     fn render_bar(&self, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
         let is_in = is_signed_in(&self.github, cx);
-        let kinds = [(Kind::Pull, "Pull requests"), (Kind::Issue, "Issues")];
+        let kinds = [(Kind::Pull, t("Pull requests")), (Kind::Issue, t("Issues"))];
         let kinds = kinds.map(|(kind, words)| {
             choice(words, self.kind == kind, cx).on_click(cx.listener(move |this, _, _, cx| {
                 this.show(kind, cx);
             }))
         });
         let for_me = match self.kind {
-            Kind::Pull => "To review",
-            Kind::Issue => "For me",
+            Kind::Pull => t("To review"),
+            Kind::Issue => t("For me"),
         };
-        let mut which = vec![(Which::Open, "Open"), (Which::Closed, "Closed")];
+        let mut which = vec![(Which::Open, t("Open")), (Which::Closed, t("Closed"))];
         if is_in {
-            which.extend([(Which::Mine, "Mine"), (Which::ForMe, for_me)]);
+            which.extend([(Which::Mine, t("Mine")), (Which::ForMe, for_me)]);
         }
         let which = which.into_iter().map(|(which, words)| {
             choice(words, self.which == which, cx).on_click(cx.listener(move |this, _, _, cx| {
@@ -327,8 +330,8 @@ impl Topics {
         });
         let which: Vec<_> = which.collect();
         let new = match self.kind {
-            Kind::Pull => "New pull request",
-            Kind::Issue => "New issue",
+            Kind::Pull => t("New pull request"),
+            Kind::Issue => t("New issue"),
         };
         row()
             .flex_none()
@@ -350,7 +353,7 @@ impl Topics {
             )
             .child(div().flex_1())
             .child(
-                icon_button("read-again", "refresh-cw", "Read the list again", cx)
+                icon_button("read-again", "refresh-cw", t("Read the list again"), cx)
                     .on_click(cx.listener(|this, _, _, cx| this.look_again(cx))),
             )
             .child(
@@ -386,7 +389,7 @@ impl Topics {
                 .gap(u(6.))
                 .border_b_1()
                 .border_color(c(look.edge))
-                .child(text("Your repository is a copy. Show", 12.5, look.muted))
+                .child(text(t("Your repository is a copy. Show"), 12.5, look.muted))
                 .child(place(origin, false))
                 .child(place(own, true)),
         )
@@ -404,11 +407,11 @@ impl Topics {
                 .child(icon("message-square", 13., look.muted))
                 .child(text(topic.comments.to_string(), 12., look.muted))
         });
-        let detail = format!(
-            "#{} by {}, {}",
-            topic.number,
-            topic.author,
-            moment(topic.changed)
+        let detail = t!(
+            "#{number} by {author}, {moment}",
+            number = topic.number,
+            author = topic.author,
+            moment = moment(topic.changed)
         );
         let labels = (self.width >= WIDE && !topic.labels.is_empty()).then(|| {
             row()
@@ -445,7 +448,7 @@ impl Topics {
                             .gap(u(1.))
                             .child(
                                 text(topic.title.clone(), 13.5, look.fg)
-                                    .font_weight(FontWeight::MEDIUM)
+                                    .font_weight(medium())
                                     .truncate(),
                             )
                             .child(text(detail, 12., look.muted).truncate()),
@@ -460,14 +463,11 @@ impl Topics {
             .context_menu(move |menu, _, _| {
                 let (shown, copied) = (page.clone(), page.clone());
                 menu.item(
-                    PopupMenuItem::new("Show it on GitHub")
-                        .on_click(move |_, _, cx| cx.open_url(&shown)),
+                    menu_item(t("Show it on GitHub")).on_click(move |_, _, cx| cx.open_url(&shown)),
                 )
-                .item(
-                    PopupMenuItem::new("Copy its address").on_click(move |_, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-                    }),
-                )
+                .item(menu_item(t("Copy its address")).on_click(move |_, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+                }))
             })
             .into_any_element()
     }
@@ -489,8 +489,10 @@ impl Topics {
         let is_in = is_signed_in(&self.github, cx);
         if let git::State::Untrusted(root) = self.git.read(cx).state() {
             let root = root.clone();
-            let words = "Clover Notebook only looks at the repository of this folder once you trust it. A repository can make Git start other programs.";
-            let trust = main_button("trust", "shield-check", "Trust this folder", cx).on_click(
+            let words = t(
+                "Clover Notebook only looks at the repository of this folder once you trust it. A repository can make Git start other programs.",
+            );
+            let trust = main_button("trust", "shield-check", t("Trust this folder"), cx).on_click(
                 cx.listener(move |_, _, _, cx| {
                     cx.emit(TopicsEvent::Trust(root.clone()));
                 }),
@@ -499,9 +501,11 @@ impl Topics {
         }
         if self.own.is_none() {
             let words = if self.git.read(cx).is_ready() {
-                "This project isn't on GitHub. Once it is, its pull requests and issues are here."
+                t(
+                    "This project isn't on GitHub. Once it is, its pull requests and issues are here.",
+                )
             } else {
-                "Open a project that is on GitHub. Then its pull requests and issues are here."
+                t("Open a project that is on GitHub. Then its pull requests and issues are here.")
             };
             return note(words.into()).into_any_element();
         }
@@ -510,7 +514,7 @@ impl Topics {
             if !is_in {
                 words.push_str(" Private repositories can only be seen after signing in.");
             }
-            let sign_in = quiet_button("sign-in", "folder-git-2", "Sign in to GitHub", cx)
+            let sign_in = quiet_button("sign-in", "folder-git-2", t("Sign in to GitHub"), cx)
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(TopicsEvent::SignIn)));
             return note(words)
                 .when(!is_in, |note| note.child(sign_in))
@@ -518,23 +522,22 @@ impl Topics {
         }
         if self.found.is_empty() {
             if !self.was_read {
-                return note("Asking GitHub…".into()).into_any_element();
+                return note(t("Asking GitHub…").into()).into_any_element();
             }
-            let what = match self.kind {
-                Kind::Pull => "pull request",
-                Kind::Issue => "issue",
-            };
+            let is_pull = self.kind == Kind::Pull;
             let words = match (self.wanted(cx).words.is_empty(), self.which) {
-                (false, _) => format!("No {what} here has these words."),
-                (_, Which::Open) => format!("There is no open {what}."),
-                (_, Which::Closed) => format!("There is no closed {what}."),
-                (_, Which::Mine) => format!("There is no {what} of yours here yet."),
-                (_, Which::ForMe) if self.kind == Kind::Pull => {
-                    "Nobody waits for your review.".into()
-                }
-                (_, Which::ForMe) => "No open issue is given to you.".into(),
+                (false, _) if is_pull => t("No pull request here has these words."),
+                (false, _) => t("No issue here has these words."),
+                (_, Which::Open) if is_pull => t("There is no open pull request."),
+                (_, Which::Open) => t("There is no open issue."),
+                (_, Which::Closed) if is_pull => t("There is no closed pull request."),
+                (_, Which::Closed) => t("There is no closed issue."),
+                (_, Which::Mine) if is_pull => t("There is no pull request of yours here yet."),
+                (_, Which::Mine) => t("There is no issue of yours here yet."),
+                (_, Which::ForMe) if is_pull => t("Nobody waits for your review."),
+                (_, Which::ForMe) => t("No open issue is given to you."),
             };
-            return note(words).into_any_element();
+            return note(words.to_owned()).into_any_element();
         }
         uniform_list(
             "topics",

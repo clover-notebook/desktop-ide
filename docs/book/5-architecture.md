@@ -51,6 +51,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `comments`  | Spelling in comments and Markdown, and comments for Doxygen                                        | 0.7   |
 | `pdf`       | Draws PDF files and reads their text, links and chapters                                           | 0.7   |
 | `app`       | The window: editor, panels, buttons, ASCII scenes. It puts everything together                     | 0.1   |
+| `words`     | The texts of the app in every language                                                             | 0.7   |
 | `language`  | Talks to clangd                                                                                    | 0.1   |
 | `debug`     | Talks to LLDB: breakpoints, steps, values                                                          | 0.3   |
 | `wire`      | The form of the messages that clangd and LLDB share                                                | 0.3   |

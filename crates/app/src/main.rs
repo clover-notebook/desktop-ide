@@ -76,6 +76,7 @@ mod settings_view;
 
 mod setup;
 mod sheet;
+mod sides;
 mod signature_form;
 mod snippet_form;
 mod snippet_settings;
@@ -95,6 +96,7 @@ mod todo_panel;
 mod topics;
 mod tour;
 mod tree_page;
+mod tutorial;
 mod type_layout;
 mod updates;
 mod vim;
@@ -118,7 +120,6 @@ fn main() {
         let problems = preferences::start(cx);
         snippets::start(cx);
         spelling::start(cx);
-        cx.set_menus(workbench::system_menus());
         let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),

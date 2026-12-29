@@ -3,6 +3,7 @@
 
 use crate::names::{Known, Sort};
 use crate::{Kind, Program, Role};
+use clover_words::t;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
@@ -24,11 +25,11 @@ impl Group {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::File => "File",
-            Self::Steps => "Steps",
-            Self::Flow => "Choices and loops",
-            Self::Values => "Values",
-            Self::Other => "Other",
+            Self::File => t("File"),
+            Self::Steps => t("Steps"),
+            Self::Flow => t("Choices and loops"),
+            Self::Values => t("Values"),
+            Self::Other => t("Other"),
         }
     }
 }
@@ -42,11 +43,11 @@ macro_rules! tools {
             pub const ALL: &[Self] = &[$($(Self::$tool,)*)*];
 
             pub fn title(self) -> &'static str {
-                match self { $($(Self::$tool => $title,)*)* }
+                match self { $($(Self::$tool => t($title),)*)* }
             }
 
             pub fn about(self) -> &'static str {
-                match self { $($(Self::$tool => $about,)*)* }
+                match self { $($(Self::$tool => t($about),)*)* }
             }
 
             pub fn group(self) -> Group {

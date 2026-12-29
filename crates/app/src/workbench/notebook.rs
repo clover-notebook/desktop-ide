@@ -19,6 +19,7 @@ use clover_settings::commands::Command;
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::options::Options;
 use clover_toolchain::reports::Reporter;
+use clover_words::t;
 use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
@@ -121,7 +122,7 @@ impl Workbench {
             .active_document()
             .and_then(|document| document.read(cx).notebook().cloned());
         let Some(view) = view else {
-            return tell("Open a notebook first.", window, cx);
+            return tell(t("Open a notebook first."), window, cx);
         };
         view.update(cx, |view, cx| match command {
             Command::RunCell => view.run_chosen(false, window, cx),
@@ -219,11 +220,11 @@ impl Workbench {
             self.compiler(cx)
         };
         let Some(compiler) = compiler.cloned() else {
-            self.explain_missing_compiler(path.into(), goal, window, cx);
+            self.explain_missing_compiler(goal, window, cx);
             return Err(String::new());
         };
         if goal == Goal::Debug && compiler.boxed {
-            return Err(NOT_BOXED.into());
+            return Err(t(NOT_BOXED).into());
         }
         let mut plan = self.plan(path.clone().into(), compiler.clone())?;
         let project = clover_project::load(&plan.folder)?;
@@ -336,12 +337,12 @@ impl Workbench {
     ) {
         let notebook = plan.main().to_owned();
         self.runner.details.clear();
-        let bad = || State::Done("The build failed".into(), false);
+        let bad = || State::Done(t("The build failed").into(), false);
         match outcome {
             Ok(Outcome::Built {
                 program, warnings, ..
             }) => {
-                self.runner.state = State::Done(format!("Built in {time}"), true);
+                self.runner.state = State::Done(t!("Built in {time}", time), true);
                 self.show_problems(messages(warnings, &cells, &notebook), cx);
                 if goal == Goal::Build {
                     return view.update(cx, |view, cx| view.give_up(cx));
@@ -413,7 +414,7 @@ impl Workbench {
             Err(error) => {
                 self.runner.state = bad();
                 view.update(cx, |view, cx| view.give_up(cx));
-                failed(format!("The compiler can't start: {error}"), window, cx);
+                failed(t!("The compiler can't start: {error}", error), window, cx);
             }
         }
     }
@@ -490,8 +491,17 @@ impl Workbench {
 pub(super) fn place_in_cell(notebook: &str, cell: &OsStr, line: u32) -> String {
     let name = cell.to_string_lossy();
     match crate::notebook::cell_number(&name) {
-        Some(number) => format!("{notebook}, cell {number}, line {line}"),
+        Some(number) => t!(
+            "{notebook}, cell {number}, line {line}",
+            notebook,
+            number,
+            line
+        ),
         // It has another text by now, or is gone.
-        None => format!("{notebook}, a cell that ran before, line {line}"),
+        None => t!(
+            "{notebook}, a cell that ran before, line {line}",
+            notebook,
+            line
+        ),
     }
 }

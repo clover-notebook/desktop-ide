@@ -1,5 +1,6 @@
 //! Branches, and what goes to and comes from a server.
 
+use clover_words::t;
 use std::sync::atomic::AtomicBool;
 
 use crate::program::{Problem, Repository};
@@ -103,8 +104,9 @@ impl Repository {
     pub(crate) fn check_name(&self, name: &str) -> Result<(), Problem> {
         let checked = self.run(&["check-ref-format", "--branch", name]);
         checked.map(|_| ()).map_err(|_| {
-            Problem::Refused(format!(
-                "“{name}” can't be a name. Leave out spaces and signs such as ~ ^ : ? * [ \\"
+            Problem::Refused(t!(
+                "“{name}” can't be a name. Leave out spaces and signs such as ~ ^ : ? * [ \\",
+                name
             ))
         })
     }
@@ -148,7 +150,7 @@ impl Repository {
         }
         let Some(branch) = &status.branch else {
             return Err(Problem::Refused(
-                "This is a commit and not a branch. Make a branch first.".into(),
+                t("This is a commit and not a branch. Make a branch first.").into(),
             ));
         };
         let remote = self.main_remote()?;
@@ -160,8 +162,9 @@ impl Repository {
         let remotes = self.remotes()?;
         let origin = remotes.iter().find(|remote| *remote == "origin");
         let remote = origin.or(remotes.first()).cloned();
-        remote
-            .ok_or_else(|| Problem::Refused("This repository has no server to send to yet.".into()))
+        remote.ok_or_else(|| {
+            Problem::Refused(t("This repository has no server to send to yet.").into())
+        })
     }
 }
 

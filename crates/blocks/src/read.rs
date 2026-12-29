@@ -1,6 +1,7 @@
 //! Turns a text into blocks. What has no block of its own becomes one with its code, so
 //! nothing is hidden or lost.
 
+use clover_words::msg;
 use std::ops::Range;
 
 use tree_sitter::{Language, Node, Parser};
@@ -149,11 +150,11 @@ impl<'a> Reader<'a> {
             !node.kind().ends_with("declaration") && !node.kind().ends_with("statement")
         };
         match found.as_slice() {
-            [value] if is_value(value) => self.add_value(block, "Condition", *value),
+            [value] if is_value(value) => self.add_value(block, msg("Condition"), *value),
             _ => {
                 let range = node.start_byte() + 1..node.end_byte().saturating_sub(1);
                 let range = range.start..range.end.max(range.start);
-                self.add_field(block, "Condition", range, Control::Plain);
+                self.add_field(block, msg("Condition"), range, Control::Plain);
             }
         }
     }
@@ -256,7 +257,13 @@ impl<'a> Reader<'a> {
     fn parameters(&mut self, owner: usize, node: Node) {
         let range = node.start_byte() + 1..node.end_byte() - 1;
         let is_empty = self.text[range.clone()].trim() == "void";
-        let list = self.list(Role::Parameters, "Parameters", range, true, Some(owner));
+        let list = self.list(
+            Role::Parameters,
+            msg("Parameters"),
+            range,
+            true,
+            Some(owner),
+        );
         if is_empty {
             return;
         }
@@ -270,10 +277,10 @@ impl<'a> Reader<'a> {
             match name {
                 Some(name) => {
                     let before = child.start_byte()..name.start_byte();
-                    self.add_field(block, "Type", before, Control::Type);
-                    self.add_field(block, "Name", name.byte_range(), Control::Name);
+                    self.add_field(block, msg("Type"), before, Control::Type);
+                    self.add_field(block, msg("Name"), name.byte_range(), Control::Name);
                 }
-                None => self.add_field(block, "Type", child.byte_range(), Control::Plain),
+                None => self.add_field(block, msg("Type"), child.byte_range(), Control::Plain),
             }
             self.program.lists[list].items.push(block);
         }
@@ -292,7 +299,7 @@ impl<'a> Reader<'a> {
             true => Control::Value,
             false => Control::Code,
         };
-        self.add_field(block, "Code", range, control);
+        self.add_field(block, msg("Code"), range, control);
     }
 
     fn statement(&mut self, node: Node, place: Range<usize>, home: Home) -> usize {
@@ -355,18 +362,18 @@ impl<'a> Reader<'a> {
         match node.kind() {
             "comment" => {
                 self.set(block, Kind::Comment);
-                self.add_field(block, "Comment", node.byte_range(), Control::Code);
+                self.add_field(block, msg("Comment"), node.byte_range(), Control::Code);
             }
             "preproc_include" => {
                 let path = field("path")?;
                 self.set(block, Kind::Include);
-                self.add_field(block, "Header", path.byte_range(), Control::Plain);
+                self.add_field(block, msg("Header"), path.byte_range(), Control::Plain);
             }
             "preproc_def" => {
                 let (name, value) = (field("name")?, field("value")?);
                 self.set(block, Kind::Define);
-                self.add_field(block, "Name", name.byte_range(), Control::Name);
-                self.add_field(block, "Value", value.byte_range(), Control::Plain);
+                self.add_field(block, msg("Name"), name.byte_range(), Control::Name);
+                self.add_field(block, msg("Value"), value.byte_range(), Control::Plain);
             }
             "preproc_if" | "preproc_ifdef" | "preproc_elif" | "preproc_elifdef"
             | "preproc_else" => self.condition(node, block)?,
@@ -387,8 +394,8 @@ impl<'a> Reader<'a> {
             "enum_specifier" => {
                 let (name, body) = (field("name")?, field("body")?);
                 self.set(block, Kind::Enum);
-                self.add_field(block, "Name", name.byte_range(), Control::Name);
-                self.values("Items", block, body);
+                self.add_field(block, msg("Name"), name.byte_range(), Control::Name);
+                self.values(msg("Items"), block, body);
             }
             "type_definition" => {
                 let (of, name) = (field("type")?, field("declarator")?);
@@ -399,8 +406,8 @@ impl<'a> Reader<'a> {
                     "enum_specifier" => {
                         let body = of.child_by_field_name("body")?;
                         self.set(block, Kind::Enum);
-                        self.add_field(block, "Name", name.byte_range(), Control::Name);
-                        self.values("Items", block, body);
+                        self.add_field(block, msg("Name"), name.byte_range(), Control::Name);
+                        self.values(msg("Items"), block, body);
                     }
                     "struct_specifier" | "union_specifier" => {
                         self.record(of, Some(name), block)?;
@@ -412,7 +419,7 @@ impl<'a> Reader<'a> {
                 let body = field("body")?;
                 self.set(block, Kind::Namespace);
                 if let Some(name) = field("name") {
-                    self.add_field(block, "Name", name.byte_range(), Control::Name);
+                    self.add_field(block, msg("Name"), name.byte_range(), Control::Name);
                 }
                 self.body("", block, body);
             }
@@ -422,7 +429,7 @@ impl<'a> Reader<'a> {
                     return None;
                 }
                 self.set(block, Kind::Namespace);
-                self.add_field(block, "Language", value.byte_range(), Control::Plain);
+                self.add_field(block, msg("Language"), value.byte_range(), Control::Plain);
                 self.body("", block, body);
             }
             "declaration" | "field_declaration" => self.declaration(node, block)?,
@@ -430,7 +437,7 @@ impl<'a> Reader<'a> {
             "return_statement" => {
                 self.set(block, Kind::Return);
                 if let Some(value) = inside(node).first() {
-                    self.add_value(block, "Value", *value);
+                    self.add_value(block, msg("Value"), *value);
                 }
             }
             "break_statement" => self.set(block, Kind::Break),
@@ -443,13 +450,13 @@ impl<'a> Reader<'a> {
                 let (test, then) = (field("condition")?, field("consequence")?);
                 self.set(block, Kind::If);
                 self.add_test(block, test);
-                self.body("Then", block, then);
+                self.body(msg("Then"), block, then);
                 if let Some(other) = field("alternative") {
                     let other = match other.kind() {
                         "else_clause" => inside(other).pop()?,
                         _ => other,
                     };
-                    self.body("Else", block, other);
+                    self.body(msg("Else"), block, other);
                 }
             }
             "while_statement" | "switch_statement" => {
@@ -480,9 +487,9 @@ impl<'a> Reader<'a> {
                 let open = self.text[node.start_byte()..first.start_byte()].rfind('(')?;
                 let kind = node.start_byte() + open + 1..name.start_byte();
                 self.set(block, Kind::Each);
-                self.add_field(block, "Type", kind, Control::Type);
-                self.add_field(block, "Name", name.byte_range(), Control::Name);
-                self.add_value(block, "In", right);
+                self.add_field(block, msg("Type"), kind, Control::Type);
+                self.add_field(block, msg("Name"), name.byte_range(), Control::Name);
+                self.add_value(block, msg("In"), right);
                 self.body("", block, body);
             }
             _ => return None,
@@ -518,11 +525,11 @@ impl<'a> Reader<'a> {
             Home::Input(_) => return None,
         };
         self.set(block, Kind::Condition);
-        self.add_field(block, "Condition", words.clone(), Control::Plain);
+        self.add_field(block, msg("Condition"), words.clone(), Control::Plain);
         self.lines(role, "", words.end..end, true, Some(block), &nodes);
         if let Some(other) = field("alternative") {
             let range = other.start_byte()..other.end_byte();
-            self.lines(role, "Else", range, false, Some(block), &[other]);
+            self.lines(role, msg("Else"), range, false, Some(block), &[other]);
         }
         Some(())
     }
@@ -539,17 +546,22 @@ impl<'a> Reader<'a> {
         let start = self.program.blocks[block].range.start;
         self.set(block, Kind::Function);
         if !self.text[start..name.start_byte()].trim().is_empty() {
-            self.add_field(block, "Returns", start..name.start_byte(), Control::Type);
+            self.add_field(
+                block,
+                msg("Returns"),
+                start..name.start_byte(),
+                Control::Type,
+            );
         }
         let control = match name.kind() {
             "identifier" | "field_identifier" => Control::Name,
             _ => Control::Plain,
         };
-        self.add_field(block, "Name", name.byte_range(), control);
+        self.add_field(block, msg("Name"), name.byte_range(), control);
         self.parameters(block, parameters);
         let rest = self.trim(parameters.end_byte()..body.start_byte());
         if !rest.is_empty() {
-            self.add_field(block, "Also", rest, Control::Plain);
+            self.add_field(block, msg("Also"), rest, Control::Plain);
         }
         self.body("", block, body);
         Some(())
@@ -560,14 +572,14 @@ impl<'a> Reader<'a> {
         self.set(block, Kind::Record);
         let word =
             node.start_byte()..node.start_byte() + self.words(node).find([' ', '{', '\n'])?;
-        self.add_field(block, "Kind", word, Control::Plain);
-        self.add_field(block, "Name", name.byte_range(), Control::Name);
+        self.add_field(block, msg("Kind"), word, Control::Plain);
+        self.add_field(block, msg("Name"), name.byte_range(), Control::Name);
         let rest = match name.end_byte() < body.start_byte() {
             true => self.trim(name.end_byte()..body.start_byte()),
             false => 0..0,
         };
         if !rest.is_empty() {
-            self.add_field(block, "Also", rest, Control::Plain);
+            self.add_field(block, msg("Also"), rest, Control::Plain);
         }
         self.body("", block, body);
         Some(())
@@ -606,10 +618,10 @@ impl<'a> Reader<'a> {
                 false => Kind::Array,
             },
         );
-        self.add_field(block, "Type", kind, Control::Type);
-        self.add_field(block, "Name", name.byte_range(), Control::Name);
+        self.add_field(block, msg("Type"), kind, Control::Type);
+        self.add_field(block, msg("Name"), name.byte_range(), Control::Name);
         for size in sizes {
-            self.add_field(block, "Size", size, Control::Plain);
+            self.add_field(block, msg("Size"), size, Control::Plain);
         }
         let value = match whole.kind() {
             "init_declarator" => whole.child_by_field_name("value"),
@@ -617,9 +629,9 @@ impl<'a> Reader<'a> {
         };
         match value {
             Some(value) if value.kind() == "argument_list" => {
-                self.values("Values", block, value);
+                self.values(msg("Values"), block, value);
             }
-            Some(value) => self.add_value(block, "Value", value),
+            Some(value) => self.add_value(block, msg("Value"), value),
             None => {}
         }
         // Something such as the bits of a field.
@@ -628,7 +640,7 @@ impl<'a> Reader<'a> {
         let rest = self.trim(end..rest.max(end));
         if !matches!(&self.text[rest.clone()], "" | ";") {
             let rest = rest.start..rest.end - usize::from(self.text[rest.clone()].ends_with(';'));
-            self.add_field(block, "Also", rest, Control::Plain);
+            self.add_field(block, msg("Also"), rest, Control::Plain);
         }
         Some(())
     }
@@ -636,10 +648,10 @@ impl<'a> Reader<'a> {
     /// What is changed: a whole expression, or an item of an array.
     fn target(&mut self, block: usize, node: Node) {
         if let Some((array, index)) = self.item(node) {
-            self.add_value(block, "Array", array);
-            self.add_value(block, "Item", index);
+            self.add_value(block, msg("Array"), array);
+            self.add_value(block, msg("Item"), index);
         } else {
-            self.add_field(block, "Target", node.byte_range(), Control::Plain);
+            self.add_field(block, msg("Target"), node.byte_range(), Control::Plain);
         }
     }
 
@@ -675,21 +687,31 @@ impl<'a> Reader<'a> {
                     _ => Kind::Call,
                 };
                 self.set(block, kind);
-                self.add_field(block, "Function", name.byte_range(), Control::Plain);
-                self.values("Values", block, values);
+                self.add_field(block, msg("Function"), name.byte_range(), Control::Plain);
+                self.values(msg("Values"), block, values);
             }
             "assignment_expression" => {
                 let (left, operator, right) = (field("left")?, field("operator")?, field("right")?);
                 self.set(block, Kind::Assign);
                 self.target(block, left);
-                self.add_field(block, "Operator", operator.byte_range(), Control::Operator);
-                self.add_value(block, "Value", right);
+                self.add_field(
+                    block,
+                    msg("Operator"),
+                    operator.byte_range(),
+                    Control::Operator,
+                );
+                self.add_value(block, msg("Value"), right);
             }
             "update_expression" => {
                 let (target, operator) = (field("argument")?, field("operator")?);
                 self.set(block, Kind::Change);
                 self.target(block, target);
-                self.add_field(block, "Operator", operator.byte_range(), Control::Operator);
+                self.add_field(
+                    block,
+                    msg("Operator"),
+                    operator.byte_range(),
+                    Control::Operator,
+                );
             }
             "binary_expression" => self.stream(what, block)?,
             _ => return None,
@@ -716,9 +738,9 @@ impl<'a> Reader<'a> {
             _ => return None,
         };
         self.set(block, kind);
-        self.add_field(block, "Stream", from.byte_range(), Control::Plain);
+        self.add_field(block, msg("Stream"), from.byte_range(), Control::Plain);
         let range = values[0].start_byte()..values[values.len() - 1].end_byte();
-        let list = self.list(Role::Stream, "Values", range, true, Some(block));
+        let list = self.list(Role::Stream, msg("Values"), range, true, Some(block));
         for (index, value) in values.into_iter().enumerate() {
             let value = self.value(value, Home::List(list, index));
             self.program.lists[list].items.push(value);
@@ -732,7 +754,7 @@ impl<'a> Reader<'a> {
         let colon = from + self.text[from..node.end_byte()].find(':')? + 1;
         self.set(block, Kind::Case);
         if let Some(value) = value {
-            self.add_value(block, "Value", value);
+            self.add_value(block, msg("Value"), value);
         }
         let nodes: Vec<_> = children(node)
             .into_iter()
@@ -776,13 +798,13 @@ impl<'a> Reader<'a> {
             && self.words(name) == self.words(target)
         {
             let kind = first.start_byte()..name.start_byte();
-            self.add_field(block, "Type", kind, Control::Type);
-            self.add_field(block, "Name", name.byte_range(), Control::Name);
-            self.add_value(block, "From", value);
-            self.add_value(block, "While", test);
-            self.add_field(block, "Operator", step.byte_range(), Control::Operator);
+            self.add_field(block, msg("Type"), kind, Control::Type);
+            self.add_field(block, msg("Name"), name.byte_range(), Control::Name);
+            self.add_value(block, msg("From"), value);
+            self.add_value(block, msg("While"), test);
+            self.add_field(block, msg("Operator"), step.byte_range(), Control::Operator);
         } else {
-            self.add_field(block, "Loop", open..close, Control::Plain);
+            self.add_field(block, msg("Loop"), open..close, Control::Plain);
         }
         self.body("", block, body);
         Some(())
@@ -807,20 +829,20 @@ impl<'a> Reader<'a> {
         match node.kind() {
             "number_literal" | "true" | "false" => {
                 self.set(block, Kind::Number);
-                self.add_field(block, "Number", whole, Control::Value);
+                self.add_field(block, msg("Number"), whole, Control::Value);
             }
             "string_literal" if self.words(node).starts_with('"') && whole.len() > 1 => {
                 self.set(block, Kind::Text);
                 // Spaces at its ends are a part of it.
                 self.program.blocks[block].parts.push(Part::Field(Field {
-                    label: "Text",
+                    label: msg("Text"),
                     range: whole.start + 1..whole.end - 1,
                     control: Control::Text,
                 }));
             }
             "identifier" | "qualified_identifier" | "field_expression" | "this" => {
                 self.set(block, Kind::Name);
-                self.add_field(block, "Name", whole, Control::Value);
+                self.add_field(block, msg("Name"), whole, Control::Value);
             }
             "parenthesized_expression" => match inside(node).as_slice() {
                 [value] => return self.fill_value(*value, block),
@@ -832,12 +854,12 @@ impl<'a> Reader<'a> {
                     return None;
                 }
                 self.set(block, Kind::Result);
-                self.add_field(block, "Function", name.byte_range(), Control::Plain);
-                self.values("Values", block, values);
+                self.add_field(block, msg("Function"), name.byte_range(), Control::Plain);
+                self.values(msg("Values"), block, values);
             }
             "initializer_list" => {
                 self.set(block, Kind::List);
-                self.values("Items", block, node);
+                self.values(msg("Items"), block, node);
             }
             "binary_expression" => {
                 let (left, operator, right) = (field("left")?, field("operator")?, field("right")?);
@@ -847,9 +869,14 @@ impl<'a> Reader<'a> {
                     .into_iter()
                     .find(|&kind| operators(kind).contains(&sign))?;
                 self.set(block, kind);
-                self.add_value(block, "Left", left);
-                self.add_field(block, "Operator", operator.byte_range(), Control::Operator);
-                self.add_value(block, "Right", right);
+                self.add_value(block, msg("Left"), left);
+                self.add_field(
+                    block,
+                    msg("Operator"),
+                    operator.byte_range(),
+                    Control::Operator,
+                );
+                self.add_value(block, msg("Right"), right);
             }
             "unary_expression" | "pointer_expression" => {
                 let (operator, value) = (field("operator")?, field("argument")?);
@@ -857,14 +884,19 @@ impl<'a> Reader<'a> {
                     return None;
                 }
                 self.set(block, Kind::Unary);
-                self.add_field(block, "Operator", operator.byte_range(), Control::Operator);
-                self.add_value(block, "Value", value);
+                self.add_field(
+                    block,
+                    msg("Operator"),
+                    operator.byte_range(),
+                    Control::Operator,
+                );
+                self.add_value(block, msg("Value"), value);
             }
             "subscript_expression" => {
                 let (array, index) = self.item(node)?;
                 self.set(block, Kind::Lookup);
-                self.add_value(block, "Array", array);
-                self.add_value(block, "Item", index);
+                self.add_value(block, msg("Array"), array);
+                self.add_value(block, msg("Item"), index);
             }
             "conditional_expression" => {
                 let (test, yes, no) = (
@@ -873,9 +905,9 @@ impl<'a> Reader<'a> {
                     field("alternative")?,
                 );
                 self.set(block, Kind::Choose);
-                self.add_value(block, "If", test);
-                self.add_value(block, "Yes", yes);
-                self.add_value(block, "No", no);
+                self.add_value(block, msg("If"), test);
+                self.add_value(block, msg("Yes"), yes);
+                self.add_value(block, msg("No"), no);
             }
             _ => return None,
         }

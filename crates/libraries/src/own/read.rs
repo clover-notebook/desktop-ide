@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use clover_toolchain::language::{self, Language};
+use clover_words::t;
 use regex::Regex;
 
 use super::manifest::{self, Manifest};
@@ -374,11 +375,15 @@ fn license(files: &Texts) -> Option<String> {
         ("permission is hereby granted, free of charge", "MIT"),
         ("redistribution and use in source and binary", "BSD"),
         ("provided 'as-is'", "zlib"),
-        ("public domain", "Public domain"),
+        ("public domain", t("Public domain")),
         ("permission to use, copy, modify, and", "ISC"),
     ];
     let known = known.iter().find(|(words, _)| text.contains(words));
-    Some(known.map_or("See its license", |(_, name)| name).to_owned())
+    Some(
+        known
+            .map_or(t("See its license"), |(_, name)| name)
+            .to_owned(),
+    )
 }
 
 /// The folders for `#include`, and the headers as programs write them.
@@ -406,9 +411,10 @@ fn public(
             let found = below(folder);
             if found.is_empty() {
                 let name = if folder.is_empty() { "." } else { folder };
-                return Err(format!(
-                    "{}: the folder “{name}” in “include” has no headers.",
-                    manifest::NAME
+                return Err(t!(
+                    "{file}: the folder “{name}” in “include” has no headers.",
+                    file = manifest::NAME,
+                    name
                 ));
             }
             all.extend(found);
@@ -610,16 +616,18 @@ fn chosen_sources(
             .filter(|path| is_source(path) && fits(pattern, path))
             .collect();
         if list.is_empty() {
-            return Err(format!(
-                "{}: no source file fits “{pattern}” in “sources”.",
-                manifest::NAME
+            return Err(t!(
+                "{file}: no source file fits “{pattern}” in “sources”.",
+                file = manifest::NAME,
+                pattern
             ));
         }
         for path in list {
             if programs.contains(path) {
-                return Err(format!(
-                    "{path} has a main function, so it can't be part of a library. Take it out of “sources” in {}.",
-                    manifest::NAME
+                return Err(t!(
+                    "{path} has a main function, so it can't be part of a library. Take it out of “sources” in {file}.",
+                    path,
+                    file = manifest::NAME
                 ));
             }
             if !found.iter().any(|known| known == path) {
@@ -721,9 +729,10 @@ pub fn read(all: &Texts, suggested: &str) -> Result<Library, String> {
     let headers = match manifest.headers {
         Some(chosen) if !chosen.is_empty() => {
             if let Some(unknown) = chosen.iter().find(|header| !available.contains(header)) {
-                return Err(format!(
-                    "{}: “{unknown}” in “headers” isn't there. Write it as programs include it.",
-                    manifest::NAME
+                return Err(t!(
+                    "{file}: “{unknown}” in “headers” isn't there. Write it as programs include it.",
+                    file = manifest::NAME,
+                    unknown
                 ));
             }
             chosen
@@ -731,7 +740,7 @@ pub fn read(all: &Texts, suggested: &str) -> Result<Library, String> {
         _ => sorted(available, &name),
     };
     let Some(main) = headers.first() else {
-        return Err("There is no header here. A library needs at least one .h or .hpp file that programs can include.".into());
+        return Err(t("There is no header here. A library needs at least one .h or .hpp file that programs can include.").into());
     };
     let path_of = |header: &str| {
         let mut places = folders.iter().map(|folder| joined(folder, header));

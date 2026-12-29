@@ -11,14 +11,17 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use clover_git::graph::{Graph, Row};
 use clover_git::log::{Commit, Details, Name, NameKind, Touched, Wanted};
 use clover_git::program::Problem;
+use clover_words::t;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenu};
 use gpui_kit::{prelude::*, *};
 
 use crate::git::{Git, GitEvent};
 use crate::history_panel::{clock, day};
 use crate::look::{c, look, u, zoom};
+use crate::sides::Sides;
+use crate::widgets::menu_item;
 use crate::widgets::{column, hint, icon, icon_button, paragraph, row, text};
 
 const LINE: f32 = 30.;
@@ -104,7 +107,7 @@ impl Focusable for Commits {
 impl Commits {
     pub fn new(git: Entity<Git>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let filter =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Words, a name or the id"));
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("Words, a name or the id")));
         let events = [
             cx.subscribe(&filter, |this, _, event, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -143,8 +146,8 @@ impl Commits {
     pub fn name(&self) -> String {
         let file = self.subject.as_ref().and_then(|it| it.path.file_name());
         match file {
-            Some(file) => format!("{}, commits", file.to_string_lossy()),
-            None => "Commits".to_owned(),
+            Some(file) => t!("{name}, commits", name = file.to_string_lossy()),
+            None => t("Commits").to_owned(),
         }
     }
 
@@ -358,29 +361,29 @@ impl Commits {
         let is_free = status.doing.is_none();
         let mut acts = Vec::new();
         if is_free {
-            acts.push(("New branch from here…".to_owned(), Act::NewBranch));
+            acts.push((t("New branch from here…").to_owned(), Act::NewBranch));
         }
-        acts.push(("New tag…".to_owned(), Act::NewTag));
+        acts.push((t("New tag…").to_owned(), Act::NewTag));
         if is_free {
             if !is_current {
-                acts.push(("Bring its change to this branch".into(), Act::TakeOver));
+                acts.push((t("Bring its change to this branch").into(), Act::TakeOver));
             }
-            acts.push(("Undo it with a new commit".into(), Act::Undo));
+            acts.push((t("Undo it with a new commit").into(), Act::Undo));
             if is_current && !commit.parents.is_empty() && !status.is_sent() {
-                acts.push(("Take it back, keep the changes".into(), Act::TakeBack));
+                acts.push((t("Take it back, keep the changes").into(), Act::TakeBack));
             }
             if !is_current {
-                acts.push(("Look at the files as they were".into(), Act::Visit));
+                acts.push((t("Look at the files as they were").into(), Act::Visit));
             }
         }
         let has_server = self.git.read(cx).picture().has_server;
         for name in commit.names.iter().filter(|it| it.kind == NameKind::Tag) {
             let tag = &name.words;
             if has_server {
-                acts.push((format!("Push the tag “{tag}”"), Act::PushTag(tag.clone())));
+                acts.push((t!("Push the tag “{tag}”", tag), Act::PushTag(tag.clone())));
             }
             acts.push((
-                format!("Delete the tag “{tag}”"),
+                t!("Delete the tag “{tag}”", tag),
                 Act::DeleteTag(tag.clone()),
             ));
         }
@@ -391,7 +394,7 @@ impl Commits {
         let mut menu = menu;
         for (words, act) in this.read(cx).acts(commit, cx) {
             let (this, commit) = (this.clone(), commit.clone());
-            menu = menu.item(PopupMenuItem::new(words).on_click(move |_, _, cx| {
+            menu = menu.item(menu_item(words).on_click(move |_, _, cx| {
                 this.update(cx, |_, cx| {
                     cx.emit(CommitsEvent::Act(commit.clone(), act.clone()));
                 });
@@ -399,10 +402,10 @@ impl Commits {
         }
         let (id, subject) = (commit.id.clone(), commit.subject.clone());
         menu.separator()
-            .item(PopupMenuItem::new("Copy id").on_click(move |_, _, cx| {
+            .item(menu_item(t("Copy id")).on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(id.clone()));
             }))
-            .item(PopupMenuItem::new("Copy title").on_click(move |_, _, cx| {
+            .item(menu_item(t("Copy title")).on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(subject.clone()));
             }))
     }
@@ -433,14 +436,14 @@ impl Commits {
             row()
                 .gap(u(6.))
                 .min_w_0()
-                .child(text("Only", 12.5, look.muted))
+                .child(text(t("Only"), 12.5, look.muted))
                 .child(
                     text(subject.name.clone(), 12.5, look.fg)
                         .min_w_0()
                         .truncate(),
                 )
                 .child(
-                    icon_button("all-files", "x", "Commits of all files", cx)
+                    icon_button("all-files", "x", t("Commits of all files"), cx)
                         .on_click(cx.listener(|this, _, _, cx| this.show(None, cx))),
                 )
         });
@@ -463,8 +466,8 @@ impl Commits {
                     row()
                         .flex_none()
                         .gap(u(2.))
-                        .child(choice("every-branch", "All branches", true))
-                        .child(choice("one-branch", "This branch", false)),
+                        .child(choice("every-branch", t("All branches"), true))
+                        .child(choice("one-branch", t("This branch"), false)),
                 ),
             })
     }
@@ -478,7 +481,7 @@ impl Commits {
         let hover = c(look.hover);
         let when = time(commit.when);
         let day = day(when);
-        let date = if day == "Today" { clock(when) } else { day };
+        let date = if day == t("Today") { clock(when) } else { day };
         let (this, menu_of) = (cx.entity(), commit.clone());
         row()
             .id(("commit", at))
@@ -486,8 +489,8 @@ impl Commits {
             .aria_label(commit.subject.clone())
             .h(u(LINE))
             .w_full()
-            .pl(u(10.))
-            .pr(u(14.))
+            .ps(u(10.))
+            .pe(u(14.))
             .gap(u(10.))
             .overflow_hidden()
             .when(is_selected, |line| line.bg(c(look.pick)))
@@ -546,15 +549,15 @@ impl Commits {
                 .into_any_element()
         };
         if let Some(problem) = &self.problem {
-            return note(format!("The commits can't be read: {problem}"));
+            return note(t!("The commits can't be read: {problem}", problem));
         }
         if self.shown.is_empty() {
             let is_filtered = !self.wanted(cx).words.is_empty();
             return note(match (self.was_read, is_filtered, &self.subject) {
                 (false, ..) => String::new(),
-                (_, true, _) => "No commit has this in its message, author or id.".into(),
-                (_, _, Some(_)) => "This file isn't in a commit yet.".into(),
-                _ => "There are no commits yet.".into(),
+                (_, true, _) => t("No commit has this in its message, author or id.").into(),
+                (_, _, Some(_)) => t("This file isn't in a commit yet.").into(),
+                _ => t("There are no commits yet.").into(),
             });
         }
         let drawn = self.shown.iter().filter_map(|it| it.drawn.as_ref());
@@ -585,11 +588,11 @@ fn names(names: &[Name], cx: &App) -> Vec<AnyElement> {
     let look = look(cx);
     let name = |name: &Name| {
         let (sign, color, hinted) = match name.kind {
-            NameKind::Current => ("check", look.accent, "The current branch"),
-            NameKind::Here => ("check", look.accent, "Checked out without a branch"),
-            NameKind::Branch => ("git-branch", look.soft, "A branch on this computer"),
-            NameKind::Remote => ("cloud-upload", look.muted, "A branch on the server"),
-            NameKind::Tag => ("tag", look.warn, "A tag"),
+            NameKind::Current => ("check", look.accent, t("The current branch")),
+            NameKind::Here => ("check", look.accent, t("Checked out without a branch")),
+            NameKind::Branch => ("git-branch", look.soft, t("A branch on this computer")),
+            NameKind::Remote => ("cloud-upload", look.muted, t("A branch on the server")),
+            NameKind::Tag => ("tag", look.warn, t("A tag")),
         };
         row()
             .id(SharedString::from(format!(
@@ -630,7 +633,7 @@ impl Render for Commits {
         let list = div()
             .id("commit-list")
             .role(Role::List)
-            .aria_label("Commits")
+            .aria_label(t("Commits"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .flex_1()

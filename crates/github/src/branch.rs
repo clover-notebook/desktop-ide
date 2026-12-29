@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use clover_words::t;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -82,12 +83,9 @@ impl From<Problem> for Trouble {
 impl std::fmt::Display for Trouble {
     fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Self::Public(name) => write!(
-                formatter,
-                "{name} is public, so everybody could read your files. Make it private on GitHub and try again."
-            ),
-            Self::Moved => formatter.write_str("Another computer saved at the same moment."),
-            Self::TooLarge => formatter.write_str("The repository has too many files."),
+            Self::Public(name) => formatter.write_str(&t!("{name} is public, so everybody could read your files. Make it private on GitHub and try again.", name)),
+            Self::Moved => formatter.write_str(t("Another computer saved at the same moment.")),
+            Self::TooLarge => formatter.write_str(t("The repository has too many files.")),
             Self::Here(why) => formatter.write_str(why),
             Self::Other(problem) => problem.fmt(formatter),
         }
