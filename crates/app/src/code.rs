@@ -1,6 +1,7 @@
 //! What the app knows about the code that is open. It starts clangd, keeps it in step
 //! with the editors and passes their questions on.
 
+mod argument_names;
 pub mod build_files;
 mod cells;
 mod comments;
@@ -15,6 +16,7 @@ mod meaning;
 pub mod moving;
 pub mod signature;
 mod survey;
+mod uses;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -129,6 +131,7 @@ struct Open {
     lines: Vec<u32>,
     left_out: left_out::LeftOut,
     meanings: meaning::Meanings,
+    argument_names: argument_names::Names,
     sending: Option<Task<()>>,
 }
 
@@ -205,6 +208,7 @@ pub struct Code {
     open: HashMap<PathBuf, Open>,
     kept: HashMap<PathBuf, Kept>,
     signs: Signs,
+    uses: uses::Uses,
     legend: clover_language::meaning::Legend,
     /// The same for moving code.
     outer_signs: clover_language::refactor::moving::Signs,
@@ -235,6 +239,7 @@ impl Code {
             open: HashMap::new(),
             kept: HashMap::new(),
             signs: Signs::default(),
+            uses: Default::default(),
             legend: Default::default(),
             outer_signs: clover_language::refactor::moving::Signs::default(),
             survey: None,
@@ -476,6 +481,7 @@ impl Code {
             }
         }
         self.ask_meanings(&path, cx);
+        self.ask_argument_names(&path, cx);
         cx.emit(CodeEvent::Mistakes(path));
     }
 
@@ -563,6 +569,7 @@ impl Code {
             lines: Vec::new(),
             left_out: left_out::LeftOut::default(),
             meanings: meaning::Meanings::default(),
+            argument_names: argument_names::Names::default(),
             sending: None,
         };
         bring_rules(&path, &open);
@@ -603,12 +610,16 @@ impl Code {
             cell,
             corrected: Cell::new(0),
         });
+        if is_code {
+            self.follow_uses(helper.clone(), editor, cx);
+        }
         editor.update(cx, |editor, _| {
             let lsp = editor.lsp_mut();
             let helper = is_code.then_some(helper);
             lsp.completion_provider = helper.clone().map(|helper| helper as _);
             lsp.hover_provider = helper.clone().map(|helper| helper as _);
             lsp.definition_provider = helper.clone().map(|helper| helper as _);
+            lsp.inlay_hint_provider = helper.clone().map(|helper| helper as _);
             lsp.show_document = helper
                 .as_ref()
                 .map(|helper| Rc::new(shows(helper.code.clone())) as _);

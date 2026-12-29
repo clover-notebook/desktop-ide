@@ -1,9 +1,12 @@
 //! What the comments of the project say is left to do, and the colors of these words in
 //! the editor. What looks for them is in `workbench/todos.rs`.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
 
 use clover_project::todos::{Comments, Tag, Todo, find};
 use clover_words::t;
@@ -49,32 +52,54 @@ fn color(tag: Tag, look: &Look) -> Hsla {
     })
 }
 
+/// How long nobody types before the tags are looked for.
+const PAUSE: Duration = Duration::from_millis(150);
+
 /// Keeps the tags in the comments of an editor in their colors.
 pub fn color_tags(editor: &Entity<EditorState>, comments: Comments, cx: &mut App) {
     let marks = editor.update(cx, |editor, cx| {
         editor.create_decorations_collection(Vec::new(), cx)
     });
-    let paint = move |editor: &Entity<EditorState>, cx: &mut App| {
-        let text = editor.read(cx).text().to_string();
-        let look = look(cx);
-        let todos = find(&text, comments).into_iter();
-        let all = todos.map(|todo| {
-            let style = HighlightStyle {
-                color: Some(color(todo.tag, look)),
-                font_weight: Some(FontWeight::BOLD),
-                font_style: Some(FontStyle::Normal),
-                ..Default::default()
-            };
-            TextDecoration::new(todo.range, style)
+    // Reading a long file for every letter would make typing slow.
+    let reading = Rc::new(RefCell::new(None::<Task<()>>));
+    let paint = move |editor: &Entity<EditorState>, pause: Duration, cx: &mut App| {
+        let weak = editor.downgrade();
+        let marks = marks.clone();
+        let read = cx.spawn(async move |cx| {
+            cx.background_executor().timer(pause).await;
+            let text = weak.read_with(cx, |editor, _| editor.text().clone());
+            let Ok(text) = text else { return };
+            let read = text.clone();
+            let todos = cx
+                .background_executor()
+                .spawn(async move { find(&read.to_string(), comments) })
+                .await;
+            cx.update(|cx| {
+                // With another text, the next look at it is already waiting.
+                let is_same = weak.read_with(cx, |editor, _| *editor.text() == text);
+                if !is_same.unwrap_or(false) {
+                    return;
+                }
+                let look = look(cx);
+                let all = todos.into_iter().map(|todo| {
+                    let style = HighlightStyle {
+                        color: Some(color(todo.tag, look)),
+                        font_weight: Some(FontWeight::BOLD),
+                        font_style: Some(FontStyle::Normal),
+                        ..Default::default()
+                    };
+                    TextDecoration::new(todo.range, style)
+                });
+                marks.set(all.collect(), cx);
+            });
         });
-        let all = all.collect();
-        marks.set(all, cx);
+        *reading.borrow_mut() = Some(read);
     };
-    paint(editor, cx);
+    paint(editor, Duration::ZERO, cx);
     let again = paint.clone();
     cx.subscribe(editor, move |editor, event, cx| {
         if matches!(event, InputEvent::Change) {
-            paint(&editor, cx);
+            paint(&editor, PAUSE, cx);
         }
     })
     .detach();
@@ -85,7 +110,7 @@ pub fn color_tags(editor: &Entity<EditorState>, comments: Comments, cx: &mut App
             let (weak, again) = (weak.clone(), again.clone());
             cx.defer(move |cx| {
                 if let Some(editor) = weak.upgrade() {
-                    again(&editor, cx);
+                    again(&editor, Duration::ZERO, cx);
                 }
             });
         })

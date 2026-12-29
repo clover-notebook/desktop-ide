@@ -73,6 +73,9 @@ impl Code {
 
     /// The theme or the settings changed.
     pub fn show_again(&mut self, cx: &mut Context<Self>) {
+        if !settings(cx).editor.mark_uses {
+            self.forget_uses(cx);
+        }
         let paths: Vec<_> = self.open.keys().cloned().collect();
         for path in paths {
             if self.open[&path].meanings.is_new(self.open[&path].version) {
@@ -80,6 +83,7 @@ impl Code {
             }
             self.color_names(&path, cx);
             self.fade(&path, cx);
+            self.show_argument_names_again(&path, cx);
         }
     }
 

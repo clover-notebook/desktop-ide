@@ -41,6 +41,13 @@ impl Open {
         }
     }
 
+    /// Has the editors ask again for what stands between their letters.
+    pub(super) fn refresh(&self, cx: &mut App) {
+        for (editor, _) in self.editors(cx) {
+            editor.update(cx, |editor, cx| editor.refresh(cx));
+        }
+    }
+
     /// Gives these places of the text that clangd read their styles. An editor whose text
     /// is another one by now stays as it is until the next answer, because the marks in it
     /// move with the text.
@@ -100,7 +107,8 @@ fn bytes(text: &Rope, range: lsp_types::Range) -> Range<usize> {
     text.position_to_offset(&range.start)..text.position_to_offset(&range.end)
 }
 
-fn is_as_read(reading: &Reading, cell: usize, text: &Rope) -> bool {
+/// Whether a cell still has the text that clangd read.
+pub fn is_as_read(reading: &Reading, cell: usize, text: &Rope) -> bool {
     let Some(lines) = reading.lines(cell) else {
         return false;
     };

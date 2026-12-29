@@ -2,7 +2,7 @@
 
 use clover_settings::colors::CHOICES;
 use clover_settings::commands::Command;
-use clover_settings::settings::{AutoSave, Motion, Settings as Values, ZOOMS};
+use clover_settings::settings::{ArgumentNames, AutoSave, Motion, Settings as Values, ZOOMS};
 use clover_settings::shortcuts::{ShortcutSet, display};
 use clover_settings::themes;
 use clover_toolchain::compiler::Compiler;
@@ -466,6 +466,26 @@ fn editor() -> SettingPage {
             t("Before you build. When this is off, they appear after a build."),
             |values| values.editor.live_problems,
             |values, on| values.editor.live_problems = on,
+        ))
+        .item(choice(
+            t("Names of parameters in calls"),
+            t("Shown before a value, such as width: before a 3. They aren't part of the file."),
+            vec![
+                (
+                    ArgumentNames::PlainValues,
+                    t("Before numbers, texts and the like").into(),
+                ),
+                (ArgumentNames::Always, t("Before every value").into()),
+                (ArgumentNames::Never, t("Never").into()),
+            ],
+            |values| values.editor.argument_names,
+            |values, when| values.editor.argument_names = when,
+        ))
+        .item(switch(
+            t("Mark every use of the name at the cursor"),
+            t("Places that change it are marked more strongly."),
+            |values| values.editor.mark_uses,
+            |values, on| values.editor.mark_uses = on,
         ))
         .item(switch(
             t("Color names by what they are"),
