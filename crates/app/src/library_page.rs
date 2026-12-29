@@ -13,7 +13,8 @@ use crate::libraries::{Libraries, Progress};
 use crate::look::{c, look, u, zoom};
 use crate::sides::Sides;
 use crate::widgets::{
-    column, heading, hint, icon, icon_button, logo, main_button, paragraph, quiet_button, row, text,
+    ProgressLine, column, heading, hint, icon, icon_button, logo, main_button, paragraph,
+    quiet_button, row, text,
 };
 
 /// Below this width, in units, the groups are between the title and the cards.
@@ -21,6 +22,7 @@ const ROOM_FOR_GROUPS: f32 = 760.;
 const CARD: f32 = 300.;
 const GAP: f32 = 14.;
 
+#[derive(Clone)]
 pub enum LibraryEvent {
     /// Downloads and builds them, so that every program can use them.
     Install(Vec<&'static Recipe>),
@@ -31,11 +33,14 @@ pub enum LibraryEvent {
     Example {
         source: &'static str,
         is_cpp: bool,
+        /// The name of the library, if it isn't on this computer.
+        lacks: Option<String>,
     },
     Own(OwnAct),
 }
 
 /// What to do with a library that the person added, by its name.
+#[derive(Clone)]
 pub enum OwnAct {
     Add,
     Include(String),
@@ -544,58 +549,59 @@ impl LibraryPage {
                 .on_click(emit(LibraryEvent::Delete))
         });
         let page = recipe.documentation.as_str();
-        let links = self.links(&recipe.id, recipe.example, recipe.is_cpp(), page, cx);
-        card.child(
-            row()
-                .child(state)
-                .child(div().flex_1())
-                .children(delete)
-                .child(links),
-        )
-        .into_any_element()
+        let example = LibraryEvent::Example {
+            source: recipe.example,
+            is_cpp: recipe.is_cpp(),
+            // It would only show mistakes, so people are asked first.
+            lacks: (!is_here && made_with.is_none()).then(|| recipe.name.clone()),
+        };
+        let links = self.links(&recipe.id, example, page, cx);
+        card.child(links)
+            .child(
+                row()
+                    .gap(u(6.))
+                    .child(state.flex_1().min_w_0())
+                    .children(delete),
+            )
+            .into_any_element()
     }
 
-    fn links(
-        &self,
-        id: &str,
-        example: &'static str,
-        is_cpp: bool,
-        page: &str,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    /// Small and gray, on a line of their own, so that they fit in every language.
+    fn links(&self, id: &str, example: LibraryEvent, page: &str, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
         let page = page.to_owned();
-        let link = |what: &str, words: &'static str, more: &'static str| {
-            let bright = c(look.fg);
-            text(words, 12.5, look.soft)
+        let lacks = matches!(&example, LibraryEvent::Example { lacks: Some(_), .. });
+        let link = |what: &str, sign: &str, words: &'static str, more: &'static str, color| {
+            let hover = c(look.hover);
+            row()
                 .id(SharedString::from(format!("{what}-{id}")))
                 .role(Role::Link)
                 .aria_label(more)
-                .px(u(7.))
-                .py(u(5.))
-                .hover(move |style| style.text_color(bright).underline())
+                .min_w_0()
+                .gap(u(6.))
+                .px(u(6.))
+                .py(u(3.))
+                .rounded(u(6.))
+                .hover(move |style| style.bg(hover))
                 .tooltip(hint(more))
+                .child(icon(sign, 13., color))
+                .child(text(words, 12., color).min_w_0().truncate())
         };
-        let example = link("example", t("Example"), t("Open an example in a new tab")).on_click(
-            cx.listener(move |_, _, _, cx| {
-                cx.emit(LibraryEvent::Example {
-                    source: example,
-                    is_cpp,
-                })
-            }),
-        );
-        let docs = link(
-            "docs",
-            t("Docs"),
-            t("Read the documentation in the browser"),
-        )
-        .on_click(move |_, _, cx| cx.open_url(&page));
-        row().child(example).child(docs)
+        let (more, color) = match lacks {
+            true => (t("It needs the library, which isn't installed"), look.hint),
+            false => (t("Open an example in a new tab"), look.muted),
+        };
+        let example = link("example", "file-text", t("Example"), more, color)
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(example.clone())));
+        let more = t("Read the documentation in the browser");
+        let docs = link("docs", "book-open", t("Docs"), more, look.muted)
+            .on_click(move |_, _, cx| cx.open_url(&page));
+        // The first icon stands exactly below the text.
+        row().mx(u(-6.)).gap(u(6.)).child(example).child(docs)
     }
 
     fn render_progress(&self, id: &str, progress: Progress, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
-        let part = f32::from(progress.percent) / 100.;
         let stop = icon_button(SharedString::from(format!("stop-{id}")), "x", t("Stop"), cx)
             .on_click({
                 let id = id.to_owned();
@@ -619,20 +625,10 @@ impl LibraryPage {
                                 line.child(text(words, 12.5, look.accent))
                             }),
                     )
-                    .child(
-                        div()
-                            .h(u(4.))
-                            .w_full()
-                            .rounded(u(2.))
-                            .bg(c(look.line))
-                            .child(
-                                div()
-                                    .h_full()
-                                    .rounded(u(2.))
-                                    .w(relative(part))
-                                    .bg(c(look.accent)),
-                            ),
-                    ),
+                    .child(ProgressLine {
+                        id: format!("progress-{id}").into(),
+                        percent: progress.percent,
+                    }),
             )
             .child(stop)
     }
@@ -645,6 +641,11 @@ impl LibraryPage {
         );
         let picture = logo(22., cx).into_any_element();
         let detail = t("Made for Clover Notebook  ·  MIT").to_owned();
+        let example = LibraryEvent::Example {
+            source: own.example,
+            is_cpp: false,
+            lacks: None,
+        };
         let state = row()
             .gap(u(7.))
             .h(u(30.))
@@ -657,13 +658,8 @@ impl LibraryPage {
                     .min_h(u(38.))
                     .child(paragraph(t(own.summary), 12.5, look.soft)),
             )
-            .child(row().child(state).child(div().flex_1()).child(self.links(
-                own.name,
-                own.example,
-                false,
-                &page,
-                cx,
-            )))
+            .child(self.links(own.name, example, &page, cx))
+            .child(state)
             .into_any_element()
     }
 

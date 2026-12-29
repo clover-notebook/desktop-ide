@@ -17,7 +17,7 @@ Every panel can move to another side, into its own window or away. **View > Rese
 
 The menus at the top are short: what you need often, and submenus for the rest. **Search everything** finds each command by its name. What needs a GitHub account shows in the Git menu once you are signed in, and what needs a repository is gray without one.
 
-Menus, tooltips and other small floating windows are liquid glass: they bend and soften what is behind them. **Settings > Appearance** has a switch for it and says how transparent it is, 35% at first. Dialogs and panels stay solid. This is drawn by the graphics card, with our own addition to the toolkit.
+Menus, tooltips and other small floating windows are liquid glass: they bend and soften what is behind them. **Settings > Appearance** has a switch for it and says how transparent it is, 45% at first. Dialogs and panels stay solid. This is drawn by the graphics card, with our own addition to the toolkit.
 
 ![The same menu as glass in the gray and in the light theme](../pictures/glass.webp)
 

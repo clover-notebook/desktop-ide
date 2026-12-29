@@ -74,7 +74,7 @@ fn archive(agent: &Agent, source: &Source, watch: &Watch) -> Result<Files, Probl
             format!("https://gitlab.com/{repository}/-/archive/{commit}/{name}-{commit}.tar.gz")
         }
     };
-    let on_bytes = |read| watch.downloaded(read, source.size);
+    let on_bytes = |read, _| watch.downloaded(read, source.size);
     let is_wanted = |name: &str| any_fits(&source.keep, name) && !any_fits(&source.leave_out, name);
     let take = |body: &mut dyn Read| unpack(body, MOST_BYTES, is_wanted);
     let stop = watch.stopping();
@@ -138,7 +138,7 @@ fn one_by_one(agent: &Agent, source: &Source, watch: &Watch) -> Result<Files, Pr
                 Ok(bytes)
             };
             let stop = watch.stopping();
-            let bytes = clover_web::download(agent, &address, stop, |_| {}, take);
+            let bytes = clover_web::download(agent, &address, stop, |_, _| {}, take);
             let mut found = found.lock().expect("no thread fails");
             match (bytes, &mut *found) {
                 (Ok(bytes), Ok(files)) => {

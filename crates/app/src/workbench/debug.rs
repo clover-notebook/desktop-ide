@@ -619,7 +619,7 @@ impl Workbench {
             .p(u(4.))
             .gap(u(2.))
             .rounded(u(10.))
-            .bg(c(look.pop))
+            .bg(look.floating())
             .border_1()
             .border_color(c(look.line))
             .shadow_md()

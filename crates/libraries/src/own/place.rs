@@ -109,7 +109,7 @@ impl Origin {
         let agent = clover_web::agent(true, None);
         let take = |body: &mut dyn Read| unpack(body, MOST_BYTES, is_wanted);
         // GitHub doesn't say how large it is before.
-        let on_bytes = |read| watch.downloaded(read, 0);
+        let on_bytes = |read, _| watch.downloaded(read, 0);
         let files = clover_web::download(&agent, &address, watch.stopping(), on_bytes, take)?;
         checked(files)
     }

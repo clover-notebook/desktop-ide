@@ -8,6 +8,8 @@ use clover_toolchain::language::Language;
 use clover_words::t;
 use serde::{Deserialize, Serialize};
 
+use crate::own::read::includes;
+
 /// The order is the one of the panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -309,6 +311,19 @@ pub fn with_header(header: &str) -> Option<&'static Recipe> {
     all().iter().find(is_it)
 }
 
+/// The libraries whose headers a text includes, in this order.
+pub fn included(text: &str) -> Vec<&'static Recipe> {
+    let mut found: Vec<&'static Recipe> = Vec::new();
+    for include in includes(text) {
+        if let Some(recipe) = with_header(include.name)
+            && found.iter().all(|known| known.id != recipe.id)
+        {
+            found.push(recipe);
+        }
+    }
+    found
+}
+
 /// Libraries and what they need, each once and after what it needs. Of those that
 /// don't need each other, the first of the catalog is the last. raylib has a GLFW
 /// inside, and the linker must find that one before the other.
@@ -372,6 +387,13 @@ impl Recipe {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_every_library_that_a_text_includes() {
+        let text = "#include <GLFW/glfw3.h>\n#include <cmath>\n#include \"imgui.h\"\n#include \"imgui_impl_glfw.h\"\n#include \"implot.h\"\n";
+        let ids: Vec<_> = included(text).iter().map(|it| it.id.as_str()).collect();
+        assert_eq!(ids, ["glfw", "imgui", "implot"]);
+    }
 
     #[test]
     fn recipes_are_complete() {

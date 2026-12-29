@@ -12,6 +12,8 @@ pub struct Choice {
     /// The year it was published.
     pub year: Option<u16>,
     pub detail: &'static str,
+    /// Whether it is the one that new people start with.
+    pub is_recommended: bool,
 }
 
 const C: [(CStandard, u16, &str); 5] = [
@@ -33,7 +35,7 @@ const C: [(CStandard, u16, &str); 5] = [
     (
         CStandard::C17,
         2018,
-        msg("C11 with corrections. A good choice today."),
+        msg("C11 with corrections. Works almost everywhere."),
     ),
     (
         CStandard::C23,
@@ -60,7 +62,7 @@ const CPP: [(CppStandard, u16, &str); 4] = [
     (
         CppStandard::Cpp23,
         2024,
-        msg("The latest, with std::print. A good choice today."),
+        msg("The latest, with std::print."),
     ),
 ];
 
@@ -77,11 +79,14 @@ pub fn with_gnu(id: &str, on: bool) -> String {
 /// The standards that most people choose between, and the current one even if
 /// few people use it. The settings have them all.
 pub fn choices(language: Language, current: &str) -> Vec<Choice> {
+    // The defaults decide, so that both always give the same advice.
+    let recommended = Options::default().standard(language);
     let choice = |id, label, year, detail| Choice {
         id,
         label,
         year: Some(year),
         detail: t(detail),
+        is_recommended: id == recommended,
     };
     let mut choices: Vec<Choice> = match language {
         Language::C => C
@@ -103,6 +108,7 @@ pub fn choices(language: Language, current: &str) -> Vec<Choice> {
             label,
             year: None,
             detail: t("The one you use now."),
+            is_recommended: false,
         }));
     }
     choices
@@ -247,6 +253,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn one_standard_is_recommended_whichever_is_chosen() {
+        let recommended = |language, current| {
+            let choices = choices(language, current).into_iter();
+            let ids = choices.filter(|choice| choice.is_recommended);
+            ids.map(|choice| choice.id).collect::<Vec<_>>()
+        };
+        assert_eq!(recommended(Language::C, "gnu23"), ["c17"]);
+        assert_eq!(recommended(Language::C, "c17"), ["c17"]);
+        assert_eq!(recommended(Language::Cpp, "gnu++14"), ["c++23"]);
     }
 
     #[test]

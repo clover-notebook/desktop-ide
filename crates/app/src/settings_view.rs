@@ -18,13 +18,14 @@ use gpui_kit::{prelude::*, *};
 use crate::color_settings::ColorSettings;
 use crate::compiler_settings::CompilerSettings;
 use crate::download_settings::DownloadSettings;
+use crate::font_settings::FontSettings;
 use crate::fonts::{self, CODE_FONTS};
 use crate::libraries::Libraries;
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{self, change, settings};
 use crate::sides::in_lines;
 use crate::snippet_settings::SnippetSettings;
-use crate::widgets::{column, heading, quiet_button, row, text};
+use crate::widgets::{column, heading, paragraph, quiet_button, row, text};
 
 /// The pages, in the order of the list.
 #[derive(Clone, Copy)]
@@ -37,6 +38,7 @@ pub enum Page {
 pub struct SettingsView {
     state: Entity<SettingsState>,
     colors: Entity<ColorSettings>,
+    fonts: Entity<FontSettings>,
     compilers: Entity<CompilerSettings>,
     downloads: Entity<DownloadSettings>,
     snippets: Entity<SnippetSettings>,
@@ -210,33 +212,57 @@ fn language() -> SettingGroup {
         .item(choice)
 }
 
-fn appearance(colors: Entity<ColorSettings>) -> SettingPage {
-    let theme = SettingGroup::new()
-        .title(t("Theme"))
-        .item(switch(
-            t("Follow the system"),
-            t("Light by day and dark by night, if your system does that."),
-            |values| values.appearance.follow_system,
-            |values, on| values.appearance.follow_system = on,
-        ))
-        .item(theme_choice(
-            t("Light theme"),
-            Some(false),
-            |values| &values.appearance.light_theme,
-            |values, id| values.appearance.light_theme = id,
-        ))
-        .item(theme_choice(
-            t("Dark theme"),
-            Some(true),
-            |values| &values.appearance.dark_theme,
-            |values, id| values.appearance.dark_theme = id,
-        ))
-        .item(theme_choice(
-            t("Theme without the system"),
-            None,
-            |values| &values.appearance.theme,
-            |values, id| values.appearance.theme = id,
-        ));
+/// Adds a setting that only means something together with another one.
+fn when(group: SettingGroup, applies: bool, item: SettingItem) -> SettingGroup {
+    match applies {
+        true => group.item(item),
+        false => group,
+    }
+}
+
+fn appearance(colors: Entity<ColorSettings>, cx: &App) -> SettingPage {
+    let values = &settings(cx).appearance;
+    let (follows, has_glass) = (values.follow_system, values.liquid_glass);
+    let theme = SettingGroup::new().title(t("Theme")).item(switch(
+        t("Follow the system"),
+        t("Light by day and dark by night, if your system does that."),
+        |values| values.appearance.follow_system,
+        |values, on| values.appearance.follow_system = on,
+    ));
+    let themes = [
+        (
+            true,
+            theme_choice(
+                t("Light theme"),
+                Some(false),
+                |values| &values.appearance.light_theme,
+                |values, id| values.appearance.light_theme = id,
+            ),
+        ),
+        (
+            true,
+            theme_choice(
+                t("Dark theme"),
+                Some(true),
+                |values| &values.appearance.dark_theme,
+                |values, id| values.appearance.dark_theme = id,
+            ),
+        ),
+        (
+            false,
+            theme_choice(
+                t("Global theme"),
+                None,
+                |values| &values.appearance.theme,
+                |values, id| values.appearance.theme = id,
+            ),
+        ),
+    ];
+    let theme = themes
+        .into_iter()
+        .fold(theme, |group, (with_system, item)| {
+            when(group, with_system == follows, item)
+        });
     let names = CHOICES.iter().map(|&(_, name)| t(name));
     let colors = SettingGroup::new()
         .title(t("Your own colors"))
@@ -259,14 +285,19 @@ fn appearance(colors: Entity<ColorSettings>) -> SettingPage {
             t("Menus and other floating windows bend and soften what is behind them."),
             |values| values.appearance.liquid_glass,
             |values, on| values.appearance.liquid_glass = on,
-        ))
-        .item(number(
+        ));
+    let window = when(
+        window,
+        has_glass,
+        number(
             t("Transparency of the glass"),
             t("In percent. Less is easier to read."),
             (0., 90., 5.),
             |values| values.appearance.glass_transparency.into(),
             |values, value| values.appearance.glass_transparency = value as u8,
-        ))
+        ),
+    );
+    let window = window
         .item(choice(
             t("Movement"),
             t("How fast things open, close and move."),
@@ -318,7 +349,7 @@ fn font_cards(cx: &mut App) -> Div {
                     .gap(u(8.))
                     .child(text(font.name, 12., if on { look.fg } else { look.muted }))
                     .when(font.ligatures, |line| {
-                        line.child(text("ligatures", 11., look.hint))
+                        line.child(text(t("ligatures"), 11., look.hint))
                     }),
             )
             .on_click(move |_, _, cx| {
@@ -328,28 +359,39 @@ fn font_cards(cx: &mut App) -> Div {
     row().flex_wrap().gap(u(10.)).children(cards)
 }
 
-fn editor() -> SettingPage {
+fn editor(fonts: Entity<FontSettings>, cx: &App) -> SettingPage {
+    let values = settings(cx);
+    let (has_minimap, has_vim) = (values.editor.minimap, values.editor.vim);
+    let checks_spelling = values.spelling.check;
     let font = SettingGroup::new()
         .title(t("Font"))
         .item(
             SettingItem::render(|_, _, cx| font_cards(cx))
                 .keywords(CODE_FONTS.iter().map(|font| font.name)),
         )
-        .item(item(
-            t("Another font"),
-            t("The name of any font on this computer. Without such a font, JetBrains Mono is used."),
-            SettingField::input(
-                |cx| settings(cx).editor.font.clone().into(),
-                |name: SharedString, cx| {
-                    let name = match name.trim() {
-                        "" => fonts::CODE_FONT,
-                        name => name,
-                    };
-                    change(cx, |values| values.editor.font = name.into());
-                },
-            )
-            .default_value(fonts::CODE_FONT),
-        ));
+        .item(
+            SettingItem::render(move |_, _, cx| {
+                let look = look(cx);
+                let about = in_lines(
+                    t("Any font of this computer. Those made for code come first."),
+                    DETAIL,
+                );
+                row()
+                    .items_start()
+                    .flex_wrap()
+                    .gap(u(12.))
+                    .child(
+                        column()
+                            .flex_1()
+                            .min_w(u(220.))
+                            .gap(u(4.))
+                            .child(text(t("Another font"), 14., look.fg))
+                            .child(paragraph(about, 13., look.muted)),
+                    )
+                    .child(fonts.clone())
+            })
+            .keywords([t("Another font")]),
+        );
     let text = SettingGroup::new()
         .title(t("Text"))
         .item(number(
@@ -439,14 +481,18 @@ fn editor() -> SettingPage {
             t("A small picture of the file beside the scrollbar."),
             |values| values.editor.minimap,
             |values, on| values.editor.minimap = on,
-        ))
-        .item(number(
+        ));
+    let around = when(
+        around,
+        has_minimap,
+        number(
             t("Transparency of the minimap"),
             t("In percent."),
             (0., 90., 5.),
             |values| values.editor.minimap_transparency.into(),
             |values, value| values.editor.minimap_transparency = value as u8,
-        ));
+        ),
+    );
     let help = SettingGroup::new()
         .title(t("Help while you type"))
         .item(switch(
@@ -518,19 +564,31 @@ fn editor() -> SettingPage {
             t("Modes, motions, registers, macros and the line after a colon, in files and in the cells of notebooks."),
             |values| values.editor.vim,
             |values, on| values.editor.vim = on,
-        ))
-        .item(switch(
+        ));
+    let vim = when(
+        vim,
+        has_vim,
+        switch(
             t("Ctrl keys of Vim"),
-            t("Ctrl D, U, F, B, O, R, V, W and a few more do what they do in Vim. When this is off, they belong to the app."),
+            t(
+                "Ctrl D, U, F, B, O, R, V, W and a few more do what they do in Vim. When this is off, they belong to the app.",
+            ),
             |values| values.editor.vim_ctrl,
             |values, on| values.editor.vim_ctrl = on,
-        ))
-        .item(switch(
+        ),
+    );
+    let vim = when(
+        vim,
+        has_vim,
+        switch(
             t("Share the clipboard"),
-            t("What y and d take is also for other programs, and p takes what they copied. Without this, use the register +."),
+            t(
+                "What y and d take is also for other programs, and p takes what they copied. Without this, use the register +.",
+            ),
             |values| values.editor.vim_clipboard,
             |values, on| values.editor.vim_clipboard = on,
-        ));
+        ),
+    );
     let spelling = SettingGroup::new()
         .title(t("Spelling"))
         .item(switch(
@@ -538,15 +596,20 @@ fn editor() -> SettingPage {
             t("In comments, Markdown and notes. “Show corrections” in the Edit menu offers other words."),
             |values| values.spelling.check,
             |values, on| values.spelling.check = on,
-        ))
-        .item(dictionary(t("American English"), "en"))
-        .item(dictionary(t("British English"), "en-GB"))
-        .item(dictionary(t("French"), "fr"))
-        .item(list(
+        ));
+    let words = [
+        dictionary(t("American English"), "en"),
+        dictionary(t("British English"), "en-GB"),
+        dictionary(t("French"), "fr"),
+        list(
             t("Your words"),
             t("Names and others that are right, with commas between them."),
             |values| &mut values.spelling.words,
-        ));
+        ),
+    ];
+    let spelling = words
+        .into_iter()
+        .fold(spelling, |group, item| when(group, checks_spelling, item));
     SettingPage::new(t("Editor")).groups([font, text, indentation, help, spelling, around, vim])
 }
 
@@ -777,6 +840,7 @@ impl SettingsView {
         Self {
             state: cx.new(|cx| SettingsState::new(window, cx)),
             colors: cx.new(|cx| ColorSettings::new(window, cx)),
+            fonts: cx.new(|cx| FontSettings::new(window, cx)),
             compilers: cx.new(|cx| CompilerSettings::new(window, cx)),
             downloads: cx.new(|cx| DownloadSettings::new(libraries, cx)),
             snippets: cx.new(SnippetSettings::new),
@@ -827,8 +891,8 @@ impl Render for SettingsView {
                     .sidebar_width(px(210. * zoom(cx)))
                     .with_group_variant(GroupBoxVariant::Outline)
                     .pages([
-                        appearance(self.colors.clone()),
-                        editor(),
+                        appearance(self.colors.clone(), cx),
+                        editor(self.fonts.clone(), cx),
                         snippets(self.snippets.clone()),
                         files(),
                         build(self.compilers.clone(), self.downloads.clone()),

@@ -50,7 +50,7 @@ impl Place {
 }
 
 fn program() -> std::path::PathBuf {
-    find().expect("the tests need Git")
+    find(Path::new("nowhere")).expect("the tests need Git")
 }
 
 fn set_up(git: &Repository) {

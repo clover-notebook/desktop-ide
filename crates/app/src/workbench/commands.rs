@@ -53,6 +53,9 @@ impl Workbench {
             return;
         }
         self.leave_tour_for(command, window, cx);
+        if self.explain_missing_panel(command, window, cx) {
+            return;
+        }
         if self.run_apart(command, window, cx) {
             cx.notify();
             return;
@@ -170,7 +173,8 @@ impl Workbench {
             Command::FindPrevious => self.find_again(false, window, cx),
             Command::FindInFiles => {
                 let chosen = self.selected_text(cx);
-                self.show_side(Side::Search, cx);
+                self.is_searching = true;
+                self.focus_mode = false;
                 self.search
                     .update(cx, |search, cx| search.focus(chosen, window, cx));
             }
@@ -211,7 +215,7 @@ impl Workbench {
             Command::GoToLine => self.open_palette(Mode::Line, window, cx),
             Command::ChooseTheme => self.open_palette(Mode::Themes, window, cx),
             Command::ToggleSidebar => {
-                self.side = if self.side.is_some() {
+                self.side = if self.visible_side(self.facts(cx)).is_some() {
                     None
                 } else {
                     Some(Side::Files)

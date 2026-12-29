@@ -96,12 +96,26 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.git.read(cx).lacks_program() {
+            let repository = repository.clone();
+            return self.with_git(
+                move |this, window, cx| this.get_repository(&repository, place, window, cx),
+                window,
+                cx,
+            );
+        }
         let parent = self.projects_folder();
         let (this, repository) = (cx.entity(), repository.clone());
         let full_name = &repository.name;
         let question = Question {
             title: t!("Download {name}", name = full_name),
-            name: full_name.rsplit('/').next().unwrap_or(full_name).to_owned(),
+            // With the dot of ".github", the folder would be hidden.
+            name: full_name
+                .rsplit('/')
+                .next()
+                .unwrap_or(full_name)
+                .trim_start_matches('.')
+                .to_owned(),
             detail: None,
             act: t("Download"),
         };

@@ -240,7 +240,7 @@ impl Default for Appearance {
             theme_colors: BTreeMap::new(),
             zoom: 100,
             liquid_glass: true,
-            glass_transparency: 35,
+            glass_transparency: 45,
             motion: Motion::default(),
             ascii_art: true,
         }

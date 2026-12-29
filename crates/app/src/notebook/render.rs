@@ -441,7 +441,7 @@ impl NotebookView {
             .rounded(u(8.))
             .border_1()
             .border_color(c(look.line))
-            .bg(c(look.pop))
+            .bg(look.floating())
             // Clicks here must not reach the text below.
             .occlude()
             .when(!is_active, |tools| {

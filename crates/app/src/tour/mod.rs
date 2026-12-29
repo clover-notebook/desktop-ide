@@ -206,7 +206,7 @@ impl Tour {
             .p(u(16.))
             .pt(u(10.))
             .rounded(u(13.))
-            .bg(c(look.pop))
+            .bg(look.floating())
             .border_1()
             .border_color(c(look.line))
             .shadow_lg()

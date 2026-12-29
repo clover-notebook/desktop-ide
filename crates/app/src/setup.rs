@@ -12,11 +12,20 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Rope, WindowExt};
 use gpui_kit::{prelude::*, *};
 
+use crate::explanation::{Explanation, Part};
 use crate::look::{Look, c, look, u, zoom};
 use crate::preferences::{change, settings};
+use crate::sides::Sides;
 use crate::widgets::Titled;
 use crate::widgets::code_row;
 use crate::widgets::{column, icon, main_button, paragraph, quiet_button, row, text};
+
+struct Card {
+    name: SharedString,
+    content: Div,
+    /// Stands out a little, also while another one is chosen.
+    is_recommended: bool,
+}
 
 /// More than any language has standards on offer.
 const MOST_CARDS: usize = 8;
@@ -123,47 +132,61 @@ impl Setup {
         group: &'static str,
         focus: &[FocusHandle],
         chosen: usize,
-        contents: Vec<(SharedString, Div)>,
+        contents: Vec<Card>,
         choose: fn(&mut Self, usize, &mut Context<Self>),
         cx: &mut Context<Self>,
     ) -> Div {
         let look = look(cx).clone();
         let count = contents.len();
-        let cards = contents
-            .into_iter()
-            .enumerate()
-            .map(|(index, (name, content))| {
-                let on = index == chosen;
-                let hover = c(look.hover);
-                let all: Vec<_> = focus[..count].to_vec();
-                content
-                    .id((group, index))
-                    .track_focus(&focus[index].clone().tab_stop(on))
-                    .flex_1()
-                    .min_w(u(128.))
-                    .p(u(12.))
-                    .gap(u(5.))
-                    .rounded(u(10.))
-                    .border_1()
-                    .border_color(c(if on { look.accent } else { look.line }))
-                    .when(on, |card| card.bg(c(look.accent).opacity(0.1)))
-                    .when(!on, |card| card.hover(move |style| style.bg(hover)))
-                    .focus_visible(|style| style.border_color(c(look.fg)))
-                    .role(Role::RadioButton)
-                    .aria_label(name)
-                    .aria_toggled(on.into())
-                    .on_click(cx.listener(move |this, _, _, cx| choose(this, index, cx)))
-                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                        let next = match event.keystroke.key.as_str() {
-                            "left" | "up" => (index + count - 1) % count,
-                            "right" | "down" => (index + 1) % count,
-                            _ => return,
-                        };
-                        cx.stop_propagation();
-                        window.focus(&all[next], cx);
-                        choose(this, next, cx);
-                    }))
+        let cards = contents.into_iter().enumerate().map(|(index, card)| {
+            let (name, content) = (card.name, card.content);
+            let on = index == chosen;
+            let hover = c(look.hover);
+            let all: Vec<_> = focus[..count].to_vec();
+            let badge = card.is_recommended.then(|| {
+                row().absolute().top(u(-9.)).end(u(10.)).child(
+                    text(t("Recommended"), 11., look.accent)
+                        .px(u(7.))
+                        .rounded(u(8.))
+                        .border_1()
+                        .border_color(c(look.accent).opacity(0.45))
+                        .bg(cx.theme().background),
+                )
             });
+            let choice = content
+                .id((group, index))
+                .track_focus(&focus[index].clone().tab_stop(on))
+                .flex_1()
+                .p(u(12.))
+                .gap(u(5.))
+                .rounded(u(10.))
+                .border_1()
+                .border_color(match (on, card.is_recommended) {
+                    (true, _) => c(look.accent),
+                    (false, true) => c(look.accent).opacity(0.45),
+                    (false, false) => c(look.line),
+                })
+                .when(on, |card| card.bg(c(look.accent).opacity(0.1)))
+                .when(!on, |card| card.hover(move |style| style.bg(hover)))
+                .focus_visible(|style| style.border_color(c(look.fg)))
+                .role(Role::RadioButton)
+                .aria_label(name)
+                .aria_toggled(on.into())
+                .on_click(cx.listener(move |this, _, _, cx| choose(this, index, cx)))
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                    let next = match event.keystroke.key.as_str() {
+                        "left" | "up" => (index + count - 1) % count,
+                        "right" | "down" => (index + 1) % count,
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    window.focus(&all[next], cx);
+                    choose(this, next, cx);
+                }));
+            // A border is drawn over what is inside of it, so the badge is beside.
+            let place = column().relative().flex_1().min_w(u(128.));
+            place.child(choice).children(badge)
+        });
         div().flex().flex_wrap().gap(u(8.)).children(cards)
     }
 
@@ -182,7 +205,14 @@ impl Setup {
                         .children(year),
                 )
                 .child(paragraph(choice.detail, 12., look.muted));
-            (choice.label.into(), card)
+            Card {
+                name: match choice.is_recommended {
+                    true => format!("{}, {}", choice.label, t("Recommended")).into(),
+                    false => choice.label.into(),
+                },
+                content: card,
+                is_recommended: choice.is_recommended,
+            }
         });
         self.cards(
             "standard",
@@ -209,7 +239,11 @@ impl Setup {
                         .child(lucky_clover(index + 1, &look)),
                 )
                 .child(paragraph(level.detail(), 12., look.muted));
-            (level.label().into(), card)
+            Card {
+                name: level.label().into(),
+                content: card,
+                is_recommended: false,
+            }
         });
         self.cards(
             "level",
@@ -259,6 +293,20 @@ impl Setup {
     fn extensions(&self, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
         let gnu = advice::is_gnu(self.options.standard(self.language));
+        let example = match self.language {
+            Language::C => Part::Code(
+                "double area = M_PI * r * r;",
+                t(
+                    "M_PI, the number π, isn't part of official C. Without the extensions, your compiler may not know it.",
+                ),
+            ),
+            Language::Cpp => Part::Code(
+                "typeof(a) b = a;",
+                t(
+                    "typeof isn't part of official C++. Without the extensions, write decltype instead.",
+                ),
+            ),
+        };
         row()
             .gap(u(10.))
             .child(
@@ -270,15 +318,20 @@ impl Setup {
                     })),
             )
             .child(text(t("GNU extensions"), 13., look.fg))
-            .child(
-                paragraph(
-                    t("What GCC adds to the standard and allows by default."),
-                    12.,
-                    look.muted,
-                )
-                .flex_1()
-                .min_w_0(),
-            )
+            .child(Explanation::new(
+                "about-gnu",
+                t("GNU extensions"),
+                vec![
+                    Part::Words(t("Small additions that the compilers GCC and Clang made to the official language.")),
+                    Part::Choice(t("On"), t("More shortcuts, and code copied from the internet works more often.")),
+                    Part::Choice(t("Off"), t("Closer to the official language, so your code is easier to use with other compilers, such as Visual Studio's.")),
+                    Part::Code(
+                        "case 1 ... 5:",
+                        t("Covers several values at once. GCC and Clang accept it either way, but other compilers may not."),
+                    ),
+                    example,
+                ],
+            ))
     }
 
     /// The same small program at every level, with what Clang says about it.

@@ -4,16 +4,22 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::time::Duration;
 
+use clover_build::system::shelf;
 use clover_git::branches::Branch;
 use clover_git::changes::Lines;
+use clover_git::own;
 use clover_git::program::{Door, Problem, Repository, find, root_around};
 use clover_git::status::{Kind, Status};
 use clover_git::submodules::Submodule;
 use clover_git::worktrees::Worktree;
 use clover_words::t;
 use gpui_kit::{prelude::*, *};
+
+/// How often a download shows how far it is.
+const BLINK: Duration = Duration::from_millis(200);
 
 type Job = Box<dyn FnOnce() + Send>;
 
@@ -76,6 +82,17 @@ pub struct Git {
     look_again: bool,
     /// Lets Git into a server where the app is signed in.
     door: Option<Arc<dyn Door>>,
+    /// Nothing until someone looked.
+    has_program: Option<bool>,
+    getting: Option<Getting>,
+    /// Why Git couldn't be downloaded.
+    pub problem: Option<String>,
+}
+
+/// Git itself comes from the internet.
+struct Getting {
+    percent: Arc<AtomicU8>,
+    stop: Arc<AtomicBool>,
 }
 
 impl EventEmitter<GitEvent> for Git {}
@@ -91,6 +108,17 @@ impl Git {
                 }
             })
             .detach();
+        let work = cx
+            .background_executor()
+            .spawn(async { find(&shelf()).is_some() });
+        cx.spawn(async move |this, cx| {
+            let has_program = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.has_program = Some(has_program);
+                cx.notify();
+            });
+        })
+        .detach();
         Self {
             folder: None,
             is_trusted: false,
@@ -104,6 +132,9 @@ impl Git {
             looking: None,
             look_again: false,
             door: None,
+            has_program: None,
+            getting: None,
+            problem: None,
         }
     }
 
@@ -125,6 +156,74 @@ impl Git {
 
     pub fn is_ready(&self) -> bool {
         self.state == State::Ready
+    }
+
+    /// This computer has no Git, neither its own nor ours.
+    pub fn lacks_program(&self) -> bool {
+        self.has_program == Some(false)
+    }
+
+    /// How far the download of Git itself is.
+    pub fn percent(&self) -> Option<u8> {
+        Some(self.getting.as_ref()?.percent.load(Ordering::Relaxed))
+    }
+
+    pub fn stop_getting(&self) {
+        if let Some(getting) = &self.getting {
+            getting.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Downloads Git for this app. Says whether it is there afterwards.
+    pub fn get_program(&mut self, cx: &mut Context<Self>) -> Task<bool> {
+        if self.getting.is_some() {
+            return Task::ready(false);
+        }
+        let getting = Getting {
+            percent: Arc::default(),
+            stop: Arc::default(),
+        };
+        let (percent, stop) = (getting.percent.clone(), getting.stop.clone());
+        self.getting = Some(getting);
+        self.problem = None;
+        cx.notify();
+        let work = cx.background_executor().spawn(async move {
+            own::get(&shelf(), &stop, |now| percent.store(now, Ordering::Relaxed))
+        });
+        cx.spawn(async move |this, cx| {
+            let redrawing = this.update(cx, |_, cx| {
+                cx.spawn(async move |this, cx| {
+                    loop {
+                        cx.background_executor().timer(BLINK).await;
+                        if this.update(cx, |_, cx| cx.notify()).is_err() {
+                            return;
+                        }
+                    }
+                })
+            });
+            let result = work.await;
+            drop(redrawing);
+            let is_there = result.is_ok();
+            let _ = this.update(cx, |this, cx| {
+                this.getting = None;
+                match result {
+                    Ok(()) => {
+                        this.has_program = Some(true);
+                        this.look_from_the_start(cx);
+                    }
+                    Err(own::Problem::Stopped) => {}
+                    Err(problem) => this.problem = Some(problem.to_string()),
+                }
+                cx.notify();
+            });
+            is_there
+        })
+    }
+
+    /// The downloads of the app are in another folder now.
+    pub fn moved(&mut self, cx: &mut Context<Self>) {
+        self.program = None;
+        self.look_from_the_start(cx);
     }
 
     /// What Git is busy with, in words such as "Pushing".
@@ -202,7 +301,7 @@ impl Git {
         };
         let (program, repository) = (self.program.clone(), self.repository.clone());
         let work = cx.background_executor().spawn(async move {
-            let Some(program) = program.or_else(find) else {
+            let Some(program) = program.or_else(|| find(&shelf())) else {
                 return (None, None, Ok(Picture::default()));
             };
             let repository =
@@ -225,6 +324,7 @@ impl Git {
                     }
                     Err(problem) => State::Failed(problem.to_string()),
                 };
+                this.has_program = Some(program.is_some());
                 this.program = program;
                 this.repository = repository;
                 if std::mem::take(&mut this.look_again) {
@@ -285,7 +385,7 @@ impl Git {
             return Task::ready(Ok(()));
         };
         let work = cx.background_executor().spawn(async move {
-            let program = program.or_else(find).ok_or_else(no_git)?;
+            let program = program.or_else(|| find(&shelf())).ok_or_else(no_git)?;
             Repository::create(&program, &folder).map(|_| ())
         });
         cx.spawn(async move |this, cx| {

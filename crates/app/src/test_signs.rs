@@ -41,6 +41,12 @@ pub fn is_pointed(cx: &App) -> bool {
     cx.try_global::<Pointed>().is_some_and(|pointed| pointed.0)
 }
 
+impl TestSigns {
+    pub fn has_any(&self) -> bool {
+        !self.tests.is_empty()
+    }
+}
+
 struct Marks(WeakEntity<TestSigns>);
 
 /// Shows the signs in this editor from now on.

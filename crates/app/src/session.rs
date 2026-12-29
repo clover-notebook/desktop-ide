@@ -42,9 +42,10 @@ impl Default for Habits {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
+    /// The search had a panel here until version 0.2.
     #[default]
+    #[serde(alias = "search")]
     Files,
-    Search,
     Git,
     GitHub,
     Outline,

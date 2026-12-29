@@ -23,7 +23,7 @@ use crate::git::{Git, State};
 use crate::look::{Look, c, look, u};
 use crate::preferences::Do;
 use crate::sides::Sides;
-use crate::widgets::menu_item;
+use crate::widgets::{ProgressLine, menu_item};
 use crate::widgets::{
     changed_lines, column, command_button, heading, hint, icon, icon_button, main_button,
     paragraph, quiet_button, row, text,
@@ -38,7 +38,6 @@ pub enum GitPanelEvent {
     Create,
     LookAgain,
     /// Opens the installer of Apple, which has Git.
-    InstallGit,
     /// Shows what changed in a file.
     Compare(Change),
     Open(PathBuf),
@@ -206,26 +205,7 @@ impl GitPanel {
                         window.dispatch_action(Box::new(Do(Command::OpenFolder)), cx);
                     },
                 ))),
-            State::NoGit => {
-                let how = if cfg!(windows) {
-                    t("Install Git for Windows from git-scm.com, then try again. The usual options are fine.")
-                } else if cfg!(target_os = "macos") {
-                    t("Apple gives it away for free. Its installer opens with this button and takes a few minutes. Then try again.")
-                } else {
-                    t("Install the package “git” with your system, then try again.")
-                };
-                let install = cfg!(target_os = "macos").then(|| {
-                    main_button("install", "download", t("Install Git"), cx).on_click(
-                        cx.listener(|_, _, _, cx| cx.emit(GitPanelEvent::InstallGit)),
-                    )
-                });
-                place
-                    .child(words(t("Clover Notebook uses the Git of your computer, and there is none yet.")))
-                    .child(words(how))
-                    .child(row().gap(u(8.)).children(install).child(quiet_button("again", "refresh-cw", t("Try again"), cx).on_click(
-                        cx.listener(|_, _, _, cx| cx.emit(GitPanelEvent::LookAgain)),
-                    )))
-            }
+            State::NoGit => return Some(offer_git(&self.git, cx)),
             State::Untrusted(root) => place
                 .child(words(t("This folder has a Git repository. A repository can make Git start other programs, so it is only read once you trust it.")))
                 .child(row().child(main_button("trust", "shield-check", t("Trust this folder"), cx).on_click(
@@ -882,6 +862,47 @@ fn note(words: &str, cx: &App) -> Div {
 
 fn command(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
     move |_, window, cx| window.dispatch_action(Box::new(Do(command)), cx)
+}
+
+/// For computers without Git: what it is good for, and one button that gets it.
+pub fn offer_git(git: &Entity<Git>, cx: &App) -> AnyElement {
+    let look = look(cx).clone();
+    let state = git.read(cx);
+    let place = column().flex_none().px(u(14.)).pb(u(14.)).gap(u(12.));
+    if let Some(percent) = state.percent() {
+        let stop = git.clone();
+        let stop = icon_button("stop-git", "x", t("Stop"), cx)
+            .on_click(move |_, _, cx| stop.read(cx).stop_getting());
+        let words = t!("Installing Git…  {percent} %", percent);
+        return place
+            .child(
+                row()
+                    .gap(u(8.))
+                    .child(text(words, 13., look.fg).flex_1().truncate())
+                    .child(stop),
+            )
+            .child(ProgressLine {
+                id: "git-progress".into(),
+                percent,
+            })
+            .into_any_element();
+    }
+    let problem = state.problem.clone();
+    let wanted = git.clone();
+    let button = main_button("install-git", "download", t("Install Git"), cx)
+        .on_click(move |_, _, cx| wanted.update(cx, |git, cx| git.get_program(cx)).detach());
+    let words = [
+        t("Git isn't on this computer yet."),
+        t(
+            "It downloads repositories and keeps every version that you commit. Clover Notebook can install it for you, and nothing else on the computer changes.",
+        ),
+    ];
+    place
+        .child(text(words[0], 13.5, look.fg).font_weight(FontWeight::SEMIBOLD))
+        .child(paragraph(words[1], 13., look.soft))
+        .children(problem.map(|problem| paragraph(problem, 12.5, look.bad)))
+        .child(row().child(button))
+        .into_any_element()
 }
 
 impl Render for GitPanel {

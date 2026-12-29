@@ -335,7 +335,7 @@ fn render_reading(
         .rounded(u(8.))
         .border_1()
         .border_color(c(look.line))
-        .bg(c(look.pop))
+        .bg(look.floating())
         .child(text(reading.title.clone(), 11.5, look.fg).font_weight(FontWeight::SEMIBOLD))
         .children(rows)
         .when(more > 0, |probe| {

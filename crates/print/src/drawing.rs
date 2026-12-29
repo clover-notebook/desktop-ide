@@ -78,6 +78,8 @@ pub struct Titles {
     pub title: String,
     pub subtitle: String,
     pub date: String,
+    /// Which program printed it, small at the end of the title page.
+    pub source: String,
 }
 
 struct Palette {
@@ -696,6 +698,11 @@ impl Sheet<'_> {
         };
         let facts_height = 34. + facts.len() as f32 * 16.5;
         let words = title_height + subtitle_height + facts_height;
+
+        let source = shortened(&titles.source, self.fitting(room, SMALL));
+        let place = self.right() - self.long(&source, SMALL);
+        let line = height - 33.;
+        self.text(place, line, SMALL, colors.quiet, Cut::Regular, &source);
 
         let mut middle = height / 2.;
         if design == Design::Clover {

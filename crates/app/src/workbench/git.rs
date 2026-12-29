@@ -50,6 +50,49 @@ fn is_news(path: &Path) -> bool {
 }
 
 impl Workbench {
+    /// Does something that needs Git. Without one, people can get it first, and then it
+    /// goes on by itself.
+    pub(super) fn with_git(
+        &mut self,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.git.read(cx).lacks_program() {
+            return then(self, window, cx);
+        }
+        let this = cx.entity();
+        // An answer can be given only once, but its type doesn't say so.
+        let then = std::cell::Cell::new(Some(then));
+        let install = Answer::new(t("Install Git"), move |window, cx| {
+            let Some(then) = then.take() else { return };
+            this.update(cx, |this, cx| {
+                let work = this.git.update(cx, |git, cx| git.get_program(cx));
+                // How far it is shows there.
+                if !matches!(this.side, Some(Side::Git | Side::GitHub)) {
+                    this.show_side(Side::GitHub, cx);
+                }
+                cx.spawn_in(window, async move |this, cx| {
+                    if work.await {
+                        let _ = this.update_in(cx, |this, window, cx| then(this, window, cx));
+                    }
+                })
+                .detach();
+            });
+        });
+        let words = t(
+            "It downloads repositories and keeps every version that you commit. Clover Notebook can install it for you, and nothing else on the computer changes.",
+        );
+        let answers = vec![Answer::close(t("Cancel")), install.main()];
+        ask(
+            t("Git isn't on this computer yet."),
+            words,
+            answers,
+            window,
+            cx,
+        );
+    }
+
     /// The open folder changed, or whether it is trusted.
     pub(super) fn follow_folder(&mut self, cx: &mut Context<Self>) {
         let folder = self.folder.clone();
@@ -98,7 +141,6 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let GitEvent::Looked { other_commit } = event;
-        self.follow_facts(cx);
         for comparison in self.comparisons() {
             let before = &comparison.read(cx).before;
             if before.is_committed() {
@@ -444,18 +486,8 @@ impl Workbench {
             GitPanelEvent::Trust(root) => {
                 self.trust(root, cx);
             }
-            GitPanelEvent::Create => self.create_repository(window, cx),
-            GitPanelEvent::InstallGit => {
-                let opened = cx
-                    .background_executor()
-                    .spawn(async { clover_toolchain::compiler::install_apple_tools() });
-                cx.spawn_in(window, async move |_, cx| {
-                    if let Err(error) = opened.await {
-                        let words = t!("Apple's installer can't open: {error}", error);
-                        let _ = cx.update(|window, cx| failed(words, window, cx));
-                    }
-                })
-                .detach();
+            GitPanelEvent::Create => {
+                self.with_git(Self::create_repository, window, cx);
             }
             GitPanelEvent::LookAgain => {
                 self.git.update(cx, |git, cx| git.look_from_the_start(cx));

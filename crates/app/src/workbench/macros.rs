@@ -127,6 +127,10 @@ fn times(written: &str) -> Result<u32, String> {
 }
 
 impl Workbench {
+    pub(super) fn has_macro(cx: &App) -> bool {
+        !cx.global::<Macros>().last.is_empty()
+    }
+
     /// Only what is typed in a file counts, or in a field such as that of Find.
     fn takes_macro(&self, window: &mut Window, cx: &mut App) -> bool {
         self.palette.is_none()

@@ -1,11 +1,13 @@
 //! Colors, fonts and sizes of everything that is drawn, from the settings.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use clover_page::{Style, Styles};
 use clover_settings::Settings;
 use clover_settings::settings::Motion;
 use clover_settings::themes::{Color, Palette};
+use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
 use gpui_kit::component::highlighter::{HighlightTheme, HighlightThemeStyle, SyntaxHighlighter};
 use gpui_kit::component::{Rope, Theme, ThemeMode};
 use gpui_kit::*;
@@ -13,6 +15,11 @@ use serde_json::json;
 
 use crate::fonts::{CODE_FONT, INTERFACE_FONT};
 use crate::preferences::Preferences;
+
+/// How long movements take at the normal speed.
+const FAST: Duration = Duration::from_millis(120);
+const NORMAL: Duration = Duration::from_millis(180);
+const SLOW: Duration = Duration::from_millis(280);
 
 /// What drawing needs to know, worked out once for each change of the settings.
 #[derive(Clone)]
@@ -112,7 +119,14 @@ pub fn apply(settings: &Settings, cx: &mut App) {
             Motion::Fast => 0.5,
         },
     };
-    cx.set_reduce_motion(look.motion == 0.);
+    set_reduce_motion_preference(
+        if look.motion == 0. {
+            ReduceMotionPreference::Reduce
+        } else {
+            ReduceMotionPreference::System
+        },
+        cx,
+    );
     let mode = if dark {
         ThemeMode::Dark
     } else {
@@ -128,6 +142,9 @@ pub fn apply(settings: &Settings, cx: &mut App) {
         theme.mono_font_family = look.code_font.family.clone();
         theme.mono_font_size = px(f32::from(settings.editor.font_size) * zoom);
         theme.radius = px(7.);
+        theme.motion.duration_fast = FAST.mul_f32(look.motion);
+        theme.motion.duration_normal = NORMAL.mul_f32(look.motion);
+        theme.motion.duration_slow = SLOW.mul_f32(look.motion);
         theme.radius_lg = px(14.);
         if let Some(highlight) = highlight {
             theme.highlight_theme = Arc::new(highlight);

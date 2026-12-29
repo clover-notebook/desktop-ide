@@ -5,8 +5,8 @@ use clover_words::{msg, t};
 use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::{prelude::*, *};
 
+use super::facts::{Fact, Facts};
 use super::{Workbench, is_on};
-use crate::github;
 use crate::look::zoom;
 use crate::preferences::Do;
 use crate::widgets::menu_item;
@@ -14,8 +14,6 @@ use crate::widgets::menu_item;
 /// More than this fills the screen of a laptop. A test counts.
 #[cfg(test)]
 const MOST_ROWS: usize = 14;
-
-actions!(menus, [Unavailable]);
 
 pub enum Entry {
     Line,
@@ -25,35 +23,41 @@ pub enum Entry {
     More(&'static str, Vec<Entry>),
 }
 
-/// What decides which entries make sense.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Facts {
-    pub is_signed_in: bool,
-    pub has_repository: bool,
+/// The entries that can be used now. Lines only stay between two of them, and a submenu
+/// with a single entry becomes that entry.
+fn usable(entries: Vec<Entry>, facts: Facts) -> Vec<Entry> {
+    let mut kept: Vec<Entry> = Vec::new();
+    let mut has_line = false;
+    for entry in entries {
+        let entry = match entry {
+            Entry::Line => {
+                has_line = !kept.is_empty();
+                continue;
+            }
+            Entry::More(name, entries) => {
+                let mut entries = usable(entries, facts);
+                match entries.len() {
+                    0 => continue,
+                    1 => entries.remove(0),
+                    _ => Entry::More(name, entries),
+                }
+            }
+            Entry::Do(command) | Entry::Named(command, _) if !facts.allows(command) => continue,
+            entry => entry,
+        };
+        if std::mem::take(&mut has_line) {
+            kept.push(Entry::Line);
+        }
+        kept.push(entry);
+    }
+    kept
 }
 
-impl Global for Facts {}
-
-impl Facts {
-    /// Commands that need a repository and nothing to explain why there is none.
-    fn allows(self, command: Command) -> bool {
-        use Command::*;
-        let needs_none = matches!(
-            command,
-            GitPanel | GitHubPanel | PullRequests | Issues | Publish | Sync
-        );
-        self.has_repository || command.group() != Group::Git || needs_none
-    }
-
-    fn allow(self, entry: &Entry) -> bool {
-        match entry {
-            Entry::Line => true,
-            Entry::Do(command) | Entry::Named(command, _) => self.allows(*command),
-            Entry::More(_, entries) => entries
-                .iter()
-                .any(|entry| !matches!(entry, Entry::Line) && self.allow(entry)),
-        }
-    }
+/// The menus as people see them: without anything that they can't use.
+pub fn usable_menus(facts: Facts) -> Vec<(Group, Vec<Entry>)> {
+    let all = menus(facts.has(Fact::SignedIn)).into_iter();
+    let usable = all.map(|(group, entries)| (group, usable(entries, facts)));
+    usable.filter(|(_, entries)| !entries.is_empty()).collect()
 }
 
 macro_rules! entries {
@@ -72,7 +76,7 @@ fn more(name: &'static str, entries: Vec<Entry>) -> Entry {
 }
 
 /// All menus, in the order of the bar. Every command is in one of them.
-pub fn menus(facts: Facts) -> Vec<(Group, Vec<Entry>)> {
+fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
     use Command::*;
     use Entry::Line;
     let mut file = entries![
@@ -367,7 +371,7 @@ pub fn menus(facts: Facts) -> Vec<(Group, Vec<Entry>)> {
         ),
         Line,
     ];
-    git.push(match facts.is_signed_in {
+    git.push(match is_signed_in {
         true => more(
             "GitHub",
             entries![
@@ -442,18 +446,13 @@ pub fn filled(
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
-    let facts = workbench.read(cx).facts(cx);
     // Where the window has no room for a menu, it scrolls.
     let room = window.viewport_size().height - px(60. * zoom(cx));
     let is_long = entries.len() > 8;
     let menu = if is_long { menu.max_h(room) } else { menu };
     entries.into_iter().fold(menu, |menu, entry| {
-        let is_allowed = facts.allow(&entry);
         let (command, name) = match entry {
             Entry::Line => return menu.separator(),
-            Entry::More(name, _) if !is_allowed => {
-                return menu.item(menu_item(t(name)).disabled(true));
-            }
             Entry::More(name, entries) => {
                 let workbench = workbench.clone();
                 let entries = std::cell::Cell::new(entries);
@@ -467,7 +466,6 @@ pub fn filled(
         menu.item(
             menu_item(name)
                 .checked(is_on(workbench.read(cx), command, cx))
-                .disabled(!is_allowed)
                 .action(Box::new(Do(command))),
         )
     })
@@ -488,30 +486,18 @@ pub fn show_system_menus(cx: &mut App) {
         ],
         disabled: false,
     };
-    let others = menus(facts)
+    let others = usable_menus(facts)
         .into_iter()
-        .map(|(group, entries)| of_system(group.label(), entries, facts));
+        .map(|(group, entries)| of_system(group.label(), entries));
     cx.set_menus(std::iter::once(app).chain(others).collect::<Vec<_>>());
 }
 
-fn of_system(name: &'static str, entries: Vec<Entry>, facts: Facts) -> Menu {
-    let item = |entry: Entry| {
-        let is_allowed = facts.allow(&entry);
-        let (command, name) = match entry {
-            Entry::Line => return MenuItem::separator(),
-            Entry::More(name, entries) if is_allowed => {
-                return MenuItem::submenu(of_system(t(name), entries, facts));
-            }
-            // A Mac asks the app again whether an entry can be used, and only looks at whether
-            // anything answers its action.
-            Entry::More(name, _) => return MenuItem::action(t(name), Unavailable).disabled(true),
-            Entry::Do(command) => (command, command.label()),
-            Entry::Named(command, name) => (command, t(name)),
-        };
-        match is_allowed {
-            true => MenuItem::action(name, Do(command)),
-            false => MenuItem::action(name, Unavailable).disabled(true),
-        }
+fn of_system(name: &'static str, entries: Vec<Entry>) -> Menu {
+    let item = |entry: Entry| match entry {
+        Entry::Line => MenuItem::separator(),
+        Entry::More(name, entries) => MenuItem::submenu(of_system(t(name), entries)),
+        Entry::Do(command) => MenuItem::action(command.label(), Do(command)),
+        Entry::Named(command, name) => MenuItem::action(t(name), Do(command)),
     };
     Menu {
         name: name.into(),
@@ -521,19 +507,13 @@ fn of_system(name: &'static str, entries: Vec<Entry>, facts: Facts) -> Menu {
 }
 
 impl Workbench {
-    pub(super) fn facts(&self, cx: &App) -> Facts {
-        Facts {
-            is_signed_in: *self.github.read(cx).state() == github::State::SignedIn,
-            has_repository: self.git.read(cx).is_ready(),
-        }
-    }
-
-    /// Call it when one of the facts may have changed.
-    pub(super) fn follow_facts(&self, cx: &mut App) {
-        let facts = self.facts(cx);
+    /// The menus of the system change only when one of the facts did.
+    pub(super) fn follow_facts(facts: Facts, cx: &mut App) {
         if cx.try_global::<Facts>() != Some(&facts) {
-            cx.set_global(facts);
-            show_system_menus(cx);
+            cx.defer(move |cx| {
+                cx.set_global(facts);
+                show_system_menus(cx);
+            });
         }
     }
 }
@@ -552,14 +532,9 @@ mod tests {
         entries.iter().flat_map(each).collect()
     }
 
-    const EVERYTHING: Facts = Facts {
-        is_signed_in: true,
-        has_repository: true,
-    };
-
     #[test]
     fn every_command_is_in_one_menu() {
-        let all: Vec<_> = (menus(EVERYTHING).iter())
+        let all: Vec<_> = (menus(true).iter())
             .flat_map(|(_, entries)| commands(entries))
             .collect();
         for &command in Command::ALL {
@@ -582,25 +557,45 @@ mod tests {
                 }
             }
         }
-        for (group, entries) in menus(EVERYTHING) {
+        for (group, entries) in menus(true) {
             check(group.label(), &entries);
         }
     }
 
     #[test]
-    fn github_waits_for_an_account() {
-        let git = |facts| {
-            let all = menus(facts).into_iter();
-            let git = all.filter(|(group, _)| *group == Group::Git);
-            git.flat_map(|(_, entries)| commands(&entries))
-                .collect::<Vec<_>>()
-        };
-        let before = git(Facts::default());
-        assert!(!before.contains(&Command::PullRequests));
-        assert!(before.contains(&Command::GitHubPanel));
-        assert!(git(EVERYTHING).contains(&Command::PullRequests));
-        assert!(!Facts::default().allows(Command::Commit));
-        assert!(Facts::default().allows(Command::GitPanel));
-        assert!(Facts::default().allows(Command::Save));
+    fn only_shows_what_can_be_used() {
+        let nothing = usable_menus(Facts::default());
+        let groups: Vec<_> = nothing.iter().map(|(group, _)| *group).collect();
+        assert!(!groups.contains(&Group::Selection) && !groups.contains(&Group::Notebook));
+        let shown: Vec<_> = nothing.iter().flat_map(|(_, it)| commands(it)).collect();
+        assert!(shown.contains(&Command::NewFile) && shown.contains(&Command::GitHubPanel));
+        assert!(!shown.contains(&Command::Save) && !shown.contains(&Command::PullRequests));
+        assert!(shown.iter().all(|&it| Facts::default().allows(it)));
+
+        let all = usable_menus(Facts::EVERYTHING);
+        let count = all.iter().flat_map(|(_, it)| commands(it)).count();
+        assert!(count + 2 >= Command::ALL.len());
+    }
+
+    #[test]
+    fn lines_are_only_between_entries() {
+        fn check(entries: &[Entry]) {
+            let is_line = |entry: Option<&Entry>| matches!(entry, Some(Entry::Line));
+            assert!(!is_line(entries.first()) && !is_line(entries.last()));
+            for pair in entries.windows(2) {
+                assert!(!is_line(pair.first()) || !is_line(pair.last()));
+            }
+            for entry in entries {
+                if let Entry::More(_, entries) = entry {
+                    assert!(entries.len() > 1);
+                    check(entries);
+                }
+            }
+        }
+        for facts in [Facts::default(), Facts::EVERYTHING] {
+            for (_, entries) in usable_menus(facts) {
+                check(&entries);
+            }
+        }
     }
 }

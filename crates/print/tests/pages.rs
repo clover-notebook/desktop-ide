@@ -60,6 +60,7 @@ fn titles() -> Titles {
         title: "A program with a <long> name for its title page".into(),
         subtitle: "Everything about it".into(),
         date: "28 December 2026".into(),
+        source: "Printed from Clover Notebook, desktop version 0.1.0".into(),
     }
 }
 
@@ -151,6 +152,7 @@ fn its_text_can_be_searched_and_copied() {
             "→",
             "Cell 1",
             "[Chart: Waves]",
+            "Printed from Clover Notebook, desktop version 0.1.0",
         ] {
             assert!(all.contains(words), "{words}");
         }

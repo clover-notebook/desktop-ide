@@ -10,8 +10,35 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
+use crate::movement::glide;
 use crate::preferences::{Do, shortcut};
 use crate::sides::{Sides, flowing, is_right_to_left};
+
+/// How much of something is done, as a line.
+#[derive(IntoElement)]
+pub struct ProgressLine {
+    pub id: SharedString,
+    pub percent: u8,
+}
+
+impl RenderOnce for ProgressLine {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Downloads report in jumps.
+        let part = glide(self.id, f32::from(self.percent) / 100., window, cx);
+        let look = look(cx);
+        let done = div()
+            .h_full()
+            .rounded(u(2.))
+            .w(relative(part))
+            .bg(c(look.accent));
+        div()
+            .h(u(4.))
+            .w_full()
+            .rounded(u(2.))
+            .bg(c(look.line))
+            .child(done)
+    }
+}
 
 /// Parts beside each other, in the direction of the language.
 pub fn row() -> Div {
@@ -244,7 +271,12 @@ pub fn main_button(id: impl Into<ElementId>, name: &str, words: &str, cx: &App) 
         .when(!name.is_empty(), |button| {
             button.child(icon(name, 14., look.on_solid))
         })
-        .child(text(words.to_owned(), 13., look.on_solid).font_weight(FontWeight::SEMIBOLD))
+        .child(
+            text(words.to_owned(), 13., look.on_solid)
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::SEMIBOLD),
+        )
 }
 
 pub fn quiet_button(id: impl Into<ElementId>, name: &str, words: &str, cx: &App) -> Stateful<Div> {

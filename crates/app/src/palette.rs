@@ -93,6 +93,8 @@ pub struct Palette {
     mode: Mode,
     input: Entity<InputState>,
     files: Arc<Vec<(PathBuf, String)>>,
+    /// Those that can be used now.
+    commands: Vec<Command>,
     finder: Finder,
     /// The names in the open file, once someone wants one of them.
     here: Option<Vec<Symbol>>,
@@ -159,6 +161,7 @@ impl Palette {
     pub fn new(
         mode: Mode,
         files: Arc<Vec<(PathBuf, String)>>,
+        commands: Vec<Command>,
         finder: Finder,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -194,6 +197,7 @@ impl Palette {
             mode,
             input,
             files,
+            commands,
             finder,
             here: None,
             looking_here: None,
@@ -286,7 +290,8 @@ impl Palette {
                 .map(|symbol| Item::Name(symbol.clone()))
         };
         let commands = |query: &str| {
-            let all = Command::ALL
+            let all = self
+                .commands
                 .iter()
                 .copied()
                 .filter(|&command| command != Command::Palette);

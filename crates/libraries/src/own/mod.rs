@@ -7,7 +7,7 @@
 pub mod cmake;
 mod manifest;
 mod place;
-mod read;
+pub(crate) mod read;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsStr;
