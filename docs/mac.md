@@ -4,9 +4,9 @@
 
 ## Install it
 
-1. Open the file and drag Clover Notebook into **Applications**.
-2. Open it. macOS refuses the first time, because the app isn’t signed yet.
-3. Choose **System Settings > Privacy & Security > Open Anyway**. On macOS 12, it’s **System Preferences > Security & Privacy**.
+1. Open the file and drag Clover Notebook into **Applications**. Don’t start it from the window of the `.dmg`.
+2. In **Applications**, hold Control, click Clover Notebook and choose **Open**. macOS warns you, because the app isn’t signed by Apple yet, not because it found something. Click **Open** once more.
+3. Is there no **Open** button? Close the warning, go to **System Settings > Privacy & Security** and click **Open Anyway**. On macOS 12, it’s **System Preferences > Security & Privacy**. You only do this once.
 4. Open a folder or make a new project, and press **Run**.
 
 ## What’s special here
