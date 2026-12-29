@@ -78,7 +78,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-about@0.9.3
-      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev rpm
       - run: cargo build --release --locked -p clover-notebook
       - name: Make the packages
         run: |
@@ -99,6 +99,7 @@ jobs:
           try ubuntu:22.04 deb
           try ubuntu:26.04 deb
           try debian:13 deb
+          try fedora:latest rpm
           try debian:12 tar.xz
       - uses: actions/upload-artifact@v7
         if: always()

@@ -11,6 +11,7 @@ The first version of the Clover Notebook app for Windows, macOS and Linux. It is
 | Windows 10 or 11 | `clover-notebook-0.1.0-windows-x64-setup.exe` |
 | macOS 12 or newer, Apple and Intel | the `.dmg` |
 | Ubuntu, Debian and similar | the `.deb` |
+| Fedora, openSUSE | the `.rpm` |
 | Other Linux systems | the `.tar.xz` |
 
 **It isn't signed yet**, so your system warns when you open it. Windows: *More info*, then *Run anyway*. macOS: *System Settings > Privacy & Security > Open Anyway*. If Smart App Control of Windows is on, it blocks the installer and has no exception for one program.

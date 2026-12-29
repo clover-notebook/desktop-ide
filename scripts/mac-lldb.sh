@@ -55,6 +55,14 @@ for ((i = 0; i < ${#parts[@]}; i += 2)); do
   unzip -p "$work/part.zip" 'pkg-*' | zstd -dcq | tar -xf - -C "$llvm"
   rm "$work/part.zip"
 done
+# conda names most programs with their version and has some elsewhere. CMake wants to see
+# every file, also those that this build never uses.
+grep -ho '_IMPORT_PREFIX}/[^" ;]*' "$llvm"/lib/cmake/llvm/LLVMExports-*.cmake "$llvm"/lib/cmake/clang/ClangTargets-*.cmake |
+  sed 's/_IMPORT_PREFIX}//' | sort -u | while read -r file; do
+  if [ -e "$llvm$file" ]; then continue; fi
+  mkdir -p "$(dirname "$llvm$file")"
+  if [ -e "$llvm$file-23" ]; then ln -s "$(basename "$file")-23" "$llvm$file"; else : > "$llvm$file"; fi
+done
 # LLVM only uses this library for programs of Windows, and the system has one too.
 install_name_tool -change @rpath/libxml2.16.dylib /usr/lib/libxml2.2.dylib "$llvm/lib/libLLVM.23.1.dylib"
 codesign --force --sign - "$llvm/lib/libLLVM.23.1.dylib"

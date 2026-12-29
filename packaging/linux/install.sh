@@ -1,6 +1,7 @@
 #!/bin/sh
-# Adds Clover Notebook to the menu of your desktop, for you only and without an
-# administrator:
+# Adds Clover Notebook to the menu of your desktop, for you only. If your system lacks a
+# compiler or the debugger, its own package manager installs them, which may ask for your
+# password:
 #   ./install.sh           installs or updates it
 #   ./install.sh --remove  removes it, and leaves your settings and projects
 set -eu
@@ -38,6 +39,31 @@ cp "$from/clover-notebook.svg" "$icon"
 sed "s|^Exec=clover-notebook|Exec=\"$app/clover-notebook\"|" "$from/clover-notebook.desktop" > "$entry"
 tell_desktop
 echo "Clover Notebook is in your menu now, and starts with: $start"
-if ! command -v clang++ > /dev/null && ! command -v g++ > /dev/null; then
-  echo "It needs a compiler. Install clang or g++ with the package manager of your system."
+
+# What building and debugging needs, by the names of each system.
+missing=
+for tool in clang++ clangd git; do
+  command -v "$tool" > /dev/null || missing="$missing $tool"
+done
+if ! command -v lldb > /dev/null; then missing="$missing lldb"; fi
+[ -n "$missing" ] || exit 0
+if command -v apt-get > /dev/null; then
+  set -- apt-get install -y clang clangd lldb git libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
+elif command -v dnf > /dev/null; then
+  set -- dnf install -y clang clang-tools-extra lldb git libX11-devel libXext-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel mesa-libGL-devel
+elif command -v pacman > /dev/null; then
+  set -- pacman -S --needed --noconfirm clang lldb git libx11 libxext libxrandr libxinerama libxcursor libxi mesa
+elif command -v zypper > /dev/null; then
+  set -- zypper --non-interactive install clang clang-tools lldb git libX11-devel libXext-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel Mesa-libGL-devel
+else
+  echo "It needs$missing. Install them with the package manager of your system."
+  exit 0
+fi
+echo "Your system now installs what is missing:$missing"
+if [ "$(id -u)" != 0 ]; then
+  if command -v sudo > /dev/null; then set -- sudo "$@"; else set -- su -c "$*"; fi
+fi
+if ! "$@"; then
+  echo "That didn't work. Type this in a terminal, then everything is ready:"
+  echo "  $*"
 fi

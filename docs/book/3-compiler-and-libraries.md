@@ -14,7 +14,9 @@ The promise: install the app, press Run, it works. No second download to find, n
 
 The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 380 MB once installed. CMake and Ninja aren't in the installer, because not everyone needs them. The app uses those of the computer, from CMake 3.15 on. If there are none, it offers to download both, 31 to 57 MB, and keeps them for itself.
 
-On macOS and Linux, version 0.1 uses the compiler of the system instead, as described below. So a warning can differ a little between systems.
+Linux is the exception: there, installing the app has the system install its own Clang, as described below. So a warning can differ a little between systems.
+
+_Decided by Celeste on 29 December 2026: everything is ready once the app is installed, on every system. Nobody installs or downloads anything to run code._
 
 ### Windows
 
@@ -28,7 +30,17 @@ Its limit: ready-made C++ libraries that were built with Visual Studio don't fit
 
 ### macOS
 
-**Here one click can't be zero clicks.** Apple's headers may not be shipped inside other apps. The first Run offers to open [Apple's own installer](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) (free, no account needed), waits for it and then starts the program by itself. The person only confirms.
+Complete too, for Apple and Intel processors, without Xcode or its Command Line Tools. Their license doesn't let an app include them, so `scripts/mac-toolchain.py` puts a compiler together from other parts:
+
+- **Clang, LLD and clangd** in the builds of [conda-forge](https://conda-forge.org), which run from macOS 11 on. LLD also signs programs, without which Macs with an Apple processor start none.
+- **LLDB**, which we build ourselves (`scripts/mac-lldb.sh`). Nobody publishes it with its helper `debugserver`, which looks into programs.
+- **The headers of macOS**, such as `stdio.h`, which Apple publishes under its open source license.
+- **Lists of the names in the system's libraries**, which the linker needs. They are made from these headers.
+- **libc++**, which becomes a part of each program. So the newest C++ also works on an older macOS.
+
+raylib, GLFW, Dear ImGui and miniaudio need more of Xcode to be compiled, so they come compiled with the app.
+
+What stays out: programs that open windows with Apple's own Cocoa or Metal, and Git and Make, which macOS only has with Apple's tools. The Git panel opens their installer with one button. Whoever has Xcode can choose its compiler in the settings.
 
 The app is one file to drag into Applications, for Apple and Intel processors, from macOS 12 on. Until it is signed by Apple (chapter 7), macOS refuses it the first time, and people allow it under Privacy & Security in the system settings.
 
@@ -37,11 +49,12 @@ The app is one file to drag into Applications, for Apple and Intel processors, f
 | Package   | For                                        | The compiler                                         |
 | --------- | ------------------------------------------ | ---------------------------------------------------- |
 | `.deb`    | Ubuntu, Debian, Mint and what is like them | Comes with it: the system installs its Clang as well |
-| `.tar.xz` | Every other desktop, without administrator | The person installs Clang or GCC with one command    |
+| `.rpm`    | Fedora, openSUSE and what is like them     | Comes with it in the same way                        |
+| `.tar.xz` | Every other desktop                        | `install.sh` has the system install what is missing  |
 
-Both need a system from 2022 or newer with a 64-bit Intel or AMD processor.
+All need a system from 2022 or newer with a 64-bit Intel or AMD processor.
 
-We planned to include our own compiler here too, and chose the one of the system for now. The headers that programs on Linux need are under the LGPL and the GPL, the second with an exception for programs that use them. None of that would touch what people build, but it isn't what "never GPL" promises. clangd, which completes and renames, is a package of its own: the `.deb` brings it, and without it the app says how to install it. The system's own compiler also gets its security updates and finds every library that is installed with the package manager.
+We planned to include our own compiler here too, and chose the one of the system for now. The headers that programs on Linux need are under the LGPL and the GPL, the second with an exception for programs that use them. None of that would touch what people build, but it isn't what "never GPL" promises. clangd, which completes and renames, and LLDB are packages of their own, which are installed in the same way. The system's own compiler also gets its security updates and finds every library that is installed with the package manager.
 
 ### Another compiler
 

@@ -44,7 +44,7 @@ jobs:
           gh run download "$run" --pattern 'installer-*' --dir installers
           gh run download "$mac" --name installer-macos --dir installers/installer-macos
           find installers -type f -exec ls -l {} +
-          for ending in setup.exe dmg deb tar.xz; do
+          for ending in setup.exe dmg deb rpm tar.xz; do
             ls installers/*/*"$ending" > /dev/null || { echo "::error::The file for $ending is missing."; exit 1; }
           done
       - name: Make the draft
