@@ -20,8 +20,13 @@ report() {
   local data="$HOME/Library/Application Support/Clover Notebook"
   picture failed
   echo "== What asked for Apple's tools"
-  sort "$starts" | uniq -c | head -20
-  log show --last 3m --style compact 2> /dev/null | grep -i "xcselect\|xcrun\|command line developer" | cut -c 1-300 | head -20
+  # macOS writes down which program asked and who started that one.
+  log show --last 5m --style compact 2> /dev/null | grep "installation request from" | cut -c 1-300 > asked.txt || true
+  cat asked.txt
+  sed -n 's/.*parent PID \([0-9]*\).*/\1/p' asked.txt | while read -r parent; do
+    echo "== Started around $parent"
+    sort -un "$starts" | awk -v parent="$parent" '$1 > parent - 40 && $1 < parent + 20' | cut -c 1-300
+  done
   echo "== What runs"
   ps -axo pid,ppid,etime,stat,command | grep -i "[c]lover\|[C]oreServicesUIAgent\|[S]ecurityAgent" | cut -c 1-250
   echo "== Its files"
@@ -56,11 +61,9 @@ wait_until() { # seconds, command
 picture() { screencapture -x "$pictures/$1.png" || true; }
 press() { osascript -e "tell application \"System Events\" to $1"; }
 
-# Who started one of these programs, which end at once.
+# Everything that runs, to find out later who asked.
 starts=$(mktemp)
-while sleep 0.02; do
-  ps -axo pid,ppid,command | grep "[/ ]xcrun\|[/ ]xcode-select\|Install Comman[d]" | grep -v grep >> "$starts" || true
-done &
+while true; do ps -axo pid,ppid,command >> "$starts" || true; done &
 watcher=$!
 trap 'kill "$watcher"' EXIT
 quiet "before the installation"
