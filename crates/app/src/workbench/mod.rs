@@ -46,6 +46,7 @@ mod profiler;
 mod programs;
 mod refactoring;
 mod run;
+mod selecting;
 mod signature;
 mod snippets;
 mod sync;
@@ -115,6 +116,7 @@ use crate::session::{Session, Side};
 use crate::settings_view::SettingsView;
 use crate::sides::{Sides, is_right_to_left};
 use crate::start_page::{StartEvent, StartPage};
+use crate::sticky::Sticky;
 use crate::sync::Sync;
 use crate::terminal_view::TerminalView;
 use crate::test_signs::TestSigns;
@@ -236,6 +238,7 @@ pub struct Workbench {
     todo_panel: Entity<TodoPanel>,
     todos: todos::Todos,
     deeper: deeper::Deeper,
+    grown: selecting::Grown,
     mapped: code_map::Mapped,
     shown_as_blocks: Option<blocks::Shown>,
     history: Entity<HistoryPanel>,
@@ -290,6 +293,7 @@ pub struct Workbench {
     /// What changed since the last commit, for each open document.
     changes: HashMap<EntityId, Entity<ChangeMarks>>,
     test_signs: HashMap<EntityId, Entity<TestSigns>>,
+    sticky: HashMap<EntityId, Entity<Sticky>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
     uses: Option<code::Uses>,
     hierarchy: Entity<Hierarchy>,
@@ -473,6 +477,7 @@ impl Workbench {
             todo_panel,
             todos: Default::default(),
             deeper: Default::default(),
+            grown: Default::default(),
             mapped: Default::default(),
             shown_as_blocks: None,
             hierarchy,
@@ -523,6 +528,7 @@ impl Workbench {
             marked: HashSet::new(),
             changes: HashMap::new(),
             test_signs: HashMap::new(),
+            sticky: HashMap::new(),
             authors: HashMap::new(),
             uses: None,
             closed: Vec::new(),

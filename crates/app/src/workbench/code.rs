@@ -752,7 +752,7 @@ impl Workbench {
         };
         let text = editor.read(cx).text().clone();
         let source = text.to_string();
-        let tabs = tabs(&source, cx);
+        let tabs = tabs(&source, &path, cx);
         let style = Style {
             width: tabs.tab_size,
             tabs: tabs.hard_tabs,

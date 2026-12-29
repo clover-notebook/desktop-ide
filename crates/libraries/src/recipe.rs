@@ -295,7 +295,11 @@ pub fn find(id: &str) -> Option<&'static Recipe> {
 pub fn with_header(header: &str) -> Option<&'static Recipe> {
     let is_it = |recipe: &&Recipe| {
         let others = recipe.build.forwards.values().flatten();
-        recipe.headers.iter().chain(others).any(|known| known == header)
+        recipe
+            .headers
+            .iter()
+            .chain(others)
+            .any(|known| known == header)
     };
     all().iter().find(is_it)
 }

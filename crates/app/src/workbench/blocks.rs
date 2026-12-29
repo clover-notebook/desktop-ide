@@ -156,7 +156,7 @@ impl Workbench {
                         ),
                         is_cpp: notebook.is_cpp(),
                         has_steps: kind == Kind::Code,
-                        unit: unit(&text, cx),
+                        unit: unit(&text, &document.path, cx),
                         text,
                     }
                 }
@@ -169,7 +169,7 @@ impl Workbench {
                         title: name(&path),
                         is_cpp: language == Language::Cpp,
                         has_steps: false,
-                        unit: unit(&text, cx),
+                        unit: unit(&text, &document.path, cx),
                         text,
                     }
                 }
@@ -257,8 +257,8 @@ impl Workbench {
     }
 }
 
-fn unit(text: &str, cx: &App) -> String {
-    let tabs = tabs(text, cx);
+fn unit(text: &str, path: &Path, cx: &App) -> String {
+    let tabs = tabs(text, path, cx);
     match tabs.hard_tabs {
         true => "\t".to_owned(),
         false => " ".repeat(tabs.tab_size),

@@ -91,11 +91,6 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(ChangeParameters),
                 Some(MoveCode),
                 None,
-                Some(ToggleComment),
-                Some(DuplicateLine),
-                Some(MoveLineUp),
-                Some(MoveLineDown),
-                None,
                 Some(InsertSnippet),
                 Some(Surround),
                 Some(NewSnippet),
@@ -107,6 +102,27 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 None,
                 Some(ToggleSpelling),
                 Some(ToggleVim),
+            ],
+        ),
+        menu(
+            Group::Selection,
+            &[
+                Some(GrowSelection),
+                Some(ShrinkSelection),
+                Some(SelectNext),
+                Some(SelectEverywhere),
+                Some(MatchingBracket),
+                None,
+                Some(DuplicateLine),
+                Some(MoveLineUp),
+                Some(MoveLineDown),
+                Some(DeleteLine),
+                Some(JoinLines),
+                Some(SortLines),
+                Some(ChangeCase),
+                None,
+                Some(ToggleComment),
+                Some(BlockComment),
             ],
         ),
         menu(
@@ -140,6 +156,8 @@ pub fn menus() -> Vec<(Group, Vec<Option<Command>>)> {
                 Some(FocusMode),
                 Some(ToggleWrap),
                 Some(ToggleMinimap),
+                Some(FoldAll),
+                Some(UnfoldAll),
                 None,
                 Some(ChooseTheme),
                 Some(ZoomIn),
@@ -481,6 +499,18 @@ impl Workbench {
                     });
                 }
             }
+            Command::GrowSelection
+            | Command::ShrinkSelection
+            | Command::SelectNext
+            | Command::SelectEverywhere
+            | Command::MatchingBracket
+            | Command::DeleteLine
+            | Command::JoinLines
+            | Command::SortLines
+            | Command::ChangeCase
+            | Command::BlockComment
+            | Command::FoldAll
+            | Command::UnfoldAll => self.run_selection_command(command, window, cx),
             Command::DuplicateLine => {
                 self.edit(window, cx, |text, at| Some(edits::duplicate(text, at)))
             }
@@ -771,7 +801,7 @@ impl Workbench {
         cx.notify();
     }
 
-    fn edit(
+    pub(super) fn edit(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,

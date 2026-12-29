@@ -109,7 +109,7 @@ impl Workbench {
         if command == Command::GoToLine {
             return page.is_some_and(|page| page.find_place(window, cx));
         }
-        let needs_text = command.group() == Group::Edit
+        let needs_text = matches!(command.group(), Group::Edit | Group::Selection)
             && !matches!(command, Command::FindInFiles | Command::ToggleVim);
         if !needs_text || window.has_focused_input(cx) {
             return false;

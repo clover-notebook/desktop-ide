@@ -1043,7 +1043,7 @@ impl Code {
                     tidy.insert(uri, edits);
                     continue;
                 };
-                let tabs = cx.update(|cx| crate::document::tabs(&text, cx));
+                let tabs = cx.update(|cx| crate::document::tabs(&text, &path, cx));
                 let style = Style {
                     width: tabs.tab_size,
                     tabs: tabs.hard_tabs,
@@ -1229,6 +1229,11 @@ fn put_in_order(items: &mut [CompletionItem], typed: &str) {
     });
 }
 
+/// In a project with both languages, clangd also offers C the names of the C++ library.
+fn leave_out_cpp(items: &mut Vec<CompletionItem>) {
+    items.retain(|item| !item.label.contains("::"));
+}
+
 /// Whether completion can help after what was just typed.
 fn is_worth_completing(before: &str) -> bool {
     let Some(last) = before.chars().next_back() else {
@@ -1294,6 +1299,9 @@ impl CompletionProvider for Helper {
                 Some(CompletionResponse::List(list)) => list.items,
                 None => Vec::new(),
             };
+            if uri.path().as_str().ends_with(".c") {
+                leave_out_cpp(&mut items);
+            }
             put_in_order(&mut items, &typed);
             for item in &mut items {
                 item.label = item.label.trim().to_owned();
@@ -1819,6 +1827,17 @@ mod tests {
     use core::prelude::v1::test;
 
     use super::{CompletionItem, is_worth_completing, put_in_order, short_explanation};
+
+    #[test]
+    fn offers_no_cpp_names_in_c() {
+        let item = |label: &str| CompletionItem {
+            label: label.to_owned(),
+            ..Default::default()
+        };
+        let mut items = vec![item("printf(…)"), item(" std::printf(…)")];
+        leave_out_cpp(&mut items);
+        assert_eq!(items, [item("printf(…)")]);
+    }
 
     #[test]
     fn offers_first_what_starts_like_the_typed_text() {

@@ -23,6 +23,7 @@ use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
 use crate::profiler;
 use crate::sides::Sides;
+use crate::sticky;
 use crate::test_signs;
 use crate::topics;
 use crate::vim;
@@ -402,6 +403,10 @@ impl Workbench {
                 let view = vim::around(view, editor, cx);
                 let view = match self.changes.get(&document.entity_id()) {
                     Some(marks) => change_marks::around(view, marks),
+                    None => view,
+                };
+                let view = match self.sticky.get(&document.entity_id()) {
+                    Some(lines) => sticky::around(view, lines, cx),
                     None => view,
                 };
                 let view = match self.authors.get(&document.entity_id()) {

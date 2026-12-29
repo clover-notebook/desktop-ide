@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use clover_settings::commands::{Command, Group};
-use clover_settings::shortcuts::{display, for_system};
+use clover_settings::shortcuts::{display, for_system, with_shifted_sign};
 use clover_settings::themes::Theme;
 use clover_settings::{Settings, store};
 use clover_words::{Language, set_language};
@@ -127,8 +127,13 @@ pub fn apply(cx: &mut App) {
     cx.bind_keys(toolkit);
     let mac = cfg!(target_os = "macos");
     for &command in Command::ALL {
-        for keys in settings.shortcuts.keys(command) {
-            let keys = for_system(&keys, mac);
+        let keys = settings.shortcuts.keys(command);
+        let keys = keys.iter().map(|keys| for_system(keys, mac));
+        let keys = keys.flat_map(|keys| {
+            let other = cfg!(target_os = "linux").then(|| with_shifted_sign(&keys));
+            [Some(keys), other.flatten()].into_iter().flatten()
+        });
+        for keys in keys {
             // Each again for text fields, whose own shortcuts would win otherwise.
             let places = if command.group() == Group::Notebook {
                 // Elsewhere, Shift Enter and the like belong to others.

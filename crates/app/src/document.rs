@@ -14,6 +14,7 @@ use clover_settings::settings::AutoSave;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
 use clover_words::t;
+use clover_workspace::editorconfig;
 use clover_workspace::history::History;
 use clover_workspace::recovery::Recovery;
 use clover_workspace::save::{self, Stamp};
@@ -291,7 +292,7 @@ impl Document {
         }
         self.language = language_name(&self.path, &source);
         self.saved = Rope::from(source.as_str());
-        let tabs = tabs(&source, cx);
+        let tabs = tabs(&source, &self.path, cx);
         self.tabs = tabs;
         let language = self.language;
         let editor = settings(cx).editor.clone();
@@ -368,6 +369,22 @@ impl Document {
         match self.language {
             "cmake" | "make" | "bash" | "python" | "yaml" | "toml" => "#",
             _ => "//",
+        }
+    }
+
+    /// Its language, if its blocks have braces and its comments start with `//`.
+    pub fn language_with_braces(&self) -> Option<&'static str> {
+        let has = ["c", "cpp", "json"];
+        has.contains(&self.language).then_some(self.language)
+    }
+
+    /// What goes around a comment of several lines, if the language has one.
+    pub fn block_comment_signs(&self) -> Option<(&'static str, &'static str)> {
+        match self.language {
+            "cmake" => Some(("#[[", "]]")),
+            "make" | "bash" | "python" | "yaml" | "toml" => None,
+            "markdown" | "html" | "xml" => Some(("<!--", "-->")),
+            _ => Some(("/*", "*/")),
         }
     }
 
@@ -506,7 +523,7 @@ impl Document {
     pub fn tabs_of(&self, text: &Rope, cx: &App) -> TabSize {
         match &self.content {
             // The file of a notebook is indented in another way than its cells.
-            Content::Notebook(_) => tabs(&text.to_string(), cx),
+            Content::Notebook(_) => tabs(&text.to_string(), &self.path, cx),
             _ => self.tabs,
         }
     }
@@ -551,7 +568,7 @@ impl Document {
         let Some(editor) = self.editor().cloned() else {
             return;
         };
-        let tabs = tabs(&self.source(cx), cx);
+        let tabs = tabs(&self.source(cx), &self.path, cx);
         self.tabs = tabs;
         editor.update(cx, |editor, cx| {
             editor.set_line_number(settings.line_numbers, window, cx);
@@ -798,7 +815,7 @@ impl Document {
     /// The same for text that only has other spaces and lines.
     pub fn set_layout(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.put(text, same_letter, window, cx);
-        let tabs = tabs(&self.source(cx), cx);
+        let tabs = tabs(&self.source(cx), &self.path, cx);
         self.tabs = tabs;
         if let Some(editor) = self.editor() {
             editor.update(cx, |editor, cx| editor.set_tab_size(tabs, cx));
@@ -875,11 +892,17 @@ impl Document {
         });
     }
 
-    /// Cleans up the spaces at the ends of lines, if the settings ask for it.
+    /// Cleans up the spaces at the ends of lines, if the project or the settings ask
+    /// for it.
     pub fn tidy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let files = settings(cx).files.clone();
+        let wishes = editorconfig::wishes(&self.path);
         let source = self.source(cx);
-        let tidy = edits::tidy(&source, files.trim_spaces, files.final_line);
+        let tidy = edits::tidy(
+            &source,
+            wishes.trim_spaces.unwrap_or(files.trim_spaces),
+            wishes.final_line.unwrap_or(files.final_line),
+        );
         let Some(editor) = self.editor().filter(|_| tidy != source).cloned() else {
             return;
         };
@@ -991,15 +1014,26 @@ fn tell_if_failed(done: std::io::Result<()>, cx: &mut Context<Document>) {
     }
 }
 
-pub fn tabs(source: &str, cx: &App) -> TabSize {
+/// What the project says in `.editorconfig` comes first, then how the text is already
+/// indented, and then the settings.
+pub fn tabs(source: &str, path: &Path, cx: &App) -> TabSize {
     let settings = &settings(cx).editor;
-    let width = usize::from(settings.tab_width);
+    let wishes = editorconfig::wishes(path);
+    let width = wishes.width.unwrap_or(settings.tab_width.into());
     let usual = if settings.spaces {
         Indentation::Spaces(width)
     } else {
         Indentation::Tabs
     };
-    match edits::indentation(source).unwrap_or(usual) {
+    let found = match (wishes.tabs, wishes.width) {
+        (Some(true), _) => Some(Indentation::Tabs),
+        (Some(false), Some(width)) => Some(Indentation::Spaces(width)),
+        _ => edits::indentation(source),
+    };
+    match found.unwrap_or(match wishes.tabs {
+        Some(false) => Indentation::Spaces(width),
+        _ => usual,
+    }) {
         Indentation::Tabs => TabSize {
             tab_size: width,
             hard_tabs: true,

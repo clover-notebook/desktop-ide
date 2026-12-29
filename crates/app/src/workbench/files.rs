@@ -531,6 +531,13 @@ impl Workbench {
                 });
                 self.history.update(cx, |history, cx| history.refresh(cx));
                 self.sync.update(cx, |sync, cx| sync.soon(cx));
+                if path.file_name().is_some_and(|name| name == ".editorconfig") {
+                    cx.defer_in(window, |this, window, cx| {
+                        for document in this.documents() {
+                            document.update(cx, |document, cx| document.apply_settings(window, cx));
+                        }
+                    });
+                }
                 if path == snippets::path() {
                     snippets::all(cx).update(cx, |all, cx| all.read_again(cx));
                 }

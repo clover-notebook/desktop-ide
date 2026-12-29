@@ -391,7 +391,7 @@ impl NotebookView {
         let text = std::mem::take(&mut self.cells[index].text);
         let language = self.language(kind);
         let options = settings(cx).editor.clone();
-        let tabs = document::tabs(&text, cx);
+        let tabs = document::tabs(&text, &self.path, cx);
         let editor = cx.new(|cx| {
             EditorState::new(window, cx)
                 .language(language)
@@ -568,7 +568,7 @@ impl NotebookView {
         let options = settings(cx).editor.clone();
         for cell in &self.cells {
             let Some(editor) = &cell.editor else { continue };
-            let tabs = document::tabs(&cell.source(cx), cx);
+            let tabs = document::tabs(&cell.source(cx), &self.path, cx);
             let is_markdown = cell.kind == Kind::Markdown;
             editor.update(cx, |editor, cx| {
                 editor.set_line_number(options.line_numbers && !is_markdown, window, cx);
