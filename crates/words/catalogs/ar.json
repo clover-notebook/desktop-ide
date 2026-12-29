@@ -2294,6 +2294,14 @@
   "This name is too long.": "هذا الاسم طويل جدًا.",
   "This needs clangd, which isn't on this computer.": "يحتاج هذا إلى clangd، وهو ليس على هذا الحاسوب.",
   "This notebook can't be read: {error}.": "لا يمكن قراءة هذا الدفتر: {error}.",
+  "This notebook drew {count} charts, pictures or sounds. The window shows them.": {
+    "zero": "في هذا الدفتر {count} عنصر من الرسوم البيانية أو الصور أو الأصوات. تعرضها النافذة.",
+    "one": "في هذا الدفتر رسم بياني أو صورة أو صوت واحد. تعرضه النافذة.",
+    "two": "في هذا الدفتر عنصران من الرسوم البيانية أو الصور أو الأصوات. تعرضهما النافذة.",
+    "few": "في هذا الدفتر {count} عناصر من الرسوم البيانية أو الصور أو الأصوات. تعرضها النافذة.",
+    "many": "في هذا الدفتر {count} عنصرًا من الرسوم البيانية أو الصور أو الأصوات. تعرضها النافذة.",
+    "other": "في هذا الدفتر {count} عنصر من الرسوم البيانية أو الصور أو الأصوات. تعرضها النافذة."
+  },
   "This notebook is damaged: {error}.": "هذا الدفتر تالف: {error}.",
   "This notebook is from a newer version of Clover Notebook.": "هذا الدفتر من إصدار أحدث من Clover Notebook.",
   "This notebook is in a language that the app doesn't know.": "هذا الدفتر بلغة لا يعرفها التطبيق.",

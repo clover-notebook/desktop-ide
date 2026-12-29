@@ -419,7 +419,7 @@ impl OwnShelf {
         let mut ids = ids.to_vec();
         let in_main = read::includes(program.main);
         for name in &names {
-            let known = recipe::with_header(name).filter(|recipe| catalog.has(recipe));
+            let known = recipe::with_header(name).filter(|recipe| catalog.is_downloaded(recipe));
             let Some(recipe) = known else { continue };
             let id = recipe.id.as_str();
             if ids.contains(&id) || used.iter().any(|own| own.header(name).is_some()) {

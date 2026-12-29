@@ -2,6 +2,7 @@
 //! are, which compilers and libraries there are, and projects of other build tools.
 
 pub mod libraries;
+pub mod notebook;
 pub mod places;
 pub mod system;
 pub mod testing;

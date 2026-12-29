@@ -39,7 +39,7 @@ fn file(recipe: &Recipe) -> String {
         text += &compiled_for_mac(recipe);
     }
     let systems = [&build.windows, &build.macos, &build.linux];
-    let is_only_headers = build.sources.is_empty() && build.written.is_empty();
+    let is_only_headers = build.is_only_headers();
     let visible = if is_only_headers {
         "INTERFACE"
     } else {

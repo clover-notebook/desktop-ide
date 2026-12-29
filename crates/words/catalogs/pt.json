@@ -2258,6 +2258,10 @@
   "This name is too long.": "Este nome é longo demais.",
   "This needs clangd, which isn't on this computer.": "Isto precisa do clangd, que não está neste computador.",
   "This notebook can't be read: {error}.": "Não é possível ler este notebook: {error}.",
+  "This notebook drew {count} charts, pictures or sounds. The window shows them.": {
+    "one": "Este notebook criou {count} gráfico, imagem ou som. A janela o mostra.",
+    "other": "Este notebook criou {count} gráficos, imagens ou sons. A janela os mostra."
+  },
   "This notebook is damaged: {error}.": "Este notebook está danificado: {error}.",
   "This notebook is from a newer version of Clover Notebook.": "Este notebook é de uma versão mais nova do Clover Notebook.",
   "This notebook is in a language that the app doesn't know.": "Este notebook está em uma linguagem que o aplicativo não conhece.",

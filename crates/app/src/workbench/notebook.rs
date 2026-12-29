@@ -2,7 +2,6 @@
 //! notebook itself is in `notebook/running.rs`.
 
 use std::ffi::OsStr;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -10,6 +9,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use clover_build::libraries::{Including, Others, headers_of_project, libraries_of};
+use clover_build::notebook::{Work, main_name, messages, set_options};
 use clover_build::output_folder;
 use clover_cells::file::Kind;
 use clover_cells::plan::{Plan as Cells, Which};
@@ -22,30 +22,18 @@ use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::options::Options;
 use clover_toolchain::reports::Reporter;
 use clover_words::t;
-use clover_workspace::{files, save};
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
 use super::run::{Goal, NOT_BOXED, Plan, State, note_memory, profiler_for};
 use crate::ask::{failed, tell};
 use crate::document::Document;
-use crate::notebook::{NotebookView, messages, set_options};
+use crate::notebook::NotebookView;
 use crate::preferences::settings;
 use clover_run::ending::took;
 
 /// New output is shown this often, however fast a program writes.
 const SHOW_AFTER: Duration = Duration::from_millis(30);
-
-/// Everything that its thread needs to build a notebook.
-struct Work {
-    source: String,
-    support: String,
-    is_cpp: bool,
-    is_untitled: bool,
-    /// The files of the open folder, if the notebook is in it.
-    listed: Option<Arc<Vec<PathBuf>>>,
-    output: PathBuf,
-}
 
 /// A notebook whose program is built.
 pub(super) struct Started {
@@ -71,36 +59,6 @@ impl Started {
             quiet_end: self.cells.quiet_end,
             input,
         }
-    }
-}
-
-/// The program that is made of the cells.
-fn main_name(is_cpp: bool) -> &'static str {
-    if is_cpp { "notebook.cpp" } else { "notebook.c" }
-}
-
-impl Work {
-    /// Writes the program into the folder of its build and finds the files that it
-    /// may use.
-    fn prepare(&self, folder: &Path) -> io::Result<(PathBuf, Vec<PathBuf>)> {
-        // A notebook that has no place yet has no folder either.
-        fs::create_dir_all(folder)?;
-        fs::create_dir_all(&self.output)?;
-        let main = self.output.join(main_name(self.is_cpp));
-        let support = self.output.join("clover-support.c");
-        save::write(&main, self.source.as_bytes())?;
-        save::write(&support, self.support.as_bytes())?;
-        let mut all = match &self.listed {
-            _ if self.is_untitled => Vec::new(),
-            Some(listed) => listed.to_vec(),
-            None => {
-                let beside = files::list(folder)?.into_iter();
-                let beside = beside.filter(|entry| !entry.is_folder);
-                beside.map(|entry| entry.path).collect()
-            }
-        };
-        all.extend([main.clone(), support]);
-        Ok((main, all))
     }
 }
 

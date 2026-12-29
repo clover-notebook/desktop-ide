@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::fs::File;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use clover_run::blocked::StartError;
@@ -31,12 +31,15 @@ pub fn run(built: Built) -> Result<ExitCode, String> {
         Ok(code) => return Ok(code),
         Err(error) => error,
     };
-    let problem = StartError::of(&error, &built.program);
-    let words = match problem.blocked {
+    Err(explain(&error, &built.program))
+}
+
+pub fn explain(error: &std::io::Error, program: &Path) -> String {
+    let problem = StartError::of(error, program);
+    match problem.blocked {
         Some(reason) => format!("{}\n{}", reason.title(), reason.explanation()),
         None => format!("{}\n{}", t("The program can't start"), problem.message),
-    };
-    Err(words)
+    }
 }
 
 /// The program takes our place, so it gets every signal of the terminal itself.

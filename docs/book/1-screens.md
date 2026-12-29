@@ -540,6 +540,7 @@ In Arabic, everything is arranged from right to left, except for code:
 | -------------------------------------- | ------------------------------------------------------------------ |
 | `clover run`                           | Builds the project of this folder and runs its program             |
 | `clover run main.c -- one two`         | Runs one file, with arguments for the program                      |
+| `clover run notes.ccnb`                | Runs all cells of a notebook. The file stays as it is              |
 | `clover build server`                  | Only builds. `server` is a program of the project                  |
 | `clover test`                          | Builds the tests and runs them                                     |
 | `clover test parser`                   | Only tests with this word in their name, or in this folder or file |

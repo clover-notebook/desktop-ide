@@ -2249,6 +2249,9 @@
   "This name is too long.": "この名前は長すぎます。",
   "This needs clangd, which isn't on this computer.": "これには clangd が必要ですが、このコンピューターにありません。",
   "This notebook can't be read: {error}.": "このノートブックを読み込めません: {error}。",
+  "This notebook drew {count} charts, pictures or sounds. The window shows them.": {
+    "other": "このノートブックはグラフ、画像、音を合わせて {count} 件作成しました。ウィンドウで表示できます。"
+  },
   "This notebook is damaged: {error}.": "このノートブックは壊れています: {error}。",
   "This notebook is from a newer version of Clover Notebook.": "このノートブックは、新しいバージョンの Clover Notebook のものです。",
   "This notebook is in a language that the app doesn't know.": "このノートブックの言語をアプリは知りません。",

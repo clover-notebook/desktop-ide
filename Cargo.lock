@@ -1282,6 +1282,7 @@ dependencies = [
 name = "clover-build"
 version = "0.1.0"
 dependencies = [
+ "clover-cells",
  "clover-cmake",
  "clover-libraries",
  "clover-make",
@@ -1318,6 +1319,7 @@ name = "clover-cli"
 version = "0.1.0"
 dependencies = [
  "clover-build",
+ "clover-cells",
  "clover-cmake",
  "clover-libraries",
  "clover-make",

@@ -11,7 +11,6 @@ use gpui_kit::*;
 
 use super::Workbench;
 use super::testing::is_of_others;
-use crate::notebook;
 use crate::places;
 
 /// One program that runs with checks.
@@ -66,7 +65,7 @@ impl Checking {
         let mut reports =
             read.map_err(|error| t!("What the checks found can't be read: {error}.", error))?;
         if let Some((notebook, plan)) = &self.cells {
-            reports.problems = notebook::messages(reports.problems, plan, notebook);
+            reports.problems = clover_build::notebook::messages(reports.problems, plan, notebook);
         }
         Ok(reports)
     }

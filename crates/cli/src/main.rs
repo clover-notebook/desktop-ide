@@ -5,6 +5,7 @@
 mod arguments;
 mod build;
 mod find;
+mod notebook;
 mod start;
 mod test;
 
@@ -12,10 +13,12 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use clover_build::{places, system};
+use clover_cells::file::is_notebook;
 use clover_settings::store;
 use clover_words::{Language, set_language, t};
 
 use arguments::{Act, Asked};
+use find::Named;
 
 /// As for most tools: something was wrong with the words, not with the program.
 const WRONG_WORDS: u8 = 2;
@@ -91,6 +94,11 @@ fn act_on(
     }
     if act == Act::Test {
         return test::run(&job, system);
+    }
+    if let Some(Named::File(path)) = &job.place.named
+        && is_notebook(path)
+    {
+        return notebook::run(&job, path);
     }
     let Some(built) = job.build(system)? else {
         return Ok(ExitCode::FAILURE);

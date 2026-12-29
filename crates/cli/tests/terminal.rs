@@ -225,3 +225,56 @@ fn runs_the_tests_that_cmake_lists() {
     assert_eq!(code, Some(0), "{output}");
     assert!(output.contains("\n1 passed ("), "{output}");
 }
+
+#[test]
+fn runs_a_notebook() {
+    let cell = |kind: &str, source: &str| {
+        let source = source
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n");
+        format!(r#"{{"kind": "{kind}", "source": "{source}"}}"#)
+    };
+    let notebook = |cells: &[String]| {
+        let cells = cells.join(", ");
+        format!(r#"{{"format": "clover-c-notebook", "version": 1, "cells": [{cells}]}}"#)
+    };
+    let good = notebook(&[
+        cell("markdown", "# Squares"),
+        cell("declarations", "#include \"list.h\"\nint square(int side);"),
+        cell(
+            "code",
+            "int side = 0;\nscanf(\"%d\", &side);\nprintf(\"%d\\n\", square(side));",
+        ),
+        cell("code", "printf(\"%d\\n\", side + ONE);"),
+    ]);
+    let bad = notebook(&[cell("code", "int a = 1;"), cell("code", "return b;")]);
+    let left = notebook(&[cell(
+        "code",
+        "#include <stdlib.h>\nprintf(\"x\\n\");\nexit(7);",
+    )]);
+    let place = Try::new(&[
+        ("notes/good.ccnb", &good),
+        ("notes/list.h", "#define ONE 1\n"),
+        ("square.c", SQUARE),
+        ("bad.ccnb", &bad),
+        ("left.ccnb", &left),
+    ]);
+    let mut command = place.command("", &["run", "notes/good.ccnb"]);
+    let mut program = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    program.stdin.take().unwrap().write_all(b"5\n").unwrap();
+    let (code, output, errors) = said(program.wait_with_output().unwrap());
+    assert_eq!((code, output.as_str()), (Some(0), "25\n6\n"), "{errors}");
+
+    let (code, output, errors) = place.run("", &["run", "bad.ccnb"]);
+    assert_eq!((code, output.as_str()), (Some(1), ""));
+    assert!(errors.contains("cell-2.c:1:8: error: "), "{errors}");
+    assert_eq!(place.run("", &["run", "left.ccnb"]).0, Some(7));
+    let (code, output, _) = place.run("", &["build", "left.ccnb"]);
+    assert_eq!((code, output.as_str()), (Some(0), ""));
+}

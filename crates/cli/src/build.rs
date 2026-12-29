@@ -109,30 +109,13 @@ impl Job {
         self.run_tasks(When::BeforeBuild, &own.main, None)?;
         // One of them may have made a source file.
         let files = find::files_of(folder);
-        let mut options = self.project.options(folder, &self.settings.build.options);
-        options.checks |= self.choices.checks;
-        if self.choices.fast {
-            options.optimization = Optimization::Fast;
+        let mut options = self.options();
+        let text = fs::read_to_string(&own.main).unwrap_or_default();
+        let listed = Arc::new(files.clone());
+        if let Err(outcome) = self.add_libraries(&mut options, text, listed, &compiler)? {
+            self.answer(outcome, &own.main)?;
+            return Ok(None);
         }
-        let watch = Watch::default();
-        let program = Including {
-            main: fs::read_to_string(&own.main).unwrap_or_default(),
-            folders: headers_of_project(&options, folder),
-            others: Others::Known(Arc::new(files.clone())),
-        };
-        let shelf = Shelf::new(places::downloads().join(places::LIBRARIES));
-        let own_shelf = OwnShelf::new(&places::data(), &places::cache());
-        let ids = libraries_of(&self.project)?;
-        let ready = while_telling(&watch, || {
-            collect(&ids, Some(program), (&shelf, &own_shelf), &compiler, &watch)
-        });
-        match ready {
-            Ok((ready, _)) => options.ready.splice(0..0, ready),
-            Err(problem) => {
-                self.answer(explain(&problem, watch.library()), &own.main)?;
-                return Ok(None);
-            }
-        };
         let output = output_folder(&own.main, &options, compiler.boxed);
         let stop = AtomicBool::new(false);
         let outcome = turns().take(&output, || {
@@ -157,6 +140,47 @@ impl Job {
             .and_then(|name| self.project.program(name));
         let built = self.ready(program, compiler, described, &options)?;
         Ok(Some(built))
+    }
+
+    pub fn options(&self) -> Options {
+        let mut options = self
+            .project
+            .options(&self.place.folder, &self.settings.build.options);
+        options.checks |= self.choices.checks;
+        if self.choices.fast {
+            options.optimization = Optimization::Fast;
+        }
+        options
+    }
+
+    /// Downloads and builds what the program needs. The inner error is what to say instead
+    /// of a build.
+    pub fn add_libraries(
+        &self,
+        options: &mut Options,
+        main: String,
+        files: Arc<Vec<PathBuf>>,
+        compiler: &Compiler,
+    ) -> Result<Result<(), Outcome>, String> {
+        let program = Including {
+            main,
+            folders: headers_of_project(options, &self.place.folder),
+            others: Others::Known(files),
+        };
+        let watch = Watch::default();
+        let shelf = Shelf::new(places::downloads().join(places::LIBRARIES));
+        let own_shelf = OwnShelf::new(&places::data(), &places::cache());
+        let ids = libraries_of(&self.project)?;
+        let ready = while_telling(&watch, || {
+            collect(&ids, Some(program), (&shelf, &own_shelf), compiler, &watch)
+        });
+        Ok(match ready {
+            Ok((ready, _)) => {
+                options.ready.splice(0..0, ready);
+                Ok(())
+            }
+            Err(problem) => Err(explain(&problem, watch.library())),
+        })
     }
 
     /// Says what the compiler said. The answer is the program, if there is one.
@@ -377,7 +401,7 @@ fn while_telling<T: Send>(watch: &Watch, work: impl FnOnce() -> T + Send) -> T {
 }
 
 /// In the form that other tools read: the file, the line, the column, the kind, the words.
-fn show(problems: &[Diagnostic], details: &str) {
+pub fn show(problems: &[Diagnostic], details: &str) {
     for problem in problems {
         eprintln!("{}", line_of(problem));
         for note in &problem.notes {

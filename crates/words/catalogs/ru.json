@@ -2276,6 +2276,12 @@
   "This name is too long.": "Это имя слишком длинное.",
   "This needs clangd, which isn't on this computer.": "Для этого нужен clangd, которого нет на этом компьютере.",
   "This notebook can't be read: {error}.": "Не удаётся прочитать этот блокнот: {error}.",
+  "This notebook drew {count} charts, pictures or sounds. The window shows them.": {
+    "one": "Этот блокнот создал {count} график, изображение или звук. Он виден в окне.",
+    "few": "Этот блокнот создал {count} графика, изображения или звука. Они видны в окне.",
+    "many": "Этот блокнот создал {count} графиков, изображений или звуков. Они видны в окне.",
+    "other": "Этот блокнот создал {count} графика, изображения или звука. Они видны в окне."
+  },
   "This notebook is damaged: {error}.": "Этот блокнот повреждён: {error}.",
   "This notebook is from a newer version of Clover Notebook.": "Этот блокнот создан в более новой версии Clover Notebook.",
   "This notebook is in a language that the app doesn't know.": "Этот блокнот на языке, который приложение не знает.",

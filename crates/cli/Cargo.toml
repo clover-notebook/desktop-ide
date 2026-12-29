@@ -16,6 +16,7 @@ workspace = true
 
 [dependencies]
 clover-build.workspace = true
+clover-cells.workspace = true
 clover-cmake.workspace = true
 clover-libraries.workspace = true
 clover-make.workspace = true

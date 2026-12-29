@@ -2249,6 +2249,9 @@
   "This name is too long.": "此名称过长。",
   "This needs clangd, which isn't on this computer.": "此功能需要 clangd，而此计算机上没有。",
   "This notebook can't be read: {error}.": "无法读取此笔记本：{error}。",
+  "This notebook drew {count} charts, pictures or sounds. The window shows them.": {
+    "other": "此笔记本生成了 {count} 个图表、图片或声音，可在窗口中查看。"
+  },
   "This notebook is damaged: {error}.": "此笔记本已损坏：{error}。",
   "This notebook is from a newer version of Clover Notebook.": "此笔记本来自更新版本的 Clover Notebook。",
   "This notebook is in a language that the app doesn't know.": "此笔记本使用了应用不认识的语言。",
