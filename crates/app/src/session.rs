@@ -119,6 +119,7 @@ pub struct OpenTabs {
     pub pinned: Vec<PathBuf>,
     /// Whether the code map is in front, if it is open.
     pub code_map: Option<bool>,
+    pub is_map_beside: bool,
 }
 
 impl Session {

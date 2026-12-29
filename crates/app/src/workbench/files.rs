@@ -138,7 +138,7 @@ impl Workbench {
         self.pinned = open.pinned.iter().cloned().collect();
         let is_first = |path: &&PathBuf| !open.beside.contains(path) || open.twice.contains(path);
         // Before the files, so that they come in front of it. It has none to read yet.
-        if open.code_map.is_some() {
+        if open.code_map.is_some() && !open.is_map_beside {
             self.show_code_map(window, cx);
         }
         let first = open.files.iter().filter(|path| is_here(path));
@@ -148,6 +148,15 @@ impl Workbench {
         for path in open.beside.iter().filter(|path| is_here(path)) {
             self.open_beside(path, window, cx);
         }
+        if open.code_map.is_some() && open.is_map_beside {
+            if self.panes.len() == 1 && !self.panes[0].tabs.is_empty() {
+                self.panes.push(Pane::default());
+            }
+            self.pane = self.panes.len() - 1;
+            self.show_code_map(window, cx);
+        }
+        // New files, which come after this, belong there.
+        self.pane = 0;
         // The one where someone worked comes last, and gets the keyboard.
         let is_beside = |path: &PathBuf| open.beside.contains(path);
         let works_beside = open.active.as_ref().is_some_and(is_beside)
