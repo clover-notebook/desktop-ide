@@ -97,6 +97,8 @@ pub struct Session {
     pub is_side_closed: bool,
     pub sidebar_width: Option<f32>,
     pub panel_height: Option<f32>,
+    /// How much of the width the preview beside a text gets, from 0 to 1.
+    pub preview_share: Option<f32>,
     /// The width and the height of the window of the terminals.
     pub terminal_window: Option<(f32, f32)>,
 }
@@ -114,6 +116,8 @@ pub struct OpenTabs {
     pub other: Option<PathBuf>,
     /// Those that stay when others are closed.
     pub pinned: Vec<PathBuf>,
+    /// Whether the code map is in front, if it is open.
+    pub code_map: Option<bool>,
 }
 
 impl Session {

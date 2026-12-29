@@ -600,6 +600,10 @@ impl Workbench {
         let other = self.panes.get(1 - self.pane);
         let other = other.and_then(|pane| pane.tabs.get(pane.active)?.document());
         let open = crate::session::OpenTabs {
+            code_map: self
+                .code_map()
+                .is_some()
+                .then(|| matches!(self.active_tab(), Some(Tab::CodeMap(_)))),
             files: files.collect(),
             active,
             twice: first
@@ -923,6 +927,8 @@ impl Workbench {
 enum Edge {
     Side,
     Panel,
+    /// Between a text and its preview, in this pane.
+    Preview(usize),
 }
 
 /// What is under the pointer while an edge is dragged: nothing.
@@ -935,11 +941,12 @@ impl Render for NoPicture {
 }
 
 impl Workbench {
-    fn render_edge(&self, edge: Edge, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_edge(&self, edge: Edge, cx: &Context<Self>) -> impl IntoElement + use<> {
         let accent = c(look(cx).accent).opacity(0.5);
         let handle = div().id(match edge {
             Edge::Side => "edge-side",
             Edge::Panel => "edge-panel",
+            Edge::Preview(_) => "edge-preview",
         });
         let handle = match edge {
             Edge::Side => handle
@@ -954,6 +961,12 @@ impl Workbench {
                 .top(px(-2.))
                 .h(px(5.))
                 .cursor_ns_resize(),
+            Edge::Preview(_) => handle
+                .top_0()
+                .bottom_0()
+                .start(px(-3.))
+                .w(px(5.))
+                .cursor_ew_resize(),
         };
         handle
             .absolute()
@@ -966,6 +979,7 @@ impl Workbench {
                     match edge {
                         Edge::Side => this.session.sidebar_width = None,
                         Edge::Panel => this.session.panel_height = None,
+                        Edge::Preview(_) => this.session.preview_share = None,
                     }
                     cx.notify();
                 }
