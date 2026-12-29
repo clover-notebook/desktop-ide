@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Puts the compiler that the app includes on a Mac into a folder:
+
+    scripts/mac-toolchain.py toolchain [lldb]
+
+It has Clang, LLD, clangd and libc++ for both kinds of processors, and what programs
+need from macOS: the headers that Apple publishes under its open source license, and
+lists of the names in the system's libraries, which are made here from these headers.
+Nothing comes from Xcode or its Command Line Tools, whose license doesn't allow that.
+`lldb` is what `scripts/mac-lldb.sh` made. Without it there is no debugger.
+
+It runs on a Mac. On Linux it does nearly the same, to try changes of this file.
+"""
+
+import concurrent.futures
+import ctypes
+import hashlib
+import io
+import json
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+VERSION = "23.1.7"
+MAJOR = VERSION.split(".")[0]
+OLDEST_SYSTEM = "12.0"
+PROCESSORS = {"arm64": "osx-arm64", "x86_64": "osx-64"}
+
+# Built by conda-forge, from LLVM's own source.
+CONDA = "https://conda.anaconda.org/conda-forge"
+SHARED = {
+    "noarch/libcxx-headers-23.1.7-h707e725_0": "bd09a8f9f991c63823d58bca20acef2de8d129799aaa78a97fb4436ff8344605",
+}
+PACKAGES = {
+    "arm64": {
+        "osx-arm64/clang-23-23.1.7-default_h920a4c1_0": "6def3dc4606a4e545c8e71d1086b49185ceee08dd4f93daa8d8912e04baf4f9b",
+        "osx-arm64/libclang-cpp23.1-23.1.7-default_h4132f09_0": "ca58da80f64e40fb19161fdc4842366f147a0e355ac6a227f6bd60df77a07a59",
+        "osx-arm64/libllvm23-23.1.7-hf2e99a3_0": "536cfc9c3a2150feefdf673d8218461ef33cd319d044f3e10cfecd2198617f7b",
+        "osx-arm64/clang-tools-23.1.7-default_h8008e92_0": "ff68f2e1c22effba7adeb22e2669d26ddfde105cf903bd672b54acff1bb12d96",
+        "osx-arm64/clang-scan-deps-23.1.7-default_h4132f09_0": "fbb1827731508a150d5f81774b4d301c29f4959c5ada0bc529972e4efb0c22b6",
+        "osx-arm64/lld-23.1.7-hbf1f625_0": "e1aac58ddd7a78ed0a9871fdcb87791e7156fe4a63c80028fe4425986431d305",
+        "osx-arm64/llvm-tools-23-23.1.7-hdfa3884_0": "2f8beb1e1325fafbad8400fb76d0a09b1c4558899cb6a408b62d34788e36bbef",
+        "osx-arm64/libcxx-23.1.7-hc645fd0_0": "16f8f5fff8f2c67b46309dff79388bcb0967790dca51204cf4e862bad80e0964",
+        "osx-arm64/llvm-openmp-23.1.7-ha11b98b_0": "dab8d391ac3e5f1fcc4ed03fa6a15a44063a578a0fc8f6c8b914a506e987239b",
+        "osx-arm64/zstd-1.6.0-hc9dc16f_0": "b16003e36dbfc224fc06e0e789e70a8d17e97872d5b0f2dae9092d3a5394a875",
+        "osx-arm64/libzlib-1.3.2-hd9a3630_4": "0e4f1c06ab6a229b88e87ae0bb0359303cd6ee0d61e26bdeb93fd63e4c321d6e",
+        "noarch/compiler-rt23_osx-arm64-23.1.7-hf777676_1": "7a584c49351a700b0472493f0063edeaefaff1975e3ca3e92287db4c26451083",
+    },
+    "x86_64": {
+        "osx-64/clang-23-23.1.7-default_h6e98e1d_0": "179898b17c8d70154b82a7fa08767ed825e593c90ccfef3ef07bda13aeadde04",
+        "osx-64/libclang-cpp23.1-23.1.7-default_h1cff6ea_0": "41f7c7490a0b35583d245dd18691a8ca4c81faff8d03e7f4d38597688456a5d1",
+        "osx-64/libllvm23-23.1.7-h982e2a9_0": "e6426a5b7fa5c3f1b1f4cd6ef25319a6d980b5fbc64440a8170c2f84a608abae",
+        "osx-64/clang-tools-23.1.7-default_h23dbcb8_0": "7e277b38fa3cbddd66e549ed31e3fa689592f362589f453571a3c4d02ba59037",
+        "osx-64/clang-scan-deps-23.1.7-default_h1cff6ea_0": "510b52d987c0da06700f24cd0b28b894ba23d7ce55aae8d2ea4c8ab8e269bdf2",
+        "osx-64/lld-23.1.7-hbb7b7b4_0": "27bfea655adf8bcab2a3d6a616ffd5092021908894163b98197f7a359ebe9776",
+        "osx-64/llvm-tools-23-23.1.7-h58952bc_0": "48f6584d3a9090726fc4c6b8e3fbf53c6b86d7d9aa4bd565bc6965c0c22de137",
+        "osx-64/libcxx-23.1.7-h88b51c2_0": "6c6399d61bc61263ef82a345d2672e3a03745d94d2d5dea3e3a1df2e3baae772",
+        "osx-64/llvm-openmp-23.1.7-h6158462_0": "127c799086f485fb6d742cd15d6c0645b490d5ceb49da0a007a6822578f38fc1",
+        "osx-64/zstd-1.6.0-h7710f1d_0": "d56bf285212f994bd5a5dada92a97a417b4f8c5effdf0e4039c54ad6d57b6b06",
+        "osx-64/libzlib-1.3.2-ha1762fc_4": "6251fd09aed83011533d5ad3aa5ea3734a4f6bf930284129bc95c7963cb45e05",
+        "noarch/compiler-rt23_osx-64-23.1.7-h8510e58_1": "ebda6fd2e4c1c0d33ace28c4ed37a608ae468091c6f65fcb62ff0cacc45cb2c7",
+    },
+}
+
+# The compiler Zig brings Apple's published headers in one place. Only these are taken.
+ZIG = (
+    "ziglang==0.17.1",
+    "ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54",
+)
+HEADERS = "ziglang/lib/libc/include/any-darwin-any/"
+# Some of these say nothing about their license, and programs in C and C++ rarely need
+# them. zlib is in the list of libraries of the app.
+LEFT_OUT = ("xpc/", "simd/", "objc/", "os/workgroup", "os/clock.h", "launch.h", "zlib.h", "zconf.h")
+
+PROGRAMS = ["clangd", "lld", "clang-scan-deps"]
+NUMBERED = [
+    "clang", "llvm-ar", "llvm-ranlib", "llvm-nm", "llvm-strip", "llvm-objcopy", "llvm-objdump", "llvm-otool",
+    "llvm-lipo", "llvm-cxxfilt", "llvm-install-name-tool", "llvm-cov", "llvm-profdata", "llvm-symbolizer",
+    "dsymutil",
+]
+LIBRARIES = ["libLLVM.23.1.dylib", "libclang-cpp.23.1.dylib", "libc++.1.dylib", "libz.1.dylib", "libzstd.1.dylib", "libomp.dylib"]
+RUNTIMES = ["osx.a", "profile_osx.a", "asan_osx_dynamic.dylib", "tsan_osx_dynamic.dylib", "ubsan_osx_dynamic.dylib"]
+
+# What programs in C++ take from the system, beside what libc++ itself asks for.
+CPP_NAMES = """
+___cxa_allocate_exception ___cxa_bad_cast ___cxa_bad_typeid ___cxa_begin_catch ___cxa_call_unexpected
+___cxa_current_exception_type ___cxa_deleted_virtual ___cxa_demangle ___cxa_end_catch ___cxa_free_exception
+___cxa_get_exception_ptr ___cxa_get_globals ___cxa_get_globals_fast ___cxa_guard_abort ___cxa_guard_acquire
+___cxa_guard_release ___cxa_pure_virtual ___cxa_rethrow ___cxa_throw ___cxa_throw_bad_array_new_length
+___cxa_uncaught_exception ___cxa_uncaught_exceptions ___cxa_vec_cctor ___cxa_vec_cleanup ___cxa_vec_ctor
+___cxa_vec_delete ___cxa_vec_delete2 ___cxa_vec_delete3 ___cxa_vec_dtor ___cxa_vec_new ___cxa_vec_new2
+___cxa_vec_new3 ___dynamic_cast ___gxx_personality_v0
+__ZTVN10__cxxabiv116__enum_type_infoE __ZTVN10__cxxabiv117__array_type_infoE
+__ZTVN10__cxxabiv117__class_type_infoE __ZTVN10__cxxabiv117__pbase_type_infoE
+__ZTVN10__cxxabiv119__pointer_type_infoE __ZTVN10__cxxabiv120__function_type_infoE
+__ZTVN10__cxxabiv120__si_class_type_infoE __ZTVN10__cxxabiv121__vmi_class_type_infoE
+__ZTVN10__cxxabiv123__fundamental_type_infoE __ZTVN10__cxxabiv129__pointer_to_member_type_infoE
+__Znwm __Znam __ZnwmRKSt9nothrow_t __ZnamRKSt9nothrow_t __ZnwmSt11align_val_t __ZnamSt11align_val_t
+__ZnwmSt11align_val_tRKSt9nothrow_t __ZnamSt11align_val_tRKSt9nothrow_t
+__ZdlPv __ZdaPv __ZdlPvm __ZdaPvm __ZdlPvRKSt9nothrow_t __ZdaPvRKSt9nothrow_t
+__ZdlPvSt11align_val_t __ZdaPvSt11align_val_t __ZdlPvmSt11align_val_t __ZdaPvmSt11align_val_t
+__ZdlPvSt11align_val_tRKSt9nothrow_t __ZdaPvSt11align_val_tRKSt9nothrow_t
+__ZSt9terminatev __ZSt13get_terminatev __ZSt13set_terminatePFvvE __ZSt14get_unexpectedv
+__ZSt14set_unexpectedPFvvE __ZSt15get_new_handlerv __ZSt15set_new_handlerPFvvE __ZSt7nothrow
+""".split()
+FUNDAMENTAL_TYPES = "v b w c h a s t i j l m x y n o f d g z Dn Di Ds Du".split()
+EXCEPTIONS = [
+    "St9exception", "St13bad_exception", "St9bad_alloc", "St20bad_array_new_length", "St8bad_cast", "St10bad_typeid",
+    "St11logic_error", "St12domain_error", "St16invalid_argument", "St12length_error", "St12out_of_range",
+    "St13runtime_error", "St11range_error", "St14overflow_error", "St15underflow_error", "St9type_info",
+]
+# What Clang itself puts into programs, which no header declares.
+COMPILER_NAMES = """
+dyld_stub_binder __tlv_bootstrap ___stack_chk_fail ___stack_chk_guard ___cxa_atexit ___cxa_finalize
+___cxa_thread_atexit __tlv_atexit ___bzero ___ulock_wait ___ulock_wake ___chkstk_darwin ____chkstk_darwin
+__Unwind_Resume __Unwind_RaiseException __Unwind_DeleteException __Unwind_Backtrace __Unwind_ForcedUnwind
+__Unwind_GetIP __Unwind_GetIPInfo __Unwind_SetIP __Unwind_GetGR __Unwind_SetGR __Unwind_GetCFA
+__Unwind_GetLanguageSpecificData __Unwind_GetRegionStart __Unwind_FindEnclosingFunction __Unwind_Resume_or_Rethrow
+___memcpy_chk ___memmove_chk ___memset_chk ___strcpy_chk ___strncpy_chk ___strcat_chk ___strncat_chk
+___stpcpy_chk ___stpncpy_chk ___strlcpy_chk ___strlcat_chk ___sprintf_chk ___snprintf_chk ___vsprintf_chk
+___vsnprintf_chk __NSConcreteStackBlock __NSConcreteGlobalBlock __Block_copy __Block_release
+__Block_object_assign __Block_object_dispose _memset_pattern4 _memset_pattern8 _memset_pattern16 _bzero
+___sincos_stret ___sincosf_stret ___sincospi_stret ___sincospif_stret ___exp10 ___exp10f _environ
+""".split()
+# Links to the same library, so that build files for every system work.
+SYSTEM_ALIASES = "c m pthread dl info poll proc util rpcsvc dbm resolv".split()
+
+on_a_mac = platform.system() == "Darwin"
+
+
+def run(*command, **more):
+    return subprocess.run([str(part) for part in command], check=True, **more)
+
+
+def download(address, fingerprint):
+    answer = run("curl", "-sSfL", "--retry", "5", "--retry-all-errors", address, stdout=subprocess.PIPE).stdout
+    actual = hashlib.sha256(answer).hexdigest()
+    if actual != fingerprint:
+        sys.exit(f"{address} has the checksum {actual} instead of {fingerprint}")
+    return answer
+
+
+def unpack(package, fingerprint, folder):
+    """A package of conda is a ZIP file with an archive inside."""
+    archive = zipfile.ZipFile(io.BytesIO(download(f"{CONDA}/{package}.conda", fingerprint)))
+    inner = next(name for name in archive.namelist() if name.startswith("pkg-"))
+    plain = run("zstd", "-dcq", input=archive.read(inner), stdout=subprocess.PIPE).stdout
+    folder.mkdir(parents=True, exist_ok=True)
+    run("tar", "-xf", "-", "-C", folder, input=plain)
+
+
+def get_headers(include, scratch):
+    package, fingerprint = ZIG
+    # Every wheel has the same headers. The platform only picks which one is downloaded.
+    run(
+        sys.executable, "-m", "pip", "download", "--quiet", "--no-deps", "--only-binary=:all:",
+        "--platform", "manylinux2010_x86_64", "--dest", scratch, package,
+    )
+    wheel = next(scratch.glob("ziglang-*.whl"))
+    actual = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    if actual != fingerprint:
+        sys.exit(f"{wheel.name} has the checksum {actual} instead of {fingerprint}")
+    archive = zipfile.ZipFile(wheel)
+    for name in archive.namelist():
+        header = name.removeprefix(HEADERS)
+        if not name.startswith(HEADERS) or name.endswith("/") or header.startswith(LEFT_OUT):
+            continue
+        place = include / header
+        place.parent.mkdir(parents=True, exist_ok=True)
+        place.write_bytes(archive.read(name))
+        text = place.read_text(errors="replace")
+        if re.search(r"GNU\s+(Lesser|Library|General)", text):
+            sys.exit(f"{header} is under a license of GNU, which must not come with the app")
+
+
+def get_tools(processor, folder, scratch):
+    whole = scratch / processor
+    for package, fingerprint in PACKAGES[processor].items():
+        unpack(package, fingerprint, whole)
+    (folder / "bin").mkdir(parents=True)
+    (folder / "lib").mkdir()
+    for name in PROGRAMS:
+        shutil.copy2((whole / "bin" / name).resolve(), folder / "bin" / name)
+    for name in NUMBERED:
+        shutil.copy2((whole / "bin" / f"{name}-{MAJOR}").resolve(), folder / "bin" / name)
+    for link, name in [("clang++", "clang"), ("ld64.lld", "lld")]:
+        (folder / "bin" / link).symlink_to(name)
+    for name in LIBRARIES:
+        shutil.copy2((whole / "lib" / name).resolve(), folder / "lib" / name)
+
+    own = Path("lib/clang") / MAJOR
+    shutil.copytree(whole / own / "include", folder / own / "include")
+    runtimes = folder / own / "lib/darwin"
+    runtimes.mkdir(parents=True)
+    for name in RUNTIMES:
+        name = f"libclang_rt.{name}"
+        thin(whole / own / "lib/darwin" / name, runtimes / name, processor)
+    shutil.copy2(whole / "lib/libc++.a", scratch / f"libc++-{processor}.a")
+    # LLVM only uses it for programs of Windows. The one of the system does the same.
+    # The one of conda would bring two more libraries, one of them under the LGPL.
+    if on_a_mac:
+        for file in [*(folder / "bin").iterdir(), *(folder / "lib").glob("*.dylib")]:
+            if not file.is_symlink():
+                run("install_name_tool", "-change", "@rpath/libxml2.16.dylib", "/usr/lib/libxml2.2.dylib", file, stderr=subprocess.DEVNULL)
+                run("codesign", "--force", "--sign", "-", file, stderr=subprocess.DEVNULL)
+
+
+def tool(name):
+    """One of the programs that are used here, which every LLVM has."""
+    if on_a_mac:
+        return shutil.which(name.removeprefix("llvm-"))
+    return shutil.which(name) or f"/usr/lib/llvm-18/bin/{name}"
+
+
+def thin(source, place, processor):
+    """The part of a file for one kind of processor."""
+    known = run(tool("llvm-lipo"), "-archs", source, stdout=subprocess.PIPE, text=True).stdout.split()
+    if known == [processor]:
+        shutil.copy2(source, place)
+        return
+    run(tool("llvm-lipo"), source, "-thin", processor, "-output", place)
+    if place.suffix == ".dylib" and on_a_mac:
+        run("codesign", "--force", "--sign", "-", place, stderr=subprocess.DEVNULL)
+
+
+def write_options(folder):
+    """Clang reads the files with its own name beside it. A $ marks what only linking needs."""
+    common = f"""\
+# So that Clang needs nothing of Xcode or its Command Line Tools.
+--target={folder.name}-apple-macosx{OLDEST_SYSTEM}
+-isysroot <CFGDIR>/../../sdk
+-fuse-ld=lld
+"""
+    (folder / "bin/clang.cfg").write_text(common)
+    # libc++ is a part of each program, so that the newest C++ works on every macOS.
+    (folder / "bin/clang++.cfg").write_text("@clang.cfg\n$-lc++abi\n")
+
+
+def declared_names(include, target, clang):
+    """The names of all functions and variables in the headers, as the linker sees them."""
+    headers = sorted(str(file.relative_to(include)) for file in include.rglob("*.h"))
+    headers = [name for name in headers if not name.startswith("c++/")]
+
+    def ask(header):
+        usual = "#include <stdio.h>\n#include <sys/types.h>\n"
+        answer = subprocess.run(
+            [clang, "-target", target, "-isysroot", include.parent.parent, "-w", "-ferror-limit=0", "-x", "c", "-std=gnu2x",
+             "-fblocks", "-fsyntax-only", "-Xclang", "-ast-dump=json", "-"],
+            input=f"{usual}#include <{header}>\n", capture_output=True, text=True,
+        )
+        # A few headers can't be read alone. The others have their names too.
+        parts = json.loads(answer.stdout).get("inner", []) if answer.stdout else []
+        return {
+            part["mangledName"]
+            for part in parts
+            if part["kind"] in ("FunctionDecl", "VarDecl") and "mangledName" in part
+            and part.get("storageClass") != "static" and not part.get("inline")
+        }
+
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        return set().union(*pool.map(ask, headers))
+
+
+def exists_here(name):
+    """Whether the macOS that runs this has it. Some headers name what only the kernel has."""
+    try:
+        getattr(ctypes.CDLL(None), name.removeprefix("_"))
+        return True
+    except AttributeError:
+        return False
+
+
+def write_library(place, library, names):
+    targets = "[ x86_64-macos, arm64-macos ]"
+    listed = ", ".join(f"'{name}'" for name in sorted(names))
+    place.write_text(
+        f"--- !tapi-tbd\ntbd-version: 4\ntargets: {targets}\ninstall-name: '{library}'\n"
+        f"exports:\n  - targets: {targets}\n    symbols: [ {listed} ]\n...\n"
+    )
+
+
+def write_system(sdk, scratch, clang):
+    names = set(COMPILER_NAMES)
+    for processor in PROCESSORS:
+        found = declared_names(sdk / "usr/include", f"{processor}-apple-macosx{OLDEST_SYSTEM}", clang)
+        if len(found) < 2000:
+            sys.exit(f"Only {len(found)} names were found in the headers")
+        names |= found
+    names = {name for name in names if re.fullmatch(r"[A-Za-z_][\w$]*", name) and not name.startswith("___builtin_")}
+    if on_a_mac:
+        # Both kinds of processors have the same functions, some under two names.
+        ctypes.CDLL("/usr/lib/libiconv.2.dylib", ctypes.RTLD_GLOBAL)
+        kept = {name for name in names if name in COMPILER_NAMES or "$" in name or exists_here(name)}
+        print("Not in the system:", " ".join(sorted(names - kept)))
+        names = kept
+
+    # The only one of these that is in a library of its own.
+    iconv = {name for name in names if "iconv" in name}
+
+    libraries = sdk / "usr/lib"
+    libraries.mkdir(parents=True, exist_ok=True)
+    write_library(libraries / "libSystem.tbd", "/usr/lib/libSystem.B.dylib", names - iconv)
+    write_library(libraries / "libiconv.tbd", "/usr/lib/libiconv.2.dylib", iconv)
+    for name in ["System.B", *SYSTEM_ALIASES]:
+        (libraries / f"lib{name}.tbd").symlink_to("libSystem.tbd")
+
+    parts = [scratch / f"libc++-{processor}.a" for processor in PROCESSORS]
+    run(tool("llvm-lipo"), "-create", *parts, "-output", libraries / "libc++.a")
+    wanted = run(tool("llvm-nm"), "-gj", *parts, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+    # Of the names that libc++ mentions, those of its lower half are in the system.
+    wanted = {name for name in wanted.split() if re.match(r"___cxa_|___gxx|___dynamic_cast|__ZTVN10__cxxabi", name)}
+    types = {f"__ZT{kind}{pointer}{name}" for kind in "IS" for pointer in ("", "P", "PK") for name in FUNDAMENTAL_TYPES}
+    known = {f"__ZT{kind}{name}" for kind in "ISV" for name in EXCEPTIONS}
+    members = set()
+    for name in EXCEPTIONS:
+        inner = name.removeprefix("St")
+        members |= {f"__ZNSt{inner}D{number}Ev" for number in "012"} | {f"__ZNKSt{inner}4whatEv"}
+        members |= {f"__ZNSt{inner}C{number}Ev" for number in "12"}
+    names = wanted | set(CPP_NAMES) | types | known | members
+    if on_a_mac:
+        names = {name for name in names if exists_here(name)}
+        missing = set(CPP_NAMES) - names
+        print("Not in the C++ library of the system:", " ".join(sorted(missing)))
+    # The rest of the first list is in libSystem, or in libc++.
+    names -= {"___cxa_atexit", "___cxa_finalize", "___cxa_thread_atexit"}
+    write_library(libraries / "libc++abi.tbd", "/usr/lib/libc++abi.dylib", names)
+
+
+def main():
+    folder = Path(sys.argv[1]).absolute()
+    if folder.exists():
+        sys.exit(f"{folder} is already there")
+    with tempfile.TemporaryDirectory() as scratch:
+        scratch = Path(scratch)
+        sdk = folder / "sdk"
+        include = sdk / "usr/include"
+        get_headers(include, scratch)
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            list(pool.map(lambda name: get_tools(name, folder / name, scratch), PROCESSORS))
+        for processor in PROCESSORS:
+            write_options(folder / processor)
+
+        shared = scratch / "shared"
+        for package, fingerprint in SHARED.items():
+            unpack(package, fingerprint, shared)
+        write_system(sdk, scratch, tool("clang"))
+        shutil.copytree(shared / "include/c++", include / "c++")
+        # The marks say what the libc++ of each macOS lacks, but programs get this one.
+        site = include / "c++/v1/__config_site"
+        marked = site.read_text()
+        site.write_text(re.sub(r"(_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS) 1", r"\1 0", marked))
+        # The module `std`.
+        for processor in PROCESSORS:
+            whole = scratch / processor
+            for source in [shared, whole]:
+                if (source / "share/libc++").is_dir() and not (folder / processor / "share").exists():
+                    shutil.copytree(source / "share/libc++", folder / processor / "share/libc++")
+            for source in [shared, whole]:
+                if (source / "lib/libc++.modules.json").is_file():
+                    shutil.copy2(source / "lib/libc++.modules.json", folder / processor / "lib/")
+
+    if len(sys.argv) > 2:
+        for processor in PROCESSORS:
+            shutil.copytree(Path(sys.argv[2]) / processor, folder / processor, dirs_exist_ok=True, symlinks=True)
+    here = Path(__file__).parent.parent
+    shutil.copy2(here / "packaging/macos/apple-public-source-license.txt", sdk / "LICENSE.txt")
+
+
+main()

@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# Tries the compiler and the debugger that the app includes on a Mac:
+#   scripts/try-mac-toolchain.sh toolchain
+# Without Xcode and its Command Line Tools it shows that people need neither.
+set -uo pipefail
+
+processor=$(uname -m)
+bin=$(cd "$1/$processor/bin" && pwd)
+folder=$(mktemp -d)/été\ 1
+mkdir "$folder"
+cd "$folder" || exit 1
+failed=0
+try() { # words, command
+  if "${@:2}" > said.txt 2>&1; then echo "ok: $1"; else echo "NOT ok: $1"; head -40 said.txt; failed=1; fi
+}
+says() { # words, command
+  local output
+  output=$("${@:2}" 2>&1)
+  [[ "$output" == *"$1"* ]] || { echo "$output"; return 1; }
+}
+
+cat > hello.c <<'C'
+#include <complex.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fts.h>
+#include <iconv.h>
+#include <locale.h>
+#include <mach/mach.h>
+#include <mach/mach_time.h>
+#include <math.h>
+#include <pthread.h>
+#include <signal.h>
+#include <spawn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <termios.h>
+#include <time.h>
+#include <wchar.h>
+static int count;
+static void *work(void *unused) { count += 41; return unused; }
+int main(void) {
+    pthread_t thread;
+    pthread_create(&thread, NULL, work, NULL);
+    pthread_join(thread, NULL);
+    struct stat facts;
+    if (stat("/", &facts) != 0) return 1;
+    DIR *folder = opendir(".");
+    while (readdir(folder)) {}
+    closedir(folder);
+    iconv_t change = iconv_open("UTF-8", "ISO-8859-1");
+    iconv_close(change);
+    int answer = count + (int)creal(cexp(0));
+    printf("answer %d %.3f %d\n", answer, sqrt(2), mach_absolute_time() > 0);
+    return 0;
+}
+C
+cat > hello.cpp <<'C'
+#include <expected>
+#include <filesystem>
+#include <iostream>
+#include <map>
+#include <print>
+#include <regex>
+#include <stdexcept>
+#include <thread>
+int main() {
+    std::map<std::string, int> values{{"answer", 40}};
+    std::jthread([&] { values["answer"] += 2; }).join();
+    try {
+        throw std::runtime_error("thrown");
+    } catch (const std::exception &error) {
+        std::println("{} {}", error.what(), values["answer"]);
+    }
+    std::cout << std::filesystem::exists(".") << std::regex_match("abc", std::regex("[a-c]+")) << '\n';
+}
+C
+cat > wrong.c <<'C'
+#include <stdlib.h>
+int main(int count, char **words) {
+    (void)words;
+    int *numbers = malloc(4 * sizeof *numbers);
+    numbers[0] = 1;
+    int sum = numbers[count + 3];
+    free(numbers);
+    return sum == 12345;
+}
+C
+
+"$bin/clang" -v 2>&1 | head -4
+try "C" "$bin/clang" -std=c17 -Wall -g hello.c -o hello -liconv -lm
+try "it runs" says "answer 42 1.414 1" ./hello
+try "C++" "$bin/clang++" -std=c++23 -Wall -g hello.cpp -o hello-cpp
+try "it runs" says "thrown 42" ./hello-cpp
+try "C and C++ with optimization" "$bin/clang++" -O2 -std=c++20 hello.cpp -c -o hello.o
+try "checks" "$bin/clang" -g -fsanitize=address,undefined wrong.c -o wrong
+try "they find a mistake at its line" says "wrong.c:6" ./wrong
+try "the check for threads" "$bin/clang" -g -fsanitize=thread hello.c -o threads -liconv
+try "it runs" says "answer 42" ./threads
+try "coverage" "$bin/clang" -fprofile-instr-generate -fcoverage-mapping hello.c -o covered -liconv
+try "it runs" env LLVM_PROFILE_FILE=counts.raw ./covered
+try "its counts" "$bin/llvm-profdata" merge counts.raw -o counts
+try "its lines" says "SF:" "$bin/llvm-cov" export -format=lcov covered -instr-profile counts
+try "a library" "$bin/clang" -dynamiclib -xc - -o libown.dylib <<< 'int own(void) { return 1; }'
+try "clangd" says "clangd version" "$bin/clangd" --version
+otool=$bin/llvm-otool
+echo "The program uses:"; "$otool" -L hello-cpp | tail -n +2
+
+cat > debug.py <<'P'
+import json, subprocess, sys, threading, queue
+adapter, program, source, line = sys.argv[1:]
+server = subprocess.Popen([adapter], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+said, number = queue.Queue(), 0
+def listen():
+    while True:
+        size = None
+        while (head := server.stdout.readline().strip()):
+            size = int(head.split(b":")[1]) if head.lower().startswith(b"content-length") else size
+        if size is None: return said.put(None)
+        said.put(json.loads(server.stdout.read(size)))
+threading.Thread(target=listen, daemon=True).start()
+def ask(command, **arguments):
+    global number
+    number += 1
+    body = json.dumps({"seq": number, "type": "request", "command": command, "arguments": arguments}).encode()
+    server.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+    server.stdin.flush()
+def wait(fits):
+    while True:
+        message = said.get(timeout=60)
+        print(json.dumps(message)[:400])
+        if message is None or message.get("success") is False: sys.exit("LLDB failed")
+        if fits(message): return message
+answer = lambda command: lambda message: message.get("command") == command and message["type"] == "response"
+event = lambda name: lambda message: message.get("event") == name
+ask("initialize", adapterID="lldb"); wait(answer("initialize"))
+ask("launch", program=program); wait(event("initialized"))
+ask("setBreakpoints", source={"path": source}, breakpoints=[{"line": int(line)}]); wait(answer("setBreakpoints"))
+ask("configurationDone")
+stop = wait(event("stopped"))["body"]
+ask("stackTrace", threadId=stop["threadId"]); frame = wait(answer("stackTrace"))["body"]["stackFrames"][0]
+ask("evaluate", expression="answer", frameId=frame["id"], context="watch")
+print("value", wait(answer("evaluate"))["body"]["result"])
+ask("disconnect", terminateDebuggee=True); wait(answer("disconnect"))
+P
+line=$(grep -n 'printf("answer' hello.c | cut -d : -f 1)
+if [ -x "$bin/lldb-dap" ]; then
+  python=$(command -v python3.14 python3.13 python3.12 python3 | head -1)
+  try "the debugger stops and shows a value" says "value 42" "$python" debug.py "$bin/lldb-dap" "$PWD/hello" "$PWD/hello.c" "$line"
+fi
+exit "$failed"

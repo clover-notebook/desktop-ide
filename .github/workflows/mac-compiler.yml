@@ -1,0 +1,54 @@
+name: Compiler for the Mac
+
+# Makes the compiler that the app includes on a Mac when something about it changed, and
+# tries it on Macs without Apple's own tools, as most people have them.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/*mac-*
+      - packaging/macos/apple-public-source-license.txt
+      - .github/actions/mac-compiler/**
+      - .github/workflows/mac-compiler.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-compiler-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  make:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/mac-compiler
+      - run: du -sh toolchain/*
+      # An archive keeps the links and who may run what.
+      - run: tar -cf - toolchain | zstd -q -10 -T0 > toolchain.tar.zst
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac-compiler
+          path: toolchain.tar.zst
+          retention-days: 3
+          compression-level: 0
+
+  try:
+    needs: make
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac-compiler
+      - run: zstd -dcq toolchain.tar.zst | tar -xf -
+      - name: Hide Apple's tools
+        run: ./scripts/hide-apple-tools.sh
+      - run: ./scripts/try-mac-toolchain.sh toolchain
