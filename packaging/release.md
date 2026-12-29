@@ -28,13 +28,14 @@ The first version of the Clover Notebook app for Windows, macOS and Linux. It is
 - **Help while you write**: completion, rename, new functions from selected code, moving code to other files, advice, spelling in comments, and a search for mistakes on every way through a program.
 - **Printing** with four designs, as a PDF, a web page or pictures.
 - **The same files and settings on several computers**, through a private repository of yours on GitHub.
+- **Eleven languages**, also Arabic from right to left: English, French, Spanish, Italian, German, Portuguese, Russian, Chinese, Japanese and Korean are the others.
 - 13 themes, liquid glass, Vim keys, your own shortcuts. All of it can be turned off.
 
 If Windows blocks the programs that you make, the **safe box** in the menu beside Run still runs most of them.
 
 ## Not there yet
 
-- The interface is in English only.
+- No native speaker has checked the ten translations yet.
 - Updates: the app says when there is a new version, and you install it by hand.
 
 [The plan with everything that comes next](https://github.com/clover-notebook/desktop-ide/blob/main/docs/book/2-features.md)

@@ -609,20 +609,20 @@ impl DebugPanel {
 
     fn render_breakpoints(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let debugger = self.debugger.read(cx);
-        let all = debugger.breakpoints.clone();
+        let [here, elsewhere] = debugger.listed_breakpoints();
         let functions = debugger.functions.clone();
         let picture = debugger.picture();
         let followed = picture.map(|picture| picture.followed.clone());
         let followed = followed.unwrap_or_default();
         let at_exceptions = debugger.at_exceptions;
         let mut lines = Vec::new();
-        if all.is_empty() && functions.is_empty() && followed.is_empty() {
+        if debugger.breakpoints.is_empty() && functions.is_empty() && followed.is_empty() {
             let words = t(
                 "Click beside a line number, and the program stops there. A right click also asks for a condition.",
             );
             lines.push(self.note(words, cx).into_any_element());
         }
-        for (index, breakpoint) in all.into_iter().enumerate() {
+        for (index, breakpoint) in here {
             lines.push(self.render_breakpoint(index, breakpoint, cx));
         }
         for function in functions {
@@ -630,6 +630,13 @@ impl DebugPanel {
         }
         for one in followed {
             lines.push(self.render_followed(one, cx));
+        }
+        if !elsewhere.is_empty() {
+            let words = t("In other folders");
+            lines.push(self.note(words, cx).into_any_element());
+        }
+        for (index, breakpoint) in elsewhere {
+            lines.push(self.render_breakpoint(index, breakpoint, cx));
         }
         let exceptions = Checkbox::new("exceptions")
             .small()

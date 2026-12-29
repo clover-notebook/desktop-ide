@@ -778,6 +778,7 @@
   "In another order it needs {size} instead of {amount}: {names}. Places that list the values without names, such as {1, 2}, would have to change too.": "بترتيب آخر يحتاج إلى {size} بدل {amount}: ‏{names}. يجب أيضًا تغيير المواضع التي تسرد القيم دون أسماء، مثل {1, 2}.",
   "In comments, Markdown and notes. “Show corrections” in the Edit menu offers other words.": "في التعليقات وMarkdown والملاحظات. يقدّم «إظهار التصحيحات» في قائمة تحرير كلمات أخرى.",
   "In grey after the code, with the date and the commit. A click opens the commit. Git > Who wrote each line shows it for the whole file.": "بالرمادي بعد الشيفرة، مع التاريخ والإيداع. النقرة تفتح الإيداع. يُظهر Git > من كتب كل سطر ذلك للملف كله.",
+  "In other folders": "في مجلدات أخرى",
   "In percent.": "بالنسبة المئوية.",
   "In percent. Less is easier to read.": "بالنسبة المئوية. الأقل أسهل في القراءة.",
   "In the file": "في الملف",

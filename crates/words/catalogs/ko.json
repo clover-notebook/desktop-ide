@@ -748,6 +748,7 @@
   "In another order it needs {size} instead of {amount}: {names}. Places that list the values without names, such as {1, 2}, would have to change too.": "다른 순서로 하면 {amount} 대신 {size}이(가) 필요합니다: {names}. {1, 2}처럼 이름 없이 값을 나열하는 곳도 바꿔야 합니다.",
   "In comments, Markdown and notes. “Show corrections” in the Edit menu offers other words.": "주석, Markdown, 메모에서 검사합니다. 편집 메뉴의 “수정 제안 보기”가 다른 단어를 제안합니다.",
   "In grey after the code, with the date and the commit. A click opens the commit. Git > Who wrote each line shows it for the whole file.": "코드 뒤에 날짜, 커밋과 함께 회색으로 표시됩니다. 클릭하면 커밋이 열립니다. Git > 각 줄을 쓴 사람은 파일 전체에 표시합니다.",
+  "In other folders": "다른 폴더",
   "In percent.": "퍼센트 단위입니다.",
   "In percent. Less is easier to read.": "퍼센트 단위입니다. 작을수록 읽기 쉽습니다.",
   "In the file": "파일에서",

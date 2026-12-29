@@ -33,6 +33,8 @@ const DRAWN_ENDS: (f32, f32) = (0.2, 0.8);
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
     pub good: bool,
+    /// Someone ended it, which is neither good nor bad.
+    pub stopped: bool,
     pub title: String,
     pub detail: Option<String>,
     /// The list of problems has more about it.
@@ -224,6 +226,7 @@ impl TerminalView {
                 let took = took(self.started.elapsed());
                 self.note = Some(Note {
                     good: ending.is_success() || ending.stopped,
+                    stopped: ending.stopped,
                     title: t!("{title} after {took}", title = ending.title(), took),
                     detail: ending.reason().map(str::to_owned),
                     has_problems: false,
@@ -536,11 +539,10 @@ impl TerminalView {
 
     fn render_note(&self, note: &Note, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
-        let color = if note.good { look.accent } else { look.bad };
-        let sign = if note.good {
-            "circle-check"
-        } else {
-            "circle-x"
+        let (sign, color) = match (note.good, note.stopped) {
+            (true, true) => ("square", look.muted),
+            (true, false) => ("circle-check", look.accent),
+            (false, _) => ("circle-x", look.bad),
         };
         row()
             .items_start()

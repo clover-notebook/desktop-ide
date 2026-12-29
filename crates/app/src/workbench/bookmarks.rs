@@ -139,6 +139,10 @@ impl Workbench {
 
     pub(super) fn show_bookmarks_of_folder(&self, cx: &mut Context<Self>) {
         let folder = self.folder.clone();
+        self.debugger.update(cx, |debugger, cx| {
+            debugger.project = folder.clone();
+            cx.notify();
+        });
         self.bookmarks
             .update(cx, |bookmarks, cx| bookmarks.show_folder(folder, cx));
     }

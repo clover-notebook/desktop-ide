@@ -748,6 +748,7 @@
   "In another order it needs {size} instead of {amount}: {names}. Places that list the values without names, such as {1, 2}, would have to change too.": "別の順序なら {amount} ではなく {size} で済みます: {names}。{1, 2} のように名前なしで値を並べている箇所も変更が必要です。",
   "In comments, Markdown and notes. “Show corrections” in the Edit menu offers other words.": "コメント、Markdown、メモが対象です。編集メニューの「修正候補を表示」でほかの単語を提案します。",
   "In grey after the code, with the date and the commit. A click opens the commit. Git > Who wrote each line shows it for the whole file.": "コードの後ろに日付とコミットを灰色で表示します。クリックするとコミットが開きます。ファイル全体は「Git > 各行を書いた人」で見られます。",
+  "In other folders": "ほかのフォルダー",
   "In percent.": "パーセントで指定します。",
   "In percent. Less is easier to read.": "パーセントで指定します。小さいほど読みやすくなります。",
   "In the file": "ファイル内",

@@ -748,6 +748,7 @@
   "In another order it needs {size} instead of {amount}: {names}. Places that list the values without names, such as {1, 2}, would have to change too.": "换一种顺序后，只需 {size}，而不是 {amount}：{names}。以不带名称的方式列出值的地方（例如 {1, 2}）也需要更改。",
   "In comments, Markdown and notes. “Show corrections” in the Edit menu offers other words.": "适用于注释、Markdown 和笔记。“编辑”菜单中的“显示修正”会提供其他词语。",
   "In grey after the code, with the date and the commit. A click opens the commit. Git > Who wrote each line shows it for the whole file.": "以灰色显示在代码之后，附带日期和提交。单击可打开该提交。“Git > 每行的作者”会对整个文件显示此信息。",
+  "In other folders": "在其他文件夹中",
   "In percent.": "以百分比表示。",
   "In percent. Less is easier to read.": "以百分比表示。越小越易读。",
   "In the file": "文件中",

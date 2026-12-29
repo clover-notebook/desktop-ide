@@ -166,6 +166,8 @@ pub struct Debugger {
     pub watches: Vec<String>,
     /// Stop when C++ throws an exception.
     pub at_exceptions: bool,
+    /// The open folder. Breakpoints elsewhere come last in the list.
+    pub project: Option<PathBuf>,
     /// Where "Run to the cursor" goes. It is forgotten at the next stop.
     until: Option<Breakpoint>,
     /// The folder of the user's own code, which matters more after a crash.
@@ -227,6 +229,16 @@ impl Debugger {
             at_exceptions,
             ..Self::default()
         }
+    }
+
+    /// Those of the open folder with their places in the list of all, then the others.
+    pub fn listed_breakpoints(&self) -> [Vec<(usize, Breakpoint)>; 2] {
+        let all = self.breakpoints.iter().cloned().enumerate();
+        let (here, elsewhere) = all.partition(|(_, known)| {
+            let folder = self.project.as_ref();
+            folder.is_none_or(|folder| known.file.starts_with(folder))
+        });
+        [here, elsewhere]
     }
 
     pub fn is_active(&self) -> bool {
@@ -1265,6 +1277,20 @@ mod tests {
             beside: Vec::new(),
             followed: Vec::new(),
         }
+    }
+
+    #[test]
+    fn breakpoints_of_other_folders_come_last() {
+        let files = ["/b/other.c", "/a/one.c", "/a/two.c"];
+        let all = files.map(|file| Breakpoint::new(Path::new(file), 1));
+        let mut debugger = Debugger::new(all.to_vec(), Vec::new(), Vec::new(), false);
+        let places = |debugger: &Debugger| {
+            let lists = debugger.listed_breakpoints();
+            lists.map(|list| list.iter().map(|(place, _)| *place).collect::<Vec<_>>())
+        };
+        assert_eq!(places(&debugger), [vec![0, 1, 2], vec![]]);
+        debugger.project = Some("/a".into());
+        assert_eq!(places(&debugger), [vec![1, 2], vec![0]]);
     }
 
     #[test]
