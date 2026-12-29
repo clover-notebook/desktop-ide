@@ -23,6 +23,7 @@ use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
 use crate::profiler;
 use crate::sides::Sides;
+use crate::sticky;
 use crate::test_signs;
 use crate::topics;
 use crate::vim;
@@ -98,7 +99,7 @@ impl Workbench {
             let (name, dirty) = match tab {
                 Tab::Document(document) => {
                     let document = document.read(cx);
-                    (document.name(), document.dirty)
+                    (self.name_of_tab(&document.path, cx), document.dirty)
                 }
                 Tab::Comparison(comparison) => (comparison.read(cx).name(), false),
                 Tab::Commits(commits) => (commits.read(cx).name(), false),
@@ -155,6 +156,76 @@ impl Workbench {
             .into_any_element()
     }
 
+    /// Its folder tells files with the same name apart.
+    fn name_of_tab(&self, path: &std::path::Path, cx: &App) -> String {
+        let last = |path: &std::path::Path| {
+            let name = path.file_name().unwrap_or_default();
+            name.to_string_lossy().into_owned()
+        };
+        let name = last(path);
+        let documents = self.documents();
+        let is_other = |document: &Entity<Document>| {
+            let other = &document.read(cx).path;
+            other != path && last(other) == name
+        };
+        match path.parent() {
+            Some(folder) if documents.iter().any(is_other) => format!("{} / {name}", last(folder)),
+            _ => name,
+        }
+    }
+
+    pub(super) fn is_pinned(&self, tab: &Tab, cx: &App) -> bool {
+        let document = tab.document();
+        document.is_some_and(|document| self.pinned.contains(&document.read(cx).path))
+    }
+
+    /// A pinned tab stays when others are closed, and comes before them.
+    pub(super) fn pin_tab(&mut self, pane: usize, tab: usize, cx: &mut Context<Self>) {
+        let Some(document) = self.panes[pane].tabs.get(tab).and_then(Tab::document) else {
+            return;
+        };
+        let path = document.read(cx).path.clone();
+        if !self.pinned.remove(&path) {
+            self.pinned.insert(path);
+        }
+        for pane in 0..self.panes.len() {
+            let tabs = &self.panes[pane];
+            let active = tabs.tabs.get(tabs.active).map(Tab::id);
+            let mut tabs = std::mem::take(&mut self.panes[pane].tabs);
+            tabs.sort_by_key(|tab| !self.is_pinned(tab, cx));
+            let at = tabs.iter().position(|tab| Some(tab.id()) == active);
+            self.panes[pane].active = at.unwrap_or(0);
+            self.panes[pane].tabs = tabs;
+        }
+        self.save_session(cx);
+        cx.notify();
+    }
+
+    /// Those that aren't pinned.
+    pub(super) fn close_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for pane in (0..self.panes.len()).rev() {
+            self.close_tabs_in(pane, |_| true, window, cx);
+        }
+    }
+
+    fn close_tabs_in(
+        &mut self,
+        pane: usize,
+        which: impl Fn(usize) -> bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tabs) = self.panes.get(pane).map(|pane| pane.tabs.len()) else {
+            return;
+        };
+        for tab in (0..tabs).rev().filter(|tab| which(*tab)) {
+            let pinned = self.panes[pane].tabs.get(tab);
+            if !pinned.is_some_and(|tab| self.is_pinned(tab, cx)) {
+                self.close_tab(pane, tab, window, cx);
+            }
+        }
+    }
+
     fn render_tab(
         &self,
         pane: usize,
@@ -191,6 +262,7 @@ impl Workbench {
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
             _ => file_icon(&name, 15., cx),
         };
+        let is_pinned = self.is_pinned(&self.panes[pane].tabs[index], cx);
         let hover = c(look.hover);
         let accent = c(look.accent);
         let this = cx.entity();
@@ -208,7 +280,11 @@ impl Workbench {
             .size(u(20.))
             .rounded(u(5.))
             .role(Role::Button)
-            .aria_label(t!("Close {name}", name))
+            .aria_label(if is_pinned {
+                t("Pin the tab").to_owned()
+            } else {
+                t!("Close {name}", name)
+            })
             .hover(move |style| style.bg(hover))
             .map(|button| {
                 if dirty {
@@ -235,13 +311,19 @@ impl Workbench {
                                 .group_hover("close", |style| style.visible())
                                 .child(icon("x", 13., look.fg)),
                         )
+                } else if is_pinned {
+                    button.child(icon("pin", 13., look.hint))
                 } else {
                     button.child(icon("x", 13., look.hint))
                 }
             })
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
-                this.close_tab(pane, index, window, cx);
+                if is_pinned {
+                    this.pin_tab(pane, index, cx);
+                } else {
+                    this.close_tab(pane, index, window, cx);
+                }
             }));
         row()
             .id(("tab", index))
@@ -297,18 +379,30 @@ impl Workbench {
                 .item(item(
                     t("Close the others"),
                     |this, pane, tab, window, cx| {
-                        for other in (0..this.panes[pane].tabs.len()).rev() {
-                            if other != tab {
-                                this.close_tab(pane, other, window, cx);
-                            }
-                        }
+                        this.close_tabs_in(pane, |other| other != tab, window, cx);
                     },
                 ))
+                .item(item(
+                    t("Close those after it"),
+                    |this, pane, tab, window, cx| {
+                        this.close_tabs_in(pane, |other| other > tab, window, cx);
+                    },
+                ))
+                .item(item(Command::PinTab.label(), |this, pane, tab, _, cx| {
+                    this.pin_tab(pane, tab, cx);
+                }))
                 .item(item(
                     t("Open to the side"),
                     |this, pane, tab, window, cx| {
                         this.activate(pane, tab, window, cx);
                         this.split(window, cx);
+                    },
+                ))
+                .item(item(
+                    t("Move to the side"),
+                    |this, pane, tab, window, cx| {
+                        this.activate(pane, tab, window, cx);
+                        this.move_to_side(window, cx);
                     },
                 ))
                 .separator()
@@ -363,6 +457,7 @@ impl Workbench {
             pane = 0;
         }
         self.activate(pane, to, window, cx);
+        self.settle_second_views(window, cx);
     }
 
     fn render_document(
@@ -404,6 +499,10 @@ impl Workbench {
                     Some(marks) => change_marks::around(view, marks),
                     None => view,
                 };
+                let view = match self.sticky.get(&document.entity_id()) {
+                    Some(lines) => sticky::around(view, lines, cx),
+                    None => view,
+                };
                 let view = match self.authors.get(&document.entity_id()) {
                     Some(authors) => line_authors::around(view, authors, is_debugged || is_marked),
                     None => view,
@@ -420,9 +519,22 @@ impl Workbench {
                         .border_color(c(look.line))
                         .child(page.view())
                 });
+                let (undone, redone) = (document.clone(), document.clone());
+                let undo = cx.listener(move |this, action: &input::Undo, window, cx| {
+                    if this.undo_elsewhere(&undone, action, window, cx) {
+                        cx.stop_propagation();
+                    }
+                });
+                let redo = cx.listener(move |this, action: &input::Redo, window, cx| {
+                    if this.undo_elsewhere(&redone, action, window, cx) {
+                        cx.stop_propagation();
+                    }
+                });
                 row()
                     .items_stretch()
                     .size_full()
+                    .capture_action(undo)
+                    .capture_action(redo)
                     .child(div().flex_1().min_w_0().h_full().child(view))
                     .children(map)
                     .children(page)
@@ -772,6 +884,7 @@ pub fn editor_menu(
             menu,
             &[
                 Command::GoToDefinition,
+                Command::PeekDefinition,
                 Command::FindReferences,
                 Command::CallHierarchy,
                 Command::TypeHierarchy,

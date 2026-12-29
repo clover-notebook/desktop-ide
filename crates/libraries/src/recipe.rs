@@ -157,7 +157,8 @@ pub struct Build {
     /// Files to compile. None for a library that is only headers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<String>,
-    /// Files to compile that aren't part of the library: a name, and the text.
+    /// Files to compile that aren't part of the library: a name, and the text. Headers
+    /// among them are only for the files of the library.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub written: BTreeMap<String, String>,
     /// Macros for the library and for the programs that use it.
@@ -175,6 +176,10 @@ pub struct Build {
     /// Headers in C that don't say so, which programs in C++ have to know.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub c_linkage: Vec<String>,
+    /// Other names under which programs include a header, as in its own build. Each only
+    /// includes the header here.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub forwards: BTreeMap<String, Vec<String>>,
     /// It brings a `main` for programs without one, such as tests.
     #[serde(skip_serializing_if = "is_false")]
     pub has_main: bool,
@@ -183,6 +188,13 @@ pub struct Build {
     pub linux: System,
     /// The safe box, whose small system has no processes and no signals.
     pub boxed: System,
+}
+
+impl Build {
+    /// Whether programs get headers that aren't in its files.
+    pub fn has_made_headers(&self) -> bool {
+        !self.c_linkage.is_empty() || !self.forwards.is_empty()
+    }
 }
 
 /// What differs between the systems.
@@ -226,6 +238,7 @@ macro_rules! catalog {
 // The most popular ones first.
 catalog! {
     "raylib" "example.c";
+    "sdl3" "example.c";
     "imgui" "example.cpp";
     "sqlite" "example.c";
     "json" "example.cpp";
@@ -244,6 +257,12 @@ catalog! {
     "glm" "example.cpp";
     "spdlog" "example.cpp";
     "cli11" "example.cpp";
+    "sdl3_image" "example.c";
+    "sdl3_ttf" "example.c";
+    "sdl3_mixer" "example.c";
+    "jolt" "example.cpp";
+    "freetype" "example.c";
+    "harfbuzz" "example.c";
     "libpng" "example.c";
     "pugixml" "example.cpp";
     "doctest" "example.cpp";
@@ -274,7 +293,14 @@ pub fn find(id: &str) -> Option<&'static Recipe> {
 
 /// The library that has a header, as programs write it.
 pub fn with_header(header: &str) -> Option<&'static Recipe> {
-    let is_it = |recipe: &&Recipe| recipe.headers.iter().any(|known| known == header);
+    let is_it = |recipe: &&Recipe| {
+        let others = recipe.build.forwards.values().flatten();
+        recipe
+            .headers
+            .iter()
+            .chain(others)
+            .any(|known| known == header)
+    };
     all().iter().find(is_it)
 }
 
@@ -359,6 +385,8 @@ mod tests {
             assert!(recipe.include_line().contains(main), "{id}");
             assert_eq!(with_header(main).map(|recipe| &recipe.id), Some(id));
         }
+        let split = with_header("catch2/catch_test_macros.hpp").map(|recipe| &*recipe.id);
+        assert_eq!(split, Some("catch2"));
         let ids: std::collections::HashSet<_> = all().iter().map(|recipe| &recipe.id).collect();
         assert_eq!(ids.len(), all().len());
     }
@@ -380,7 +408,7 @@ mod tests {
             let found = all().iter().filter(|recipe| recipe.matches(search));
             found.map(|recipe| recipe.id.as_str()).collect()
         };
-        assert_eq!(find("physics"), ["box2d"]);
+        assert_eq!(find("physics"), ["box2d", "jolt"]);
         assert_eq!(find("  JSON c "), ["json", "cjson"]);
         assert_eq!(find("gtest.h"), ["googletest"]);
         assert_eq!(find("").len(), all().len());

@@ -481,9 +481,11 @@ def write_frameworks(sdk, libraries, scratch):
     if not on_a_mac:
         return
     found = {}
+    asked = {"Cocoa", "IOKit", "QuartzCore", "CoreAudio", "CoreVideo", "AudioToolbox", "CoreFoundation"}
     for processor in PROCESSORS:
         for links in sorted((libraries / processor / "libraries").glob("*.links")):
             trial = scratch / f"trial-{processor}.dylib"
+            asked.update(re.findall(r"-framework\s+(\w+)", links.read_text()))
             run(
                 "/usr/bin/clang++", "-arch", processor, "-dynamiclib", "-Wl,-all_load,-undefined,dynamic_lookup",
                 links.with_suffix(""), *links.read_text().split(), "-o", trial, stderr=subprocess.DEVNULL,
@@ -513,13 +515,13 @@ def write_frameworks(sdk, libraries, scratch):
         else:
             write_framework(sdk, library, place, names)
     # Cocoa has nothing itself. It stands for these, and every library asks for it. macOS
-    # has CoreServices behind another of them.
+    # has others, such as CoreServices, behind one that a library asks for.
     behind = ", ".join(
         f"'{place}'" for library, place in sorted(found)
-        if library in ("AppKit", "Foundation", "CoreFoundation", "CoreGraphics", "CoreServices", "libobjc")
+        if library not in asked or library in ("AppKit", "Foundation", "CoreFoundation", "CoreGraphics", "libobjc")
     )
     # Libraries name these too, also where they use nothing of them directly.
-    for name in ["Cocoa", "IOKit", "QuartzCore", "CoreAudio", "CoreVideo", "AudioToolbox", "CoreFoundation"]:
+    for name in sorted(asked):
         if not (sdk / FRAMEWORKS / f"{name}.framework").exists():
             write_framework(sdk, name, f"/{FRAMEWORKS}/{name}.framework/Versions/A/{name}", [])
     cocoa = sdk / FRAMEWORKS / "Cocoa.framework/Versions/A/Cocoa.tbd"

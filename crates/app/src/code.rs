@@ -18,6 +18,7 @@ pub mod signature;
 mod survey;
 mod uses;
 
+pub use difference::changed_bytes;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -526,14 +527,8 @@ impl Code {
             };
             (sheet, text)
         };
-        let is_code = matches!(document.read(cx).language, "c" | "cpp");
-        if let Some(editor) = document.read(cx).editor().cloned() {
-            self.help(&editor, document, None, is_code, cx);
-            if document.read(cx).language == "cmake" {
-                self.help_with_build(&editor, document, cx);
-            }
-        }
-        let is_code = is_code || sheet.is_some();
+        self.help_text(document, cx);
+        let is_code = matches!(document.read(cx).language, "c" | "cpp") || sheet.is_some();
         let place = match &sheet {
             Some(sheet) => place_of_cells(&path, sheet.is_cpp),
             None => path.clone(),
@@ -637,6 +632,26 @@ impl Code {
             self.color_names(&path, cx);
             self.fade(&path, cx);
         }
+    }
+
+    /// Helps in the editor of a whole file.
+    fn help_text(&mut self, document: &Entity<Document>, cx: &mut Context<Self>) {
+        let read = document.read(cx);
+        let (language, editor) = (read.language, read.editor().cloned());
+        if let Some(editor) = editor {
+            self.help(&editor, document, None, matches!(language, "c" | "cpp"), cx);
+            if language == "cmake" {
+                self.help_with_build(&editor, document, cx);
+            }
+        }
+    }
+
+    /// Helps in a second view of a file that is already followed.
+    pub fn help_second_view(&mut self, document: &Entity<Document>, cx: &mut Context<Self>) {
+        self.help_text(document, cx);
+        let path = document.read(cx).path.clone();
+        self.color_names(&path, cx);
+        self.fade(&path, cx);
     }
 
     /// The same for a CMake file, which clangd doesn't know.
@@ -1043,7 +1058,7 @@ impl Code {
                     tidy.insert(uri, edits);
                     continue;
                 };
-                let tabs = cx.update(|cx| crate::document::tabs(&text, cx));
+                let tabs = cx.update(|cx| crate::document::tabs(&text, &path, cx));
                 let style = Style {
                     width: tabs.tab_size,
                     tabs: tabs.hard_tabs,
@@ -1229,6 +1244,11 @@ fn put_in_order(items: &mut [CompletionItem], typed: &str) {
     });
 }
 
+/// In a project with both languages, clangd also offers C the names of the C++ library.
+fn leave_out_cpp(items: &mut Vec<CompletionItem>) {
+    items.retain(|item| !item.label.contains("::"));
+}
+
 /// Whether completion can help after what was just typed.
 fn is_worth_completing(before: &str) -> bool {
     let Some(last) = before.chars().next_back() else {
@@ -1294,6 +1314,9 @@ impl CompletionProvider for Helper {
                 Some(CompletionResponse::List(list)) => list.items,
                 None => Vec::new(),
             };
+            if uri.path().as_str().ends_with(".c") {
+                leave_out_cpp(&mut items);
+            }
             put_in_order(&mut items, &typed);
             for item in &mut items {
                 item.label = item.label.trim().to_owned();
@@ -1489,6 +1512,32 @@ pub fn definitions(answer: Option<GotoDefinitionResponse>, sheets: &Sheets) -> V
     };
     let links = links.into_iter();
     links.filter_map(|link| sheets.link(link)).collect()
+}
+
+/// What someone wants to know about a name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Definition,
+    /// The definition, without going there.
+    Here,
+    /// The one of its type.
+    Type,
+    /// The functions that take the place of a virtual one, or the classes of a base.
+    Implementations,
+}
+
+pub fn ask_origin(asked: &Asked, origin: Origin) -> Answer<Option<GotoDefinitionResponse>> {
+    let params = GotoDefinitionParams {
+        text_document_position_params: asked.place(),
+        work_done_progress_params: Default::default(),
+        partial_result_params: Default::default(),
+    };
+    let server = &asked.server;
+    match origin {
+        Origin::Definition | Origin::Here => server.request::<request::GotoDefinition>(params),
+        Origin::Type => server.request::<request::GotoTypeDefinition>(params),
+        Origin::Implementations => server.request::<request::GotoImplementation>(params),
+    }
 }
 
 pub fn ask_definition(asked: &Asked) -> Answer<Option<GotoDefinitionResponse>> {
@@ -1819,6 +1868,17 @@ mod tests {
     use core::prelude::v1::test;
 
     use super::{CompletionItem, is_worth_completing, put_in_order, short_explanation};
+
+    #[test]
+    fn offers_no_cpp_names_in_c() {
+        let item = |label: &str| CompletionItem {
+            label: label.to_owned(),
+            ..Default::default()
+        };
+        let mut items = vec![item("printf(…)"), item(" std::printf(…)")];
+        super::leave_out_cpp(&mut items);
+        assert_eq!(items, [item("printf(…)")]);
+    }
 
     #[test]
     fn offers_first_what_starts_like_the_typed_text() {

@@ -17,6 +17,7 @@ mod comments;
 mod commits;
 mod compare;
 mod conflicts;
+mod copies;
 mod coverage;
 mod debug;
 mod deeper;
@@ -46,6 +47,8 @@ mod profiler;
 mod programs;
 mod refactoring;
 mod run;
+mod second_view;
+mod selecting;
 mod signature;
 mod snippets;
 mod sync;
@@ -71,6 +74,7 @@ use clover_github::links::is_for_app;
 use clover_settings::commands::Command;
 use clover_words::t;
 use clover_workspace::watch::Watch;
+use gpui_kit::component::input;
 use gpui_kit::{prelude::*, *};
 
 use crate::blocks::BlocksPage;
@@ -115,6 +119,7 @@ use crate::session::{Session, Side};
 use crate::settings_view::SettingsView;
 use crate::sides::{Sides, is_right_to_left};
 use crate::start_page::{StartEvent, StartPage};
+use crate::sticky::Sticky;
 use crate::sync::Sync;
 use crate::terminal_view::TerminalView;
 use crate::test_signs::TestSigns;
@@ -157,6 +162,22 @@ pub enum Tab {
 }
 
 impl Tab {
+    fn id(&self) -> EntityId {
+        match self {
+            Self::Document(it) => it.entity_id(),
+            Self::Comparison(it) => it.entity_id(),
+            Self::Commits(it) => it.entity_id(),
+            Self::Settings(it) => it.entity_id(),
+            Self::Libraries(it) => it.entity_id(),
+            Self::Topics(it) => it.entity_id(),
+            Self::Topic(it) => it.entity_id(),
+            Self::CodeMap(it) => it.entity_id(),
+            Self::Blocks(it) => it.entity_id(),
+            Self::Drawing(it) => it.entity_id(),
+            Self::Merge(it) => it.entity_id(),
+        }
+    }
+
     fn document(&self) -> Option<&Entity<Document>> {
         match self {
             Self::Document(document) => Some(document),
@@ -236,6 +257,7 @@ pub struct Workbench {
     todo_panel: Entity<TodoPanel>,
     todos: todos::Todos,
     deeper: deeper::Deeper,
+    grown: selecting::Grown,
     mapped: code_map::Mapped,
     shown_as_blocks: Option<blocks::Shown>,
     history: Entity<HistoryPanel>,
@@ -289,7 +311,14 @@ pub struct Workbench {
     marked: HashSet<EntityId>,
     /// What changed since the last commit, for each open document.
     changes: HashMap<EntityId, Entity<ChangeMarks>>,
+    /// The documents that only show a file a second time.
+    second_views: HashSet<EntityId>,
+    /// What was copied in an editor, the last first.
+    copies: Vec<String>,
+    /// The files whose tabs stay when others are closed.
+    pinned: BTreeSet<PathBuf>,
     test_signs: HashMap<EntityId, Entity<TestSigns>>,
+    sticky: HashMap<EntityId, Entity<Sticky>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
     uses: Option<code::Uses>,
     hierarchy: Entity<Hierarchy>,
@@ -411,7 +440,7 @@ impl Workbench {
             }),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
                 this.code.update(cx, |code, cx| code.show_again(cx));
-                for document in this.documents() {
+                for document in this.views() {
                     document.update(cx, |document, cx| document.apply_settings(window, cx));
                     let path = document.read(cx).path.clone();
                     this.mark_problems(&path, cx);
@@ -473,6 +502,7 @@ impl Workbench {
             todo_panel,
             todos: Default::default(),
             deeper: Default::default(),
+            grown: Default::default(),
             mapped: Default::default(),
             shown_as_blocks: None,
             hierarchy,
@@ -522,7 +552,11 @@ impl Workbench {
             topic_pages: Vec::new(),
             marked: HashSet::new(),
             changes: HashMap::new(),
+            second_views: HashSet::new(),
+            copies: Vec::new(),
+            pinned: BTreeSet::new(),
             test_signs: HashMap::new(),
+            sticky: HashMap::new(),
             authors: HashMap::new(),
             uses: None,
             closed: Vec::new(),
@@ -552,13 +586,29 @@ impl Workbench {
         let active = self
             .active_document()
             .map(|document| document.read(cx).path.clone());
-        let files = self.documents().into_iter().filter_map(|document| {
+        let named = |document: &Entity<Document>| {
             let document = document.read(cx);
             (!document.untitled).then(|| document.path.clone())
-        });
+        };
+        let files = self.documents();
+        let files = files.iter().filter_map(named);
+        let in_pane = |pane: usize| -> Vec<PathBuf> {
+            let tabs = self.panes.get(pane).into_iter().flat_map(|pane| &pane.tabs);
+            tabs.filter_map(Tab::document).filter_map(named).collect()
+        };
+        let (first, beside) = (in_pane(0), in_pane(1));
+        let other = self.panes.get(1 - self.pane);
+        let other = other.and_then(|pane| pane.tabs.get(pane.active)?.document());
         let open = crate::session::OpenTabs {
             files: files.collect(),
             active,
+            twice: first
+                .into_iter()
+                .filter(|path| beside.contains(path))
+                .collect(),
+            beside,
+            other: other.and_then(named),
+            pinned: self.pinned.iter().cloned().collect(),
         };
         self.session.tabs.insert(key, open);
         // The tour opens and closes it by itself.
@@ -587,7 +637,15 @@ impl Workbench {
         self.dock_terminals(cx);
     }
 
+    /// Every open file once.
     fn documents(&self) -> Vec<Entity<Document>> {
+        let mut documents = self.views();
+        documents.retain(|document| !self.second_views.contains(&document.entity_id()));
+        documents
+    }
+
+    /// The same with those that show a file a second time.
+    fn views(&self) -> Vec<Entity<Document>> {
         let tabs = self.panes.iter().flat_map(|pane| &pane.tabs);
         tabs.filter_map(|tab| tab.document().cloned()).collect()
     }
@@ -719,6 +777,7 @@ impl Workbench {
                     this.use_task(which, *is_change, window, cx);
                 }
                 PaletteEvent::Join(program) => this.join_program(program, window, cx),
+                PaletteEvent::Paste(words) => this.paste(words.clone(), window, cx),
                 PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {
                     if let Some(document) = this.active_document() {
@@ -1016,6 +1075,12 @@ impl Render for Workbench {
             .id("workbench")
             .key_context("Workbench")
             .track_focus(&self.focus)
+            .capture_action(cx.listener(|this, _: &input::Copy, window, cx| {
+                this.remember_copy(window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &input::Cut, window, cx| {
+                this.remember_copy(window, cx);
+            }))
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key == "escape" {
                     this.hints.update(cx, |hints, cx| hints.hide(cx));

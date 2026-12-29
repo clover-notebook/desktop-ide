@@ -92,6 +92,21 @@ pub fn for_system(keys: &str, mac: bool) -> String {
     all.join("-")
 }
 
+/// Linux names the sign that Shift makes of a key, and not Shift itself: `ctrl-~` for
+/// `ctrl-shift-``. This is what a keyboard with American letters makes of it.
+pub fn with_shifted_sign(keys: &str) -> Option<String> {
+    let (modifiers, key) = split(keys);
+    const PAIRS: &str = "`~-_=+[{]}\\|;:'\",<.>/?1!2@3#4$5%6^7&8*9(0)";
+    let at = PAIRS.find(key).filter(|at| key.len() == 1 && at % 2 == 0)?;
+    if !modifiers.contains(&"shift") {
+        return None;
+    }
+    let mut all: Vec<&str> = modifiers;
+    all.retain(|part| *part != "shift");
+    all.push(&PAIRS[at + 1..at + 2]);
+    Some(all.join("-"))
+}
+
 /// As people read them, such as "Ctrl Shift F" or "⇧⌘F".
 pub fn display(keys: &str, mac: bool) -> String {
     let (modifiers, key) = split(keys);
@@ -164,6 +179,17 @@ impl Shortcuts {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn linux_knows_signs_with_shift() {
+        let sign = |keys| with_shifted_sign(keys);
+        assert_eq!(sign("ctrl-shift-`").as_deref(), Some("ctrl-~"));
+        assert_eq!(sign("ctrl-shift--").as_deref(), Some("ctrl-_"));
+        assert_eq!(sign("ctrl-shift-\\").as_deref(), Some("ctrl-|"));
+        assert_eq!(sign("ctrl-`"), None);
+        assert_eq!(sign("ctrl-shift-a"), None);
+        assert_eq!(sign("shift-f3"), None);
+    }
 
     #[test]
     fn every_set_is_valid_and_has_no_conflicts() {

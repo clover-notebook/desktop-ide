@@ -134,7 +134,7 @@ fn describe(job: &Job, compiler: &Compiler, folder: &Path) -> Ready {
     let build = job.build;
     let is_only_headers = build.sources.is_empty() && build.written.is_empty();
     let mut include = Vec::new();
-    if !build.c_linkage.is_empty() {
+    if build.has_made_headers() {
         include.push(folder.join("include"));
     }
     include.extend(build.include.iter().map(|inner| joined(job.files, inner)));
@@ -201,13 +201,17 @@ pub fn make(
         return put(&unfinished, archive).map(|()| ready);
     }
     let sources = sources(job, compiler, work.path())?;
-    let flags = flags(job, compiler, &ready, needed);
+    let flags = flags(job, compiler, &ready, needed, work.path());
     let objects = compile(job, &sources, &flags, compiler, work.path(), watch)?;
     // It gets its name only once it is complete.
     let unfinished = work.path().join("library.a");
     write_archive(&unfinished, &objects, compiler)?;
     fs::create_dir_all(&folder)?;
-    write_c_linkage(&job.build.c_linkage, &folder.join("include"))?;
+    for (name, text) in made_headers(job.build) {
+        let path = folder.join("include").join(name);
+        fs::create_dir_all(path.parent().expect("it is in the folder"))?;
+        fs::write(path, text)?;
+    }
     put(&unfinished, archive).map(|()| ready)
 }
 
@@ -221,7 +225,7 @@ fn put(unfinished: &Path, archive: &Path) -> Result<(), Problem> {
 /// To compile what opens a window or plays sound on a Mac, a compiler needs files of
 /// Xcode, which must not come with the app. So these few libraries come compiled.
 /// `examples/for_mac.rs` makes them.
-pub const COMPILED_FOR_MAC: [&str; 4] = ["glfw", "imgui", "miniaudio", "raylib"];
+pub const COMPILED_FOR_MAC: [&str; 5] = ["glfw", "imgui", "miniaudio", "raylib", "sdl3"];
 
 fn included_archive(job: &Job, compiler: &Compiler) -> Option<PathBuf> {
     if !compiler.included || job.is_own {
@@ -235,12 +239,18 @@ fn included_archive(job: &Job, compiler: &Compiler) -> Option<PathBuf> {
 
 /// Headers that include the ones of the library, and say that they are in C. What they
 /// include themselves comes first, because it can't be inside.
-fn write_c_linkage(headers: &[String], folder: &Path) -> io::Result<()> {
-    for header in headers {
-        fs::create_dir_all(folder)?;
-        fs::write(folder.join(header), c_linkage(header))?;
-    }
-    Ok(())
+/// The headers for programs that stand before those of the library.
+fn made_headers(build: &Build) -> impl Iterator<Item = (&String, String)> {
+    let linkage = build.c_linkage.iter();
+    let linkage = linkage.map(|header| (header, c_linkage(header)));
+    let others = build.forwards.iter();
+    let others =
+        others.flat_map(|(header, names)| names.iter().map(move |name| (name, forward(header))));
+    linkage.chain(others)
+}
+
+pub fn forward(header: &str) -> String {
+    format!("#pragma once\n#include <{header}>\n")
 }
 
 pub fn c_linkage(header: &str) -> String {
@@ -273,18 +283,37 @@ fn sources(job: &Job, compiler: &Compiler, work: &Path) -> Result<Vec<PathBuf>, 
     for (name, text) in &written {
         let path = work.join(name);
         fs::write(&path, text)?;
-        found.push(path);
+        if !is_header(name) {
+            found.push(path);
+        }
     }
     Ok(found)
 }
 
-fn flags(job: &Job, compiler: &Compiler, ready: &Ready, needed: &[Ready]) -> Vec<OsString> {
+/// Some libraries need a header that says what this system has. It isn't compiled.
+pub fn is_header(name: &str) -> bool {
+    name.ends_with(".h")
+}
+
+fn flags(
+    job: &Job,
+    compiler: &Compiler,
+    ready: &Ready,
+    needed: &[Ready],
+    work: &Path,
+) -> Vec<OsString> {
     let build = job.build;
+    let system = system(build, compiler);
     // Its warnings are nothing that people here can do something about.
     let mut flags: Vec<OsString> = vec!["-O2".into(), "-w".into()];
     flags.extend(defines(build, compiler).map(|name| format!("-D{name}").into()));
     flags.extend(build.flags.iter().map(Into::into));
-    flags.extend(system(build, compiler).flags.iter().map(Into::into));
+    flags.extend(system.flags.iter().map(Into::into));
+    // Before the folders of the library, which can have another one of the same name.
+    let mut written = build.written.keys().chain(system.written.keys());
+    if written.any(|name| is_header(name)) {
+        flags.extend(["-I".into(), work.into()]);
+    }
     let inside = build.inside.iter().map(|inner| joined(job.files, inner));
     let include = std::iter::once(ready)
         .chain(needed)

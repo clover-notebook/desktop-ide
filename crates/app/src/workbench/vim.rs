@@ -174,7 +174,7 @@ impl Workbench {
                 };
                 return match included(&line) {
                     Some(name) => self.vim_open(&name, window, cx),
-                    None => self.go_to_definition(window, cx),
+                    None => self.go_to_definition(crate::code::Origin::Definition, window, cx),
                 };
             }
             Ask::NextTab => Command::NextTab,

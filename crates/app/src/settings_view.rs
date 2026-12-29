@@ -429,6 +429,12 @@ fn editor() -> SettingPage {
             |values, on| values.editor.compare_side_by_side = on,
         ))
         .item(switch(
+            t("First lines stay at the top"),
+            t("While you scroll, you see which function, class and loop the code belongs to."),
+            |values| values.editor.sticky_lines,
+            |values, on| values.editor.sticky_lines = on,
+        ))
+        .item(switch(
             t("Minimap"),
             t("A small picture of the file beside the scrollbar."),
             |values| values.editor.minimap,

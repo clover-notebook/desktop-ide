@@ -1,0 +1,60 @@
+{
+  "id": "sdl3_image",
+  "name": "SDL3_image",
+  "version": "3.4.10",
+  "language": "c",
+  "category": "games",
+  "summary": "Pictures for SDL3: PNG, JPEG, GIF, SVG, QOI and more.",
+  "license": "zlib",
+  "documentation": "https://wiki.libsdl.org/SDL3_image/CategoryAPI",
+  "headers": ["SDL3_image/SDL_image.h"],
+  "words": ["png", "jpg", "picture", "image"],
+  "needs": ["sdl3"],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "libsdl-org/SDL_image",
+    "commit": "9c8724d8d375b5576571ab1da7dd4ae384406308",
+    "keep": ["LICENSE.txt", "include/**/*.h", "src/*.c", "src/*.h"],
+    "size": 8680217,
+    "fingerprint": "8f0ccb8b0845f2eea921db6cb2d933796d91fde0bda75d71340fd83fd826b594"
+  },
+  "build": {
+    "include": ["include"],
+    "inside": ["src"],
+    "sources": ["src/*.c"],
+    "flags": [
+      "-DSDL_BUILD_MAJOR_VERSION=3",
+      "-DSDL_BUILD_MINOR_VERSION=4",
+      "-DSDL_BUILD_MICRO_VERSION=10",
+      "-DUSE_STBIMAGE",
+      "-DSDL_IMAGE_USE_COMMON_BACKEND",
+      "-DLOAD_ANI",
+      "-DSAVE_ANI=1",
+      "-DLOAD_BMP",
+      "-DSAVE_BMP=1",
+      "-DLOAD_GIF",
+      "-DSAVE_GIF=1",
+      "-DLOAD_JPG",
+      "-DSAVE_JPG=1",
+      "-DLOAD_LBM",
+      "-DLOAD_PCX",
+      "-DLOAD_PNG",
+      "-DSAVE_PNG=1",
+      "-DLOAD_PNM",
+      "-DLOAD_QOI",
+      "-DLOAD_SVG",
+      "-DLOAD_TGA",
+      "-DSAVE_TGA=1",
+      "-DLOAD_XCF",
+      "-DLOAD_XPM",
+      "-DLOAD_XV"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": ["-lm"]
+    },
+    "boxed": {}
+  }
+}

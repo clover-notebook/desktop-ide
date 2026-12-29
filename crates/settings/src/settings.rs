@@ -69,6 +69,8 @@ pub struct Editor {
     pub line_numbers: bool,
     pub indent_guides: bool,
     pub show_spaces: bool,
+    /// The first lines of what is around the visible code stay at the top.
+    pub sticky_lines: bool,
     pub minimap: bool,
     pub minimap_transparency: u8,
     pub completion: bool,
@@ -257,6 +259,7 @@ impl Default for Editor {
             line_numbers: true,
             indent_guides: true,
             show_spaces: false,
+            sticky_lines: true,
             minimap: true,
             minimap_transparency: 20,
             completion: true,

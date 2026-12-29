@@ -48,13 +48,13 @@ done
 if ! command -v lldb > /dev/null; then missing="$missing lldb"; fi
 [ -n "$missing" ] || exit 0
 if command -v apt-get > /dev/null; then
-  set -- apt-get install -y clang clangd lldb git libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
+  set -- apt-get install -y clang clangd lldb git libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxfixes-dev libgl-dev libasound2-dev
 elif command -v dnf > /dev/null; then
-  set -- dnf install -y clang clang-tools-extra lldb git libX11-devel libXext-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel mesa-libGL-devel
+  set -- dnf install -y clang clang-tools-extra lldb git libX11-devel libXext-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel libXfixes-devel mesa-libGL-devel alsa-lib-devel
 elif command -v pacman > /dev/null; then
-  set -- pacman -S --needed --noconfirm clang lldb git libx11 libxext libxrandr libxinerama libxcursor libxi mesa
+  set -- pacman -S --needed --noconfirm clang lldb git libx11 libxext libxrandr libxinerama libxcursor libxi libxfixes mesa alsa-lib
 elif command -v zypper > /dev/null; then
-  set -- zypper --non-interactive install clang clang-tools lldb git libX11-devel libXext-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel Mesa-libGL-devel
+  set -- zypper --non-interactive install clang clang-tools lldb git libX11-devel libXext-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel libXfixes-devel Mesa-libGL-devel alsa-devel
 else
   echo "It needs$missing. Install them with the package manager of your system."
   exit 0

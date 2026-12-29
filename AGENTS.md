@@ -29,7 +29,7 @@ cargo fmt --all
 cargo deny check licenses bans sources
 ```
 
-On Linux the window and the sound need `sudo apt install libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev mesa-vulkan-drivers`, or what these are called elsewhere. Libraries that open a window also need `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev`.
+On Linux the window and the sound need `sudo apt install libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev mesa-vulkan-drivers`, or what these are called elsewhere. Libraries that open a window also need `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libxfixes-dev libgl-dev`.
 
 `cargo run -p clover-notebook -- folder` opens the app. Set `CLOVER_NOTEBOOK_HOME` to an empty folder first, so that your tests don't touch the settings and unsaved text of your own app. Without a screen, use `Xvfb :11 -noreset`, `GPUI_X11_SCALE_FACTOR=2` and `xdotool`, and look at the screenshots.
 
@@ -41,42 +41,42 @@ For every pull request, GitHub runs all of these on Linux and checks that the co
 
 ## Find your way around
 
-| Part               | Responsibility                                                                                |
-| ------------------ | --------------------------------------------------------------------------------------------- |
-| `crates/workspace` | Files: text formats, safe saving, recovery, local history, comparing, search, trash, watching, ZIP files |
-| `crates/toolchain` | Finds compilers, turns choices into options, finds the source files of a program, diagnostics |
-| `crates/run`       | Terminals, how programs end, who blocked one                                                  |
-| `crates/cells`     | Notebooks: their file, one program made of the cells, running it and what it needs for that   |
-| `crates/markdown`  | Formulas and diagrams of Markdown texts as SVG pictures, names of headings, notes and warnings |
-| `crates/formats`   | Reads JSON as a tree, CSV as a table, exactly as they are written, and any file as bytes      |
-| `crates/pdf`       | Draws the pages of PDF files, and reads their text, links and chapters                        |
-| `crates/page`      | Notebooks, Markdown and code as one web page with everything inside, also for printing        |
-| `crates/print`     | Code on pages with a design: divides it into pages and makes a PDF or a web page of them      |
-| `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                              |
-| `crates/snippets`  | Snippets: the ones we have, their form, their places to fill in, files of VS Code with them   |
-| `crates/vim`       | What each key of Vim does with a text, without an editor                                      |
+| Part               | Responsibility                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `crates/workspace` | Files: text formats, safe saving, recovery, local history, comparing, search, trash, watching, ZIP files        |
+| `crates/toolchain` | Finds compilers, turns choices into options, finds the source files of a program, diagnostics                   |
+| `crates/run`       | Terminals, how programs end, who blocked one                                                                    |
+| `crates/cells`     | Notebooks: their file, one program made of the cells, running it and what it needs for that                     |
+| `crates/markdown`  | Formulas and diagrams of Markdown texts as SVG pictures, names of headings, notes and warnings                  |
+| `crates/formats`   | Reads JSON as a tree, CSV as a table, exactly as they are written, and any file as bytes                        |
+| `crates/pdf`       | Draws the pages of PDF files, and reads their text, links and chapters                                          |
+| `crates/page`      | Notebooks, Markdown and code as one web page with everything inside, also for printing                          |
+| `crates/print`     | Code on pages with a design: divides it into pages and makes a PDF or a web page of them                        |
+| `crates/language`  | Talks to clangd: starts it, asks it, turns its answers into ours                                                |
+| `crates/snippets`  | Snippets: the ones we have, their form, their places to fill in, files of VS Code with them                     |
+| `crates/vim`       | What each key of Vim does with a text, without an editor                                                        |
 | `crates/debug`     | Talks to LLDB: finds it, breakpoints, steps, values, which values belong beside a line, the memory as a drawing |
-| `crates/tests`     | Finds the tests in the code, runs their programs and reads the results                        |
-| `crates/coverage`  | Finds out which lines of a program ran, with the tools of Clang or GCC                        |
-| `crates/profile`   | Measures where a program spends its time, and finds the functions and lines                   |
-| `crates/git`       | Runs the Git of the computer: what changed, commits, branches, servers                        |
-| `crates/github`    | Talks to GitHub: signing in, the account, repositories, pull requests, issues                 |
-| `crates/sync`      | Keeps folders and settings the same on several computers, through a private repository        |
-| `crates/libraries` | The libraries that people add with one button: the list, downloading and building them        |
-| `crates/web`       | Downloads from the internet: GitHub, the libraries, CMake                                     |
-| `crates/wire`      | The form of the messages that clangd and LLDB share                                           |
-| `crates/safe-box`  | The program `clover-box`: compiles and runs WebAssembly where Windows blocks new programs     |
-| `crates/project`   | `clover-project.json`, the same file as in the web IDE                                        |
-| `crates/templates` | The files that a new project starts with, and new classes and headers                         |
+| `crates/tests`     | Finds the tests in the code, runs their programs and reads the results                                          |
+| `crates/coverage`  | Finds out which lines of a program ran, with the tools of Clang or GCC                                          |
+| `crates/profile`   | Measures where a program spends its time, and finds the functions and lines                                     |
+| `crates/git`       | Runs the Git of the computer: what changed, commits, branches, servers                                          |
+| `crates/github`    | Talks to GitHub: signing in, the account, repositories, pull requests, issues                                   |
+| `crates/sync`      | Keeps folders and settings the same on several computers, through a private repository                          |
+| `crates/libraries` | The libraries that people add with one button: the list, downloading and building them                          |
+| `crates/web`       | Downloads from the internet: GitHub, the libraries, CMake                                                       |
+| `crates/wire`      | The form of the messages that clangd and LLDB share                                                             |
+| `crates/safe-box`  | The program `clover-box`: compiles and runs WebAssembly where Windows blocks new programs                       |
+| `crates/project`   | `clover-project.json`, the same file as in the web IDE                                                          |
+| `crates/templates` | The files that a new project starts with, and new classes and headers                                           |
 | `crates/cmake`     | Runs CMake: which programs a project has, how each file is compiled, builds, mistakes. Helps to write its files |
-| `crates/blocks`    | Reads C and C++ as nested blocks, and turns a change of a block into a new text               |
-| `crates/comments`  | Spelling in comments and Markdown, and comments for Doxygen: their commands, templates, preview |
-| `crates/map`       | Reads which functions the code has and what calls what, and arranges them as a drawing        |
-| `crates/words`     | The texts of the app in every language: the catalogs, the plural forms, the language in use  |
-| `crates/make`      | Finds out what a Makefile builds, with which options, and lets Make build it                  |
-| `crates/meson`     | Reads what a Meson project builds, and builds it with Ninja                                   |
-| `crates/settings`  | Settings and their file, themes, the list of commands, shortcuts                              |
-| `crates/app`       | The window, made with GPUI Kit: editor, panels, terminal, start page, settings page           |
+| `crates/blocks`    | Reads C and C++ as nested blocks, and turns a change of a block into a new text                                 |
+| `crates/comments`  | Spelling in comments and Markdown, and comments for Doxygen: their commands, templates, preview                 |
+| `crates/map`       | Reads which functions the code has and what calls what, and arranges them as a drawing                          |
+| `crates/words`     | The texts of the app in every language: the catalogs, the plural forms, the language in use                     |
+| `crates/make`      | Finds out what a Makefile builds, with which options, and lets Make build it                                    |
+| `crates/meson`     | Reads what a Meson project builds, and builds it with Ninja                                                     |
+| `crates/settings`  | Settings and their file, themes, the list of commands, shortcuts                                                |
+| `crates/app`       | The window, made with GPUI Kit: editor, panels, terminal, start page, settings page                             |
 
 Only `app` knows anything about windows, so every other part can be tested alone. Keep it that way.
 
@@ -127,6 +127,8 @@ cargo test -p clover-templates -- --ignored
 **How libraries work:** each folder of `crates/libraries/catalog` is one library: `library.json` says where its official files are, how to build them and what they need, beside an example. `fetch.rs` downloads a fixed version and compares its fingerprint, and `make.rs` builds it with the compiler of the person. The result stays in the cache folder, once for each compiler. `clover-project.json` only has names and versions, and a name must be in our list, so a stranger's project can't bring a library of its own. `Ready` in `crates/toolchain` is what a build gets of a library. A program can use every one that is on the computer, noted or not: `prepare` in `own/mod.rs` finds them by the headers that it includes. In the app, `libraries.rs` knows what is there and what is being built, `library_page.rs` shows it, and `workbench/libraries.rs` changes the project and offers what a program lacks.
 
 **How libraries get into CMake projects:** `cmake.rs` in `crates/libraries` writes a CMake file from `library.json`, which downloads and builds the library like `make.rs` does, so change both together. `uses.rs` in `crates/cmake` includes it in the main file and links it to a target, or removes it, and changes nothing where the place isn't clear. `workbench/cmake_libraries.rs` in the app does both. It only replaces or deletes files in `cmake/` that start with our line.
+
+A header that an official release lacks or has at another place is made in the build: `forwards` in `library.json` lists short headers that include others, and `written` has whole ones.
 
 To add one, write its folder, let `cargo run -p clover-libraries --example note -- name` fill in the size and the fingerprint, and try it. `.github/workflows/libraries.yml` does the same on the three systems, with the slow checks:
 
@@ -209,6 +211,16 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 **How formulas and diagrams in notes work:** the toolkit reads Markdown and asks `markdown.rs` in the app about formulas and blocks of code. `crates/markdown` decides what is a formula, by the rules of GitHub that the web IDE follows too, and draws it with RaTeX, and Mermaid diagrams with Merman, in the colors of the window. Both give an SVG picture, which the app turns into pixels in the background for the exact size on the screen. A text can be anyone's, so keep the limits there.
 
 **How files are shown as something else than text:** `pages.rs` says which kinds of files have a page (`Kind`). A `Document` has a `page` only while it is seen, alone or beside the text (`Shown`), and the text in the editor stays the only copy. `tree_page.rs` shows JSON and `table_page.rs` CSV, which `crates/formats` reads in the background. `bytes_page.rs` shows the bytes of any file as they are on the disk, in parts and without keeping the file open, which could stop a compiler on Windows. It draws and scrolls by itself, because the lists of the toolkit become inexact in large files. `workbench/page.rs` has the commands.
+
+**How the Selection menu works:** `workbench/selecting.rs` in the app has its commands, and `edits.rs` those that change lines. `brackets.rs` reads which brackets, texts and comments belong together, without clangd and also in unfinished code. It is the base for growing the selection and for the lines at the top.
+
+**How the lines at the top work:** `sticky.rs` draws the first lines of the function, class and loops around what is seen over the editor. `choose` decides which: each line that is shown covers another one, so it asks what is behind the next place each time. It never covers the line of the cursor.
+
+**How a file is seen twice:** `second_view.rs` makes a document of its own for the second pane, so that marks, folds and the cursor are its own. The first one alone reads, saves and recovers the file, and edits go from one editor to the other. `documents()` in the workbench has every file once, and `views()` also the second ones. `settle_second_views` in `workbench/second_view.rs` runs after tabs were closed or moved: the first document always stays. Undo starts in the editor where someone wrote last, because the other one has a step for each letter.
+
+**How `.editorconfig` works:** `editorconfig.rs` in `crates/workspace` reads these files from the folder of a file upwards. What they say comes before the settings of the person, for the indentation and when saving.
+
+**How shortcuts with Shift work on Linux:** GPUI names the sign that Shift makes there, such as `~`, and leaves Shift out. `with_shifted_sign` in `crates/settings` adds this second name when the app binds the keys.
 
 **How designs for printed code work:** `crates/print` has no window. `text.rs` turns texts and their colors into lines, `pages.rs` divides them into pages by counting columns, and `drawing.rs` says what is on a page as a list of shapes and texts. `pdf.rs` and `web.rs` both write that list, so a PDF and a web page look the same, and pictures are drawn from the PDF. Decorations such as line numbers are marked in the PDF, so that copied code comes without them. `src/print` in the web IDE has the same designs and sizes: change both together. In the app, `print_form/` is the window. Its preview is the PDF that Save writes, shown by `PdfPage::preview`. The choices are in the settings (`Print`), and `workbench/printing.rs` says which files can be chosen.
 

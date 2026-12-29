@@ -1,0 +1,52 @@
+{
+  "id": "sdl3_mixer",
+  "name": "SDL3_mixer",
+  "version": "3.2.6",
+  "language": "c",
+  "category": "games",
+  "summary": "Music and sounds for SDL3: MP3, Ogg Vorbis, FLAC and WAV, many at once.",
+  "license": "zlib",
+  "documentation": "https://wiki.libsdl.org/SDL3_mixer/CategoryAPI",
+  "headers": ["SDL3_mixer/SDL_mixer.h"],
+  "words": ["sound", "music", "mp3", "ogg", "audio"],
+  "needs": ["sdl3"],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "libsdl-org/SDL_mixer",
+    "commit": "53390b72d605efddbd7385e6fcfcef592e9d82c0",
+    "keep": [
+      "LICENSE.txt",
+      "include/**/*.h",
+      "src/*.c",
+      "src/*.h",
+      "src/dr_libs/*",
+      "src/stb_vorbis/*"
+    ],
+    "size": 5269469,
+    "fingerprint": "49c47fff0dfbf806a4b2d8b7e38fd8f5b32eb056e33789018203f775df1ed0a3"
+  },
+  "build": {
+    "include": ["include"],
+    "inside": ["src"],
+    "sources": ["src/*.c"],
+    "flags": [
+      "-DSDL_BUILD_MAJOR_VERSION=3",
+      "-DSDL_BUILD_MINOR_VERSION=2",
+      "-DSDL_BUILD_MICRO_VERSION=6",
+      "-DDECODER_WAV",
+      "-DDECODER_AIFF",
+      "-DDECODER_VOC",
+      "-DDECODER_AU",
+      "-DDECODER_OGGVORBIS_STB",
+      "-DDECODER_FLAC_DRFLAC",
+      "-DDECODER_MP3_DRMP3"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": ["-lm"]
+    },
+    "boxed": {}
+  }
+}

@@ -40,7 +40,7 @@ TYPED_TEST(Kinds, Hold) { EXPECT_EQ(TypeParam(1), 1); }
 TEST(Last, Breaks) { abort(); }
 "#;
 
-const CATCH2: &str = r#"#include <catch_amalgamated.hpp>
+const CATCH2: &str = r#"#include <catch2/catch_test_macros.hpp>
 #include <stdexcept>
 TEST_CASE("lists, \"grow\" [really]", "[list]") { CHECK(1 + 1 == 2); printf("a < b & c\n"); }
 TEST_CASE("lists end") {

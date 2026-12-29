@@ -34,7 +34,7 @@ Homepage: https://clover-notebook.net
 Section: devel
 Priority: optional
 Installed-Size: $(du -sk "$root/usr" | cut -f 1)
-Depends: libc6 (>= $libc), libgcc-s1, libfontconfig1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libasound2t64 | libasound2, clang, clangd, lldb, git, libx11-dev, libxext-dev, libxrandr-dev, libxinerama-dev, libxcursor-dev, libxi-dev, libgl-dev
+Depends: libc6 (>= $libc), libgcc-s1, libfontconfig1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libasound2t64 | libasound2, clang, clangd, lldb, git, libx11-dev, libxext-dev, libxrandr-dev, libxinerama-dev, libxcursor-dev, libxi-dev, libxfixes-dev, libgl-dev, libasound2-dev
 Recommends: cmake, make, ninja-build, llvm, mesa-vulkan-drivers | vulkan-icd, libvulkan1, xdg-desktop-portal
 Description: IDE for C and C++
  Write, build and run C and C++ programs. It finds the files that belong to a
@@ -53,7 +53,7 @@ License: MIT
 URL: https://clover-notebook.net
 # What rpm finds in the program itself is added to these.
 Requires: fontconfig, clang, lldb, git, /usr/bin/clangd
-Requires: pkgconfig(x11), pkgconfig(xext), pkgconfig(xrandr), pkgconfig(xinerama), pkgconfig(xcursor), pkgconfig(xi), pkgconfig(gl)
+Requires: pkgconfig(x11), pkgconfig(xext), pkgconfig(xrandr), pkgconfig(xinerama), pkgconfig(xcursor), pkgconfig(xi), pkgconfig(xfixes), pkgconfig(gl), pkgconfig(alsa)
 Recommends: cmake, make, llvm, mesa-vulkan-drivers, vulkan-loader, xdg-desktop-portal
 %global _build_id_links none
 %global _binary_payload w19.zstdio

@@ -14,6 +14,7 @@ use clover_settings::settings::AutoSave;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
 use clover_words::t;
+use clover_workspace::editorconfig;
 use clover_workspace::history::History;
 use clover_workspace::recovery::Recovery;
 use clover_workspace::save::{self, Stamp};
@@ -30,6 +31,7 @@ use crate::pages::{Kind, Page, PageEvent, Shown};
 use crate::pdf_page::is_pdf;
 use crate::places;
 use crate::preferences::settings;
+use crate::second_view::Beside;
 use crate::spelling::{self, Words};
 use crate::todo_panel::color_tags;
 
@@ -125,6 +127,9 @@ pub struct Document {
     keeping: Option<Task<()>>,
     saving: Option<Task<()>>,
     _changes: Option<Subscription>,
+    /// Only for a second view of a file, see `second_view.rs`.
+    pub beside: Option<Beside>,
+    second: Option<WeakEntity<Document>>,
 }
 
 impl EventEmitter<DocumentEvent> for Document {}
@@ -252,6 +257,79 @@ impl Document {
         })
     }
 
+    /// A second view of a text, or nothing for everything else.
+    pub fn second_view(
+        first: &Entity<Self>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Entity<Self>> {
+        let editor = first.read(cx).editor()?.clone();
+        let source = first.read(cx).source(cx);
+        let path = first.read(cx).path.clone();
+        let (cursor, scroll) = {
+            let editor = editor.read(cx);
+            (editor.selected_range(), editor.scroll_offset())
+        };
+        let view = cx.new(|cx| {
+            let mut this = Self::empty(path, OnDisk::default());
+            this.set_up(source, window, cx);
+            this._changes = None;
+            if let Some(own) = this.editor().cloned() {
+                this.beside = Some(Beside::new(first, editor, &own, window, cx));
+                own.update(cx, |own, cx| {
+                    own.set_selected_range(cursor, cx);
+                    own.set_scroll_offset(scroll, cx);
+                });
+            }
+            cx.observe(first, |this: &mut Self, first, cx| this.follow(&first, cx))
+                .detach();
+            this.follow(first, cx);
+            let problems = first.read(cx).problems.clone();
+            this.set_problems(problems, cx);
+            this
+        });
+        first.update(cx, |first, _| first.second = Some(view.downgrade()));
+        Some(view)
+    }
+
+    /// Takes over what the first view of the file knows.
+    fn follow(&mut self, first: &Entity<Self>, cx: &mut Context<Self>) {
+        let first = first.read(cx);
+        self.path.clone_from(&first.path);
+        self.untitled = first.untitled;
+        self.format = first.format.clone();
+        self.tabs = first.tabs;
+        self.saved = first.saved.clone();
+        self.notice.clone_from(&first.notice);
+        let is_dirty = first.dirty;
+        if self.dirty != is_dirty {
+            self.dirty = is_dirty;
+            cx.notify();
+        }
+    }
+
+    /// Every editor that shows its text.
+    pub fn editors(&self, cx: &App) -> Vec<Entity<EditorState>> {
+        let second = self.second.as_ref().and_then(WeakEntity::upgrade);
+        let second = second.and_then(|second| second.read(cx).editor().cloned());
+        self.editor().cloned().into_iter().chain(second).collect()
+    }
+
+    /// Where Undo has to begin, if the file is seen twice.
+    pub fn writer(&self, cx: &App) -> Option<Entity<EditorState>> {
+        if let Some(beside) = &self.beside {
+            return Some(beside.writer(self.editor()?));
+        }
+        let second = self.second.as_ref()?.upgrade()?;
+        let second = second.read(cx);
+        Some(second.beside.as_ref()?.writer(second.editor()?))
+    }
+
+    /// The document that reads and writes the file, if this one only shows it.
+    fn first(&self) -> Option<Entity<Self>> {
+        self.beside.as_ref().map(|beside| beside.first.clone())
+    }
+
     fn empty(path: PathBuf, disk: OnDisk) -> Self {
         Self {
             path,
@@ -271,6 +349,8 @@ impl Document {
             keeping: None,
             saving: None,
             _changes: None,
+            beside: None,
+            second: None,
         }
     }
 
@@ -291,7 +371,7 @@ impl Document {
         }
         self.language = language_name(&self.path, &source);
         self.saved = Rope::from(source.as_str());
-        let tabs = tabs(&source, cx);
+        let tabs = tabs(&source, &self.path, cx);
         self.tabs = tabs;
         let language = self.language;
         let editor = settings(cx).editor.clone();
@@ -310,9 +390,7 @@ impl Document {
             Some(
                 cx.subscribe_in(&state, window, |this, _, event, _, cx| match event {
                     InputEvent::Change => this.on_change(cx),
-                    InputEvent::Blur if settings(cx).files.auto_save == AutoSave::WhenLeaving => {
-                        this.save_by_itself(cx);
-                    }
+                    InputEvent::Blur => this.save_when_left(cx),
                     _ => {}
                 }),
             );
@@ -368,6 +446,22 @@ impl Document {
         match self.language {
             "cmake" | "make" | "bash" | "python" | "yaml" | "toml" => "#",
             _ => "//",
+        }
+    }
+
+    /// Its language, if its blocks have braces and its comments start with `//`.
+    pub fn language_with_braces(&self) -> Option<&'static str> {
+        let has = ["c", "cpp", "json"];
+        has.contains(&self.language).then_some(self.language)
+    }
+
+    /// What goes around a comment of several lines, if the language has one.
+    pub fn block_comment_signs(&self) -> Option<(&'static str, &'static str)> {
+        match self.language {
+            "cmake" => Some(("#[[", "]]")),
+            "make" | "bash" | "python" | "yaml" | "toml" => None,
+            "markdown" | "html" | "xml" => Some(("<!--", "-->")),
+            _ => Some(("/*", "*/")),
         }
     }
 
@@ -506,7 +600,7 @@ impl Document {
     pub fn tabs_of(&self, text: &Rope, cx: &App) -> TabSize {
         match &self.content {
             // The file of a notebook is indented in another way than its cells.
-            Content::Notebook(_) => tabs(&text.to_string(), cx),
+            Content::Notebook(_) => tabs(&text.to_string(), &self.path, cx),
             _ => self.tabs,
         }
     }
@@ -551,7 +645,7 @@ impl Document {
         let Some(editor) = self.editor().cloned() else {
             return;
         };
-        let tabs = tabs(&self.source(cx), cx);
+        let tabs = tabs(&self.source(cx), &self.path, cx);
         self.tabs = tabs;
         editor.update(cx, |editor, cx| {
             editor.set_line_number(settings.line_numbers, window, cx);
@@ -619,10 +713,19 @@ impl Document {
 
     /// The user doesn't want the changes.
     pub fn discard(&mut self, cx: &App) {
+        if self.beside.is_some() {
+            return;
+        }
         self.keeping = None;
         self.saving = None;
         self.dirty = false;
         let _ = cx.global::<Stores>().recovery.forget(&self.path);
+    }
+
+    pub fn save_when_left(&mut self, cx: &mut Context<Self>) {
+        if settings(cx).files.auto_save == AutoSave::WhenLeaving {
+            self.save_by_itself(cx);
+        }
     }
 
     fn save_by_itself(&mut self, cx: &mut Context<Self>) {
@@ -634,6 +737,9 @@ impl Document {
     /// Saves in the background. With `over`, also when another program changed
     /// the file. The answer is whether it worked, and errors come as an event.
     pub fn save(&mut self, over: bool, cx: &mut Context<Self>) -> Task<bool> {
+        if let Some(first) = self.first() {
+            return first.update(cx, |first, cx| first.save(over, cx));
+        }
         if self.untitled {
             cx.emit(DocumentEvent::SaveFailed(SaveError::Untitled));
             return Task::ready(false);
@@ -702,6 +808,9 @@ impl Document {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<bool> {
+        if let Some(first) = self.first() {
+            return first.update(cx, |first, cx| first.save_as(path, window, cx));
+        }
         let _ = cx.global::<Stores>().recovery.forget(&self.path);
         self.untitled = false;
         self.moved(path, window, cx);
@@ -740,7 +849,7 @@ impl Document {
     /// Another program may have changed the file. Text that wasn't edited here
     /// follows it. Returns false if both sides changed.
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.untitled {
+        if self.untitled || self.beside.is_some() {
             return true;
         }
         if let Some(page) = &self.page {
@@ -798,7 +907,7 @@ impl Document {
     /// The same for text that only has other spaces and lines.
     pub fn set_layout(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.put(text, same_letter, window, cx);
-        let tabs = tabs(&self.source(cx), cx);
+        let tabs = tabs(&self.source(cx), &self.path, cx);
         self.tabs = tabs;
         if let Some(editor) = self.editor() {
             editor.update(cx, |editor, cx| editor.set_tab_size(tabs, cx));
@@ -875,11 +984,17 @@ impl Document {
         });
     }
 
-    /// Cleans up the spaces at the ends of lines, if the settings ask for it.
+    /// Cleans up the spaces at the ends of lines, if the project or the settings ask
+    /// for it.
     pub fn tidy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let files = settings(cx).files.clone();
+        let wishes = editorconfig::wishes(&self.path);
         let source = self.source(cx);
-        let tidy = edits::tidy(&source, files.trim_spaces, files.final_line);
+        let tidy = edits::tidy(
+            &source,
+            wishes.trim_spaces.unwrap_or(files.trim_spaces),
+            wishes.final_line.unwrap_or(files.final_line),
+        );
         let Some(editor) = self.editor().filter(|_| tidy != source).cloned() else {
             return;
         };
@@ -892,12 +1007,12 @@ impl Document {
         });
     }
 
-    /// Marks what the compiler said in the code.
     /// The text on the disk, as far as this window knows.
     pub fn saved(&self) -> &Rope {
         &self.saved
     }
 
+    /// Marks what the compiler said in the code.
     pub fn set_problems(&mut self, problems: Vec<Diagnostic>, cx: &mut Context<Self>) {
         if self.problems.is_empty() && problems.is_empty() {
             return;
@@ -907,6 +1022,10 @@ impl Document {
         }
         if let Some(editor) = self.editor() {
             show_marks(editor, &problems, cx);
+        }
+        if let Some(second) = self.second.as_ref().and_then(WeakEntity::upgrade) {
+            let problems = problems.clone();
+            second.update(cx, |second, cx| second.set_problems(problems, cx));
         }
         self.problems = problems;
         cx.notify();
@@ -991,15 +1110,26 @@ fn tell_if_failed(done: std::io::Result<()>, cx: &mut Context<Document>) {
     }
 }
 
-pub fn tabs(source: &str, cx: &App) -> TabSize {
+/// What the project says in `.editorconfig` comes first, then how the text is already
+/// indented, and then the settings.
+pub fn tabs(source: &str, path: &Path, cx: &App) -> TabSize {
     let settings = &settings(cx).editor;
-    let width = usize::from(settings.tab_width);
+    let wishes = editorconfig::wishes(path);
+    let width = wishes.width.unwrap_or(settings.tab_width.into());
     let usual = if settings.spaces {
         Indentation::Spaces(width)
     } else {
         Indentation::Tabs
     };
-    match edits::indentation(source).unwrap_or(usual) {
+    let found = match (wishes.tabs, wishes.width) {
+        (Some(true), _) => Some(Indentation::Tabs),
+        (Some(false), Some(width)) => Some(Indentation::Spaces(width)),
+        _ => edits::indentation(source),
+    };
+    match found.unwrap_or(match wishes.tabs {
+        Some(false) => Indentation::Spaces(width),
+        _ => usual,
+    }) {
         Indentation::Tabs => TabSize {
             tab_size: width,
             hard_tabs: true,

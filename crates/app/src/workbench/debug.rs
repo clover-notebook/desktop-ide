@@ -31,6 +31,7 @@ use crate::notebook::{cell_of, file_of};
 use crate::palette::Mode;
 use crate::places;
 use crate::profiler;
+use crate::sticky;
 use crate::widgets::{command_button, row};
 
 /// The program that the debugger is about to start.
@@ -426,6 +427,10 @@ impl Workbench {
             profiler::follow(&self.measured, &editor, place.clone(), cx);
             debug_marks::follow(&self.debugger, &editor, place.clone(), cx);
             self.follow_test_signs(document, &editor, place, cx);
+            if let Some(language) = document.read(cx).language_with_braces() {
+                let lines = sticky::follow(&editor, language, cx);
+                self.sticky.insert(document.entity_id(), lines);
+            }
             let place = debug_marks::Place::of_text(document);
             bookmarks::follow(&self.bookmarks, &editor, place, cx);
         }

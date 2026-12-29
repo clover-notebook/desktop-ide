@@ -6,6 +6,7 @@ use clover_words::t;
 pub enum Group {
     File,
     Edit,
+    Selection,
     View,
     Go,
     Build,
@@ -20,6 +21,7 @@ impl Group {
         match self {
             Self::File => t("File"),
             Self::Edit => t("Edit"),
+            Self::Selection => t("Selection||menu"),
             Self::View => t("View"),
             Self::Go => t("Go"),
             Self::Build => t("Build||menu"),
@@ -88,6 +90,8 @@ commands! {
     SaveAs "file.save-as" File "Save as…" ["mod-shift-s", "mod-shift-s", ""];
     SaveAll "file.save-all" File "Save all" ["mod-alt-s", "", "mod-alt-shift-s"];
     CloseTab "file.close-tab" File "Close tab" ["mod-w", "mod-w", "mod-f4"];
+    CloseAllTabs "file.close-all" File "Close all tabs" ["", "", ""];
+    PinTab "file.pin-tab" File "Pin the tab" ["", "", ""];
     ReopenTab "file.reopen-tab" File "Reopen closed tab" ["mod-shift-t", "mod-shift-t", ""];
     CloseFolder "file.close-folder" File "Close folder" ["", "", ""];
     Settings "app.settings" File "Settings" ["mod-,", "mod-,", "mod-alt-s"];
@@ -99,10 +103,7 @@ commands! {
     FindNext "edit.find-next" Edit "Find next" ["f3", "f3", "f3"];
     FindPrevious "edit.find-previous" Edit "Find previous" ["shift-f3", "shift-f3", "shift-f3"];
     FindInFiles "edit.find-in-files" Edit "Find in all files" ["mod-shift-f", "mod-shift-f", "mod-shift-f"];
-    ToggleComment "edit.comment" Edit "Comment lines" ["mod-/", "mod-/", "mod-/"];
-    DuplicateLine "edit.duplicate" Edit "Duplicate line" ["mod-d", "shift-alt-down", "mod-d"];
-    MoveLineUp "edit.move-up" Edit "Move line up" ["alt-up", "alt-up", "alt-shift-up"];
-    MoveLineDown "edit.move-down" Edit "Move line down" ["alt-down", "alt-down", "alt-shift-down"];
+    PasteEarlier "edit.paste-earlier" Edit "Paste an earlier copy…" ["mod-alt-v", "", "mod-shift-v"];
     InsertSnippet "edit.snippet" Edit "Insert a snippet…" ["", "", "mod-j"];
     Surround "edit.surround" Edit "Surround with…" ["", "", "mod-alt-t"];
     NewSnippet "edit.new-snippet" Edit "New snippet from the selection…" ["", "", ""];
@@ -125,6 +126,21 @@ commands! {
     ToggleSpelling "edit.spelling" Edit "Check spelling" ["", "", ""];
     ToggleVim "edit.vim" Edit "Vim keys" ["", "", ""];
 
+    GrowSelection "selection.grow" Selection "Grow the selection" ["alt-shift-right", "alt-shift-right", "mod-w"];
+    ShrinkSelection "selection.shrink" Selection "Shrink the selection" ["alt-shift-left", "alt-shift-left", "mod-shift-w"];
+    SelectNext "selection.next" Selection "Select the next place too" ["alt-j", "mod-d", "alt-j"];
+    SelectEverywhere "selection.everywhere" Selection "Select every such place" ["mod-shift-l", "mod-shift-l", "mod-alt-shift-j"];
+    MatchingBracket "selection.bracket" Selection "Go to the other bracket" ["alt-m", "mod-shift-\\", "mod-shift-m"];
+    DuplicateLine "edit.duplicate" Selection "Duplicate line" ["mod-d", "shift-alt-down", "mod-d"];
+    MoveLineUp "edit.move-up" Selection "Move line up" ["alt-up", "alt-up", "alt-shift-up"];
+    MoveLineDown "edit.move-down" Selection "Move line down" ["alt-down", "alt-down", "alt-shift-down"];
+    DeleteLine "selection.delete-line" Selection "Delete line" ["mod-shift-k", "mod-shift-k", "mod-y"];
+    JoinLines "selection.join" Selection "Join lines" ["mod-shift-j", "", "mod-shift-j"];
+    SortLines "selection.sort" Selection "Sort lines" ["", "", ""];
+    ChangeCase "selection.case" Selection "Large or small letters" ["", "", "mod-shift-u"];
+    ToggleComment "edit.comment" Selection "Comment lines" ["mod-/", "mod-/", "mod-/"];
+    BlockComment "selection.block-comment" Selection "Comment the selection" ["alt-shift-a", "alt-shift-a", "mod-shift-/"];
+
     Palette "view.palette" View "Search everything" ["mod-k mod-shift-p", "mod-shift-p f1", "mod-shift-a"];
     ToggleSidebar "view.sidebar" View "Side panel" ["mod-b", "mod-b", "alt-1"];
     ToggleTerminal "view.terminal" View "Terminal panel" ["ctrl-`", "ctrl-`", "alt-f12"];
@@ -145,6 +161,8 @@ commands! {
     SplitEditor "view.split" View "Open to the side" ["mod-\\", "mod-\\", ""];
     ChooseTheme "view.theme" View "Choose a theme…" ["", "", ""];
     ToggleWrap "view.wrap" View "Wrap long lines" ["alt-z", "alt-z", ""];
+    FoldAll "view.fold-all" View "Fold everything" ["", "", "mod-shift--"];
+    UnfoldAll "view.unfold-all" View "Unfold everything" ["", "", "mod-shift-="];
     ToggleMinimap "view.minimap" View "Minimap" ["", "", ""];
     ZoomIn "view.zoom-in" View "Zoom in" ["mod-=", "mod-=", "mod-="];
     ZoomOut "view.zoom-out" View "Zoom out" ["mod--", "mod--", "mod--"];
@@ -159,6 +177,9 @@ commands! {
     GoToName "go.name" Go "Go to name in this file…" ["mod-f12", "mod-shift-o", "mod-f12"];
     GoToNameInProject "go.name-in-project" Go "Go to name in the project…" ["mod-t", "mod-t", "mod-alt-shift-n"];
     GoToDefinition "go.definition" Go "Go to definition" ["f12", "f12", "mod-b"];
+    PeekDefinition "go.peek" Go "Show the definition here" ["alt-f12", "alt-f12", "mod-shift-i"];
+    GoToType "go.type-definition" Go "Go to its type" ["", "", "mod-shift-b"];
+    GoToImplementations "go.implementations" Go "Go to implementations" ["", "mod-f12", "mod-alt-b"];
     FindReferences "go.references" Go "Find references" ["shift-f12", "shift-f12", "alt-f7"];
     CallHierarchy "go.calls" Go "Call hierarchy" ["ctrl-alt-h", "shift-alt-h", "ctrl-alt-h"];
     TypeHierarchy "go.types" Go "Type hierarchy" ["", "", "ctrl-h"];
@@ -177,6 +198,7 @@ commands! {
     NextBookmark "go.next-bookmark" Go "Next bookmark" ["alt-pagedown", "alt-pagedown", ""];
     PreviousBookmark "go.previous-bookmark" Go "Previous bookmark" ["alt-pageup", "alt-pageup", ""];
     NextProblem "go.next-problem" Go "Next problem" ["alt-f8", "f8", "f2"];
+    PreviousProblem "go.previous-problem" Go "Previous problem" ["shift-alt-f8", "shift-f8", "shift-f2"];
 
     Run "build.run" Build "Run" ["ctrl-f5 f8", "ctrl-f5", "shift-f10"];
     RunChecked "build.run-checked" Build "Run with checks" ["ctrl-shift-f5", "", ""];
