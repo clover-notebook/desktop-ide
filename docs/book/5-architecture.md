@@ -47,6 +47,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `cmake`     | Runs CMake: what a project builds, its presets, mistakes and builds                                | 0.1   |
 | `make`      | Asks Make what a Makefile builds, and lets it build                                                | 0.1   |
 | `meson`     | Asks Meson what a project builds, and lets Ninja build it                                          | 0.1   |
+| `ides`      | Reads the projects of Code::Blocks and Visual Studio, which the app builds itself                  | 0.2   |
 | `settings`  | Settings, themes, shortcuts, and the list of everything the app can do                             | 0.1   |
 | `comments`  | Spelling in comments and Markdown, and comments for Doxygen                                        | 0.7   |
 | `pdf`       | Draws PDF files and reads their text, links and chapters                                           | 0.7   |

@@ -98,6 +98,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let GitEvent::Looked { other_commit } = event;
+        self.follow_facts(cx);
         for comparison in self.comparisons() {
             let before = &comparison.read(cx).before;
             if before.is_committed() {

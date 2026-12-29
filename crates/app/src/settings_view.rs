@@ -418,7 +418,7 @@ fn editor() -> SettingPage {
         ))
         .item(switch(
             t("Who wrote the current line"),
-            t("In grey after the code, with the date and the commit. A click opens the commit. Git > Who wrote each line shows it for the whole file."),
+            t("In grey after the code, with the date and the commit. A click opens the commit. Git > This file > Who wrote each line shows it for the whole file."),
             |values| values.editor.line_author,
             |values, on| values.editor.line_author = on,
         ))

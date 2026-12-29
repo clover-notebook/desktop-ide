@@ -115,7 +115,7 @@ fn use_language(id: &str, cx: &mut App) {
     };
     direction.set_global(cx);
     // A Mac shows these beside the clock, outside of the window.
-    cx.set_menus(crate::workbench::system_menus());
+    crate::workbench::show_system_menus(cx);
 }
 
 pub fn apply(cx: &mut App) {

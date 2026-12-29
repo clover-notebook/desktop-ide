@@ -15,6 +15,8 @@ Every panel can move to another side, into its own window or away. **View > Rese
 
 ## Editor
 
+The menus at the top are short: what you need often, and submenus for the rest. **Search everything** finds each command by its name. What needs a GitHub account shows in the Git menu once you are signed in, and what needs a repository is gray without one.
+
 Menus, tooltips and other small floating windows are liquid glass: they bend and soften what is behind them. **Settings > Appearance** has a switch for it and says how transparent it is, 35% at first. Dialogs and panels stay solid. This is drawn by the graphics card, with our own addition to the toolkit.
 
 ![The same menu as glass in the gray and in the light theme](../pictures/glass.webp)
@@ -87,7 +89,7 @@ A program can also stop when a function is called, wherever that happens, and wh
 
 ![The instructions between the lines they belong to](../pictures/machine-code.webp)
 
-**Debug, Debug a running program…** looks into one that already runs, those of the project first. When the debugging stops, the program goes on.
+**Debug > Other ways to debug > Debug a running program…** looks into one that already runs, those of the project first. When the debugging stops, the program goes on.
 
 ## Tests
 
@@ -95,7 +97,7 @@ The panel finds the tests in your files, also before anything was built, and run
 
 Beside each test in the code is a small Run button. A click runs only this test, a right click debugs it, and afterwards the button says whether it passed. A click on the line number still sets a breakpoint.
 
-**Build > New test**, or the plus in the panel, writes the frame of a test for the code in front: in the file that already has its tests, or in a new one that includes the right header. You say in your own words what it checks, and the name follows the rules of the framework.
+**Build > Tests > New test**, or the plus in the panel, writes the frame of a test for the code in front: in the file that already has its tests, or in a new one that includes the right header. You say in your own words what it checks, and the name follows the rules of the framework.
 
 ![A window that adds a test to a file](../pictures/new-test.webp)
 
@@ -109,15 +111,15 @@ Tests that a CMake project lists with `add_test`, or a Meson project with `test`
 
 ## Coverage
 
-**Build > Run with coverage** shows which lines of a program ran: green for those that did, with how often, red for those that never did. Orange marks a condition that only went one way. The panel below lists each file with its share, and a click opens it. The marks move with the text while you write.
+**Build > Other ways to run > Run with coverage** shows which lines of a program ran: green for those that did, with how often, red for those that never did. Orange marks a condition that only went one way. The panel below lists each file with its share, and a click opens it. The marks move with the text while you write.
 
-It also works for all tests at once, which shows what no test looks at, for the cells of a notebook, and for projects made with CMake, Meson or a Makefile. **View > Forget the coverage** takes the marks away.
+It also works for all tests at once, which shows what no test looks at, for the cells of a notebook, and for projects made with CMake, Meson or a Makefile. **View > Panels > Forget the coverage** takes the marks away.
 
 ![The lines of a program that ran and those that didn't](../pictures/coverage.webp)
 
 ## Outline
 
-**View > Outline** lists what is in the open file: functions, types with what is inside of them, variables and macros, or the headings of a Markdown text. In a notebook, both come together, with the names of each cell below its heading. A click goes there, and the place of the cursor is marked in the list.
+**View > Panels > Outline** lists what is in the open file: functions, types with what is inside of them, variables and macros, or the headings of a Markdown text. In a notebook, both come together, with the names of each cell below its heading. A click goes there, and the place of the cursor is marked in the list.
 
 **Go > Go to name in this file** (Ctrl F12) and **Go to name in the project** (Ctrl T) find one by a few of its letters, without the panel. Search everything finds them too, and `@` or `#` in front looks only for names of the file or of the project.
 
@@ -125,7 +127,7 @@ It also works for all tests at once, which shows what no test looks at, for the 
 
 ## To do
 
-**View > To do** lists the comments of the project that start with `TODO`, `FIXME` or `BUG`, by file, also in the cells of notebooks and in CMake files, Makefiles and scripts. It follows what someone types, before the file is saved. A click goes to the comment. The field filters by words or by the name of a file, and the three buttons show only one kind. In small letters, a word only counts with a colon behind it, so that "a bug in the driver" isn't on the list. The editor shows the three words in the same colors.
+**View > Panels > To do** lists the comments of the project that start with `TODO`, `FIXME` or `BUG`, by file, also in the cells of notebooks and in CMake files, Makefiles and scripts. It follows what someone types, before the file is saved. A click goes to the comment. The field filters by words or by the name of a file, and the three buttons show only one kind. In small letters, a word only counts with a colon behind it, so that "a bug in the driver" isn't on the list. The editor shows the three words in the same colors.
 
 ![The comments of a project that say what is left to do](../pictures/todo.webp)
 
@@ -191,7 +193,7 @@ The map never guesses. Where several functions have a name and the text doesn't 
 
 ## Spelling
 
-**Edit > Check spelling** marks words in comments, Markdown files and notes that no dictionary has. It is off at first, so that nobody gets marks they didn't ask for. A right click on a word offers others, and so does **Show corrections**.
+**Edit > While you type > Check spelling** marks words in comments, Markdown files and notes that no dictionary has. It is off at first, so that nobody gets marks they didn't ask for. A right click on a word offers others, and so does **Show corrections**.
 
 ![Other words for a mistake in a comment](../pictures/spelling.webp)
 
@@ -200,21 +202,21 @@ The map never guesses. Where several functions have a name and the text doesn't 
 
 ## Comments for Doxygen
 
-**Edit > Describe the function** writes the comment for the function at the cursor, with its parameters. Tab goes from one place to the next. Enter after `/**` above a function does the same, and inside of a comment it begins the next line with a star.
+**Edit > Refactor > Describe the function** writes the comment for the function at the cursor, with its parameters. Tab goes from one place to the next. Enter after `/**` above a function does the same, and inside of a comment it begins the next line with a star.
 
 ![What the comment says, shown while the mouse is over the function](../pictures/doxygen.webp)
 
 - The comment gets the form of the others in the file, such as `///` or `\param`.
 - After `@` or `\`, the commands of Doxygen are offered.
-- With the mouse over a comment or a name, you see it as a formatted text. **Edit > Explain the name at the cursor** (F1) shows it without the mouse.
+- With the mouse over a comment or a name, you see it as a formatted text. **Edit > While you type > Explain the name at the cursor** (F1) shows it without the mouse.
 
 ## Snippets
 
-Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Insert a snippet**. **Edit > Surround with** puts an `if`, a loop or another piece around the lines that you chose.
+Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Snippets > Insert a snippet**. **Edit > Snippets > Surround with** puts an `if`, a loop or another piece around the lines that you chose.
 
 ![A loop with its places to fill in](../pictures/snippets.webp)
 
-**Settings > Snippets** has your own. You can write one there, make one from code with **Edit > New snippet from the selection**, or bring those that you had in VS Code. A project can have some too, in the same place as for VS Code: `.vscode`, in files that end with `.code-snippets`.
+**Settings > Snippets** has your own. You can write one there, make one from code with **Edit > Snippets > New snippet from the selection**, or bring those that you had in VS Code. A project can have some too, in the same place as for VS Code: `.vscode`, in files that end with `.code-snippets`.
 
 ![Your own snippets](../pictures/own-snippets.webp)
 
@@ -224,7 +226,7 @@ After **Edit > Find**, Escape closes the bar and leaves the cursor at the match,
 
 ## Tasks
 
-A task is a command that belongs to a project, written as in a terminal. **Build > Run a task…** lists them, and **Change a task…** changes one or adds a new one.
+A task is a command that belongs to a project, written as in a terminal. **Build > Tasks > Run a task…** lists them, and **Change a task…** changes one or adds a new one.
 
 ![A task that writes a source file before each build](../pictures/tasks.webp)
 
@@ -236,7 +238,7 @@ A task is a command that belongs to a project, written as in a terminal. **Build
 
 ## Projects as one ZIP file
 
-**File > Save the project as a ZIP file…** makes one file of the whole project, to send it, to keep it or to go on in the web version. **File > Open a ZIP file…** opens one as a project in a new folder. You can also drop a ZIP file on the window.
+**File > Export and print > Save the project as a ZIP file…** makes one file of the whole project, to send it, to keep it or to go on in the web version. **File > Open from elsewhere > Open a ZIP file…** opens one as a project in a new folder. You can also drop a ZIP file on the window.
 
 ![Opening a ZIP file as a project](../pictures/zip.webp)
 
@@ -247,7 +249,7 @@ A task is a command that belongs to a project, written as in a terminal. **Build
 
 ## Links that open code
 
-**File > Open a link…** opens what a link leads to. If you copied one, it is filled in already.
+**File > Open from elsewhere > Open a link…** opens what a link leads to. If you copied one, it is filled in already.
 
 ![Opening a link](../pictures/open-link.webp)
 
@@ -256,11 +258,11 @@ A task is a command that belongs to a project, written as in a terminal. **Build
 - **Links that start the app** have `clover-notebook://open` in front of the `#` instead of the address of the web version. A browser asks first, and then gives them to the app.
 - Code from a link always gets a folder of its own, and nothing runs until you trust it.
 
-**Copy a link to this file** is in the File menu and in the menus of a tab and of a file. When the file is on GitHub, the link leads there. Otherwise its code goes into the link, as long as it is short enough, and a message says so. **Git > Copy the address of these lines on GitHub** is for discussions: it always shows the lines as they are now.
+**Copy a link to this file** is in the File menu and in the menus of a tab and of a file. When the file is on GitHub, the link leads there. Otherwise its code goes into the link, as long as it is short enough, and a message says so. **Git > GitHub > Copy the address of these lines on GitHub** is for discussions: it always shows the lines as they are now.
 
 ## Macros
 
-A macro presses keys for you. Choose **Edit > Record a macro** (Ctrl Alt R), do something once, such as changing one line and going to the next, and stop with the same keys. Ctrl Alt P does it again, and **Play the macro several times** as often as you want.
+A macro presses keys for you. Choose **Edit > Macros > Record a macro** (Ctrl Alt R), do something once, such as changing one line and going to the next, and stop with the same keys. Ctrl Alt P does it again, and **Play the macro several times** as often as you want.
 
 ![Recording a macro](../pictures/macro.webp)
 
@@ -271,7 +273,7 @@ A macro presses keys for you. Choose **Edit > Record a macro** (Ctrl Alt R), do 
 
 ## Bookmarks
 
-**Go > Bookmark** (Ctrl Alt K) marks a line that you want to find again, in any file or in a cell with code. **Bookmark with a note** also keeps what you write about it. Alt Page Down and Alt Page Up go to the next one and to the one before, and **View > Bookmarks** lists all of them.
+**Go > Bookmarks > Bookmark** (Ctrl Alt K) marks a line that you want to find again, in any file or in a cell with code. **Bookmark with a note** also keeps what you write about it. Alt Page Down and Alt Page Up go to the next one and to the one before, and **View > Panels > Bookmarks** lists all of them.
 
 They move with the code while you edit, with the cells of a notebook, and with a file that gets another name. If a file changed while the app was closed, the line is found again by its text.
 
@@ -279,7 +281,7 @@ They move with the code while you edit, with the cells of a notebook, and with a
 
 ## Compare
 
-**File > Compare with another file**, or a right click in the list of files, shows two files beside each other. The other one can come from the project or from anywhere on the computer. **Compare with what you copied** does the same with the clipboard, for the whole file or only for what is chosen in it, and **Compare with the saved file** shows what isn't saved yet.
+**View > Compare > Compare with another file**, or a right click in the list of files, shows two files beside each other. The other one can come from the project or from anywhere on the computer. **Compare with what you copied** does the same with the clipboard, for the whole file or only for what is chosen in it, and **Compare with the saved file** shows what isn't saved yet.
 
 The view follows while either file changes. Notebooks are compared as readable text, cell by cell and without their outputs. That is also how they look in the history and in Git.
 
@@ -287,9 +289,9 @@ The view follows while either file changes. Notebooks are compared as readable t
 
 ## Profiler
 
-**Build > Run with the profiler** shows where a program spends its time. The picture in the panel has each function below the one that called it, and the wider it is, the more time it took. A click goes nearer to a function and a double-click opens its code. The list beside it has the time of each function alone and with everything that it called, and in the code, each line that matters shows its share.
+**Build > Other ways to run > Run with the profiler** shows where a program spends its time. The picture in the panel has each function below the one that called it, and the wider it is, the more time it took. A click goes nearer to a function and a double-click opens its code. The list beside it has the time of each function alone and with everything that it called, and in the code, each line that matters shows its share.
 
-The program is built with optimization, because the slow places of a slow build are often others. It runs almost as fast as always, and nothing has to be installed. A program that crashed or was stopped shows its time too. It also works for notebooks and for projects made with CMake, Meson or a Makefile. **View > Forget what the profiler found** takes the marks away.
+The program is built with optimization, because the slow places of a slow build are often others. It runs almost as fast as always, and nothing has to be installed. A program that crashed or was stopped shows its time too. It also works for notebooks and for projects made with CMake, Meson or a Makefile. **View > Panels > Forget what the profiler found** takes the marks away.
 
 ![Where a program spends its time](../pictures/profiler.webp)
 
@@ -299,21 +301,21 @@ The program is built with optimization, because the slow places of a slow build 
 
 **Run with checks** stops a program at its first mistake with memory or arithmetic. The line gets a mark, and the note below the output and the list of problems say in plain words what happened: memory that was freed before, a place after the end of an array, a number that is too large, or memory that nobody gave back. The list also has the lines where that memory was requested and freed, and the whole report for people who know it. In a notebook, the cell shows it below its output.
 
-**Build > Run with checks for threads** finds threads that use the same variable at the same time without a lock, locks that are taken in different orders, and threads that nobody waits for. No compiler for Windows can do this yet, and the app says so there.
+**Build > Other ways to run > Run with checks for threads** finds threads that use the same variable at the same time without a lock, locks that are taken in different orders, and threads that nobody waits for. No compiler for Windows can do this yet, and the app says so there.
 
 ## Changing code
 
-**Edit > Extract a function…** turns the selected lines into a function. The app finds out what they need as parameters and what they give back, and puts the call in their place. Where several variables change, the function gets their addresses in C and references in C++. In a class, it becomes a part of the class. **Extract a variable…** gives the selected value a name, and **Inline the variable** does the opposite. **Create the missing function** writes the start of a function that is called but doesn't exist, with the right types.
+**Edit > Refactor > Extract a function…** turns the selected lines into a function. The app finds out what they need as parameters and what they give back, and puts the call in their place. Where several variables change, the function gets their addresses in C and references in C++. In a class, it becomes a part of the class. **Extract a variable…** gives the selected value a name, and **Inline the variable** does the opposite. **Create the missing function** writes the start of a function that is called but doesn't exist, with the right types.
 
 The program does the same afterwards. Where that isn't certain, nothing changes and a message says why, such as a `break` for a loop that isn't selected. **Ctrl+.** offers these changes too, and more that fit the place, such as the missing cases of a `switch` or a constructor for a class. They work in source files and headers. In notebooks, only some of those behind **Ctrl+.** do.
 
 ![Selected lines, about to become a function](../pictures/refactor.webp)
 
-**Edit > Change the parameters…** adds, removes, reorders and renames the parameters of a function. Its definition, its declarations and every call in the project follow. For a new parameter you write what the calls that exist should give. When a removed parameter is still used, or something other than a call uses the function, nothing changes and a message says where.
+**Edit > Refactor > Change the parameters…** adds, removes, reorders and renames the parameters of a function. Its definition, its declarations and every call in the project follow. For a new parameter you write what the calls that exist should give. When a removed parameter is still used, or something other than a call uses the function, nothing changes and a message says where.
 
 ![The parameters of a function, with a new one](../pictures/parameters.webp)
 
-**Edit > Move to another file…** moves the function, type or macro at the cursor, or all that are selected, with the comments above. Helpers that nothing else uses come along. Each file gets the `#include` lines that it needs. When code that stays behind calls a moved function, its declaration goes into the header with the name of the new file, or stays where the function was. The other file can be a new one, which CMake then builds too. When something would be missing afterwards, nothing changes and the window says what is in the way.
+**Edit > Refactor > Move to another file…** moves the function, type or macro at the cursor, or all that are selected, with the comments above. Helpers that nothing else uses come along. Each file gets the `#include` lines that it needs. When code that stays behind calls a moved function, its declaration goes into the header with the name of the new file, or stays where the function was. The other file can be a new one, which CMake then builds too. When something would be missing afterwards, nothing changes and the window says what is in the way.
 
 ![A function about to move, with the macro and the function that only it uses](../pictures/move-code.webp)
 
@@ -321,13 +323,13 @@ The program does the same afterwards. Where that isn't certain, nothing changes 
 
 Besides the mistakes, the editor marks code that works but could be better, such as a loop that copies each element. It comes from Clang-Tidy, and is never counted as a mistake or a warning. **Ctrl+.** offers to correct it, to accept it on this line or to turn that rule off in the project. A click on the name of the rule opens its explanation.
 
-Only few rules are on at the start. **Project settings** has more by topic: mistakes, speed, modern C and C++, reading, the C++ Core Guidelines and security. They are kept in `.clang-tidy`, which other editors read too. **Build > Check the whole project** looks at every file, also those that aren't open. The settings turn all advice off.
+Only few rules are on at the start. **Project settings** has more by topic: mistakes, speed, modern C and C++, reading, the C++ Core Guidelines and security. They are kept in `.clang-tidy`, which other editors read too. **Build > Find mistakes > Check the whole project** looks at every file, also those that aren't open. The settings turn all advice off.
 
 ![Advice and its corrections](../pictures/advice.webp)
 
 ### Deeper mistakes
 
-Some mistakes only happen on one way through a program: memory that is used after it was freed, but only without an argument, or a file that stays open after an error. **Build > Look for deeper mistakes** has the compiler follow every way through each source file, without running anything. It takes seconds for each file, so it only starts when you ask, and you can work meanwhile.
+Some mistakes only happen on one way through a program: memory that is used after it was freed, but only without an argument, or a file that stays open after an error. **Build > Find mistakes > Look for deeper mistakes** has the compiler follow every way through each source file, without running anything. It takes seconds for each file, so it only starts when you ask, and you can work meanwhile.
 
 Each mistake comes with the steps that lead to it, in their order. A click on a step goes to its line. The mistakes stay at their code while you edit. Once a file with such a mistake is saved, it is looked at again, so a repaired one goes away by itself. A comment with `NOLINT` on the line accepts one that you know better.
 
@@ -452,6 +454,14 @@ A folder with a `meson.build` works like a CMake project: its programs and the w
 ![A Meson project with its programs and the ways to build them](../pictures/meson.webp)
 
 Other build tools can leave a list of how each file is compiled, `compile_commands.json`. When it is in the folder or in its `build` folder, the app takes the options from there, for the help with code and for the programs that it builds.
+
+## Projects of Code::Blocks and Visual Studio
+
+Open the folder, or the `.cbp`, `.workspace`, `.sln`, `.slnx` or `.vcxproj` file itself. The programs are in the menu beside Run, with the folders, macros, language standard and libraries that the project gives them. Neither IDE has to be installed, also not on a Mac or on Linux. The app only reads these files and never changes them, so the project still opens where it came from.
+
+![A Visual Studio solution with its program in the menu beside Run](../pictures/visual-studio.webp)
+
+A library of the project is built as a part of each program that uses it. The menu beside Run also switches between Debug and Release. Some things stay behind, and Problems tells you: steps before and after a build, for which there are tasks, and paths that only your own Code::Blocks knows. Code written for the compiler of Visual Studio alone may need changes, because the app builds with Clang or GCC. New files have to be added to the project in its own IDE.
 
 ## Git and GitHub
 

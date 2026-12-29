@@ -1,22 +1,21 @@
 //! The bars around the work: the title with the menus, the side and the status.
 
-use clover_settings::commands::Command;
+use clover_settings::commands::{Command, Group};
 use clover_toolchain::diagnostics::Severity;
 use clover_words::t;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenu};
+use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::{Sizable, TitleBar};
 use gpui_kit::{prelude::*, *};
 
-use super::commands::menus;
+use super::menus::{Entry, filled, menus};
 use super::run::State;
-use super::{Panel, Side, Workbench, is_on};
+use super::{Panel, Side, Workbench};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{Do, settings, shortcut};
 use crate::settings_view::Page;
 use crate::sides::{Sides, is_right_to_left};
 use crate::tour::{Spot, mark};
-use crate::widgets::menu_item;
 use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
 
 fn send(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
@@ -26,23 +25,11 @@ fn send(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
 /// The width that the menus, the search field and Run need beside each other.
 const ROOM_FOR_MENUS: f32 = 980.;
 
-fn filled(
-    menu: PopupMenu,
-    commands: &[Option<Command>],
-    workbench: &Entity<Workbench>,
-    window: &Window,
-    cx: &App,
-) -> PopupMenu {
-    // A long menu only scrolls where the window has no room for it.
-    let menu = menu.max_h(window.viewport_size().height - px(60. * zoom(cx)));
-    commands.iter().fold(menu, |menu, command| match command {
-        None => menu.separator(),
-        Some(command) => menu.item(
-            menu_item(command.label())
-                .checked(is_on(workbench.read(cx), *command, cx))
-                .action(Box::new(Do(*command))),
-        ),
-    })
+/// As they are when the menu opens.
+fn entries_of(group: Group, workbench: &Entity<Workbench>, cx: &App) -> Vec<Entry> {
+    let menus = menus(workbench.read(cx).facts(cx)).into_iter();
+    let found = menus.filter(|(other, _)| *other == group);
+    found.flat_map(|(_, entries)| entries).collect()
 }
 
 impl Workbench {
@@ -118,7 +105,7 @@ impl Workbench {
             .gap(u(1.))
             .flex_none()
             .children(mark(Spot::Menus, cx))
-            .children(menus().into_iter().map(|(group, commands)| {
+            .children(menus(self.facts(cx)).into_iter().map(|(group, _)| {
                 let this = this.clone();
                 Button::new(group.label())
                     .ghost()
@@ -127,7 +114,8 @@ impl Workbench {
                     .text_size(u(13.))
                     .text_color(c(look.soft))
                     .dropdown_menu(move |menu, window, cx| {
-                        filled(menu, &commands, &this, window, cx)
+                        let entries = entries_of(group, &this, cx);
+                        filled(menu, entries, &this, window, cx)
                     })
             }))
             .into_any_element()
@@ -144,10 +132,12 @@ impl Workbench {
             .text_size(u(13.))
             .text_color(c(look(cx).soft))
             .dropdown_menu(move |mut menu, window, cx| {
-                for (group, commands) in menus() {
+                let facts = this.read(cx).facts(cx);
+                for (group, _) in menus(facts) {
                     let this = this.clone();
                     menu = menu.submenu(group.label(), window, cx, move |menu, window, cx| {
-                        filled(menu, &commands, &this, window, cx)
+                        let entries = entries_of(group, &this, cx);
+                        filled(menu, entries, &this, window, cx)
                     });
                 }
                 menu

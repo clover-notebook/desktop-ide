@@ -251,7 +251,7 @@ impl Workbench {
             State::Recording(_) => t("Stop the recording first."),
             State::Playing { .. } => return false,
             State::Idle if macros.last.is_empty() => {
-                t("Record a macro first, with Edit > Record a macro.")
+                t("Record a macro first, with Edit > Macros > Record a macro.")
             }
             State::Idle if self.active_document().is_none() => t("Open a file first."),
             State::Idle => return true,
