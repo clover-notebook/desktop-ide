@@ -8,11 +8,11 @@ The web IDE keeps growing. This list follows it as it was on 27 December 2026, a
 
 The base has to be excellent, because everything stands on it.
 
-**State** says what the app already has on 27 December 2026. It was tried by hand on Linux only. On Windows and macOS, automatic tests build and run programs, but nobody has used the window yet.
+Version 0.1 is out since 29 December 2026, as a preview. **State** says what the app has. It was tried by hand on Linux only. On Windows and macOS, automatic tests build and run programs, but nobody has used the window yet.
 
 | Feature                                                                                                                     | From  | State   |
 | --------------------------------------------------------------------------------------------------------------------------- | ----- | ------- |
-| Installers for Windows, macOS and Linux. All are made and tried on GitHub, but none is published                            | N     | in part |
+| Installers for Windows, macOS and Linux, made and tried on GitHub. They aren't signed yet                                   | N     | done    |
 | Says when a new version is out, and opens its page                                                                          | V C   | done    |
 | Editor: very long files, many cursors, folding, bracket pairs, indentation, find and replace with patterns                  | W V C | done    |
 | Vim keys, off at first: modes, motions, registers, macros and the line after a colon, in files and cells                    | V C   | done    |
