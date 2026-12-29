@@ -1,42 +1,66 @@
-# Clover Notebook for the desktop
+<h1 align="center">Clover Notebook for the desktop</h1>
 
-A free, open source IDE for C and C++, made in Rust for Windows, macOS and Linux. The compiler, the debugger, notebooks and libraries come with it.
+<a href="https://clover-notebook.net/get.html#desktop">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/pictures/readme/banner-dark-still.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/readme/banner-light-still.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/readme/banner-dark.webp">
+    <img src="docs/pictures/readme/banner-light.webp" alt="Clover Notebook: C and C++, ready when you are. A free IDE for Windows, macOS and Linux, made in Rust." width="100%">
+  </picture>
+</a>
 
-**[Download version 0.1](https://clover-notebook.net/get.html#desktop)**, the first preview, or see [all releases](https://github.com/clover-notebook/desktop-ide/releases). Clover Notebook also runs in your browser: [ide.clover-notebook.net](https://ide.clover-notebook.net).
+<div align="center">
 
-![The app with a C++ project, its files, and the program running in the terminal below](docs/pictures/app-dark.webp)
+**Install it. Press Run. That’s it.**<br>
+The compiler, the debugger and notebooks are already inside. Free and open source.
 
-## Install it
+<a href="docs/windows.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/readme/windows-dark.svg"><img src="docs/pictures/readme/windows-light.svg" alt="Windows" height="48"></picture></a>
+&nbsp;
+<a href="docs/mac.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/readme/mac-dark.svg"><img src="docs/pictures/readme/mac-light.svg" alt="Mac" height="48"></picture></a>
+&nbsp;
+<a href="docs/linux.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/readme/linux-dark.svg"><img src="docs/pictures/readme/linux-light.svg" alt="Linux" height="48"></picture></a>
 
-| System                             | File             |
-| ---------------------------------- | ---------------- |
-| Windows 10 or 11                   | the `-setup.exe` |
-| macOS 12 or newer, Apple and Intel | the `.dmg`       |
-| Ubuntu, Debian and similar         | the `.deb`       |
-| Fedora, openSUSE                   | the `.rpm`       |
-| Other Linux systems                | the `.tar.xz`    |
+[Website](https://clover-notebook.net/) · [Try it in your browser](https://ide.clover-notebook.net/) · [The book of the app](docs/book/README.md) · [All releases](https://github.com/clover-notebook/desktop-ide/releases)
 
-Then open a folder or make a new project, and press Run. The compiler and the debugger are ready.
+</div>
 
-**It is a preview.** It was tested by hand on Linux only. On Windows and macOS, automatic tests build, install and run it. It isn't signed yet, so your system warns at the first start, and [the download page](https://clover-notebook.net/get.html#desktop) says what to do then. Please [tell us what goes wrong](https://github.com/clover-notebook/desktop-ide/issues).
+## Pointers, finally visible.
 
-## What it can do
+Record a run and watch the memory of your program being drawn, step by step. Go back when you missed something.
 
-- **C90 to C23 and C++98 to C++26**, with completion, rename and corrections while you write.
-- **Notebooks** with charts, pictures and sound, the same files as in the browser.
-- **A debugger that draws the memory** of your program, with tests, coverage, a profiler and checks for memory mistakes.
-- **Projects** with CMake, Make or Meson, or with nothing at all: it finds the source files by itself.
-- **Libraries with one button**, such as raylib, SQLite and Dear ImGui.
-- **Git and GitHub**, code as blocks, a map of your code, printing, Vim keys and eleven languages.
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/pictures/readme/memory-dark-still.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/readme/memory-light-still.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/readme/memory-dark.webp">
+  <img src="docs/pictures/readme/memory-light.webp" alt="A C program is played step by step. Beside the code, boats in a linked list appear in memory, joined by arrows, and are freed again." width="100%">
+</picture>
 
-**[Read the book of the app →](docs/book/README.md)** It has every feature by version, how each screen looks, how the app is built and what we can't promise.
+## One number. A whole new picture.
 
-## Build it yourself
+Notebooks for C and C++, inside your real project. Change a value, run the cell, and see what happens.
 
-You need [Rust](https://rustup.rs) and Clang or GCC, because only the installers bring a compiler. Linux also needs the packages listed in [AGENTS.md](AGENTS.md#set-up-and-check).
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/pictures/readme/notebook-dark-still.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/readme/notebook-light-still.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/readme/notebook-dark.webp">
+  <img src="docs/pictures/readme/notebook-light.webp" alt="A C++ notebook draws a fractal. One number is changed, the cell runs again, and the fractal takes another shape." width="100%">
+</picture>
 
-```sh
-cargo run --release -p clover-notebook
-```
+## And the rest of the toolbox
 
-License: [MIT](LICENSE).
+- ⚡ **From C90 to C23, from C++98 to C++26,** with completion, renaming and fixes while you write.
+- 🏗️ **Your project, as it is.** CMake, Make, Meson, or no build file at all.
+- 📦 **Libraries with one button.** raylib, SDL3, SQLite, Dear ImGui and more.
+- 🔍 **Nothing hides for long.** Tests, coverage, a profiler, and checks for memory mistakes.
+- 🐙 **Git and GitHub inside.** Branches, pull requests, conflicts side by side.
+- 🎨 **Fun has a switch.** 13 themes, liquid glass, ASCII plants in the terminal, Vim keys, 11 languages.
+
+[**See every feature, with pictures →**](docs/book/README.md)
+
+## It’s a preview
+
+Version 0.1 was tried by hand on Linux only. On Windows and macOS, automatic tests build, install and run it. It isn’t signed yet, so Windows and macOS warn you at the first start. The page for [Windows](docs/windows.md), [Mac](docs/mac.md) or [Linux](docs/linux.md) says what to do. Something went wrong? [Please tell us](https://github.com/clover-notebook/desktop-ide/issues).
+
+---
+
+Want to build it or help? Start with [Build it yourself](docs/build.md). Under the [MIT License](LICENSE).
