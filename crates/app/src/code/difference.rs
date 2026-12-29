@@ -37,6 +37,23 @@ fn changed(before: &Rope, after: &Rope) -> (Range<usize>, Range<usize>) {
     (start..end, start..end + after.len() - before.len())
 }
 
+/// The same without what the changed lines have in common.
+pub fn changed_bytes(before: &Rope, after: &Rope) -> (Range<usize>, Range<usize>) {
+    let (old, new) = changed(before, after);
+    let (one, other) = (before.slice(old.clone()), after.slice(new.clone()));
+    let (one, other) = (one.to_string(), other.to_string());
+    let count = |same: usize, letter: char| same + letter.len_utf8();
+    let same = one.chars().zip(other.chars());
+    let same = same.take_while(|(a, b)| a == b);
+    let start = same.map(|(letter, _)| letter).fold(0, count);
+    let (one, other) = (&one[start..], &other[start..]);
+    let same = one.chars().rev().zip(other.chars().rev());
+    let same = same.take_while(|(a, b)| a == b);
+    let end = same.map(|(letter, _)| letter).fold(0, count);
+    let inside = |range: Range<usize>| range.start + start..range.end - end;
+    (inside(old), inside(new))
+}
+
 /// How many bytes are the same, from the start or, with pieces that come from there, from
 /// the end.
 fn shared<'a>(
@@ -127,6 +144,16 @@ mod tests {
         };
         let (start, end) = (at(range.start), at(range.end));
         format!("{}{}{}", &before[..start], change.text, &before[end..])
+    }
+
+    #[test]
+    fn finds_the_letters_that_changed() {
+        let changed = |a: &str, b: &str| changed_bytes(&Rope::from(a), &Rope::from(b));
+        assert_eq!(changed("a\nbé;\nc", "a\nbéé;\nc"), (5..5, 5..7));
+        assert_eq!(changed("a\nb\nc", "a\nc"), (2..4, 2..2));
+        assert_eq!(changed("aa", "a"), (1..2, 1..1));
+        assert_eq!(changed("è", "é"), (0..2, 0..2));
+        assert_eq!(changed("", "x\n"), (0..0, 0..2));
     }
 
     #[test]

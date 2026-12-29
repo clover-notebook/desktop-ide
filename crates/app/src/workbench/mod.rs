@@ -46,6 +46,7 @@ mod profiler;
 mod programs;
 mod refactoring;
 mod run;
+mod second_view;
 mod selecting;
 mod signature;
 mod snippets;
@@ -292,6 +293,8 @@ pub struct Workbench {
     marked: HashSet<EntityId>,
     /// What changed since the last commit, for each open document.
     changes: HashMap<EntityId, Entity<ChangeMarks>>,
+    /// The documents that only show a file a second time.
+    second_views: HashSet<EntityId>,
     test_signs: HashMap<EntityId, Entity<TestSigns>>,
     sticky: HashMap<EntityId, Entity<Sticky>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
@@ -415,7 +418,7 @@ impl Workbench {
             }),
             cx.observe_global_in::<Preferences>(window, |this, window, cx| {
                 this.code.update(cx, |code, cx| code.show_again(cx));
-                for document in this.documents() {
+                for document in this.views() {
                     document.update(cx, |document, cx| document.apply_settings(window, cx));
                     let path = document.read(cx).path.clone();
                     this.mark_problems(&path, cx);
@@ -527,6 +530,7 @@ impl Workbench {
             topic_pages: Vec::new(),
             marked: HashSet::new(),
             changes: HashMap::new(),
+            second_views: HashSet::new(),
             test_signs: HashMap::new(),
             sticky: HashMap::new(),
             authors: HashMap::new(),
@@ -558,13 +562,28 @@ impl Workbench {
         let active = self
             .active_document()
             .map(|document| document.read(cx).path.clone());
-        let files = self.documents().into_iter().filter_map(|document| {
+        let named = |document: &Entity<Document>| {
             let document = document.read(cx);
             (!document.untitled).then(|| document.path.clone())
-        });
+        };
+        let files = self.documents();
+        let files = files.iter().filter_map(named);
+        let in_pane = |pane: usize| -> Vec<PathBuf> {
+            let tabs = self.panes.get(pane).into_iter().flat_map(|pane| &pane.tabs);
+            tabs.filter_map(Tab::document).filter_map(named).collect()
+        };
+        let (first, beside) = (in_pane(0), in_pane(1));
+        let other = self.panes.get(1 - self.pane);
+        let other = other.and_then(|pane| pane.tabs.get(pane.active)?.document());
         let open = crate::session::OpenTabs {
             files: files.collect(),
             active,
+            twice: first
+                .into_iter()
+                .filter(|path| beside.contains(path))
+                .collect(),
+            beside,
+            other: other.and_then(named),
         };
         self.session.tabs.insert(key, open);
         // The tour opens and closes it by itself.
@@ -593,7 +612,15 @@ impl Workbench {
         self.dock_terminals(cx);
     }
 
+    /// Every open file once.
     fn documents(&self) -> Vec<Entity<Document>> {
+        let mut documents = self.views();
+        documents.retain(|document| !self.second_views.contains(&document.entity_id()));
+        documents
+    }
+
+    /// The same with those that show a file a second time.
+    fn views(&self) -> Vec<Entity<Document>> {
         let tabs = self.panes.iter().flat_map(|pane| &pane.tabs);
         tabs.filter_map(|tab| tab.document().cloned()).collect()
     }

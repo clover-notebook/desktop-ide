@@ -33,11 +33,10 @@ impl Open {
                     .map(|(cell, editor)| (editor.clone(), Some(cell)))
                     .collect()
             }
-            None => document
-                .editor()
-                .map(|editor| (editor.clone(), None))
-                .into_iter()
-                .collect(),
+            None => {
+                let editors = document.editors(cx).into_iter();
+                editors.map(|editor| (editor, None)).collect()
+            }
         }
     }
 

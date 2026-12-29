@@ -122,11 +122,26 @@ impl Workbench {
         // New files come back from the recovery folder, not from what was
         // written there to build them.
         let is_here = |path: &PathBuf| !path.starts_with(Self::untitled_folder()) && path.is_file();
-        for path in open.files.iter().filter(|path| is_here(path)) {
+        let is_first = |path: &&PathBuf| !open.beside.contains(path) || open.twice.contains(path);
+        let first = open.files.iter().filter(|path| is_here(path));
+        for path in first.filter(is_first) {
             self.open_file(path, window, cx);
         }
-        if let Some(path) = open.active.filter(is_here) {
-            self.open_file(&path, window, cx);
+        for path in open.beside.iter().filter(|path| is_here(path)) {
+            self.open_beside(path, window, cx);
+        }
+        // The one where someone worked comes last, and gets the keyboard.
+        let is_beside = |path: &PathBuf| open.beside.contains(path);
+        let works_beside = open.active.as_ref().is_some_and(is_beside)
+            && (open.other.as_ref())
+                .is_some_and(|other| !is_beside(other) || open.twice.contains(other));
+        let last = self.panes.len() - 1;
+        let (here, there) = if works_beside { (last, 0) } else { (0, last) };
+        for (pane, path) in [(there, open.other.clone()), (here, open.active.clone())] {
+            if let Some(path) = path.filter(is_here) {
+                self.pane = pane;
+                self.open_file(&path, window, cx);
+            }
         }
     }
 
@@ -368,11 +383,13 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Entity<Document>> {
-        for (pane, tab, document) in self.places_of_documents() {
-            if document.read(cx).path == path {
-                self.activate(pane, tab, window, cx);
-                return Some(document);
-            }
+        let mut places = self.places_of_documents();
+        places.retain(|(_, _, document)| document.read(cx).path == path);
+        // A file that is seen twice is also in the pane where someone works.
+        let here = places.iter().find(|(pane, _, _)| *pane == self.pane);
+        if let Some((pane, tab, document)) = here.or(places.first()).cloned() {
+            self.activate(pane, tab, window, cx);
+            return Some(document);
         }
         match Document::open(path, window, cx) {
             Ok(document) => {
@@ -460,7 +477,7 @@ impl Workbench {
         cx.notify();
     }
 
-    fn on_document(
+    pub(super) fn on_document(
         &mut self,
         document: &Entity<Document>,
         event: &DocumentEvent,
@@ -533,7 +550,7 @@ impl Workbench {
                 self.sync.update(cx, |sync, cx| sync.soon(cx));
                 if path.file_name().is_some_and(|name| name == ".editorconfig") {
                     cx.defer_in(window, |this, window, cx| {
-                        for document in this.documents() {
+                        for document in this.views() {
                             document.update(cx, |document, cx| document.apply_settings(window, cx));
                         }
                     });
@@ -701,6 +718,7 @@ impl Workbench {
             let saved = saved.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if saved {
+                    this.settle_second_views(window, cx);
                     this.session.opened_file(&path);
                     this.files_changed(window, cx);
                     this.debugger.update(cx, |debugger, cx| {
@@ -753,7 +771,7 @@ impl Workbench {
             return self.remove_tab(pane, tab, window, cx);
         };
         let read = document.read(cx);
-        if !read.dirty {
+        if !read.dirty || self.is_seen_twice(&document, cx) {
             return self.remove_tab(pane, tab, window, cx);
         }
         let saves_itself = settings(cx).files.auto_save != clover_settings::settings::AutoSave::Off;
@@ -850,6 +868,7 @@ impl Workbench {
         if let Tab::Topic(page) = &removed {
             self.topic_closed(page, cx);
         }
+        self.settle_second_views(window, cx);
         self.focus_editor(window, cx);
         self.save_session(cx);
         self.update_start_page(cx);
@@ -897,11 +916,16 @@ impl Workbench {
             self.follow_breakpoints(&document, cx);
             self.follow_changes(&document, window, cx);
         }
+        self.settle_second_views(window, cx);
         self.files_changed(window, cx);
     }
 
     pub(super) fn deleted(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        for document in self.documents() {
+        let (second, first): (Vec<_>, Vec<_>) = self
+            .views()
+            .into_iter()
+            .partition(|document| document.read(cx).beside.is_some());
+        for document in second.into_iter().chain(first) {
             if document.read(cx).path.starts_with(path) {
                 document.update(cx, |document, cx| document.discard(cx));
                 self.remove_document(&document, window, cx);
@@ -913,31 +937,6 @@ impl Workbench {
             .update(cx, |bookmarks, cx| bookmarks.deleted(path, cx));
         self.deeper.deleted(path);
         self.list_files(cx);
-    }
-
-    pub(super) fn split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.panes.len() == 1 && self.panes[0].tabs.len() < 2 {
-            return tell(
-                t("Open a second file first. Then one of them can move to the side."),
-                window,
-                cx,
-            );
-        }
-        let pane = &mut self.panes[self.pane];
-        let tab = pane.tabs.remove(pane.active);
-        pane.active = pane.active.min(pane.tabs.len().saturating_sub(1));
-        let emptied = pane.tabs.is_empty();
-        if self.panes.len() == 1 {
-            self.panes.push(Pane::default());
-        }
-        let mut other = 1 - self.pane;
-        self.panes[other].tabs.push(tab);
-        let at = self.panes[other].tabs.len() - 1;
-        if emptied {
-            self.panes.remove(self.pane);
-            other = 0;
-        }
-        self.activate(other, at, window, cx);
     }
 
     /// The cursor's place now, before it jumps elsewhere.

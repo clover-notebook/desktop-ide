@@ -106,6 +106,12 @@ pub struct Session {
 pub struct OpenTabs {
     pub files: Vec<PathBuf>,
     pub active: Option<PathBuf>,
+    /// Those in the second pane.
+    pub beside: Vec<PathBuf>,
+    /// Those of them that are in the first one too.
+    pub twice: Vec<PathBuf>,
+    /// What is in front in the pane where nobody works.
+    pub other: Option<PathBuf>,
 }
 
 impl Session {

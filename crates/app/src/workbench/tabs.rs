@@ -312,6 +312,13 @@ impl Workbench {
                         this.split(window, cx);
                     },
                 ))
+                .item(item(
+                    t("Move to the side"),
+                    |this, pane, tab, window, cx| {
+                        this.activate(pane, tab, window, cx);
+                        this.move_to_side(window, cx);
+                    },
+                ))
                 .separator()
                 .item(item(t("Copy path"), |this, pane, tab, _, cx| {
                     if let Some(document) = this.panes[pane].tabs[tab].document() {
@@ -364,6 +371,7 @@ impl Workbench {
             pane = 0;
         }
         self.activate(pane, to, window, cx);
+        self.settle_second_views(window, cx);
     }
 
     fn render_document(
@@ -425,9 +433,22 @@ impl Workbench {
                         .border_color(c(look.line))
                         .child(page.view())
                 });
+                let (undone, redone) = (document.clone(), document.clone());
+                let undo = cx.listener(move |this, action: &input::Undo, window, cx| {
+                    if this.undo_elsewhere(&undone, action, window, cx) {
+                        cx.stop_propagation();
+                    }
+                });
+                let redo = cx.listener(move |this, action: &input::Redo, window, cx| {
+                    if this.undo_elsewhere(&redone, action, window, cx) {
+                        cx.stop_propagation();
+                    }
+                });
                 row()
                     .items_stretch()
                     .size_full()
+                    .capture_action(undo)
+                    .capture_action(redo)
                     .child(div().flex_1().min_w_0().h_full().child(view))
                     .children(map)
                     .children(page)

@@ -76,6 +76,7 @@ mod search_panel;
 mod session;
 mod settings_view;
 
+mod second_view;
 mod setup;
 mod sheet;
 mod sides;

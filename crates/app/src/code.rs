@@ -18,6 +18,7 @@ pub mod signature;
 mod survey;
 mod uses;
 
+pub use difference::changed_bytes;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -526,14 +527,8 @@ impl Code {
             };
             (sheet, text)
         };
-        let is_code = matches!(document.read(cx).language, "c" | "cpp");
-        if let Some(editor) = document.read(cx).editor().cloned() {
-            self.help(&editor, document, None, is_code, cx);
-            if document.read(cx).language == "cmake" {
-                self.help_with_build(&editor, document, cx);
-            }
-        }
-        let is_code = is_code || sheet.is_some();
+        self.help_text(document, cx);
+        let is_code = matches!(document.read(cx).language, "c" | "cpp") || sheet.is_some();
         let place = match &sheet {
             Some(sheet) => place_of_cells(&path, sheet.is_cpp),
             None => path.clone(),
@@ -637,6 +632,26 @@ impl Code {
             self.color_names(&path, cx);
             self.fade(&path, cx);
         }
+    }
+
+    /// Helps in the editor of a whole file.
+    fn help_text(&mut self, document: &Entity<Document>, cx: &mut Context<Self>) {
+        let read = document.read(cx);
+        let (language, editor) = (read.language, read.editor().cloned());
+        if let Some(editor) = editor {
+            self.help(&editor, document, None, matches!(language, "c" | "cpp"), cx);
+            if language == "cmake" {
+                self.help_with_build(&editor, document, cx);
+            }
+        }
+    }
+
+    /// Helps in a second view of a file that is already followed.
+    pub fn help_second_view(&mut self, document: &Entity<Document>, cx: &mut Context<Self>) {
+        self.help_text(document, cx);
+        let path = document.read(cx).path.clone();
+        self.color_names(&path, cx);
+        self.fade(&path, cx);
     }
 
     /// The same for a CMake file, which clangd doesn't know.
@@ -1835,7 +1850,7 @@ mod tests {
             ..Default::default()
         };
         let mut items = vec![item("printf(…)"), item(" std::printf(…)")];
-        leave_out_cpp(&mut items);
+        super::leave_out_cpp(&mut items);
         assert_eq!(items, [item("printf(…)")]);
     }
 
