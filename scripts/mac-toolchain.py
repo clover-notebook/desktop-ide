@@ -139,7 +139,7 @@ def run(*command, **more):
 
 
 def download(address, fingerprint):
-    answer = run("curl", "-sSfL", "--retry", "5", "--retry-all-errors", address, stdout=subprocess.PIPE).stdout
+    answer = run("curl", "-sSfL", "--connect-timeout", "30", "--speed-limit", "1000", "--speed-time", "60", "--retry", "5", "--retry-all-errors", address, stdout=subprocess.PIPE).stdout
     actual = hashlib.sha256(answer).hexdigest()
     if actual != fingerprint:
         sys.exit(f"{address} has the checksum {actual} instead of {fingerprint}")
