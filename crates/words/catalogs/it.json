@@ -127,6 +127,7 @@
   "Advice": "Consigli",
   "After each build": "Dopo ogni compilazione",
   "After this": "Dopo questo",
+  "After “test”, also a part of the names of some tests": "Dopo “test”, anche una parte del nome di alcuni test",
   "Afterwards": "Dopo",
   "All": "Tutto",
   "All branches": "Tutti i rami",
@@ -242,6 +243,7 @@
   "Build everything again": "Ricompila tutto",
   "Build it": "Compila",
   "Build it and run it": "Compila ed esegui",
+  "Build the tests and run them": "Compila i test ed eseguili",
   "Build the whole project": "Compila l’intero progetto",
   "Building": "Compilazione",
   "Building {shown}": "Compilazione di {shown}",
@@ -1149,6 +1151,7 @@
   "No tag was made": "Nessun tag creato",
   "No task ran yet.": "Nessuna attività è stata ancora eseguita.",
   "No test failed the last time.": "L’ultima volta nessun test è fallito.",
+  "No test ran.": "Nessun test è stato eseguito.",
   "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0. So does everything that a CMake project lists with add_test.": "Qui non ci sono ancora test. Clover Notebook trova da solo quelli di GoogleTest, Catch2, doctest, Boost.Test e Unity, e ottieni ognuna di queste librerie con un pulsante. Anche i programmi in una cartella chiamata «tests» contano come test: passano se terminano con 0. Lo stesso vale per tutto ciò che un progetto CMake elenca con add_test.",
   "No type in this project comes from it.": "Nessun tipo in questo progetto ne deriva.",
   "No value: this row is shorter.": "Nessun valore: questa riga è più corta.",
@@ -2135,6 +2138,7 @@
   "There is no room for a variable right after a label. Put braces there first.": "Non c’è posto per una variabile subito dopo un’etichetta. Prima metti lì le parentesi graffe.",
   "There is no source file in C or C++ here.": "Qui non c’è nessun file sorgente in C o C++.",
   "There is no task “{name}”.": "Non c’è nessuna attività «{name}».",
+  "There is no test with “{word}” in its name.": "Nessun test ha “{word}” nel nome.",
   "There is not enough memory for this.": "Non c’è abbastanza memoria per questo.",
   "There is nothing here that can move.": "Qui non c’è nulla che si possa spostare.",
   "There is nothing to commit.": "Non c’è nulla per un commit.",
@@ -2797,6 +2801,10 @@
     "one": "{count} errore più profondo",
     "other": "{count} errori più profondi"
   },
+  "{count} failed": {
+    "one": "{count} non riuscito",
+    "other": "{count} non riusciti"
+  },
   "{count} fields": {
     "one": "{count} campo",
     "other": "{count} campi"
@@ -2862,6 +2870,10 @@
     "one": "{count} pagina",
     "other": "{count} pagine"
   },
+  "{count} passed": {
+    "one": "{count} riuscito",
+    "other": "{count} riusciti"
+  },
   "{count} pieces of advice": {
     "one": "{count} consiglio",
     "other": "{count} consigli"
@@ -2882,6 +2894,10 @@
   "{count} rows": {
     "one": "{count} riga",
     "other": "{count} righe"
+  },
+  "{count} skipped": {
+    "one": "{count} saltato",
+    "other": "{count} saltati"
   },
   "{count} tests": {
     "one": "{count} test",

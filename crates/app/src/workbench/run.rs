@@ -19,6 +19,7 @@ use clover_coverage::Recorder;
 use clover_profile::Profiler;
 use clover_project::Program;
 use clover_run::blocked::StartError;
+use clover_run::ending::took;
 use clover_run::terminal::Command;
 use clover_toolchain::build::{Outcome, Request, Turns, build};
 use clover_toolchain::compiler::Compiler;
@@ -38,7 +39,7 @@ use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::places;
 use crate::preferences::settings;
-use crate::terminal_view::{TerminalEvent, TerminalView, took};
+use crate::terminal_view::{TerminalEvent, TerminalView};
 
 /// The way out when a program is blocked.
 const SAFE_BOX: &str = msg(

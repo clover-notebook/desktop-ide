@@ -31,8 +31,8 @@ use crate::builder::{
     Wanted, shelf,
 };
 use crate::preferences::Do;
-use crate::terminal_view::took;
 use crate::widgets::menu_item;
+use clover_run::ending::took;
 
 /// More answers don't fit in a question.
 const MOST_ANSWERS: usize = 3;

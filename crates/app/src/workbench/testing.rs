@@ -1,20 +1,22 @@
 //! Finds the tests of the project, builds and starts their programs one after the
 //! other, and tells the panel how each went.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Instant, SystemTime};
 
-use clover_cmake::listed::Listed;
-use clover_run::ending::Ending;
+pub(super) use clover_build::testing::is_of_others;
+use clover_build::testing::{
+    MOST_BYTES, Wanted, explain, find_listed, find_named, is_own_source, jobs, only_program_of,
+    program_of_listed, with_listed, without_place,
+};
 use clover_settings::commands::Command;
 use clover_tests::find::{Found, Read, in_file, together};
 use clover_tests::read::Event;
 use clover_tests::run::{Launch, Running, Told};
-use clover_tests::{Failure, Framework, Kind, Test};
+use clover_tests::{Failure, Framework, Test};
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
-use clover_toolchain::language;
 use clover_words::t;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
@@ -26,53 +28,11 @@ use crate::ask::{failed, tell};
 use crate::builder::{ALL, State as Reading, System};
 use crate::debug_marks::Place;
 use crate::document::Document;
-use crate::terminal_view::took;
 use crate::test_signs;
 use crate::tests_panel::{TestsEvent, TestsPanel};
+use clover_run::ending::took;
 
-/// Folders with the code of others, whose tests are their own business.
-const OF_OTHERS: &[&str] = &[
-    "_deps",
-    "boost",
-    "build",
-    "catch2",
-    "deps",
-    "doctest",
-    "extern",
-    "external",
-    "googletest",
-    "node_modules",
-    "subprojects",
-    "third-party",
-    "third_party",
-    "thirdparty",
-    "vcpkg_installed",
-    "vendor",
-];
-
-/// Test frameworks that people put beside their own tests.
-const FILES_OF_OTHERS: &[&str] = &[
-    "catch.hpp",
-    "catch_amalgamated.cpp",
-    "catch_amalgamated.hpp",
-    "doctest.h",
-    "unity.c",
-    "unity.h",
-    "unity_internals.h",
-];
-
-/// More text than this isn't written by hand.
-const MOST_BYTES: u64 = 4 * 1024 * 1024;
-
-/// A program with tests, and which of them to run.
-#[derive(Clone)]
-struct Job {
-    target: Target,
-    framework: Framework,
-    files: Vec<PathBuf>,
-    /// Without it, all.
-    chosen: Option<Vec<Test>>,
-}
+type Job = clover_build::testing::Job<Target>;
 
 #[derive(Clone)]
 enum Which {
@@ -170,59 +130,16 @@ impl Workbench {
     fn show_tests(&mut self, found: Vec<(PathBuf, Found)>, cx: &mut Context<Self>) {
         let root = self.folder.clone();
         self.testing.in_code = found.clone();
-        let found = self.with_listed(found, cx);
+        let builder = self.builder.read(cx);
+        let found = match (builder.system(), builder.configuration()) {
+            (Some(system), Some(configuration)) => {
+                let root = root.as_deref().unwrap_or(Path::new(""));
+                with_listed(found, system, configuration, root)
+            }
+            _ => found,
+        };
         self.tests
             .update(cx, |panel, cx| panel.set_tests(root, found, cx));
-    }
-
-    /// Adds what a project of CMake or Meson lists, each test only once: those of a
-    /// framework are better known one by one from the code.
-    fn with_listed(&self, mut found: Vec<(PathBuf, Found)>, cx: &App) -> Vec<(PathBuf, Found)> {
-        let root = self.folder.clone().unwrap_or_default();
-        let Some(configuration) = self.builder.read(cx).configuration() else {
-            return found;
-        };
-        let has_framework = |file: &PathBuf| {
-            let mut known = found.iter();
-            known.any(|(path, found)| path == file && found.framework != Framework::Plain)
-        };
-        let framework = match self.builder.read(cx).system() {
-            Some(System::Meson) => Framework::Meson,
-            _ => Framework::CTest,
-        };
-        let mut listed: Vec<(PathBuf, Found)> = Vec::new();
-        let mut started = HashSet::new();
-        for test in &configuration.tests {
-            let mut targets = configuration.targets.iter();
-            let target = targets.find(|it| it.file.as_ref() == Some(&test.program));
-            let sources = target.map_or(&[][..], |target| &target.sources);
-            let is_ours = test.file.starts_with(&root) && !is_of_others(&test.file, &root);
-            if !is_ours || sources.iter().any(has_framework) {
-                continue;
-            }
-            started.extend(sources);
-            let test_found = Test {
-                suite: None,
-                name: test.name.clone(),
-                kind: Kind::Single,
-                line: test.line,
-            };
-            match listed.iter_mut().find(|(path, _)| *path == test.file) {
-                Some((_, found)) => found.tests.push(test_found),
-                None => {
-                    let found = Found {
-                        framework,
-                        tests: vec![test_found],
-                    };
-                    listed.push((test.file.clone(), found));
-                }
-            }
-        }
-        found
-            .retain(|(path, found)| found.framework != Framework::Plain || !started.contains(path));
-        found.extend(listed);
-        found.sort_by(|(a, _), (b, _)| a.cmp(b));
-        found
     }
 
     /// Reads only files that changed since the last time.
@@ -464,25 +381,15 @@ impl Workbench {
 
     /// The one program that these listed tests start, or everything.
     fn target_of_listed(&self, tests: &[Test], cx: &App) -> Target {
-        let mut names = tests.iter().map(|test| self.program_of_listed(test, cx));
-        let first = names.next().flatten();
-        let one = first.filter(|first| names.all(|name| name.as_ref() == Some(first)));
+        let configuration = self.builder.read(cx).configuration();
+        let one = configuration.and_then(|it| only_program_of(it, tests));
         let folder = self.folder.clone().unwrap_or_default();
         Target::of_tool(&folder, one.as_deref().unwrap_or(ALL))
     }
 
-    /// What the project builds for this test. A test can also start something else.
-    fn program_of_listed(&self, test: &Test, cx: &App) -> Option<String> {
-        let configuration = self.builder.read(cx).configuration()?;
-        let listed = find_listed(&configuration.tests, test)?;
-        let mut targets = configuration.targets.iter();
-        let target = targets.find(|it| it.file.as_ref() == Some(&listed.program))?;
-        Some(target.name.clone())
-    }
-
     fn jobs_of(&self, which: &Which, cx: &App) -> Vec<Job> {
         let panel = self.tests.read(cx);
-        let wanted: Vec<(PathBuf, Option<Vec<Test>>)> = match which {
+        let wanted: Vec<Wanted> = match which {
             Which::All => {
                 let files = panel.files().iter();
                 files.map(|(path, _)| (path.clone(), None)).collect()
@@ -495,63 +402,13 @@ impl Workbench {
                 vec![(file.clone(), test.clone().map(|test| vec![test]))]
             }
         };
-        let mut jobs: Vec<Job> = Vec::new();
-        let mut listed: Option<Job> = None;
-        for (file, tests) in wanted {
-            let found = panel.files().iter().find(|(path, _)| *path == file);
-            let Some((_, found)) = found else { continue };
-            let target = self.target_of_tests(&file, cx);
-            // All of a file aren't all of a program with several files.
-            let is_all = matches!(which, Which::All);
-            let is_listed = found.framework.is_listed();
-            // The project can also list tests that the panel leaves out.
-            let is_chosen = !is_all || is_listed;
-            let tests = is_chosen.then(|| tests.unwrap_or(found.tests.clone()));
-            if is_listed {
-                // It runs those of all folders at once.
-                let job = listed.get_or_insert(Job {
-                    target: target.clone(),
-                    framework: found.framework,
-                    files: Vec::new(),
-                    chosen: Some(Vec::new()),
-                });
-                job.files.push(file);
-                job.chosen
-                    .iter_mut()
-                    .zip(tests)
-                    .for_each(|(all, more)| all.extend(more));
-                continue;
-            }
-            match jobs.iter_mut().find(|job| job.target == target) {
-                Some(job) => {
-                    job.files.push(file);
-                    job.chosen = job.chosen.take().zip(tests).map(|(mut all, more)| {
-                        all.extend(more);
-                        all
-                    });
-                }
-                None => jobs.push(Job {
-                    target,
-                    framework: found.framework,
-                    files: vec![file],
-                    chosen: tests,
-                }),
-            }
-        }
-        if let Some(mut job) = listed {
-            job.target = self.target_of_listed(job.chosen.as_deref().unwrap_or_default(), cx);
-            jobs.push(job);
-        }
-        for job in &mut jobs {
-            if !job.framework.can_choose() {
-                // It runs all of them, also those in its other files.
-                job.chosen = None;
-                let others = panel.files().iter().map(|(path, _)| path);
-                let others = others.filter(|path| self.target_of_tests(path, cx) == job.target);
-                job.files = others.cloned().collect();
-            }
-        }
-        jobs
+        jobs(
+            panel.files(),
+            wanted,
+            matches!(which, Which::All),
+            |file, _| self.target_of_tests(file, cx),
+            |tests| self.target_of_listed(tests, cx),
+        )
     }
 
     /// Builds the next program. Called whenever a build or a program ended.
@@ -767,7 +624,7 @@ impl Workbench {
                 }
                 Told::Test(Event::Ended(mut report)) => {
                     for failure in &mut report.failures {
-                        failure.file = self.find_named(&failure.file, place);
+                        failure.file = find_named(&self.files, &failure.file, place);
                     }
                     self.tests
                         .update(cx, |panel, cx| panel.ended(&job.files, report, cx));
@@ -821,19 +678,6 @@ impl Workbench {
         if self.testing.current.is_none() {
             self.show_panel(Panel::Coverage, cx);
         }
-    }
-
-    /// The whole path of a file that a program names, which can be from another folder.
-    fn find_named(&self, name: &str, place: &Path) -> String {
-        if name.is_empty() {
-            return String::new();
-        }
-        let path = place.join(name);
-        let found = match path.is_file() {
-            true => Some(&path),
-            false => self.files.iter().find(|file| file.ends_with(name)),
-        };
-        found.map_or(name.to_owned(), |path| path.to_string_lossy().into_owned())
     }
 
     fn end_job(
@@ -896,7 +740,12 @@ impl Workbench {
         let is_listed = framework.is_some_and(Framework::is_listed);
         let filter = framework.and_then(|framework| framework.filter(&[test]));
         let (target, debugged) = if is_listed {
-            let Some(program) = self.program_of_listed(test, cx) else {
+            let Some(program) = self
+                .builder
+                .read(cx)
+                .configuration()
+                .and_then(|it| program_of_listed(it, test))
+            else {
                 let words = t(
                     "This test starts no program of the project, so there is nothing for the debugger.",
                 );
@@ -953,13 +802,6 @@ impl Workbench {
     }
 }
 
-/// Tests in different folders can have the same name.
-fn find_listed<'a>(listed: &'a [Listed], test: &Test) -> Option<&'a Listed> {
-    let mut named = listed.iter().filter(|listed| listed.name == test.name);
-    let first = named.clone().next();
-    named.find(|listed| listed.line == test.line).or(first)
-}
-
 /// Which tests of a file belong to a job, unless it is all of them.
 fn chosen_of(job: &Job, file: &Path, panel: &TestsPanel) -> Option<Vec<Test>> {
     let chosen = job.chosen.as_ref()?;
@@ -967,24 +809,6 @@ fn chosen_of(job: &Job, file: &Path, panel: &TestsPanel) -> Option<Vec<Test>> {
     let own = found.tests.iter().filter(|test| chosen.contains(test));
     let own: Vec<_> = own.cloned().collect();
     (own.len() < found.tests.len()).then_some(own)
-}
-
-fn is_own_source(path: &Path, root: &Path) -> bool {
-    language::of_source(path).is_some() && !is_of_others(path, root)
-}
-
-/// Whether a file came with a library or a build.
-pub(super) fn is_of_others(path: &Path, root: &Path) -> bool {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    if FILES_OF_OTHERS.contains(&name.as_ref()) {
-        return true;
-    }
-    let inside = path.strip_prefix(root).unwrap_or(path);
-    let mut folders = inside.parent().into_iter().flat_map(Path::components);
-    folders.any(|folder| {
-        let name = folder.as_os_str().to_string_lossy().to_lowercase();
-        OF_OTHERS.contains(&name.as_str())
-    })
 }
 
 fn line_of_main(file: &Path) -> u32 {
@@ -1011,42 +835,10 @@ fn first_line(file: &Path, line: u32) -> u32 {
     first.map_or(line, |(at, _)| at as u32 + 1)
 }
 
-fn without_place(message: String) -> Failure {
-    Failure {
-        message,
-        ..Failure::default()
-    }
-}
-
-/// Why a program failed although none of its tests did.
-fn explain(ending: &Ending, output: &str) -> Failure {
-    let mut words = match ending.reason() {
-        Some(reason) => format!("{}. {reason}", ending.title()),
-        None => t!("{title}, although no test failed.", title = ending.title()),
-    };
-    let lines: Vec<_> = output.lines().filter(|line| !line.is_empty()).collect();
-    for line in &lines[lines.len().saturating_sub(12)..] {
-        words.push('\n');
-        words.push_str(line);
-    }
-    without_place(words)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use core::prelude::v1::test;
-
-    #[test]
-    fn leaves_out_the_code_of_others() {
-        let root = Path::new("/home/vendor/project");
-        let is_own = |name: &str| is_own_source(&root.join(name), root);
-        assert!(is_own("tests/list_test.cpp"));
-        assert!(!is_own("extern/googletest/test/a.cc"));
-        assert!(!is_own("Vendor/a.c"));
-        assert!(!is_own("tests/notes.md"));
-        assert!(!is_own("tests/unity.c"));
-    }
 
     #[test]
     fn finds_where_a_test_really_starts() {

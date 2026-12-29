@@ -174,7 +174,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Pinned tabs, and folders in tabs with the same name. Done                  | V C  |
 | Go to types and implementations, definitions in place. Done                | V C  |
 | What you copied earlier, to paste again. Done                              | C    |
-| `clover` in a terminal: builds and runs projects without the window. Done  | N    |
+| `clover` in a terminal: builds, runs and tests without the window. Done    | N    |
 | `.editorconfig` files. Done                                                | V C  |
 
 ## 0.8 and 0.9 Make it solid

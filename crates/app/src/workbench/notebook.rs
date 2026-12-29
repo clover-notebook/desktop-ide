@@ -31,7 +31,7 @@ use crate::ask::{failed, tell};
 use crate::document::Document;
 use crate::notebook::{NotebookView, messages, set_options};
 use crate::preferences::settings;
-use crate::terminal_view::took;
+use clover_run::ending::took;
 
 /// New output is shown this often, however fast a program writes.
 const SHOW_AFTER: Duration = Duration::from_millis(30);

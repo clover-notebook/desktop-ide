@@ -534,17 +534,19 @@ In Arabic, everything is arranged from right to left, except for code:
 
 ## In a terminal
 
-`clover` builds and runs programs without the window, with the compiler, the settings and the libraries of the app. It suits people who live in a terminal, scripts, and computers without a screen.
+`clover` builds, runs and tests programs without the window, with the compiler, the settings and the libraries of the app. It suits people who live in a terminal, scripts, and computers without a screen.
 
-| Command                                | What it does                                           |
-| -------------------------------------- | ------------------------------------------------------ |
-| `clover run`                           | Builds the project of this folder and runs its program |
-| `clover run main.c -- one two`         | Runs one file, with arguments for the program          |
-| `clover build server`                  | Only builds. `server` is a program of the project      |
-| `clover list`                          | Shows the programs that it finds                       |
-| `clover run --checks`                  | Stops at the first mistake with memory or arithmetic   |
-| `clover build --fast`                  | Lets the compiler make the program fast                |
-| `clover build --compiler /usr/bin/gcc` | Uses another compiler                                  |
+| Command                                | What it does                                                       |
+| -------------------------------------- | ------------------------------------------------------------------ |
+| `clover run`                           | Builds the project of this folder and runs its program             |
+| `clover run main.c -- one two`         | Runs one file, with arguments for the program                      |
+| `clover build server`                  | Only builds. `server` is a program of the project                  |
+| `clover test`                          | Builds the tests and runs them                                     |
+| `clover test parser`                   | Only tests with this word in their name, or in this folder or file |
+| `clover list`                          | Shows the programs that it finds                                   |
+| `clover run --checks`                  | Stops at the first mistake with memory or arithmetic               |
+| `clover build --fast`                  | Lets the compiler make the program fast                            |
+| `clover build --compiler /usr/bin/gcc` | Uses another compiler                                              |
 
 It follows `clover-project.json` with its tasks, CMake, Meson and Makefiles, and downloads a library that a program needs. Mistakes have the form of every compiler, such as `main.c:3:5: error: …`, so other editors can read them. The program keeps the terminal for itself, and its exit code comes back.
 
@@ -552,7 +554,18 @@ It follows `clover-project.json` with its tasks, CMake, Meson and Makefiles, and
 - **Linux:** it comes with every package.
 - **macOS:** it is inside the app. This makes it known to every terminal: `sudo mkdir -p /usr/local/bin && sudo ln -s "/Applications/Clover Notebook.app/Contents/MacOS/clover" /usr/local/bin/clover`.
 
-It doesn't run notebooks or tests yet.
+Tests of every framework that the app knows work, also those that CMake or Meson list. A failed one shows where it failed, and the exit code is 0 only if all went well, so it suits servers that check each commit:
+
+```text
+✓ squares numbers
+✗ is wrong
+tests/a.cpp:5: error: square(2) == 5
+4 == 5
+
+1 failed, 1 passed (2.61 s)
+```
+
+It doesn't run notebooks yet.
 
 ## Settings of a project
 

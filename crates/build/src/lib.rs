@@ -4,6 +4,7 @@
 pub mod libraries;
 pub mod places;
 pub mod system;
+pub mod testing;
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};

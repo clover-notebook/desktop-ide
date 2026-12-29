@@ -523,9 +523,8 @@ impl TestsPanel {
     fn render_summary(&self, cx: &App) -> Div {
         let look = look(cx);
         let [passed, failed, skipped, waiting] = self.count();
-        let part = |count: usize, words: &str, color| {
-            (count > 0).then(|| text(format!("{count} {words}"), 12.5, color))
-        };
+        let part =
+            |count: usize, words: String, color| (count > 0).then(|| text(words, 12.5, color));
         let done = passed + failed + skipped;
         let first = match (self.is_running, done) {
             (true, _) => Some(t!(
@@ -546,9 +545,21 @@ impl TestsPanel {
             .px(u(14.))
             .gap(u(10.))
             .children(first.map(|words| text(words, 12.5, look.muted)))
-            .children(part(failed, "failed", look.bad))
-            .children(part(passed, "passed", look.accent))
-            .children(part(skipped, "skipped", look.muted))
+            .children(part(
+                failed,
+                plural(failed, "{count} failed", "{count} failed", &[]),
+                look.bad,
+            ))
+            .children(part(
+                passed,
+                plural(passed, "{count} passed", "{count} passed", &[]),
+                look.accent,
+            ))
+            .children(part(
+                skipped,
+                plural(skipped, "{count} skipped", "{count} skipped", &[]),
+                look.muted,
+            ))
             .child(div().flex_1())
             .children(time.map(|time| text(time, 12., look.hint)))
     }

@@ -1,5 +1,6 @@
 //! Builds a program, by ourselves or with the build tool of the project.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -26,7 +27,7 @@ use clover_toolchain::options::{Optimization, Options};
 use clover_words::t;
 
 use crate::arguments::Choices;
-use crate::find::{self, Place};
+use crate::find::{self, Own, Place};
 use crate::{short, start};
 
 pub struct Job {
@@ -35,6 +36,10 @@ pub struct Job {
     pub choices: Choices,
     pub settings: Settings,
     pub must_run: bool,
+    /// The folder of the terminal.
+    pub here: PathBuf,
+    /// The tasks before a build ran. Tests can need many builds.
+    pub is_prepared: Cell<bool>,
 }
 
 /// A program that is ready to start.
@@ -47,6 +52,15 @@ pub struct Built {
     pub input: Option<PathBuf>,
     /// Folders for `PATH` on Windows.
     pub search: Vec<PathBuf>,
+    /// What starts the tests that the project lists.
+    pub starter: Option<Starter>,
+}
+
+/// CTest or Meson.
+pub struct Starter {
+    pub program: PathBuf,
+    pub place: PathBuf,
+    pub configuration: String,
 }
 
 impl Job {
@@ -68,7 +82,9 @@ impl Job {
                 return self.build_with_tool(&wanted, &name);
             }
         }
-        self.build_own(compiler)
+        let files = find::files_of(&self.place.folder);
+        let own = find::own(&self.place, &self.project, &files)?;
+        self.build_own(compiler, &own)
     }
 
     pub fn names_of_tool(&self, system: System) -> Result<Vec<String>, String> {
@@ -78,7 +94,7 @@ impl Job {
         Ok(programs.map(|program| program.name.clone()).collect())
     }
 
-    fn compiler(&self) -> Result<Compiler, String> {
+    pub fn compiler(&self) -> Result<Compiler, String> {
         if let Some(place) = &self.choices.compiler {
             return compiler::at(place);
         }
@@ -88,16 +104,11 @@ impl Job {
         compiler.cloned().ok_or_else(missing)
     }
 
-    fn build_own(&self, compiler: Compiler) -> Result<Option<Built>, String> {
+    pub fn build_own(&self, compiler: Compiler, own: &Own) -> Result<Option<Built>, String> {
         let folder = &self.place.folder;
-        let files = find::files_of(folder);
-        let own = find::own(&self.place, &self.project, &files)?;
         self.run_tasks(When::BeforeBuild, &own.main, None)?;
         // One of them may have made a source file.
-        let files = match self.project.tasks.is_empty() {
-            true => files,
-            false => find::files_of(folder),
-        };
+        let files = find::files_of(folder);
         let mut options = self.project.options(folder, &self.settings.build.options);
         options.checks |= self.choices.checks;
         if self.choices.fast {
@@ -140,7 +151,10 @@ impl Job {
             return Ok(None);
         };
         self.run_tasks(When::AfterBuild, &own.main, Some(&program))?;
-        let described = own.program.and_then(|name| self.project.program(&name));
+        let described = own
+            .program
+            .as_ref()
+            .and_then(|name| self.project.program(name));
         let built = self.ready(program, compiler, described, &options)?;
         Ok(Some(built))
     }
@@ -186,9 +200,10 @@ impl Job {
             arguments: Vec::new(),
             // Programs that nobody described start where the person is, as every other
             // program in a terminal does.
-            folder: std::env::current_dir().map_err(|error| error.to_string())?,
+            folder: self.here.clone(),
             environment: BTreeMap::new(),
             input: None,
+            starter: None,
             compiler,
         };
         // Nothing of it matters for a build.
@@ -209,7 +224,7 @@ impl Job {
         Ok(built)
     }
 
-    fn wanted(&self, system: System, compiler: &Compiler) -> Wanted {
+    pub fn wanted(&self, system: System, compiler: &Compiler) -> Wanted {
         let kind = if self.choices.fast {
             "Release"
         } else {
@@ -224,7 +239,7 @@ impl Job {
     }
 
     /// What the project is made of.
-    fn read(&self, wanted: &Wanted) -> Result<Model, String> {
+    pub fn read(&self, wanted: &Wanted) -> Result<Model, String> {
         let name = wanted.system.name();
         let stop = AtomicBool::new(false);
         let answer = system::ask(wanted, &turns(), &stop);
@@ -246,7 +261,7 @@ impl Job {
         }
     }
 
-    fn build_with_tool(&self, wanted: &Wanted, name: &str) -> Result<Option<Built>, String> {
+    pub fn build_with_tool(&self, wanted: &Wanted, name: &str) -> Result<Option<Built>, String> {
         let extra = match self.choices.checks {
             true => Extra::Checks,
             false => Extra::Nothing,
@@ -297,11 +312,19 @@ impl Job {
         let compiler = setup.compiler().clone();
         let mut built = self.ready(program.unwrap_or_default(), compiler, described, &options)?;
         built.search.extend(configuration.library_folders());
+        built.starter = setup.test_starter().map(|program| Starter {
+            program,
+            place: setup.place().to_owned(),
+            configuration: configuration.name.clone(),
+        });
         Ok(Some(built))
     }
 
     /// What the project wants to happen around each build.
     fn run_tasks(&self, when: When, file: &Path, program: Option<&Path>) -> Result<(), String> {
+        if when == When::BeforeBuild && self.is_prepared.replace(true) {
+            return Ok(());
+        }
         let around = Around {
             project: self.place.folder.clone(),
             file: Some(file.to_owned()),
@@ -322,7 +345,7 @@ impl Job {
     }
 }
 
-fn configuration<'a>(model: &'a Model, wanted: &Wanted) -> Result<&'a Configuration, String> {
+pub fn configuration<'a>(model: &'a Model, wanted: &Wanted) -> Result<&'a Configuration, String> {
     let found = model.configuration(system::kind_of(&wanted.choice));
     found.ok_or_else(|| {
         let name = wanted.system.name();

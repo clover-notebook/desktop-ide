@@ -9,6 +9,7 @@ use clover_words::t;
 pub enum Act {
     Build,
     Run,
+    Test,
     List,
 }
 
@@ -38,6 +39,7 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Asked, String> 
     let act = match first.to_str() {
         Some("build") => Act::Build,
         Some("run") => Act::Run,
+        Some("test") => Act::Test,
         Some("list") => Act::List,
         Some("help" | "--help" | "-h") => return Ok(Asked::Help),
         Some("version" | "--version" | "-V") => return Ok(Asked::Version),

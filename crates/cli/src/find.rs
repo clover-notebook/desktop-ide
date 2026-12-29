@@ -28,6 +28,21 @@ pub enum Named {
     Program(String),
 }
 
+impl Place {
+    /// A folder with tests needs the code around it, also where no file says that this
+    /// is a project.
+    pub fn of_tests(self, here: &Path) -> Self {
+        let is_inside = self.named.is_none() && self.folder != here;
+        match self.folder.strip_prefix(here).ok().filter(|_| is_inside) {
+            Some(inner) if project_around(&self.folder).is_none() => Self {
+                named: Some(Named::Program(inner.to_string_lossy().into_owned())),
+                folder: here.to_owned(),
+            },
+            _ => self,
+        }
+    }
+}
+
 /// `here` is the folder of the terminal.
 pub fn place(what: Option<&OsStr>, here: &Path) -> Place {
     let Some(what) = what else {
@@ -61,7 +76,7 @@ pub fn place(what: Option<&OsStr>, here: &Path) -> Place {
 }
 
 /// Without `.` and `..`, because everything else compares places by their names.
-fn plain(path: &Path) -> PathBuf {
+pub fn plain(path: &Path) -> PathBuf {
     let mut plain = PathBuf::new();
     for part in path.components() {
         match part {

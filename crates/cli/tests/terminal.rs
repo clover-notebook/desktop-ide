@@ -156,3 +156,72 @@ fn builds_projects_of_cmake() {
     let left = fs::read_dir(project.root.path().join("my project")).unwrap();
     assert_eq!(left.count(), 3);
 }
+
+const UNITY: &str = r#"#define TEST_ASSERT_EQUAL_INT(a, b) check(a, b, __LINE__)
+#include <stdio.h>
+int square(int side);
+static int failed;
+static void check(int wanted, int found, int line) {
+    if (wanted == found) return;
+    printf("tests/test_square.c:%d: expected %d, not %d\n", line, wanted, found);
+    failed = 1;
+}
+int main(void) {
+    TEST_ASSERT_EQUAL_INT(9, square(3));
+    return failed;
+}
+"#;
+
+#[test]
+fn runs_tests_and_says_how_they_went() {
+    let project = Try::new(&[
+        ("src/square.c", SQUARE),
+        ("src/main.c", MAIN),
+        ("tests/test_square.c", UNITY),
+        ("tests/test_other.c", "int main(void) { return 0; }\n"),
+        ("vendor/test_theirs.c", "int main(void) { return 1; }\n"),
+    ]);
+    let (code, output, errors) = project.run("", &["test"]);
+    assert_eq!(code, Some(0), "{output}{errors}");
+    assert!(output.contains("\n2 passed ("), "{output}");
+    // By a folder, a file and a part of a name.
+    assert!(
+        project
+            .run("", &["test", "tests"])
+            .1
+            .contains("\n2 passed (")
+    );
+    let one = project.run("", &["test", "tests/test_square.c"]).1;
+    assert!(one.contains("\n1 passed ("), "{one}");
+    let one = project.run("", &["test", "other"]).1;
+    assert!(one.contains("\n1 passed ("), "{one}");
+    let (code, _, errors) = project.run("", &["test", "nothing like it"]);
+    assert_eq!(code, Some(1));
+    assert!(errors.contains("nothing like it"), "{errors}");
+
+    let square = project.root.path().join("my project/src/square.c");
+    fs::write(square, SQUARE.replace('*', "+")).unwrap();
+    let (code, output, _) = project.run("", &["test"]);
+    assert_eq!(code, Some(1));
+    assert!(output.contains("expected 9, not 6"), "{output}");
+    assert!(output.contains("\n1 failed, 1 passed ("), "{output}");
+}
+
+#[test]
+fn runs_the_tests_that_cmake_lists() {
+    let cmake = Command::new("cmake").arg("--version").output();
+    if cmake.is_err() && std::env::var_os("CI").is_none() {
+        return;
+    }
+    let lists = "cmake_minimum_required(VERSION 3.20)\nproject(shapes C)\nenable_testing()\nadd_executable(tool tool.c)\nadd_test(NAME fine COMMAND tool)\nadd_test(NAME wrong COMMAND tool 1)\n";
+    let tool = "int main(int count, char **words) { (void)words; return count - 1; }\n";
+    let project = Try::new(&[("CMakeLists.txt", lists), ("tool.c", tool)]);
+    let (code, output, errors) = project.run("", &["test"]);
+    assert_eq!(code, Some(1), "{output}{errors}");
+    assert!(output.contains("✓ fine\n"), "{output}");
+    assert!(output.contains("✗ wrong"), "{output}");
+    assert!(output.contains("\n1 failed, 1 passed ("), "{output}");
+    let (code, output, _) = project.run("", &["test", "fine"]);
+    assert_eq!(code, Some(0), "{output}");
+    assert!(output.contains("\n1 passed ("), "{output}");
+}

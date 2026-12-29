@@ -131,6 +131,7 @@
   "Advice": "Советы",
   "After each build": "После каждой сборки",
   "After this": "После этого",
+  "After “test”, also a part of the names of some tests": "После «test» также часть имени нужных тестов",
   "Afterwards": "После",
   "All": "Все",
   "All branches": "Все ветки",
@@ -248,6 +249,7 @@
   "Build everything again": "Собрать всё заново",
   "Build it": "Собрать",
   "Build it and run it": "Собрать и запустить",
+  "Build the tests and run them": "Собрать тесты и запустить их",
   "Build the whole project": "Собрать весь проект",
   "Building": "Сборка",
   "Building {shown}": "Сборка {shown}",
@@ -1163,6 +1165,7 @@
   "No tag was made": "Тег не создан",
   "No task ran yet.": "Ни одна задача ещё не запускалась.",
   "No test failed the last time.": "В прошлый раз все тесты прошли.",
+  "No test ran.": "Ни один тест не запустился.",
   "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0. So does everything that a CMake project lists with add_test.": "Тестов здесь пока нет. Clover Notebook сам находит тесты GoogleTest, Catch2, doctest, Boost.Test и Unity, и каждую из этих библиотек можно получить одной кнопкой. Программы в папке «tests» тоже считаются тестами: они проходят, если завершаются с 0. Как и всё, что проект CMake перечисляет через add_test.",
   "No type in this project comes from it.": "Ни один тип в этом проекте от него не происходит.",
   "No value: this row is shorter.": "Нет значения: эта строка короче.",
@@ -2153,6 +2156,7 @@
   "There is no room for a variable right after a label. Put braces there first.": "Сразу после метки нет места для переменной. Сначала поставьте там фигурные скобки.",
   "There is no source file in C or C++ here.": "Здесь нет исходных файлов на C или C++.",
   "There is no task “{name}”.": "Нет задачи «{name}».",
+  "There is no test with “{word}” in its name.": "Нет теста, в имени которого есть «{word}».",
   "There is not enough memory for this.": "Для этого не хватает памяти.",
   "There is nothing here that can move.": "Здесь нечего перемещать.",
   "There is nothing to commit.": "Коммитить нечего.",
@@ -2839,6 +2843,12 @@
     "many": "{count} более глубоких ошибок",
     "other": "{count} более глубокие ошибки"
   },
+  "{count} failed": {
+    "one": "{count} не пройден",
+    "few": "{count} не пройдены",
+    "many": "{count} не пройдено",
+    "other": "{count} не пройдены"
+  },
   "{count} fields": {
     "one": "{count} поле",
     "few": "{count} поля",
@@ -2936,6 +2946,12 @@
     "many": "{count} страниц",
     "other": "{count} страницы"
   },
+  "{count} passed": {
+    "one": "{count} пройден",
+    "few": "{count} пройдены",
+    "many": "{count} пройдено",
+    "other": "{count} пройдены"
+  },
   "{count} pieces of advice": {
     "one": "{count} совет",
     "few": "{count} совета",
@@ -2966,6 +2982,12 @@
     "few": "{count} строки",
     "many": "{count} строк",
     "other": "{count} строки"
+  },
+  "{count} skipped": {
+    "one": "{count} пропущен",
+    "few": "{count} пропущены",
+    "many": "{count} пропущено",
+    "other": "{count} пропущены"
   },
   "{count} tests": {
     "one": "{count} тест",

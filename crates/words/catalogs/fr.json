@@ -127,6 +127,7 @@
   "Advice": "Conseils",
   "After each build": "Après chaque compilation",
   "After this": "Après ceci",
+  "After “test”, also a part of the names of some tests": "Après « test », aussi une partie du nom de certains tests",
   "Afterwards": "Après",
   "All": "Tout",
   "All branches": "Toutes les branches",
@@ -242,6 +243,7 @@
   "Build everything again": "Tout recompiler",
   "Build it": "Compiler",
   "Build it and run it": "Compiler et exécuter",
+  "Build the tests and run them": "Compiler les tests et les exécuter",
   "Build the whole project": "Compiler tout le projet",
   "Building": "Compilation",
   "Building {shown}": "Compilation de {shown}",
@@ -1149,6 +1151,7 @@
   "No tag was made": "Aucune étiquette n’a été créée",
   "No task ran yet.": "Aucune tâche n’a encore été exécutée.",
   "No test failed the last time.": "Aucun test n’a échoué la dernière fois.",
+  "No test ran.": "Aucun test n’a été exécuté.",
   "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0. So does everything that a CMake project lists with add_test.": "Pas encore de tests ici. Clover Notebook trouve tout seul ceux de GoogleTest, Catch2, doctest, Boost.Test et Unity, et vous obtenez chacune de ces bibliothèques avec un bouton. Les programmes d’un dossier nommé « tests » comptent aussi comme des tests : ils réussissent s’ils se terminent par 0. De même pour tout ce qu’un projet CMake liste avec add_test.",
   "No type in this project comes from it.": "Aucun type de ce projet n’en dérive.",
   "No value: this row is shorter.": "Pas de valeur : cette ligne est plus courte.",
@@ -2135,6 +2138,7 @@
   "There is no room for a variable right after a label. Put braces there first.": "Il n’y a pas de place pour une variable juste après une étiquette. Mettez-y d’abord des accolades.",
   "There is no source file in C or C++ here.": "Il n’y a pas de fichier source en C ou C++ ici.",
   "There is no task “{name}”.": "Il n’y a pas de tâche « {name} ».",
+  "There is no test with “{word}” in its name.": "Aucun test n’a « {word} » dans son nom.",
   "There is not enough memory for this.": "Il n’y a pas assez de mémoire pour cela.",
   "There is nothing here that can move.": "Il n’y a rien ici qui puisse être déplacé.",
   "There is nothing to commit.": "Il n’y a rien à mettre dans un commit.",
@@ -2797,6 +2801,10 @@
     "one": "{count} erreur plus profonde",
     "other": "{count} erreurs plus profondes"
   },
+  "{count} failed": {
+    "one": "{count} échoué",
+    "other": "{count} échoués"
+  },
   "{count} fields": {
     "one": "{count} champ",
     "other": "{count} champs"
@@ -2862,6 +2870,10 @@
     "one": "{count} page",
     "other": "{count} pages"
   },
+  "{count} passed": {
+    "one": "{count} réussi",
+    "other": "{count} réussis"
+  },
   "{count} pieces of advice": {
     "one": "{count} conseil",
     "other": "{count} conseils"
@@ -2882,6 +2894,10 @@
   "{count} rows": {
     "one": "{count} ligne",
     "other": "{count} lignes"
+  },
+  "{count} skipped": {
+    "one": "{count} ignoré",
+    "other": "{count} ignorés"
   },
   "{count} tests": {
     "one": "{count} test",

@@ -125,6 +125,7 @@
   "Advice": "アドバイス",
   "After each build": "ビルドの後に毎回",
   "After this": "この後",
+  "After “test”, also a part of the names of some tests": "「test」の後にはテストの名前の一部も書けます",
   "Afterwards": "事後",
   "All": "すべて",
   "All branches": "すべてのブランチ",
@@ -239,6 +240,7 @@
   "Build everything again": "すべてビルドし直す",
   "Build it": "ビルドする",
   "Build it and run it": "ビルドして実行する",
+  "Build the tests and run them": "テストをビルドして実行する",
   "Build the whole project": "プロジェクト全体をビルド",
   "Building": "ビルド中",
   "Building {shown}": "{shown} をビルド中",
@@ -1142,6 +1144,7 @@
   "No tag was made": "タグは作成されませんでした",
   "No task ran yet.": "まだタスクは実行されていません。",
   "No test failed the last time.": "前回失敗したテストはありません。",
+  "No test ran.": "テストは実行されませんでした。",
   "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0. So does everything that a CMake project lists with add_test.": "テストはまだありません。GoogleTest、Catch2、doctest、Boost.Test、Unity のテストは自動で見つかり、どれもボタン 1 つで導入できます。「tests」という名前のフォルダーにあるプログラムもテストとして扱い、0 で終了すれば成功です。CMake プロジェクトが add_test で登録したものも同様です。",
   "No type in this project comes from it.": "このプロジェクトに派生した型はありません。",
   "No value: this row is shorter.": "値なし: この行は短くなっています。",
@@ -2126,6 +2129,7 @@
   "There is no room for a variable right after a label. Put braces there first.": "ラベルの直後には変数を置けません。先にそこを波かっこで囲んでください。",
   "There is no source file in C or C++ here.": "C や C++ のソースファイルがありません。",
   "There is no task “{name}”.": "「{name}」というタスクはありません。",
+  "There is no test with “{word}” in its name.": "名前に「{word}」を含むテストはありません。",
   "There is not enough memory for this.": "これに十分なメモリがありません。",
   "There is nothing here that can move.": "移動できるものがありません。",
   "There is nothing to commit.": "コミットするものはありません。",
@@ -2776,6 +2780,9 @@
   "{count} deeper mistakes": {
     "other": "より深い誤り {count} 件"
   },
+  "{count} failed": {
+    "other": "{count} 件失敗"
+  },
   "{count} fields": {
     "other": "{count} 個のフィールド"
   },
@@ -2825,6 +2832,9 @@
   "{count} pages": {
     "other": "{count} ページ"
   },
+  "{count} passed": {
+    "other": "{count} 件成功"
+  },
   "{count} pieces of advice": {
     "other": "アドバイス {count} 件"
   },
@@ -2840,6 +2850,9 @@
   "{count} return statements": "return 文 {count} 個",
   "{count} rows": {
     "other": "{count} 行"
+  },
+  "{count} skipped": {
+    "other": "{count} 件スキップ"
   },
   "{count} tests": {
     "other": "テスト {count} 件"

@@ -6,6 +6,7 @@ mod arguments;
 mod build;
 mod find;
 mod start;
+mod test;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -60,7 +61,10 @@ fn act_on(
     settings: clover_settings::Settings,
 ) -> Result<ExitCode, String> {
     let here = std::env::current_dir().map_err(|error| error.to_string())?;
-    let place = find::place(choices.what.as_deref(), &here);
+    let mut place = find::place(choices.what.as_deref(), &here);
+    if act == Act::Test {
+        place = place.of_tests(&here);
+    }
     let project = clover_project::load(&place.folder)?;
     let system = system::System::that_builds(&place.folder);
     if act == Act::List && system.is_none() {
@@ -75,13 +79,18 @@ fn act_on(
         project,
         choices,
         settings,
-        must_run: act == Act::Run,
+        must_run: matches!(act, Act::Run | Act::Test),
+        here,
+        is_prepared: false.into(),
     };
     if act == Act::List {
         for name in job.names_of_tool(system.expect("asked above"))? {
             println!("{name}");
         }
         return Ok(ExitCode::SUCCESS);
+    }
+    if act == Act::Test {
+        return test::run(&job, system);
     }
     let Some(built) = job.build(system)? else {
         return Ok(ExitCode::FAILURE);
@@ -103,11 +112,16 @@ fn help() -> String {
     let lines = [
         ("clover build [WHAT]", t("Build it")),
         ("clover run [WHAT] [-- ARGUMENTS]", t("Build it and run it")),
+        ("clover test [WHAT]", t("Build the tests and run them")),
         ("clover list", t("Show the programs of this folder")),
         ("", ""),
         (
             "WHAT",
             t("A file, a folder or the name of a program. Without it, the project of this folder"),
+        ),
+        (
+            "",
+            t("After “test”, also a part of the names of some tests"),
         ),
         (
             "--checks",
