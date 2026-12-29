@@ -50,7 +50,7 @@ fn find_meson() -> Option<clover_meson::Tools> {
     if let Some(known) = MESON.read().expect("no thread fails").as_ref() {
         return known.clone();
     }
-    let found = clover_meson::find(&own::folders(&shelf()));
+    let found = clover_meson::find(&own_folders());
     *MESON.write().expect("no thread fails") = Some(found.clone());
     found
 }
@@ -601,8 +601,15 @@ pub fn shelf() -> PathBuf {
     places::downloads().join(places::TOOLS)
 }
 
+/// The folders of the tools that came with the app, then of those it downloaded.
+fn own_folders() -> Vec<PathBuf> {
+    let mut folders = own::folders(&places::build_tools());
+    folders.extend(own::folders(&shelf()));
+    folders
+}
+
 pub fn find_tools() -> Option<Tools> {
-    tools::find(&own::folders(&shelf()))
+    tools::find(&own_folders())
 }
 
 /// Where nothing can be downloaded, CMake may still know a way.

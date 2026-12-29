@@ -45,6 +45,7 @@ jobs:
           cp LICENSE contents/LICENSE.txt
           ./scripts/toolchain.sh contents/toolchain
           ./scripts/safe-box.sh target/release/clover-box.exe contents/safe-box
+          cargo run --release --locked -p clover-cmake --example included -- contents/build-tools
           ./packaging/licenses.sh x86_64-pc-windows-msvc contents/licenses.html contents/toolchain contents/safe-box
       - name: Make the installer
         run: |
@@ -137,6 +138,7 @@ jobs:
           lipo -create -output contents/clover-notebook target/{aarch64,x86_64}-apple-darwin/release/clover-notebook
           cp LICENSE contents/LICENSE.txt
           mv toolchain contents/
+          cargo run --release --locked -p clover-cmake --example included -- contents/build-tools
           ./packaging/licenses.sh aarch64-apple-darwin contents/licenses.html contents/toolchain
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "clover-notebook").version')
           ./packaging/macos/package.sh contents "$version" packages

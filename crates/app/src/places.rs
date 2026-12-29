@@ -97,6 +97,15 @@ pub fn toolchain() -> PathBuf {
         .unwrap_or_default()
 }
 
+/// CMake and Ninja, on systems whose installer brings them.
+pub fn build_tools() -> PathBuf {
+    let own = installed().unwrap_or_default();
+    match own.parent() {
+        Some(contents) if cfg!(target_os = "macos") => contents.join("Resources/build-tools"),
+        _ => own.join("build-tools"),
+    }
+}
+
 /// Where programs run that Windows blocks. It is a folder of its own, so that it
 /// could also be downloaded later instead of coming with the app.
 pub fn safe_box() -> PathBuf {

@@ -61,6 +61,8 @@ archs() { [ "$("$tools/llvm-lipo" -archs "$app/Contents/MacOS/clover-notebook" |
 ok "it is for both kinds of processors" archs
 for tool in clang clangd lldb-dap; do ok "it has $tool" "$tools/$tool" --version; done
 
+for tool in cmake ninja; do ok "it has $tool" "$app"/Contents/Resources/build-tools/"$tool"-*/bin/"$tool" --version; done
+
 # A project with C++ and C, in a folder with a space and an accent.
 project="$(mktemp -d)/Clover été"
 mkdir "$project"

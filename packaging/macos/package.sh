@@ -15,7 +15,7 @@ mkdir -p "$packages" "$app/MacOS" "$app/Resources"
 cp "$contents/clover-notebook" "$app/MacOS/"
 cp "$contents/licenses.html" "$contents/LICENSE.txt" "$here/clover.icns" "$app/Resources/"
 # Its files find each other from anywhere, as long as they stay together.
-cp -R "$contents/toolchain" "$app/Resources/"
+cp -R "$contents/toolchain" "$contents/build-tools" "$app/Resources/"
 sed -e "s/VERSION/$version/" -e "s/MINIMUM/${MACOSX_DEPLOYMENT_TARGET:?}/" "$here/Info.plist" > "$app/Info.plist"
 plutil -lint "$app/Info.plist"
 # Without a membership at Apple this only says that nobody changed the files since.

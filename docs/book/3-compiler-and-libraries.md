@@ -12,7 +12,7 @@ The promise: install the app, press Run, it works. No second download to find, n
 | LLDB                     | The debugger                                         |
 | CMake and Ninja          | Build projects                                       |
 
-The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 380 MB once installed. CMake and Ninja aren't in the installer, because not everyone needs them. The app uses those of the computer, from CMake 3.15 on. If there are none, it offers to download both, 31 to 57 MB, and keeps them for itself.
+The app keeps them in its own folder, at one tested version, and updates them with itself. They never touch other compilers on the computer. On Windows the compiler takes about 380 MB once installed. CMake and Ninja come with the app on Windows and macOS, and as recommended packages on Linux. The app prefers those of the computer, from CMake 3.15 on. Only where there are none at all, such as with the archive for other Linux systems, it offers to download both, 31 MB, and keeps them for itself.
 
 Linux is the exception: there, installing the app has the system install its own Clang, as described below. So a warning can differ a little between systems.
 

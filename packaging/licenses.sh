@@ -2,7 +2,7 @@
 # Writes the page behind Help > Licenses:
 #   packaging/licenses.sh x86_64-pc-windows-msvc licenses.html [toolchain safe-box]
 # It needs cargo-about. With the folders of the included compiler and of the safe
-# box, those are listed too.
+# box, those are listed too, and CMake and Ninja if they are beside the page.
 set -euo pipefail
 
 target=$1
@@ -10,6 +10,7 @@ page=$2
 toolchain=${3:-}
 safe_box=${4:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
+build_tools=$(dirname "$page")/build-tools
 work=$(mktemp -d)
 
 parts=(--manifest-path "$root/crates/app/Cargo.toml")
@@ -48,6 +49,11 @@ assets=$root/crates/app/assets
     add "Clang and LLD for WebAssembly" "Apache License 2.0 with LLVM Exceptions, and others" "$safe_box/licenses/clang.md"
     add "The C and C++ libraries for WebAssembly" "Apache License 2.0" "$safe_box/licenses/libraries.txt"
     add "C23_compat" "MIT No Attribution" "$safe_box/licenses/c23.txt"
+  fi
+  if [ -d "$build_tools" ]; then
+    echo "<h2>Build tools</h2>"
+    add "CMake" "BSD 3-Clause License" "$(echo "$build_tools"/cmake-*/LICENSE.rst)"
+    add "Ninja" "Apache License 2.0" "$(echo "$build_tools"/ninja-*/LICENSE)"
   fi
   echo "<h2>Libraries for your programs</h2>"
   add "plot, picture, sound and stats" "MIT" "$root/libraries/clover/LICENSE"
