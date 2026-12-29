@@ -6,6 +6,7 @@ use clover_map::Kind;
 use clover_map::drawing::{label, origin, row_label};
 use clover_map::layout::{Card, EdgeKind, HEAD, ROW, Route, RowKind};
 use clover_settings::themes::Color;
+use clover_words::t;
 use gpui_kit::*;
 
 use super::CodeMap;
@@ -222,7 +223,7 @@ impl CodeMap {
         if card.others > 0 {
             let y = card.y + HEAD + card.rows.len() as f32 * ROW;
             let rest = words(11.5, look.muted, FontWeight::NORMAL);
-            let text = format!("{} more variables", card.others);
+            let text = t!("{others} more variables", others = card.others);
             write(text, (x, y + 4.), width, &rest, view, window, cx);
         }
     }

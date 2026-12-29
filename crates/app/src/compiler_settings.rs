@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use clover_toolchain::compiler::{self, Compiler};
+use clover_words::t;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
@@ -166,7 +167,7 @@ impl CompilerSettings {
                     icon_button(
                         SharedString::from(format!("forget {own}")),
                         "x",
-                        "Take it off the list",
+                        t("Take it off the list"),
                         cx,
                     )
                     .size(u(24.))
@@ -191,13 +192,13 @@ impl Render for CompilerSettings {
             .map(|compiler| compiler.c.to_string_lossy().into_owned())
             .collect();
         let best = match self.found.first() {
-            Some(best) => format!("Now {}", best.name()),
+            Some(best) => t!("Now {name}", name = best.name()),
             None => String::new(),
         };
         let is_best = !paths.contains(&chosen);
         let mut lines = vec![self.line(
             String::new(),
-            "The best one".into(),
+            t("The best one").into(),
             best,
             is_best,
             false,
@@ -205,8 +206,8 @@ impl Render for CompilerSettings {
         )];
         for (compiler, path) in self.found.iter().zip(&paths) {
             let detail = match (compiler.included, compiler.boxed) {
-                (_, true) => "For programs that Windows blocks".to_owned(),
-                (true, _) => "Comes with Clover Notebook".to_owned(),
+                (_, true) => t("For programs that Windows blocks").to_owned(),
+                (true, _) => t("Comes with Clover Notebook").to_owned(),
                 _ => path.clone(),
             };
             lines.push(self.line(
@@ -219,12 +220,12 @@ impl Render for CompilerSettings {
             ));
         }
         for path in own.iter().filter(|path| !paths.contains(path)) {
-            let detail = "This compiler isn't there now.".to_owned();
+            let detail = t("This compiler isn't there now.").to_owned();
             lines.push(self.line(path.clone(), path.clone(), detail, false, true, cx));
         }
-        let add = quiet_button("add-compiler", "plus", "Add", cx)
+        let add = quiet_button("add-compiler", "plus", t("Add"), cx)
             .on_click(cx.listener(|this, _, window, cx| this.add(window, cx)));
-        let browse = quiet_button("browse-compiler", "folder", "Choose…", cx)
+        let browse = quiet_button("browse-compiler", "folder", t("Choose…"), cx)
             .on_click(cx.listener(|this, _, window, cx| this.browse(window, cx)));
         column()
             .w_full()
@@ -245,7 +246,7 @@ impl Render for CompilerSettings {
             .child(match &self.problem {
                 Some(problem) => paragraph(problem.clone(), 12.5, look.bad),
                 None => paragraph(
-                    "Another Clang or GCC of this computer, by the place of its program.",
+                    t("Another Clang or GCC of this computer, by the place of its program."),
                     12.5,
                     look.muted,
                 ),

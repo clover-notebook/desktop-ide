@@ -9,6 +9,7 @@ use clover_language::lsp_types::{
 use clover_language::refactor::signature::{self, Kind, Parameter, Signature, Site};
 use clover_language::refactor::{ReadTree, ReadTreeParams};
 use clover_language::{clangd, convert, format};
+use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::*;
 
@@ -111,15 +112,17 @@ impl Code {
             let mut places: BTreeMap<PathBuf, Vec<_>> = BTreeMap::new();
             for place in found.unwrap_or_default() {
                 if !asked.sheets.is_file(&place.uri) {
-                    return Err(format!(
-                        "“{name}” is used in a notebook, where this doesn't work yet."
+                    return Err(t!(
+                        "“{name}” is used in a notebook, where this doesn't work yet.",
+                        name
                     ));
                 }
-                let path = clangd::path(&place.uri).ok_or("A file has a strange name.")?;
+                let path = clangd::path(&place.uri).ok_or(t("A file has a strange name."))?;
                 if !is_ours(&path) {
-                    return Err(format!(
-                        "“{name}” belongs to {}, which isn't part of this project.",
-                        path.display()
+                    return Err(t!(
+                        "“{name}” belongs to {path}, which isn't part of this project.",
+                        name,
+                        path = path.display()
                     ));
                 }
                 places.entry(path).or_default().push(place.range);
@@ -128,14 +131,15 @@ impl Code {
             for (path, mut ranges) in places {
                 ranges.sort_by_key(|range| range.start);
                 ranges.dedup();
-                let uri = clangd::uri(&path).ok_or("A file has a strange name.")?;
+                let uri = clangd::uri(&path).ok_or(t("A file has a strange name."))?;
                 let (text, for_now) = this
                     .update(cx, |code, _| {
                         let open = code.open.get(&path).map(|open| open.sent.to_string());
                         (open.or_else(|| read(&path)), code.show_for_now(&uri))
                     })
-                    .map_err(|_| "The window was closed.")?;
-                let text = text.ok_or_else(|| format!("{} can't be read.", path.display()))?;
+                    .map_err(|_| t("The window was closed."))?;
+                let text =
+                    text.ok_or_else(|| t!("{path} can't be read.", path = path.display()))?;
                 // All at once, because clangd answers them from the same reading.
                 let trees = ranges.into_iter().map(|range| {
                     let tree = asked.server.request::<ReadTree>(ReadTreeParams {
@@ -165,8 +169,12 @@ impl Code {
                     text,
                 });
             }
-            let before = before(&files)
-                .ok_or_else(|| format!("“{name}” isn't a function that this project declares."))?;
+            let before = before(&files).ok_or_else(|| {
+                t!(
+                    "“{name}” isn't a function that this project declares.",
+                    name
+                )
+            })?;
             Ok(Function {
                 name,
                 before,
@@ -188,14 +196,23 @@ fn site(
     let place = path.file_name().unwrap_or_default().display();
     let line = range.start.line + 1;
     if text.get(bytes.clone()) != Some(name) {
-        return Err(format!(
-            "A macro uses “{name}” in {place}, line {line}, so its parameters can't change."
+        return Err(t!(
+            "A macro uses “{name}” in {place}, line {line}, so its parameters can't change.",
+            name,
+            place,
+            line
         ));
     }
     let tree = tree.ok_or_else(|| {
-        format!("It isn't clear how {place} uses “{name}” in line {line}, so nothing was changed.")
+        t!(
+            "It isn't clear how {place} uses “{name}” in line {line}, so nothing was changed.",
+            place,
+            name,
+            line
+        )
     })?;
-    signature::site(text, bytes, &tree).map_err(|why| format!("{why} ({place}, line {line})."))
+    signature::site(text, bytes, &tree)
+        .map_err(|why| t!("{why} ({place}, line {line}).", why, place, line))
 }
 
 /// The definition has the names that the function uses, and any declaration the values

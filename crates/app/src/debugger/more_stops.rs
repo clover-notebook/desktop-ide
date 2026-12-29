@@ -8,6 +8,7 @@ use clover_debug::followed::{self, Followed};
 use clover_debug::running::Running;
 use clover_debug::session::{Failure, Session};
 use clover_debug::values::Variable;
+use clover_words::t;
 use gpui_kit::Context;
 
 use super::{Cells, Debugger, DebuggerEvent, Picture};
@@ -87,7 +88,7 @@ impl Debugger {
     pub fn trouble_with(&self, function: &Function) -> Option<&'static str> {
         let run = self.run.as_ref()?;
         (!function.off && run.missing.contains(&function.name))
-            .then_some("This program has no function with this name.")
+            .then_some(t("This program has no function with this name."))
     }
 
     // Values.
@@ -113,8 +114,10 @@ impl Debugger {
                     }
                     this.look_again(cx);
                 }
-                Err(problem) => cx.emit(DebuggerEvent::Failed(format!(
-                    "The program can't stop when {name} changes: {problem}"
+                Err(problem) => cx.emit(DebuggerEvent::Failed(t!(
+                    "The program can't stop when {name} changes: {problem}",
+                    name,
+                    problem
                 ))),
             });
         })
@@ -151,9 +154,9 @@ impl Picture {
         let one = self.followed.iter().find(|one| Some(one.number) == number);
         match one.map(|one| (&one.name, &one.before, &one.now)) {
             Some((name, Some(before), Some(now))) => {
-                format!("{name} changed from {before} to {now}")
+                t!("{name} changed from {before} to {now}", name, before, now)
             }
-            Some((name, _, Some(now))) => format!("{name} changed to {now}"),
+            Some((name, _, Some(now))) => t!("{name} changed to {now}", name, now),
             _ => self.stop.words(),
         }
     }

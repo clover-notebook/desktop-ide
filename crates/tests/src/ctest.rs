@@ -1,5 +1,6 @@
 //! The lines that CTest writes around what the tests write themselves.
 
+use clover_words::t;
 use std::time::Duration;
 
 use crate::State;
@@ -61,20 +62,20 @@ fn meaning(words: &str) -> (State, Option<String>) {
     let why = match sign {
         "Passed" => return (State::Passed, None),
         "Skipped" | "Not Run (Disabled)" => return (State::Skipped, None),
-        "Timeout" => "It took longer than the project allows.".to_owned(),
-        "Not Run" => "CTest couldn't start it. Its program isn't there, or another test that has to go first failed.".to_owned(),
+        "Timeout" => t("It took longer than the project allows.").to_owned(),
+        "Not Run" => t("CTest couldn't start it. Its program isn't there, or another test that has to go first failed.").to_owned(),
         _ if before == "Subprocess aborted" => {
-            "The program stopped itself, for example because of an assert.".to_owned()
+            t("The program stopped itself, for example because of an assert.").to_owned()
         }
         _ => match (sign.strip_prefix("Exception:"), sign.strip_prefix("Failed")) {
             (Some(what), _) => match what.trim() {
-                "SegFault" => "The program crashed: it used memory that isn't its own.".to_owned(),
+                "SegFault" => t("The program crashed: it used memory that isn't its own.").to_owned(),
                 "Numerical" => {
-                    "The program crashed: it calculated something impossible, such as a division by zero.".to_owned()
+                    t("The program crashed: it calculated something impossible, such as a division by zero.").to_owned()
                 }
-                what => format!("The program crashed: {what}"),
+                what => t!("The program crashed: {what}", what),
             },
-            (_, Some("")) => "It didn't end as the project expects.".to_owned(),
+            (_, Some("")) => t("It didn't end as the project expects.").to_owned(),
             (_, Some(more)) => more.trim().to_owned(),
             _ => sign.to_owned(),
         },

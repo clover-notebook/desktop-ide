@@ -41,6 +41,7 @@ clover-vim = { path = "crates/vim" }
 clover-wire = { path = "crates/wire" }
 clover-sync = { path = "crates/sync" }
 clover-web = { path = "crates/web" }
+clover-words = { path = "crates/words" }
 clover-workspace = { path = "crates/workspace" }
 
 alacritty_terminal = "=0.26.0"
@@ -76,6 +77,7 @@ regex = "1"
 rustix = { version = "1", features = ["process"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
+sys-locale = "0.3.2"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1_smol = "1"
 sha2 = "0.11"

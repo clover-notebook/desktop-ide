@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use clover_words::{plural, t};
 use gpui_kit::*;
 
 use super::Workbench;
@@ -17,7 +18,7 @@ impl Workbench {
             .active_document()
             .is_some_and(|document| document.read(cx).notebook().is_some());
         if is_notebook {
-            let words = "This works in source files and headers, not in notebooks yet.";
+            let words = t("This works in source files and headers, not in notebooks yet.");
             return tell(words, window, cx);
         }
         if let Some((asked, name)) = self.at_cursor(window, cx) {
@@ -72,12 +73,15 @@ impl Workbench {
         }
         let texts = self.code.update(cx, |code, cx| code.texts(cx));
         if !function.is_current(&self.open_texts(cx)) {
-            let words = "The code changed meanwhile, so nothing was done. Try it once more.";
+            let words = t("The code changed meanwhile, so nothing was done. Try it once more.");
             return failed(words, window, cx);
         }
         let doubt = Doubt {
-            title: format!("Change “{}” without all of its uses?", function.name),
-            anyway: "Change anyway",
+            title: t!(
+                "Change “{name}” without all of its uses?",
+                name = function.name
+            ),
+            anyway: t("Change anyway"),
             name: function.name.clone(),
         };
         let seen = function.seen();
@@ -87,17 +91,20 @@ impl Workbench {
                 return;
             };
             this.forget_uses();
-            let mut words = format!(
-                "“{}” has other parameters now, in {}.",
-                function.name,
-                files(count)
+            let mut words = t!(
+                "“{name}” has other parameters now, in {files}.",
+                name = function.name,
+                files = files(count)
             );
             match changed.losses {
                 0 => {}
-                1 => words += " One call gave a value that also did something, which is gone now.",
-                many => {
-                    words += &format!(
-                        " {many} calls gave a value that also did something, which is gone now."
+                calls => {
+                    words.push(' ');
+                    words += &plural(
+                        calls,
+                        "{count} call gave a value that also did something, which is gone now.",
+                        "{count} calls gave a value that also did something, which is gone now.",
+                        &[],
                     );
                 }
             }

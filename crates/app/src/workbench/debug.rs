@@ -11,6 +11,7 @@ use clover_debug::session::{Go, Launch};
 use clover_debug::{expression, lldb};
 use clover_run::terminal::Command as Start;
 use clover_settings::commands::Command;
+use clover_words::t;
 use gpui_kit::component::RopeExt;
 use gpui_kit::{prelude::*, *};
 
@@ -87,7 +88,7 @@ impl Workbench {
             state.start(&debugger, &launch, plan.folder, Cells::default(), cx)
         });
         if let Err(error) = started {
-            failed(format!("The debugger can't start: {error}"), window, cx);
+            failed(t!("The debugger can't start: {error}", error), window, cx);
         }
     }
 
@@ -145,7 +146,7 @@ impl Workbench {
         if let Err(error) = started {
             self.debugged = None;
             view.update(cx, |view, cx| view.give_up(cx));
-            failed(format!("The debugger can't start: {error}"), window, cx);
+            failed(t!("The debugger can't start: {error}", error), window, cx);
         }
     }
 
@@ -161,7 +162,7 @@ impl Workbench {
             let list = list.await;
             let _ = this.update_in(cx, |this, window, cx| match list {
                 Ok(list) => this.open_palette(Mode::Programs(list), window, cx),
-                Err(why) => failed(format!("Programs can't be listed: {why}"), window, cx),
+                Err(why) => failed(t!("Programs can't be listed: {why}", why), window, cx),
             });
         })
         .detach();
@@ -174,10 +175,10 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         if self.debugger.read(cx).is_active() {
-            return tell("Stop debugging the other program first.", window, cx);
+            return tell(t("Stop debugging the other program first."), window, cx);
         }
         let Some(compiler) = self.compiler(cx).filter(|compiler| !compiler.boxed) else {
-            return tell(super::run::NOT_BOXED, window, cx);
+            return tell(t(super::run::NOT_BOXED), window, cx);
         };
         let Some(debugger) = lldb::find(compiler) else {
             return explain_missing_debugger(window, cx);
@@ -193,10 +194,12 @@ impl Workbench {
         match joined {
             Ok(()) => {
                 self.show_side(Side::Debug, cx);
-                let words = "The debugger looks into {}. Pause it, or wait for a breakpoint. When you stop debugging, the program goes on.";
+                let words = t(
+                    "The debugger looks into {}. Pause it, or wait for a breakpoint. When you stop debugging, the program goes on.",
+                );
                 tell(words.replace("{}", &program.name), window, cx);
             }
-            Err(error) => failed(format!("The debugger can't start: {error}"), window, cx),
+            Err(error) => failed(t!("The debugger can't start: {error}", error), window, cx),
         }
     }
 
@@ -217,7 +220,9 @@ impl Workbench {
                 .debugger
                 .update(cx, |debugger, cx| debugger.stop_at_change(&name, cx)),
             None => tell(
-                "Pause the program first, and put the cursor on a variable that the function knows.",
+                t(
+                    "Pause the program first, and put the cursor on a variable that the function knows.",
+                ),
                 window,
                 cx,
             ),
@@ -276,8 +281,10 @@ impl Workbench {
                 failed(words, window, cx);
             }
             DebuggerEvent::BadCondition => failed(
-                "The condition of a breakpoint can't be checked, so the program stopped there. \
+                t(
+                    "The condition of a breakpoint can't be checked, so the program stopped there. \
                  The debug console says why.",
+                ),
                 window,
                 cx,
             ),
@@ -313,11 +320,11 @@ impl Workbench {
     ) -> Result<Option<u32>, String> {
         let (Some(debugged), Some((program, rest))) = (&self.debugged, arguments.split_first())
         else {
-            return Err("no program is being debugged".into());
+            return Err(t("no program is being debugged").into());
         };
         let (title, start) = match &debugged.program {
             Program::Terminal(title, start) => (title.clone(), start),
-            Program::Elsewhere(_) => return Err("it runs already".into()),
+            Program::Elsewhere(_) => return Err(t("it runs already").into()),
             Program::Cells(started) => {
                 let mut launch = started.launch(cx);
                 launch.program = program.into();
@@ -487,7 +494,7 @@ impl Workbench {
                 self.run(Goal::Debug, window, cx);
             }
             Command::Record if state.is_some() => {
-                tell("Stop debugging the other program first.", window, cx);
+                tell(t("Stop debugging the other program first."), window, cx);
             }
             Command::Record => self.record_run(window, cx),
             Command::Drawing => self.show_drawing(window, cx),
@@ -516,7 +523,7 @@ impl Workbench {
             Command::MachineCode => self.show_below_code(Panel::Machine, cx),
             Command::ToggleBreakpoint | Command::BreakpointOptions | Command::RunToCursor => {
                 let Some(place) = self.breakpoint_here(cx) else {
-                    return tell("Put the cursor in C or C++ code first.", window, cx);
+                    return tell(t("Put the cursor in C or C++ code first."), window, cx);
                 };
                 match command {
                     Command::ToggleBreakpoint => debugger.update(cx, |debugger, cx| {
@@ -542,7 +549,7 @@ impl Workbench {
                 debugger.update(cx, |debugger, cx| debugger.remove_all_breakpoints(cx));
             }
             _ if state.is_none() => {
-                tell("Start the program with Debug first.", window, cx);
+                tell(t("Start the program with Debug first."), window, cx);
             }
             Command::PauseProgram => debugger.update(cx, |debugger, cx| debugger.pause(cx)),
             Command::StepInstruction | Command::StepIntoInstruction => {
@@ -551,7 +558,7 @@ impl Workbench {
             }
             Command::RestartDebug if debugger.read(cx).has_joined() => {
                 tell(
-                    "This program was started outside of the app, so start it again there.",
+                    t("This program was started outside of the app, so start it again there."),
                     window,
                     cx,
                 );
@@ -623,10 +630,12 @@ impl Workbench {
 /// The program stops whenever something calls the function.
 pub fn ask_function(debugger: Entity<Debugger>, window: &mut Window, cx: &mut App) {
     ask_words(
-        "Stop in a function",
-        "The program stops whenever something calls it. Functions of libraries work too, such as malloc.",
+        t("Stop in a function"),
+        t(
+            "The program stops whenever something calls it. Functions of libraries work too, such as malloc.",
+        ),
         String::new(),
-        "Add",
+        t("Add"),
         move |name, _, cx| {
             // Some people write it as a call.
             let name = name.trim().trim_end_matches("()").trim().to_owned();
@@ -642,22 +651,31 @@ pub fn ask_function(debugger: Entity<Debugger>, window: &mut Window, cx: &mut Ap
 
 fn cant_join(name: &str, problem: &str) -> String {
     let why = if cfg!(target_os = "linux") {
-        " Many Linux systems only allow it for programs that the debugger started itself. “sudo sysctl kernel.yama.ptrace_scope=0” allows it until the next start of the computer."
+        t(
+            " Many Linux systems only allow it for programs that the debugger started itself. “sudo sysctl kernel.yama.ptrace_scope=0” allows it until the next start of the computer.",
+        )
     } else if cfg!(target_os = "macos") {
-        " macOS only allows it for programs that you built yourself."
+        t(" macOS only allows it for programs that you built yourself.")
     } else {
-        " Programs that run as administrator can't be joined."
+        t(" Programs that run as administrator can't be joined.")
     };
     let problem = problem.trim_end_matches('.');
-    format!("The debugger can't look into {name}: {problem}.{why}")
+    t!(
+        "The debugger can't look into {name}: {problem}.{why}",
+        name,
+        problem,
+        why
+    )
 }
 
 fn explain_missing_debugger(window: &mut Window, cx: &mut App) {
     let detail = if cfg!(not(target_os = "linux")) {
-        "The debugger that belongs to the app is missing. Install Clover Notebook again."
+        t("The debugger that belongs to the app is missing. Install Clover Notebook again.")
     } else {
-        "Install LLDB with the package manager of your system, for example with “sudo apt install lldb”, then try again."
+        t(
+            "Install LLDB with the package manager of your system, for example with “sudo apt install lldb”, then try again.",
+        )
     };
     let answers = vec![Answer::close("OK").main()];
-    ask("No debugger found", detail, answers, window, cx);
+    ask(t("No debugger found"), detail, answers, window, cx);
 }

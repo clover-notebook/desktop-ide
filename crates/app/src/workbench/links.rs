@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use clover_git::program;
 use clover_github::links::{self, Choice, Link, Place, Problem};
 use clover_settings::commands::Command;
+use clover_words::{msg, t};
 use gpui_kit::*;
 
 use super::Workbench;
@@ -13,7 +14,9 @@ use crate::ask::{ask_words, failed, tell, warn};
 use crate::repository_form::{self, Question};
 use crate::save_file::file_name;
 
-const UNREAD_GIT: &str = "Trust this folder first, under Git in the bar on the left. Then the app can find out where the file is on GitHub.";
+const UNREAD_GIT: &str = msg(
+    "Trust this folder first, under Git in the bar on the left. Then the app can find out where the file is on GitHub.",
+);
 
 /// What a link leads to in a repository that is on this computer.
 struct Found {
@@ -71,10 +74,12 @@ impl Workbench {
         let copied = copied.filter(|words| words.contains("://") && links::read(words).is_ok());
         let this = cx.entity();
         ask_words(
-            "Open a link",
-            "A link to a file or project in Clover Notebook, or an address on GitHub: a repository, a file, a pull request or an issue.",
+            t("Open a link"),
+            t(
+                "A link to a file or project in Clover Notebook, or an address on GitHub: a repository, a file, a pull request or an issue.",
+            ),
             copied.unwrap_or_default().trim().to_owned(),
-            "Open",
+            t("Open"),
             move |words, window, cx| {
                 let this = this.clone();
                 // The next window may only open once this one is closed.
@@ -113,12 +118,14 @@ impl Workbench {
             Ok(Link::File { name, text }) => self.place_file(&name, text, window, cx),
             Ok(Link::Topic(id, kind)) => self.open_topic(id, kind, window, cx),
             Err(Problem::Unknown) => failed(
-                "This is no link to a project, and no address on GitHub that can be opened here.",
+                t(
+                    "This is no link to a project, and no address on GitHub that can be opened here.",
+                ),
                 window,
                 cx,
             ),
             Err(Problem::Damaged) => failed(
-                "A part of this link is missing or wrong. Copy it again as a whole.",
+                t("A part of this link is missing or wrong. Copy it again as a whole."),
                 window,
                 cx,
             ),
@@ -156,14 +163,15 @@ impl Workbench {
                     // A link to a folder has nothing more to show.
                     Some(path) if !path.is_dir() => {
                         let file = file.unwrap_or_default();
-                        let words = format!("{file} isn't in the files that you have here.");
+                        let words = t!("{file} isn't in the files that you have here.", file);
                         warn(words, window, cx);
                     }
                     _ => {}
                 }
                 if let Some(branch) = found.other_branch.filter(|_| may_ask) {
-                    let words = format!(
-                        "The link is about {branch}, but the files here are from another branch."
+                    let words = t!(
+                        "The link is about {branch}, but the files here are from another branch.",
+                        branch
                     );
                     warn(words, window, cx);
                 }
@@ -183,17 +191,17 @@ impl Workbench {
         let name = file_name(name.rsplit(['/', '\\']).next().unwrap_or(name), "main.c");
         let stem = Path::new(&name).file_stem().unwrap_or_default();
         let question = Question {
-            title: format!("Open {name}"),
+            title: t!("Open {name}", name),
             name: stem.to_string_lossy().into_owned(),
-            detail: Some("The code is in the link. Look at it before you run it.".into()),
-            act: "Open",
+            detail: Some(t("The code is in the link. Look at it before you run it.").into()),
+            act: t("Open"),
         };
         let (parent, this) = (self.projects_folder(), cx.entity());
         let done = move |folder: PathBuf, window: &mut Window, cx: &mut App| {
             let path = folder.join(&name);
             let made = fs::create_dir_all(&folder).and_then(|()| fs::write(&path, &text));
             if let Err(error) = made {
-                return failed(format!("It can't be saved: {error}."), window, cx);
+                return failed(t!("It can't be saved: {error}.", error), window, cx);
             }
             this.update(cx, |this, cx| {
                 this.session.copies_folder = folder.parent().map(PathBuf::from);
@@ -211,7 +219,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(document) = self.active_document() else {
-            return tell("Open a file first.", window, cx);
+            return tell(t("Open a file first."), window, cx);
         };
         let path = document.read(cx).path.clone();
         match command {
@@ -262,7 +270,7 @@ impl Workbench {
     /// that isn't on GitHub goes into the link itself.
     pub(super) fn copy_link(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         if self.has_unread_git(&path) {
-            return tell(UNREAD_GIT, window, cx);
+            return tell(t(UNREAD_GIT), window, cx);
         }
         let work = self.online(&path, cx);
         cx.spawn_in(window, async move |this, cx| {
@@ -272,8 +280,8 @@ impl Workbench {
                     let link = links::to_file(&online.repository, &online.branch, &online.file);
                     cx.write_to_clipboard(ClipboardItem::new_string(link));
                     let words = match online.differs {
-                        true => "The link is copied. It opens the file as it is on GitHub, which lacks your latest changes.",
-                        false => "The link is copied. It opens this file from GitHub.",
+                        true => t("The link is copied. It opens the file as it is on GitHub, which lacks your latest changes."),
+                        false => t("The link is copied. It opens this file from GitHub."),
                     };
                     return tell(words, window, cx);
                 }
@@ -283,17 +291,17 @@ impl Workbench {
                 });
                 let text = open.unwrap_or_else(|| fs::read_to_string(&path).ok());
                 let Some(text) = text else {
-                    return tell("Only files with text fit in a link.", window, cx);
+                    return tell(t("Only files with text fit in a link."), window, cx);
                 };
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
                 match links::to_text(&name, &text) {
                     Some(link) => {
                         cx.write_to_clipboard(ClipboardItem::new_string(link));
-                        let words = "The link is copied. This file isn't on GitHub, so its code is in the link: everyone who gets it can read it.";
+                        let words = t("The link is copied. This file isn't on GitHub, so its code is in the link: everyone who gets it can read it.");
                         tell(words, window, cx);
                     }
                     None => tell(
-                        "This file is too long for a link. Put the project on GitHub, or save it as a ZIP file.",
+                        t("This file is too long for a link. Put the project on GitHub, or save it as a ZIP file."),
                         window,
                         cx,
                     ),
@@ -306,7 +314,7 @@ impl Workbench {
     /// Copies the address of the chosen lines on GitHub, for a discussion there.
     fn copy_page(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         if self.has_unread_git(&path) {
-            return tell(UNREAD_GIT, window, cx);
+            return tell(t(UNREAD_GIT), window, cx);
         }
         let lines = self.chosen_lines(cx);
         let work = self.online(&path, cx);
@@ -314,15 +322,15 @@ impl Workbench {
             let online = work.await;
             let _ = this.update_in(cx, |_, window, cx| {
                 let Some(online) = online else {
-                    let words = "This file isn't on GitHub yet. Commit it and push first.";
+                    let words = t("This file isn't on GitHub yet. Commit it and push first.");
                     return tell(words, window, cx);
                 };
                 let page =
                     links::to_page(&online.repository, &online.commit, &online.file, lines);
                 cx.write_to_clipboard(ClipboardItem::new_string(page));
                 let words = match online.differs {
-                    true => "The address is copied. GitHub lacks your latest changes, so the lines can be other ones there.",
-                    false => "The address is copied.",
+                    true => t("The address is copied. GitHub lacks your latest changes, so the lines can be other ones there."),
+                    false => t("The address is copied."),
                 };
                 tell(words, window, cx);
             });

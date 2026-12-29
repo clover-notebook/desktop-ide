@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use clover_words::t;
 use gpui_kit::base::input::{LineDecoration, LineDecorationProvider};
 use gpui_kit::component::input::{EditorState, Rope, RopeExt};
 use gpui_kit::{prelude::*, *};
@@ -253,7 +254,12 @@ impl Bookmarks {
         };
         match cell_of(&bookmark.file) {
             Some((notebook, cell)) => {
-                format!("{}, cell {}:{}", short(notebook), cell + 1, bookmark.line)
+                t!(
+                    "{short}, cell {cell}:{line}",
+                    short = short(notebook),
+                    cell = cell + 1,
+                    line = bookmark.line
+                )
             }
             None => format!("{}:{}", short(&bookmark.file), bookmark.line),
         }
@@ -272,7 +278,7 @@ impl Render for Bookmarks {
             let (file, line) = (bookmark.file.clone(), bookmark.line);
             let (noted, removed) = (file.clone(), file.clone());
             let code = match bookmark.code.is_empty() {
-                true => "Empty line".to_owned(),
+                true => t("Empty line").to_owned(),
                 false => bookmark.code.clone(),
             };
             let note = (!bookmark.note.is_empty())
@@ -283,7 +289,7 @@ impl Render for Bookmarks {
                 .invisible()
                 .group_hover("bookmark", Styled::visible)
                 .child(
-                    icon_button(("note", index), "pencil", "Write a note", cx).on_click(
+                    icon_button(("note", index), "pencil", t("Write a note"), cx).on_click(
                         cx.listener(move |_, _, _, cx| {
                             cx.stop_propagation();
                             cx.emit(BookmarksEvent::Note(noted.clone(), line));
@@ -291,7 +297,7 @@ impl Render for Bookmarks {
                     ),
                 )
                 .child(
-                    icon_button(("remove", index), "x", "Remove the bookmark", cx).on_click(
+                    icon_button(("remove", index), "x", t("Remove the bookmark"), cx).on_click(
                         cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.remove(&removed, line, cx);
@@ -326,7 +332,7 @@ impl Render for Bookmarks {
             );
         }
         if is_empty {
-            let words = "No bookmarks yet. Put the cursor in a line and choose Go > Bookmark.";
+            let words = t("No bookmarks yet. Put the cursor in a line and choose Go > Bookmark.");
             list = list.child(paragraph(words, 12.5, look.muted).px(u(16.)));
         }
         list.py(u(6.))

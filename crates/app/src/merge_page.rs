@@ -9,11 +9,12 @@ use std::time::Duration;
 
 use clover_git::program::Repository;
 use clover_git::status::{Change, Doing};
+use clover_words::{plural, t};
 use clover_workspace::merge::{Decision, Merge, Origin, Section};
 use clover_workspace::text as format;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{ActiveTheme, Rope, Sizable};
 use gpui_kit::{prelude::*, *};
@@ -21,8 +22,10 @@ use gpui_kit::{prelude::*, *};
 use crate::document::{Document, DocumentEvent, language_name};
 use crate::look::{Look, c, look, u, zoom};
 use crate::preferences::settings;
+use crate::widgets::menu_item;
 use crate::widgets::{
-    column, file_icon, hint, icon, icon_button, main_button, paragraph, quiet_button, row, text,
+    code_icon, code_row, column, file_icon, hint, icon, icon_button, main_button, paragraph,
+    quiet_button, row, text,
 };
 
 /// Typing in the file changes the page after this pause.
@@ -232,18 +235,18 @@ impl Drawn {
     /// What the file has now, in words.
     fn words(&self, section: &Section) -> &'static str {
         match section.decision {
-            Decision::Open => "Not decided yet",
-            Decision::Nothing => "Neither",
-            Decision::Own => "Your own text",
+            Decision::Open => t("Not decided yet"),
+            Decision::Nothing => t("Neither"),
+            Decision::Own => t("Your own text"),
             Decision::First | Decision::Second => {
                 if section.decision == self.side(true) {
-                    "Mine"
+                    t("Mine")
                 } else {
-                    "What comes in"
+                    t("What comes in")
                 }
             }
-            decision if decision == self.both(true) => "Both, mine first",
-            _ => "Both, mine last",
+            decision if decision == self.both(true) => t("Both, mine first"),
+            _ => t("Both, mine last"),
         }
     }
 
@@ -278,7 +281,7 @@ impl MergePage {
 
     pub fn name(&self) -> String {
         let name = self.change.path.file_name().unwrap_or_default();
-        format!("{}, both sides", name.to_string_lossy())
+        t!("{name}, both sides", name = name.to_string_lossy())
     }
 
     /// Goes on with another file in the same tab.
@@ -313,7 +316,7 @@ impl MergePage {
             return Ok(document.read(cx).source(cx));
         }
         let bytes = std::fs::read(&self.change.path).map_err(|error| error.to_string())?;
-        decode(&bytes).ok_or_else(|| "it is not text".to_owned())
+        decode(&bytes).ok_or_else(|| t("it is not text").to_owned())
     }
 
     fn colors_for(&self, source: &str, cx: &App) -> Colors {
@@ -333,9 +336,11 @@ impl MergePage {
         let work = cx.background_executor().spawn(async move {
             let Some(sides) = repository
                 .sides(&change, doing)
-                .map_err(|problem| format!("Git can't show both sides: {problem}"))?
+                .map_err(|problem| t!("Git can't show both sides: {problem}", problem))?
             else {
-                return Err("One side deleted this file and the other one changed it.".to_owned());
+                return Err(
+                    t("One side deleted this file and the other one changed it.").to_owned(),
+                );
             };
             let texts = (
                 decode(&sides.first),
@@ -343,7 +348,9 @@ impl MergePage {
                 decode(&sides.merged),
             );
             let ((Some(first), Some(second), Some(merged)), Ok(now)) = (texts, now) else {
-                return Err("This file isn't text, so both sides can't be put together.".to_owned());
+                return Err(
+                    t("This file isn't text, so both sides can't be put together.").to_owned(),
+                );
             };
             let merge = Merge::new(first, second, merged, now);
             Ok(Drawn::new(merge, sides.is_first_mine, &colors))
@@ -477,12 +484,22 @@ impl MergePage {
         let look = look(cx).clone();
         let (open, all) = (drawn.merge.count_open(), drawn.merge.count_conflicts());
         let count = match (open, all) {
-            (0, 0) => "Everything fits together".to_owned(),
-            (0, 1) => "The conflict is decided".to_owned(),
-            (0, 2) => "Both conflicts are decided".to_owned(),
-            (0, _) => format!("All {all} conflicts are decided"),
-            (_, 1) => "1 conflict".to_owned(),
-            _ => format!("{open} of {all} conflicts left"),
+            (0, 0) => t("Everything fits together").to_owned(),
+            (0, 1) => t("The conflict is decided").to_owned(),
+            (0, 2) => t("Both conflicts are decided").to_owned(),
+            (0, _) => plural(
+                all,
+                "{count} conflict is decided",
+                "All {count} conflicts are decided",
+                &[],
+            ),
+            (_, 1) => plural(1, "{count} conflict", "{count} conflicts", &[]),
+            _ => plural(
+                all,
+                "{open} of {count} conflict left",
+                "{open} of {count} conflicts left",
+                &[("open", &open)],
+            ),
         };
         let name = self.change.path.file_name().unwrap_or_default();
         let name = name.to_string_lossy().into_owned();
@@ -490,24 +507,24 @@ impl MergePage {
         let more = Button::new("all")
             .outline()
             .small()
-            .label("All")
+            .label(t("All"))
             .dropdown_caret(true)
             .dropdown_menu(move |menu, _, _| {
                 let item = |words: &'static str, run: fn(&mut Self, &mut Context<Self>)| {
                     let this = this.clone();
-                    PopupMenuItem::new(words).on_click(move |_, _, cx| this.update(cx, run))
+                    menu_item(words).on_click(move |_, _, cx| this.update(cx, run))
                 };
-                menu.item(item("Take mine where nothing is decided", |this, cx| {
+                menu.item(item(t("Take mine where nothing is decided"), |this, cx| {
                     this.take_rest(true, cx);
                 }))
                 .item(item(
-                    "Take what comes in where nothing is decided",
+                    t("Take what comes in where nothing is decided"),
                     |this, cx| {
                         this.take_rest(false, cx);
                     },
                 ))
                 .separator()
-                .item(item("Decide everything again", |this, cx| {
+                .item(item(t("Decide everything again"), |this, cx| {
                     this.decide(|_, _| true, Decision::Open, cx);
                 }))
             });
@@ -528,18 +545,18 @@ impl MergePage {
             .child(div().flex_1())
             .when(all > 0, |bar| {
                 bar.child(
-                    icon_button("before", "chevron-up", "Conflict before", cx)
+                    icon_button("before", "chevron-up", t("Conflict before"), cx)
                         .on_click(cx.listener(|this, _, _, cx| this.go(false, cx))),
                 )
                 .child(
-                    icon_button("next", "chevron-down", "Next conflict", cx)
+                    icon_button("next", "chevron-down", t("Next conflict"), cx)
                         .on_click(cx.listener(|this, _, _, cx| this.go(true, cx))),
                 )
                 .child(more)
             })
             .when(open == 0, |bar| {
                 bar.child(
-                    main_button("solved", "check", "Mark as solved", cx).on_click(cx.listener(
+                    main_button("solved", "check", t("Mark as solved"), cx).on_click(cx.listener(
                         |this, _, _, cx| cx.emit(MergeEvent::Solved(this.change.clone())),
                     )),
                 )
@@ -556,7 +573,7 @@ impl MergePage {
 
     fn render_titles(look: &Look) -> AnyElement {
         let title = |words: &'static str, column: Column| {
-            row()
+            code_row()
                 .flex_1()
                 .min_w_0()
                 .px(u(12.))
@@ -568,16 +585,16 @@ impl MergePage {
                         .truncate(),
                 )
         };
-        row()
+        code_row()
             .h(u(28.))
             .flex_none()
             .items_stretch()
             .bg(c(look.bar))
             .border_b_1()
             .border_color(c(look.edge))
-            .child(title("Mine", Column::Mine))
-            .child(title("In the file", Column::Result))
-            .child(title("What comes in", Column::Theirs))
+            .child(title(t("Mine"), Column::Mine))
+            .child(title(t("In the file"), Column::Result))
+            .child(title(t("What comes in"), Column::Theirs))
             .into_any_element()
     }
 
@@ -617,17 +634,17 @@ impl MergePage {
                 this.decide(|at, _| at == index, decision, cx);
             })
         };
-        let cell = row().gap(u(6.)).px(u(8.)).size_full();
+        let cell = code_row().gap(u(6.)).px(u(8.)).size_full();
         match column {
             Column::Mine => cell.justify_end().child(
-                small("mine", "Take", "Take mine")
-                    .child(icon("arrow-right", 11., look.soft))
+                small("mine", t("Take"), t("Take mine"))
+                    .child(code_icon("arrow-right", 11., look.soft))
                     .on_click(to(drawn.side(true))),
             ),
             Column::Theirs => cell.child(
-                small("theirs", "", "Take what comes in")
-                    .child(icon("arrow-left", 11., look.soft))
-                    .child(text("Take", 11.5, look.fg))
+                small("theirs", "", t("Take what comes in"))
+                    .child(code_icon("arrow-left", 11., look.soft))
+                    .child(text(t("Take"), 11.5, look.fg))
                     .on_click(to(drawn.side(false))),
             ),
             Column::Result => {
@@ -636,9 +653,9 @@ impl MergePage {
                 // A second click takes them the other way around.
                 let mine_first = section.decision != drawn.both(true);
                 let both = if mine_first {
-                    "Take both, mine first"
+                    t("Take both, mine first")
                 } else {
-                    "Take both, mine last"
+                    t("Take both, mine last")
                 };
                 let line = u32::try_from(section.now.start + 1).unwrap_or(1);
                 let path = self.change.path.clone();
@@ -650,17 +667,18 @@ impl MergePage {
                 .child(div().flex_1())
                 .when(!is_open, |cell| {
                     cell.child(
-                        small("again", "", "Decide again")
+                        small("again", "", t("Decide again"))
                             .child(icon("rotate-ccw", 11., look.soft))
                             .on_click(to(Decision::Open)),
                     )
                 })
-                .child(small("both", "Both", both).on_click(to(drawn.both(mine_first))))
+                .child(small("both", t("Both"), both).on_click(to(drawn.both(mine_first))))
                 .child(
-                    small("neither", "Neither", "Leave both out").on_click(to(Decision::Nothing)),
+                    small("neither", t("Neither"), t("Leave both out"))
+                        .on_click(to(Decision::Nothing)),
                 )
                 .child(
-                    small("edit", "", "Edit it in the file")
+                    small("edit", "", t("Edit it in the file"))
                         .child(icon("pencil", 11., look.soft))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(MergeEvent::Edit(path.clone(), line));
@@ -686,7 +704,7 @@ impl MergePage {
         let Some((words, styles)) = found.filter(|_| at < range.end && !is_hidden) else {
             return div();
         };
-        row()
+        code_row()
             .size_full()
             .child(
                 text((at + 1).to_string(), 11., look.dull)
@@ -774,15 +792,15 @@ impl MergePage {
             .gap(u(16.))
             .child(paragraph(words.to_owned(), 13.5, look.fg))
             .child(paragraph(
-                "Take one side as a whole. If that side deleted the file, it goes.",
+                t("Take one side as a whole. If that side deleted the file, it goes."),
                 13.,
                 look.muted,
             ))
             .child(
                 row()
                     .gap(u(8.))
-                    .child(take("mine", "Take my version", true))
-                    .child(take("theirs", "Take the version that comes in", false)),
+                    .child(take("mine", t("Take my version"), true))
+                    .child(take("theirs", t("Take the version that comes in"), false)),
             )
             .into_any_element()
     }

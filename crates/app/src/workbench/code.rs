@@ -16,6 +16,7 @@ use clover_language::lsp_types::{
 use clover_language::{clangd, convert};
 use clover_toolchain::diagnostics::{Diagnostic as Problem, Severity};
 use clover_toolchain::language;
+use clover_words::{plural, t};
 use clover_workspace::search::{FileMatches, Query, find_in_files};
 use clover_workspace::text;
 use gpui_kit::component::input::RopeExt;
@@ -29,6 +30,7 @@ use crate::document::{Document, language_name, replace_text, tabs};
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, file_of};
 use crate::preferences::settings;
+use crate::sides::Sides;
 use crate::widgets::{column, icon, row, text as words};
 
 /// The layout of even a large file takes less.
@@ -273,7 +275,7 @@ impl Workbench {
             (document.path.clone(), document.editor_in_use(cx))
         };
         let Some(editor) = editor else {
-            tell("Put the cursor on a name first.", window, cx);
+            tell(t("Put the cursor on a name first."), window, cx);
             return None;
         };
         let (offset, name) = {
@@ -291,7 +293,7 @@ impl Workbench {
                 found = (before, word(before));
             }
             if !is_name(&found.1) {
-                tell("Put the cursor on a name first.", window, cx);
+                tell(t("Put the cursor on a name first."), window, cx);
                 return None;
             }
             found
@@ -322,7 +324,7 @@ impl Workbench {
                 HoverContents::Markup(text) => code_in(&text.value),
                 _ => None,
             });
-            let words = words.unwrap_or_else(|| format!("Nothing is known about {name}"));
+            let words = words.unwrap_or_else(|| t!("Nothing is known about {name}", name));
             let _ = this.update(cx, |this, cx| this.vim_say(words, cx));
         })
         .detach();
@@ -341,7 +343,7 @@ impl Workbench {
                     });
                     match place {
                         Some((path, start)) => this.show_place(&path, start, window, cx),
-                        None => tell("This comes from nowhere in this project.", window, cx),
+                        None => tell(t("This comes from nowhere in this project."), window, cx),
                     }
                 });
             })
@@ -364,12 +366,16 @@ impl Workbench {
                 }) {
                     Some((path, range)) => this.show_place(&path, range.start, window, cx),
                     None => tell(
-                        format!("“{name}” is defined nowhere in this project."),
+                        t!("“{name}” is defined nowhere in this project.", name),
                         window,
                         cx,
                     ),
                 },
-                Err(error) => failed(format!("“{name}” can't be looked up: {error}"), window, cx),
+                Err(error) => failed(
+                    t!("“{name}” can't be looked up: {error}", name, error),
+                    window,
+                    cx,
+                ),
             });
         })
         .detach();
@@ -417,7 +423,11 @@ impl Workbench {
                     });
                     this.show_panel(Panel::Uses, cx);
                 }
-                Err(error) => failed(format!("“{name}” can't be looked up: {error}"), window, cx),
+                Err(error) => failed(
+                    t!("“{name}” can't be looked up: {error}", name, error),
+                    window,
+                    cx,
+                ),
             });
         })
         .detach();
@@ -430,10 +440,12 @@ impl Workbench {
         let this = cx.entity();
         let old = name.clone();
         ask_words(
-            format!("Rename “{name}”"),
-            "Everywhere in this project, also in files that aren't open. Other things with the same name stay.",
+            t!("Rename “{name}”", name),
+            t(
+                "Everywhere in this project, also in files that aren't open. Other things with the same name stay.",
+            ),
             name,
-            "Rename",
+            t("Rename"),
             move |new, window, cx| {
                 let new = new.trim().to_owned();
                 if new.is_empty() || new == old {
@@ -491,15 +503,18 @@ impl Workbench {
                 Ok(Some(edit)) => match sheets.edit(edit, None) {
                     Some(edit) => this.check_rename((old, new), edit, texts, window, cx),
                     None => failed(
-                        format!("“{old}” is also used outside of the cells, so it wasn't renamed."),
+                        t!(
+                            "“{old}” is also used outside of the cells, so it wasn't renamed.",
+                            old
+                        ),
                         window,
                         cx,
                     ),
                 },
-                Ok(None) => tell(format!("“{old}” can't be renamed."), window, cx),
+                Ok(None) => tell(t!("“{old}” can't be renamed.", old), window, cx),
                 Err(error) => {
                     let why = why_not_renamed(&error.to_string());
-                    failed(format!("“{old}” wasn't renamed. {why}"), window, cx)
+                    failed(t!("“{old}” wasn't renamed. {why}", old, why), window, cx)
                 }
             });
         })
@@ -517,8 +532,8 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let question = Doubt {
-            title: format!("Rename “{old}” without all of its uses?"),
-            anyway: "Rename anyway",
+            title: t!("Rename “{old}” without all of its uses?", old),
+            anyway: t("Rename anyway"),
             name: old.clone(),
         };
         let seen = edit.clone();
@@ -592,24 +607,17 @@ impl Workbench {
                 };
                 let mut detail = Vec::new();
                 if !broken.is_empty() {
-                    detail.push(format!(
-                        "There are mistakes in {}, so uses of “{}” there may be missed. It is safer to correct them first.",
-                        names(broken),
-                        doubt.name
-                    ));
+                    detail.push(t!("There are mistakes in {names}, so uses of “{name}” there may be missed. It is safer to correct them first.", names = names(broken), name = doubt.name));
                 }
                 if !closed.is_empty() {
-                    detail.push(format!(
-                        "Notebooks only change while they are open. These have the word too: {}. Open them first if they mean the same.",
-                        names(closed.iter().collect())
-                    ));
+                    detail.push(t!("Notebooks only change while they are open. These have the word too: {names}. Open them first if they mean the same.", names = names(closed.iter().collect())));
                 }
                 let detail = detail.join("\n\n");
                 let this = cx.entity();
                 let anyway = Answer::new(doubt.anyway, move |window, cx| {
                     this.update(cx, |this, cx| done(this, left, window, cx));
                 });
-                ask(doubt.title, detail, vec![anyway, Answer::close("Cancel").main()], window, cx);
+                ask(doubt.title, detail, vec![anyway, Answer::close(t("Cancel")).main()], window, cx);
             });
         })
         .detach();
@@ -629,7 +637,12 @@ impl Workbench {
             return;
         };
         self.forget_uses();
-        let mut words = format!("“{old}” is “{new}” now, in {}.", files(count));
+        let mut words = t!(
+            "“{old}” is “{new}” now, in {files}.",
+            old,
+            new,
+            files = files(count)
+        );
         // A name inside one function says nothing about the same word elsewhere.
         if count > 1 {
             words += &still_there(left);
@@ -656,7 +669,7 @@ impl Workbench {
     ) -> Option<usize> {
         if self.code.update(cx, |code, cx| code.texts(cx)) != texts {
             failed(
-                "The code changed meanwhile, so nothing was done. Try it once more.",
+                t("The code changed meanwhile, so nothing was done. Try it once more."),
                 window,
                 cx,
             );
@@ -664,7 +677,7 @@ impl Workbench {
         }
         let Some(changes) = convert::changes(edit) else {
             failed(
-                "This change needs more than new text, so nothing was changed.",
+                t("This change needs more than new text, so nothing was changed."),
                 window,
                 cx,
             );
@@ -681,7 +694,10 @@ impl Workbench {
             return Some(files.collect::<BTreeSet<_>>().len());
         }
         failed(
-            format!("These files didn't change. {}", failures.join(", ")),
+            t!(
+                "These files didn't change. {names}",
+                names = failures.join(", ")
+            ),
             window,
             cx,
         );
@@ -703,7 +719,7 @@ impl Workbench {
             None => self.can_format(&document, cx),
         };
         if !has_code {
-            return tell("Only C and C++ can be formatted.", window, cx);
+            return tell(t("Only C and C++ can be formatted."), window, cx);
         }
         let editor = document.read(cx).editor_in_use(cx);
         let selected = editor.map(|editor| editor.read(cx).selected_range());
@@ -712,8 +728,8 @@ impl Workbench {
         cx.spawn_in(window, async move |_, cx| {
             let words = match formatted.await {
                 Ok(true) => return,
-                Ok(false) => "The layout is already right.".to_owned(),
-                Err(why) => format!("The code wasn't formatted. {why}"),
+                Ok(false) => t("The layout is already right.").to_owned(),
+                Err(why) => t!("The code wasn't formatted. {why}", why),
             };
             let _ = cx.update(|window, cx| tell(words, window, cx));
         })
@@ -732,7 +748,7 @@ impl Workbench {
         let path = document.read(cx).path.clone();
         let is_cell = document.read(cx).notebook().is_some();
         let Some(editor) = document.read(cx).editor_in_use(cx) else {
-            return Task::ready(Err("The cell is folded.".into()));
+            return Task::ready(Err(t("The cell is folded.").into()));
         };
         let text = editor.read(cx).text().clone();
         let source = text.to_string();
@@ -770,7 +786,7 @@ impl Workbench {
             let edits = match answer {
                 Some(Ok(edits)) => edits.unwrap_or_default(),
                 Some(Err(error)) => return Err(error.to_string()),
-                None => return Err("It took too long.".into()),
+                None => return Err(t("It took too long.").into()),
             };
             let new = convert::apply(&source, &edits);
             if new == source {
@@ -790,8 +806,8 @@ impl Workbench {
             });
             match done {
                 Ok(true) => Ok(true),
-                Ok(false) => Err("It changed in the meantime.".into()),
-                Err(_) => Err("It was closed.".into()),
+                Ok(false) => Err(t("It changed in the meantime.").into()),
+                Err(_) => Err(t("It was closed.").into()),
             }
         })
     }
@@ -804,9 +820,14 @@ impl Workbench {
         let hover = c(look.hover);
         let count = uses.places.len();
         let title = match count {
-            0 => format!("“{}” is used nowhere", uses.name),
-            1 => format!("“{}” is used once", uses.name),
-            _ => format!("“{}” is used {count} times", uses.name),
+            0 => t!("“{name}” is used nowhere", name = uses.name),
+            1 => t!("“{name}” is used once", name = uses.name),
+            _ => plural(
+                count,
+                "“{name}” is used {count} time",
+                "“{name}” is used {count} times",
+                &[("name", &uses.name)],
+            ),
         };
         let mut list = column()
             .id("uses")
@@ -815,7 +836,9 @@ impl Workbench {
             .py(u(6.))
             .child(words(title, 12., look.muted).px(u(16.)).py(u(4.)));
         if uses.only_open {
-            let hint = "Only in this file or notebook. Namespaces can't be looked up in the others: search for the name instead.";
+            let hint = t(
+                "Only in this file or notebook. Namespaces can't be looked up in the others: search for the name instead.",
+            );
             list = list.child(words(hint, 12., look.muted).px(u(16.)).pb(u(4.)));
         }
         let mut last: Option<&Path> = None;
@@ -824,7 +847,11 @@ impl Workbench {
                 last = Some(&place.file);
                 let name = match cell_of(&place.file) {
                     Some((notebook, cell)) => {
-                        format!("{}, cell {}", self.short_path(notebook), cell + 1)
+                        t!(
+                            "{place}, cell {cell}",
+                            place = self.short_path(notebook),
+                            cell = cell + 1
+                        )
                     }
                     None => self.short_path(&place.file),
                 };
@@ -851,13 +878,14 @@ impl Workbench {
                         words(line.to_string(), 12., look.hint)
                             .font(look.code_font.clone())
                             .w(u(44.))
-                            .text_right(),
+                            .text_end(),
                     )
                     .child(
                         words(place.text.clone(), 12.5, look.soft)
                             .font(look.code_font.clone())
                             .flex_1()
                             .min_w_0()
+                            .text_left()
                             .truncate(),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -875,13 +903,17 @@ impl Workbench {
         }
         let code = self.code.read(cx);
         if let Some(survey) = code.survey() {
-            return Some(format!("Checking {} of {}", survey.done, survey.total));
+            return Some(t!(
+                "Checking {done} of {total}",
+                done = survey.done,
+                total = survey.total
+            ));
         }
         match code.status {
             Status::Idle | Status::Ready => None,
-            Status::Reading(percent) => Some(format!("Reading the project, {percent} %")),
-            Status::Missing => Some("No completion".to_owned()),
-            Status::Stopped => Some("Completion stopped".to_owned()),
+            Status::Reading(percent) => Some(t!("Reading the project, {percent} %", percent)),
+            Status::Missing => Some(t("No completion").to_owned()),
+            Status::Stopped => Some(t("Completion stopped").to_owned()),
         }
     }
 
@@ -891,7 +923,7 @@ impl Workbench {
         }
         if self.code.read(cx).survey().is_some() {
             let stop = cx.weak_entity();
-            let stop = Answer::new("Stop the check", move |window, cx| {
+            let stop = Answer::new(t("Stop the check"), move |window, cx| {
                 let _ = stop.update(cx, |this, cx| {
                     // It can be over by now.
                     if this.code.read(cx).survey().is_some() {
@@ -900,9 +932,9 @@ impl Workbench {
                 });
             });
             return ask(
-                "All files of the project are being checked",
-                "You can work meanwhile. What is found goes to the list of problems.",
-                vec![Answer::close("Go on").main(), stop],
+                t("All files of the project are being checked"),
+                t("You can work meanwhile. What is found goes to the list of problems."),
+                vec![Answer::close(t("Go on")).main(), stop],
                 window,
                 cx,
             );
@@ -912,13 +944,13 @@ impl Workbench {
             return tell(explain(&status), window, cx);
         }
         let code = self.code.clone();
-        let again = Answer::new("Try again", move |_, cx| {
+        let again = Answer::new(t("Try again"), move |_, cx| {
             code.update(cx, |code, cx| code.start_again(cx));
         });
         ask(
-            "Completion doesn't work now",
+            t("Completion doesn't work now"),
             explain(&status),
-            vec![Answer::close("Close"), again.main()],
+            vec![Answer::close(t("Close")), again.main()],
             window,
             cx,
         );
@@ -933,10 +965,7 @@ pub(super) struct Doubt {
 }
 
 pub(super) fn files(count: usize) -> String {
-    match count {
-        1 => "1 file".to_owned(),
-        _ => format!("{count} files"),
-    }
+    plural(count, "{count} file", "{count} files", &[])
 }
 
 /// Says that `left` files still have the word.
@@ -944,9 +973,9 @@ pub(super) fn still_there(left: usize) -> String {
     if left == 0 {
         return String::new();
     }
-    format!(
-        " The word is still in {}. That is right if it means something else there.",
-        files(left)
+    t!(
+        " The word is still in {files}. That is right if it means something else there.",
+        files = files(left)
     )
 }
 
@@ -1004,19 +1033,22 @@ fn why_not_renamed(reason: &str) -> String {
     let ours = [
         (
             "not a supported kind",
-            "Namespaces and macros can't be renamed this way. Use Replace in Search.",
+            t("Namespaces and macros can't be renamed this way. Use Replace in Search."),
         ),
-        ("outside", "It belongs to a library, not to this project."),
+        (
+            "outside",
+            t("It belongs to a library, not to this project."),
+        ),
         (
             "not eligible for indexing",
-            "It belongs to a library, not to this project.",
+            t("It belongs to a library, not to this project."),
         ),
-        ("no symbol", "There is no name at this place."),
-        ("keyword", "The new name is a word of the language."),
-        ("conflict", "The new name is already used here."),
+        ("no symbol", t("There is no name at this place.")),
+        ("keyword", t("The new name is a word of the language.")),
+        ("conflict", t("The new name is already used here.")),
         (
             "not a valid identifier",
-            "The new name can only have letters, digits and _.",
+            t("The new name can only have letters, digits and _."),
         ),
     ];
     let known = ours.iter().find(|(theirs, _)| reason.contains(theirs));
@@ -1025,19 +1057,19 @@ fn why_not_renamed(reason: &str) -> String {
 
 pub(super) fn explain(status: &Status) -> &'static str {
     match status {
-        Status::Missing if cfg!(target_os = "linux") => {
-            "Completion, renaming, formatting and mistakes while you type need clangd. Install it with the package manager of your system, for example with “sudo apt install clangd”."
-        }
-        Status::Missing => {
-            "Completion, renaming, formatting and mistakes while you type need clangd, which belongs to the app but is missing. Install Clover Notebook again."
-        }
-        Status::Stopped => {
-            "clangd, which reads your code, stopped several times. Your files are safe, and running programs still works."
-        }
-        Status::Reading(_) => {
-            "The app is reading the files of the project. Until it has finished, names from files that aren't open can be missing."
-        }
-        Status::Idle | Status::Ready => "This works in the code of C and C++, up to 2 MB.",
+        Status::Missing if cfg!(target_os = "linux") => t(
+            "Completion, renaming, formatting and mistakes while you type need clangd. Install it with the package manager of your system, for example with “sudo apt install clangd”.",
+        ),
+        Status::Missing => t(
+            "Completion, renaming, formatting and mistakes while you type need clangd, which belongs to the app but is missing. Install Clover Notebook again.",
+        ),
+        Status::Stopped => t(
+            "clangd, which reads your code, stopped several times. Your files are safe, and running programs still works.",
+        ),
+        Status::Reading(_) => t(
+            "The app is reading the files of the project. Until it has finished, names from files that aren't open can be missing.",
+        ),
+        Status::Idle | Status::Ready => t("This works in the code of C and C++, up to 2 MB."),
     }
 }
 

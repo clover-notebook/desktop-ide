@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use clover_words::t;
 use clover_workspace::json;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -89,17 +90,27 @@ impl Around {
             "lineNumber" => return Ok(self.line.to_string()),
             "program" => {
                 let program = self.program.as_deref();
-                return program
-                    .map(shown)
-                    .ok_or("${program} is only known in a task after a build.".to_owned());
+                return program.map(shown).ok_or_else(|| {
+                    t("${program} is only known in a task after a build.").to_owned()
+                });
             }
             _ => {}
         }
         let is_about_file = name.starts_with("file") || name.starts_with("relativeFile");
         let file = match (is_about_file, &self.file) {
             (true, Some(file)) => file,
-            (true, None) => return Err(format!("Open a file first, for ${{{name}}}.")),
-            (false, _) => return Err(format!("Nothing is known for ${{{name}}}.")),
+            (true, None) => {
+                return Err(t!(
+                    "Open a file first, for {place}.",
+                    place = format!("${{{name}}}")
+                ));
+            }
+            (false, _) => {
+                return Err(t!(
+                    "Nothing is known for {place}.",
+                    place = format!("${{{name}}}")
+                ));
+            }
         };
         let folder = file.parent().unwrap_or(&self.project);
         let within = |path: &Path| shown(path.strip_prefix(&self.project).unwrap_or(path));
@@ -119,7 +130,12 @@ impl Around {
             "fileDirnameBasename" => part(folder.file_name()),
             "relativeFile" => within(file),
             "relativeFileDirname" => within(folder),
-            _ => return Err(format!("Nothing is known for ${{{name}}}.")),
+            _ => {
+                return Err(t!(
+                    "Nothing is known for {place}.",
+                    place = format!("${{{name}}}")
+                ));
+            }
         })
     }
 
@@ -143,13 +159,16 @@ impl Around {
 
 impl Task {
     pub fn step(&self, around: &Around) -> Result<Step, String> {
-        let about = |problem| format!("“{}” can't run. {problem}", self.name);
+        let about = |problem| t!("“{task}” can't run. {problem}", task = self.name, problem);
         let folder = match self.folder.is_empty() {
             true => around.project.clone(),
             false => inside(&around.project, &self.folder),
         };
         if !folder.is_dir() {
-            let problem = format!("Its folder doesn't exist: {}", folder.display());
+            let problem = t!(
+                "Its folder doesn't exist: {folder}",
+                folder = folder.display()
+            );
             return Err(about(problem));
         }
         Ok(Step {
@@ -170,7 +189,10 @@ impl Project {
     pub fn put_task(&mut self, before: Option<&str>, task: Task) -> Result<(), String> {
         let is_taken = self.tasks.iter().any(|old| old.name == task.name);
         if is_taken && before != Some(&task.name) {
-            return Err(format!("There is already a task called “{}”.", task.name));
+            return Err(t!(
+                "There is already a task called “{name}”.",
+                name = task.name
+            ));
         }
         let old = before.and_then(|name| self.tasks.iter().position(|old| old.name == name));
         match old {
@@ -410,7 +432,7 @@ impl Foreigners {
     pub fn steps(&self, name: &str, around: &Around) -> Result<Vec<Step>, String> {
         let (mut steps, mut seen) = (Vec::new(), Vec::new());
         self.collect(name, around, &mut seen, &mut steps)
-            .map_err(|problem| format!("“{name}” can't run. {problem}"))?;
+            .map_err(|problem| t!("“{task}” can't run. {problem}", task = name, problem))?;
         Ok(steps)
     }
 
@@ -427,11 +449,13 @@ impl Foreigners {
         }
         seen.push(name.to_owned());
         let task = self.tasks.iter().find(|task| task.name() == Some(name));
-        let task = task.ok_or(format!("There is no task “{name}”."))?;
+        let task = task.ok_or(t!("There is no task “{name}”.", name))?;
         if !task.is_command() {
             let kind = task.r#type.clone().unwrap_or_default();
-            return Err(format!(
-                "“{name}” has the type {kind}, which only an extension of VS Code knows."
+            return Err(t!(
+                "“{name}” has the type {kind}, which only an extension of VS Code knows.",
+                name,
+                kind
             ));
         }
         for before in task.names_before() {

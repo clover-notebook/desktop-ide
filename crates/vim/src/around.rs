@@ -4,6 +4,7 @@
 use crate::session::{Done, Session, beep, complain};
 use crate::text::{column, first_letter, last_row, line_end, line_start, row_of, row_start};
 use crate::{Ask, Key, Next, Scroll, Shape};
+use clover_words::t;
 
 impl Session<'_> {
     pub fn act_around(&mut self, name: &str, letter: Option<char>, count: Option<usize>) -> Done {
@@ -116,8 +117,12 @@ impl Session<'_> {
                 let rows = last_row(&self.text) + 1;
                 let column = column(&self.text, at, self.look.tab) + 1;
                 let percent = row * 100 / rows;
-                self.out.message = Some(format!(
-                    "Line {row} of {rows} ({percent}%), column {column}"
+                self.out.message = Some(t!(
+                    "Line {row} of {rows} ({percent}%), column {column}",
+                    row,
+                    rows,
+                    percent,
+                    column
                 ));
                 Ok(())
             }
@@ -178,12 +183,12 @@ impl Session<'_> {
         let name = match name {
             '@' => match self.vim.last_macro {
                 Some(last) => last,
-                None => return complain("No macro ran before"),
+                None => return complain(t("No macro ran before")),
             },
             name => name,
         };
         let Some(register) = self.register(Some(name)) else {
-            return complain(format!("Nothing is in the register {name}"));
+            return complain(t!("Nothing is in the register {name}", name));
         };
         self.vim.last_macro = Some(name);
         let mut keys = crate::key::read(&register.text);
@@ -191,7 +196,7 @@ impl Session<'_> {
             keys.push(Key::Enter);
         }
         if keys.len().saturating_mul(count) > 1_000_000 {
-            return complain("The macro is too long to run so often");
+            return complain(t("The macro is too long to run so often"));
         }
         for _ in 0..count {
             for key in keys.iter().rev() {

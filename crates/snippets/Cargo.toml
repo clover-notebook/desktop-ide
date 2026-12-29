@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+clover-words.workspace = true
 clover-workspace.workspace = true
 regex.workspace = true
 serde.workspace = true

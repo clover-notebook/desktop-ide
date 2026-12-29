@@ -3,6 +3,7 @@
 use std::ops::Range;
 use std::path::PathBuf;
 
+use clover_words::t;
 use lsp_types::request::{
     GotoDeclaration, GotoDeclarationParams, HoverRequest, References, SemanticTokensFullRequest,
 };
@@ -95,7 +96,7 @@ impl Moving {
 
     async fn words(&self, server: &Server, signs: &Signs, uri: &Uri) -> Result<Vec<Word>, String> {
         if signs.outer == 0 {
-            return Err("This clangd is too old for this.".into());
+            return Err(t("This clangd is too old for this.").into());
         }
         let answer = server.request::<SemanticTokensFullRequest>(SemanticTokensParams {
             text_document: TextDocumentIdentifier::new(uri.clone()),
@@ -104,7 +105,7 @@ impl Moving {
         });
         let answer = answer.get().await.map_err(|error| error.to_string())?;
         let Some(SemanticTokensResult::Tokens(tokens)) = answer else {
-            return Err("clangd didn't explain this file.".into());
+            return Err(t("clangd didn't explain this file.").into());
         };
         let lines = Lines::new(&self.from.text);
         let mut at = Position::default();
@@ -213,10 +214,10 @@ impl Moving {
                     false => files.text(&path),
                 };
                 let text = text.ok_or_else(|| {
-                    format!(
-                        "“{}” is used in {}, which can't be read.",
-                        piece.name,
-                        path.display()
+                    t!(
+                        "“{name}” is used in {path}, which can't be read.",
+                        name = piece.name,
+                        path = path.display()
                     )
                 })?;
                 last = Some((path.clone(), text));
@@ -231,9 +232,9 @@ impl Moving {
         // clangd always knows at least the place itself. Without it, it didn't understand
         // the question, and everything else would be a guess.
         if uses.is_empty() && piece.kind != Kind::Macro {
-            return Err(format!(
-                "clangd doesn't know who uses “{}”, so nothing was changed.",
-                piece.name
+            return Err(t!(
+                "clangd doesn't know who uses “{name}”, so nothing was changed.",
+                name = piece.name
             ));
         }
         self.uses.insert(index, uses);

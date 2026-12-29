@@ -7,6 +7,7 @@ use clover_git::branches::{Branch, Join};
 use clover_git::program::{Problem, Repository, root_around};
 use clover_git::status::{Change, Doing, Status};
 use clover_settings::commands::Command;
+use clover_words::{plural, t};
 use clover_workspace::merge::has_marks;
 use clover_workspace::trash;
 use gpui_kit::component::input::EditorState;
@@ -170,8 +171,8 @@ impl Workbench {
         let branch = row()
             .id("git-branch")
             .role(Role::Button)
-            .aria_label(format!("Branch {}", status.place()))
-            .tooltip(hint("Branches"))
+            .aria_label(t!("Branch {place}", place = status.place()))
+            .tooltip(hint(t("Branches")))
             .max_w(u(260.))
             .gap(u(6.))
             .child(icon("git-branch", 12., look.muted))
@@ -284,10 +285,10 @@ impl Workbench {
     /// Shows or hides the column with the author of each line.
     fn toggle_line_authors(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = self.active_document() else {
-            return tell("Open a file first.", window, cx);
+            return tell(t("Open a file first."), window, cx);
         };
         let Some(authors) = self.authors.get(&document.entity_id()) else {
-            return tell("The last commit doesn't have this file.", window, cx);
+            return tell(t("The last commit doesn't have this file."), window, cx);
         };
         authors.update(cx, |authors, cx| {
             authors.every_line = !authors.every_line;
@@ -329,8 +330,8 @@ impl Workbench {
         let ChangeMarksEvent::Choose(choice) = event;
         let choice = choice.clone();
         self.git_work(
-            "Choosing",
-            "The choice can't be changed",
+            t("Choosing"),
+            t("The choice can't be changed"),
             window,
             cx,
             move |git, _| choice.apply(git),
@@ -354,10 +355,10 @@ impl Workbench {
             return page.update(cx, |page, cx| page.go(is_forward, cx));
         }
         let Some(document) = self.active_document() else {
-            return tell("Open a file first.", window, cx);
+            return tell(t("Open a file first."), window, cx);
         };
         let Some(marks) = self.changes.get(&document.entity_id()).cloned() else {
-            return tell("The last commit doesn't have this file.", window, cx);
+            return tell(t("The last commit doesn't have this file."), window, cx);
         };
         let done = marks.update(cx, |marks, cx| match command {
             Command::ChooseChange => marks.choose(cx),
@@ -366,9 +367,9 @@ impl Workbench {
         });
         if !done {
             let words = if is_step {
-                "This file is as in the last commit."
+                t("This file is as in the last commit.")
             } else {
-                "Put the cursor in a change first."
+                t("Put the cursor in a change first.")
             };
             tell(words, window, cx);
         }
@@ -416,7 +417,7 @@ impl Workbench {
                     Some(Tab::Document(document)) => document.read(cx).path.clone(),
                     Some(Tab::Comparison(comparison)) => comparison.read(cx).file.clone(),
                     Some(Tab::Merge(page)) => page.read(cx).change.path.clone(),
-                    _ => return tell("Open a file first.", window, cx),
+                    _ => return tell(t("Open a file first."), window, cx),
                 };
                 if command == Command::FileCommits {
                     self.show_commits(Some(&file), window, cx);
@@ -448,7 +449,7 @@ impl Workbench {
                     .spawn(async { clover_toolchain::compiler::install_apple_tools() });
                 cx.spawn_in(window, async move |_, cx| {
                     if let Err(error) = opened.await {
-                        let words = format!("Apple's installer can't open: {error}");
+                        let words = t!("Apple's installer can't open: {error}", error);
                         let _ = cx.update(|window, cx| failed(words, window, cx));
                     }
                 })
@@ -486,8 +487,8 @@ impl Workbench {
             GitPanelEvent::BringBack(entry) => {
                 let entry = *entry;
                 self.git_work(
-                    "Bringing back",
-                    "Your changes can't be brought back. They are still put aside",
+                    t("Bringing back"),
+                    t("Your changes can't be brought back. They are still put aside"),
                     window,
                     cx,
                     move |git, _| git.bring_back(entry),
@@ -585,23 +586,29 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         if *problem == Problem::Stopped {
-            return tell("Git was stopped.", window, cx);
+            return tell(t("Git was stopped."), window, cx);
         }
         if problem.is_conflict() {
             self.show_side(Side::Git, cx);
-            let words = "Both sides changed the same places. The files with “!” in the Git panel wait for your decision.";
+            let words = t(
+                "Both sides changed the same places. The files with “!” in the Git panel wait for your decision.",
+            );
             return tell(words, window, cx);
         }
         if problem.is_locked_out() {
-            let advice = "If this is a repository on GitHub, sign in here. For another server, open a terminal and run “git push” once: Git asks there who you are and remembers it.";
+            let advice = t(
+                "If this is a repository on GitHub, sign in here. For another server, open a terminal and run “git push” once: Git asks there who you are and remembers it.",
+            );
             if self.github.read(cx).account().is_none() {
-                return self.offer_sign_in("The server doesn't let you in", advice, window, cx);
+                return self.offer_sign_in(t("The server doesn't let you in"), advice, window, cx);
             }
-            let advice = "The server doesn't let you in. Your account may not have the right to do this, or this isn't a repository on GitHub. For another server, open a terminal and run “git push” once: Git asks there who you are and remembers it.";
+            let advice = t(
+                "The server doesn't let you in. Your account may not have the right to do this, or this isn't a repository on GitHub. For another server, open a terminal and run “git push” once: Git asks there who you are and remembers it.",
+            );
             return failed(advice, window, cx);
         }
         if problem.needs_a_commit() {
-            let advice = "Commit your changes or put them aside first.";
+            let advice = t("Commit your changes or put them aside first.");
             return failed(format!("{trouble}. {advice}"), window, cx);
         }
         let mut words = problem.to_string();
@@ -624,7 +631,7 @@ impl Workbench {
             let result = work.await;
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Err(problem) = result {
-                    this.git_failed("No repository was made", &problem, window, cx);
+                    this.git_failed(t("No repository was made"), &problem, window, cx);
                 }
             });
         })
@@ -647,10 +654,12 @@ impl Workbench {
             let this = cx.entity();
             let unsolved = change.clone();
             return ask(
-                format!("{name} still has both sides in it"),
-                "The lines between <<<<<<< and >>>>>>> come from both sides. Keep what is right and remove the marks. The program can't be built with them.",
+                t!("{name} still has both sides in it", name),
+                t(
+                    "The lines between <<<<<<< and >>>>>>> come from both sides. Keep what is right and remove the marks. The program can't be built with them.",
+                ),
                 vec![
-                    Answer::new("Take it as it is", {
+                    Answer::new(t("Take it as it is"), {
                         let this = this.clone();
                         move |window, cx| {
                             this.update(cx, |this, cx| {
@@ -658,7 +667,7 @@ impl Workbench {
                             });
                         }
                     }),
-                    Answer::new("Solve it", move |window, cx| {
+                    Answer::new(t("Solve it"), move |window, cx| {
                         this.update(cx, |this, cx| this.show_conflict(&unsolved, window, cx));
                     })
                     .main(),
@@ -678,8 +687,8 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         self.git_work(
-            "Choosing",
-            "The choice can't be changed",
+            t("Choosing"),
+            t("The choice can't be changed"),
             window,
             cx,
             move |git, _| {
@@ -706,8 +715,8 @@ impl Workbench {
             return;
         }
         self.git_work(
-            "Solving",
-            "This side can't be taken",
+            t("Solving"),
+            t("This side can't be taken"),
             window,
             cx,
             move |git, _| git.take(&change, mine, doing),
@@ -719,7 +728,7 @@ impl Workbench {
         let changes = &self.git.read(cx).picture().status.changes;
         match changes.iter().find(|change| change.path == file).cloned() {
             Some(change) => self.undo_changes(vec![change], window, cx),
-            None => tell("This file is as in the last commit.", window, cx),
+            None => tell(t("This file is as in the last commit."), window, cx),
         }
     }
 
@@ -741,8 +750,10 @@ impl Workbench {
             };
             if let Err(error) = kept.and_then(|bytes| history.keep(&change.path, &bytes)) {
                 let name = &change.name;
-                let words = format!(
-                    "Nothing was changed, because {name} can't be kept in the history: {error}"
+                let words = t!(
+                    "Nothing was changed, because {name} can't be kept in the history: {error}",
+                    name,
+                    error
                 );
                 failed(words, window, cx);
                 return false;
@@ -770,22 +781,29 @@ impl Workbench {
             return self.undo_now(changes, window, cx);
         }
         let what = match (&changes[..], new) {
-            ([change], _) => format!("Remove {}?", change.name),
-            (all, _) => format!("Undo the changes of {} files?", all.len()),
+            ([change], _) => t!("Remove {name}?", name = change.name),
+            (all, _) => t!("Undo the changes of {all} files?", all = all.len()),
         };
         let trash = match (changes.len(), new) {
             (_, 0) => "",
-            (1, _) => "The file isn't in a commit yet. It goes to the trash. ",
-            _ => "New files go to the trash. ",
+            (1, _) => t("The file isn't in a commit yet. It goes to the trash. "),
+            _ => t("New files go to the trash. "),
         };
         let this = cx.entity();
         ask(
             what,
-            format!("{trash}The history of each file keeps the text as it is now."),
+            t!(
+                "{trash}The history of each file keeps the text as it is now.",
+                trash
+            ),
             vec![
-                Answer::close("Cancel"),
+                Answer::close(t("Cancel")),
                 Answer::new(
-                    if changes.len() == 1 { "Remove" } else { "Undo" },
+                    if changes.len() == 1 {
+                        t("Remove")
+                    } else {
+                        t("Undo")
+                    },
                     move |window, cx| {
                         this.update(cx, |this, cx| {
                             this.undo_now(changes.clone(), window, cx);
@@ -807,15 +825,16 @@ impl Workbench {
             [change] if change.is_only_here() => None,
             [change] => {
                 let name = change.name.rsplit('/').next().unwrap_or(&change.name);
-                Some(format!(
-                    "{name} is as in the last commit. Its history has the text from before."
+                Some(t!(
+                    "{name} is as in the last commit. Its history has the text from before.",
+                    name
                 ))
             }
             _ => None,
         };
         self.git_work(
-            "Undoing",
-            "The changes can't be undone",
+            t("Undoing"),
+            t("The changes can't be undone"),
             window,
             cx,
             move |git, _| {
@@ -827,7 +846,11 @@ impl Workbench {
                     .filter(|change| change.path.exists());
                 for change in left {
                     trash::move_to_trash(&change.path).map_err(|error| {
-                        Problem::Refused(format!("{} is still there: {error}", change.name))
+                        Problem::Refused(t!(
+                            "{name} is still there: {error}",
+                            name = change.name,
+                            error
+                        ))
                     })?;
                 }
                 Ok(())
@@ -869,12 +892,12 @@ impl Workbench {
         let (amend, input) = (panel.amend, panel.message.clone());
         let message = input.read(cx).value().trim().to_owned();
         if status.has_conflicts() {
-            return tell("Solve the conflicts in the list first.", window, cx);
+            return tell(t("Solve the conflicts in the list first."), window, cx);
         }
         if let Some(doing) = status.doing.filter(|doing| *doing != Doing::Merge) {
             return self.git_work(
-                "Going on",
-                "This can't go on yet",
+                t("Going on"),
+                t("This can't go on yet"),
                 window,
                 cx,
                 move |git, _| git.go_on(doing),
@@ -882,19 +905,21 @@ impl Workbench {
             );
         }
         if status.changes.is_empty() && status.doing.is_none() && !amend {
-            return tell("There is nothing to commit.", window, cx);
+            return tell(t("There is nothing to commit."), window, cx);
         }
         if message.is_empty() {
             input.update(cx, |input, cx| input.focus(window, cx));
-            return tell("Write what changes first.", window, cx);
+            return tell(t("Write what changes first."), window, cx);
         }
         if amend && status.is_sent() {
             let this = cx.entity();
             return ask(
-                "Replace a commit that is on the server?",
-                "Others may already work with the last commit. If you replace it here, the server doesn't take your branch anymore until you pull and join both. A new commit is safer.",
+                t("Replace a commit that is on the server?"),
+                t(
+                    "Others may already work with the last commit. If you replace it here, the server doesn't take your branch anymore until you pull and join both. A new commit is safer.",
+                ),
                 vec![
-                    Answer::new("Replace it", {
+                    Answer::new(t("Replace it"), {
                         let this = this.clone();
                         let message = message.clone();
                         move |window, cx| {
@@ -903,7 +928,7 @@ impl Workbench {
                             });
                         }
                     }),
-                    Answer::new("Make a new commit", move |window, cx| {
+                    Answer::new(t("Make a new commit"), move |window, cx| {
                         this.update(cx, |this, cx| {
                             this.commit_now(message.clone(), false, then_push, window, cx);
                         });
@@ -927,8 +952,8 @@ impl Workbench {
     ) {
         let words = message.clone();
         self.git_work(
-            "Committing",
-            "Nothing was committed",
+            t("Committing"),
+            t("Nothing was committed"),
             window,
             cx,
             move |git, _| {
@@ -976,10 +1001,12 @@ impl Workbench {
         let address = account.as_ref().map(|account| account.address());
         let known = account.map(|account| account.name.unwrap_or(account.login));
         ask_words(
-            "Your name for commits",
-            "Git writes it into every commit. Everyone who can see the repository can read it. It is only asked once on this computer.",
+            t("Your name for commits"),
+            t(
+                "Git writes it into every commit. Everyone who can see the repository can read it. It is only asked once on this computer.",
+            ),
             known.unwrap_or_default(),
-            "Next",
+            t("Next"),
             move |name, window, cx| {
                 let name = name.trim().to_owned();
                 if name.is_empty() {
@@ -987,10 +1014,12 @@ impl Workbench {
                 }
                 let (this, message) = (this.clone(), message.clone());
                 ask_words(
-                    "Your email address for commits",
-                    "Git writes this into every commit too. GitHub uses it to find your account, and offers one that hides your real address: github.com/settings/emails.",
+                    t("Your email address for commits"),
+                    t(
+                        "Git writes this into every commit too. GitHub uses it to find your account, and offers one that hides your real address: github.com/settings/emails.",
+                    ),
                     address.clone().unwrap_or_default(),
-                    "Commit",
+                    t("Commit"),
                     move |email, window, cx| {
                         let (name, email) = (name.clone(), email.trim().to_owned());
                         if email.is_empty() {
@@ -999,8 +1028,8 @@ impl Workbench {
                         let message = message.clone();
                         this.update(cx, |this, cx| {
                             this.git_work(
-                                "Committing",
-                                "Git can't remember your name",
+                                t("Committing"),
+                                t("Git can't remember your name"),
                                 window,
                                 cx,
                                 move |git, _| git.introduce(&name, &email),
@@ -1023,16 +1052,18 @@ impl Workbench {
         let this = cx.entity();
         let changes = self.git.read(cx).picture().status.changes.clone();
         ask(
-            "Give up and go back?",
-            "Everything is as it was before you started this. The app keeps the text as it is now in the history of each file.",
+            t("Give up and go back?"),
+            t(
+                "Everything is as it was before you started this. The app keeps the text as it is now in the history of each file.",
+            ),
             vec![
-                Answer::close("Cancel"),
-                Answer::new("Give up", move |window, cx| {
+                Answer::close(t("Cancel")),
+                Answer::new(t("Give up"), move |window, cx| {
                     this.update(cx, |this, cx| {
                         if this.keep_versions(&changes, window, cx) {
                             this.git_work(
-                                "Going back",
-                                "This can't be given up",
+                                t("Going back"),
+                                t("This can't be given up"),
                                 window,
                                 cx,
                                 move |git, _| git.give_up(doing),
@@ -1050,8 +1081,8 @@ impl Workbench {
 
     fn switch(&mut self, branch: Branch, window: &mut Window, cx: &mut Context<Self>) {
         self.git_work(
-            "Switching",
-            "The branch can't be changed",
+            t("Switching"),
+            t("The branch can't be changed"),
             window,
             cx,
             move |git, _| git.switch(&branch),
@@ -1063,10 +1094,13 @@ impl Workbench {
         let this = cx.entity();
         let place = self.git.read(cx).picture().status.place();
         ask_words(
-            "New branch",
-            format!("It starts where “{place}” is now. Your open changes come along."),
+            t("New branch"),
+            t!(
+                "It starts where “{place}” is now. Your open changes come along.",
+                place
+            ),
             String::new(),
-            "Create",
+            t("Create"),
             move |name, window, cx| {
                 let name = branch_name(&name);
                 if name.is_empty() {
@@ -1074,8 +1108,8 @@ impl Workbench {
                 }
                 this.update(cx, |this, cx| {
                     this.git_work(
-                        "Switching",
-                        "No branch was made",
+                        t("Switching"),
+                        t("No branch was made"),
                         window,
                         cx,
                         move |git, _| git.new_branch(&name),
@@ -1091,10 +1125,10 @@ impl Workbench {
     fn rename_branch(&mut self, from: String, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity();
         ask_words(
-            "Rename branch",
-            "Only the branch on this computer gets the new name.",
+            t("Rename branch"),
+            t("Only the branch on this computer gets the new name."),
             from.clone(),
-            "Rename",
+            t("Rename"),
             move |to, window, cx| {
                 let (from, to) = (from.clone(), branch_name(&to));
                 if to.is_empty() || from == to {
@@ -1102,8 +1136,8 @@ impl Workbench {
                 }
                 this.update(cx, |this, cx| {
                     this.git_work(
-                        "Renaming",
-                        "The branch keeps its name",
+                        t("Renaming"),
+                        t("The branch keeps its name"),
                         window,
                         cx,
                         move |git, _| git.rename_branch(&from, &to),
@@ -1125,32 +1159,32 @@ impl Workbench {
     ) {
         let deleted = name.clone();
         self.git_try(
-            "Deleting",
+            t("Deleting"),
             window,
             cx,
             move |git, _| git.delete_branch(&deleted, anyway),
             move |this, result, window, cx| match result {
-                Ok(()) => tell(format!("The branch “{name}” is deleted."), window, cx),
+                Ok(()) => tell(t!("The branch “{name}” is deleted.", name), window, cx),
                 Err(problem) if problem.would_lose_commits() => {
                     let this = cx.entity();
-                    let words = format!("“{name}” has commits that no other branch has");
+                    let words = t!("“{name}” has commits that no other branch has", name);
                     ask(
                         words,
-                        "If you delete it, these commits are lost, unless they are on a server.",
+                        t("If you delete it, these commits are lost, unless they are on a server."),
                         vec![
-                            Answer::new("Delete it with its commits", move |window, cx| {
+                            Answer::new(t("Delete it with its commits"), move |window, cx| {
                                 this.update(cx, |this, cx| {
                                     this.delete_branch(name.clone(), true, window, cx);
                                 });
                             }),
-                            Answer::close("Keep it").main(),
+                            Answer::close(t("Keep it")).main(),
                         ],
                         window,
                         cx,
                     );
                 }
                 Err(problem) => {
-                    this.git_failed("The branch can't be deleted", &problem, window, cx);
+                    this.git_failed(t("The branch can't be deleted"), &problem, window, cx);
                 }
             },
         );
@@ -1159,14 +1193,14 @@ impl Workbench {
     fn merge(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let merged = name.clone();
         self.git_work(
-            "Merging",
-            "The branch can't be merged",
+            t("Merging"),
+            t("The branch can't be merged"),
             window,
             cx,
             move |git, _| git.merge(&merged),
             move |_, (), window, cx| {
                 tell(
-                    format!("This branch has everything of “{name}” now."),
+                    t!("This branch has everything of “{name}” now.", name),
                     window,
                     cx,
                 );
@@ -1176,19 +1210,21 @@ impl Workbench {
 
     fn put_aside(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.git.read(cx).picture().status.changes.is_empty() {
-            return tell("There are no changes to put aside.", window, cx);
+            return tell(t("There are no changes to put aside."), window, cx);
         }
         let this = cx.entity();
         ask_words(
-            "Put all changes aside",
-            "Your files go back to the last commit, and the changes wait in the Git panel until you bring them back. A name helps to find them again.",
-            "Unfinished work".into(),
-            "Put aside",
+            t("Put all changes aside"),
+            t(
+                "Your files go back to the last commit, and the changes wait in the Git panel until you bring them back. A name helps to find them again.",
+            ),
+            t("Unfinished work").into(),
+            t("Put aside"),
             move |name, window, cx| {
                 this.update(cx, |this, cx| {
                     this.git_work(
-                        "Putting aside",
-                        "Your changes can't be put aside",
+                        t("Putting aside"),
+                        t("Your changes can't be put aside"),
                         window,
                         cx,
                         move |git, _| git.put_aside(name.trim()),
@@ -1210,14 +1246,14 @@ impl Workbench {
     ) {
         let this = cx.entity();
         ask(
-            format!("Delete “{name}”?"),
-            "The changes that you put aside are lost.",
+            t!("Delete “{name}”?", name),
+            t("The changes that you put aside are lost."),
             vec![
-                Answer::new("Delete", move |window, cx| {
+                Answer::new(t("Delete"), move |window, cx| {
                     this.update(cx, |this, cx| {
                         this.git_work(
-                            "Deleting",
-                            "These changes can't be deleted",
+                            t("Deleting"),
+                            t("These changes can't be deleted"),
                             window,
                             cx,
                             move |git, _| git.drop_aside(entry),
@@ -1225,7 +1261,7 @@ impl Workbench {
                         );
                     });
                 }),
-                Answer::close("Keep").main(),
+                Answer::close(t("Keep")).main(),
             ],
             window,
             cx,
@@ -1235,10 +1271,12 @@ impl Workbench {
     pub(super) fn add_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity();
         ask_words(
-            "Add a server",
-            "The address of an empty repository, for example from GitHub: https://github.com/name/project.git",
+            t("Add a server"),
+            t(
+                "The address of an empty repository, for example from GitHub: https://github.com/name/project.git",
+            ),
             String::new(),
-            "Add",
+            t("Add"),
             move |address, window, cx| {
                 let address = address.trim().to_owned();
                 if address.is_empty() {
@@ -1246,14 +1284,14 @@ impl Workbench {
                 }
                 this.update(cx, |this, cx| {
                     this.git_work(
-                        "Adding a server",
-                        "The server can't be added",
+                        t("Adding a server"),
+                        t("The server can't be added"),
                         window,
                         cx,
                         move |git, _| git.add_remote(&address),
                         |_, (), window, cx| {
                             tell(
-                                "The server is added. Push to put your commits there.",
+                                t("The server is added. Push to put your commits there."),
                                 window,
                                 cx,
                             );
@@ -1268,8 +1306,8 @@ impl Workbench {
 
     fn fetch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.git_work(
-            "Looking at the server",
-            "The server can't be reached",
+            t("Looking at the server"),
+            t("The server can't be reached"),
             window,
             cx,
             |git, stop| {
@@ -1283,12 +1321,12 @@ impl Workbench {
     fn pull(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let status = &self.git.read(cx).picture().status;
         if status.upstream.is_none() {
-            let words = "This branch isn't on a server yet, so there is nothing to pull.";
+            let words = t("This branch isn't on a server yet, so there is nothing to pull.");
             return tell(words, window, cx);
         }
         self.git_work(
-            "Pulling",
-            "The new commits can't be pulled",
+            t("Pulling"),
+            t("The new commits can't be pulled"),
             window,
             cx,
             |git, stop| {
@@ -1300,9 +1338,11 @@ impl Workbench {
                 Ok(status)
             },
             |this, status, window, cx| match (status.behind, status.ahead) {
-                (behind, 0) if behind > 0 => {
-                    tell(format!("Pulled {}.", commits(behind)), window, cx)
-                }
+                (behind, 0) if behind > 0 => tell(
+                    t!("Pulled {commits}.", commits = commits(behind)),
+                    window,
+                    cx,
+                ),
                 (0, _) => tell(news(&status), window, cx),
                 _ => this.ask_how_to_join(&status, window, cx),
             },
@@ -1316,29 +1356,29 @@ impl Workbench {
             Answer::new(words, move |window, cx| {
                 this.update(cx, |this, cx| {
                     this.git_work(
-                        "Pulling",
-                        "The new commits can't be joined with yours",
+                        t("Pulling"),
+                        t("The new commits can't be joined with yours"),
                         window,
                         cx,
                         move |git, stop| git.pull(join, stop),
                         |_, (), window, cx| {
-                            tell("Both are joined. Push to share the result.", window, cx);
+                            tell(t("Both are joined. Push to share the result."), window, cx);
                         },
                     );
                 });
             })
         };
         ask(
-            "Both sides have new commits",
-            format!(
-                "The server has {}, and you have {} that it lacks. Merge keeps both as they were and adds a commit that joins them. Rebase puts yours on top, as if you had started from the newest.",
-                commits(status.behind),
-                commits(status.ahead)
+            t("Both sides have new commits"),
+            t!(
+                "The server has {commits}, and you have {own} that it lacks. Merge keeps both as they were and adds a commit that joins them. Rebase puts yours on top, as if you had started from the newest.",
+                commits = commits(status.behind),
+                own = commits(status.ahead)
             ),
             vec![
-                Answer::close("Cancel"),
-                answer("Rebase", Join::Rebase),
-                answer("Merge", Join::Merge).main(),
+                Answer::close(t("Cancel")),
+                answer(t("Rebase"), Join::Rebase),
+                answer(t("Merge"), Join::Merge).main(),
             ],
             window,
             cx,
@@ -1350,7 +1390,7 @@ impl Workbench {
             return self.publish(window, cx);
         }
         self.git_try(
-            "Pushing",
+            t("Pushing"),
             window,
             cx,
             |git, stop| {
@@ -1362,16 +1402,16 @@ impl Workbench {
                 Ok(status.ahead.max(1))
             },
             |this, result, window, cx| match result {
-                Ok(0) => tell("The server has all your commits.", window, cx),
-                Ok(_) => tell("Pushed. The server has all your commits now.", window, cx),
+                Ok(0) => tell(t("The server has all your commits."), window, cx),
+                Ok(_) => tell(t("Pushed. The server has all your commits now."), window, cx),
                 Err(problem) if problem.is_behind() => {
                     let this = cx.entity();
                     ask(
-                        "The server has newer commits",
-                        "Someone else pushed to this branch, or you did from another computer. Pull their commits first, then push again.",
+                        t("The server has newer commits"),
+                        t("Someone else pushed to this branch, or you did from another computer. Pull their commits first, then push again."),
                         vec![
-                            Answer::close("Cancel"),
-                            Answer::new("Pull", move |window, cx| {
+                            Answer::close(t("Cancel")),
+                            Answer::new(t("Pull"), move |window, cx| {
                                 this.update(cx, |this, cx| this.pull(window, cx));
                             })
                             .main(),
@@ -1381,7 +1421,7 @@ impl Workbench {
                     );
                 }
                 Err(problem) => {
-                    this.git_failed("Your commits can't be pushed", &problem, window, cx);
+                    this.git_failed(t("Your commits can't be pushed"), &problem, window, cx);
                 }
             },
         );
@@ -1389,18 +1429,18 @@ impl Workbench {
 }
 
 fn commits(count: usize) -> String {
-    match count {
-        1 => "1 commit".into(),
-        count => format!("{count} commits"),
-    }
+    plural(count, "{count} commit", "{count} commits", &[])
 }
 
 /// What someone wants to know after looking at the server.
 fn news(status: &Status) -> String {
     match (&status.upstream, status.behind) {
-        (None, _) => "This branch isn't on the server yet.".into(),
-        (_, 0) => "The server has no new commits for this branch.".into(),
-        (_, count) => format!("The server has {} for this branch.", commits(count)),
+        (None, _) => t("This branch isn't on the server yet.").into(),
+        (_, 0) => t("The server has no new commits for this branch.").into(),
+        (_, count) => t!(
+            "The server has {commits} for this branch.",
+            commits = commits(count)
+        ),
     }
 }
 

@@ -9,6 +9,7 @@ use clover_cells::{charts, media, shown};
 use clover_print::{Block, Kind, Section, Style, Styles};
 use clover_settings::settings::Inks;
 use clover_settings::themes::{self, Palette};
+use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::component::highlighter::HighlightTheme;
 
@@ -77,14 +78,14 @@ impl Reader {
         let words = match cell.kind {
             CellKind::Markdown if cell.source.trim().is_empty() => return Vec::new(),
             CellKind::Markdown => return vec![self.plain(Kind::Note, None, &cell.source)],
-            CellKind::Code => "Cell",
-            CellKind::Declarations => "Declarations",
+            CellKind::Code => t("Cell"),
+            CellKind::Declarations => t("Declarations"),
         };
         let label = Some(format!("{words} {number}"));
         let mut blocks = vec![self.code(label, language, &cell.source)];
         let results = cell.output.as_ref().map(results).unwrap_or_default();
         if !results.is_empty() {
-            let label = Some("Output".into());
+            let label = Some(t("Output").into());
             blocks.push(self.plain(Kind::Output, label, &results.join("\n")));
         }
         blocks
@@ -108,7 +109,7 @@ impl Reader {
         if blocks.is_empty() {
             return vec![Block {
                 kind: Kind::Note,
-                label: Some("Empty file".into()),
+                label: Some(t("Empty file").into()),
                 lines: Vec::new(),
             }];
         }
@@ -139,10 +140,10 @@ fn results(output: &Output) -> Vec<String> {
     results.extend(
         charts
             .iter()
-            .map(|it| named("Chart", it.titles.title.as_deref().unwrap_or_default())),
+            .map(|it| named(t("Chart"), it.titles.title.as_deref().unwrap_or_default())),
     );
     let pictures = media::read(output);
-    results.extend(pictures.iter().map(|it| named("Picture", &it.title)));
+    results.extend(pictures.iter().map(|it| named(t("Picture"), &it.title)));
     results
 }
 

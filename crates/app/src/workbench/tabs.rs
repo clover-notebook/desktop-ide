@@ -3,8 +3,9 @@
 use std::time::Duration;
 
 use clover_settings::commands::Command;
+use clover_words::t;
 use gpui_kit::component::input::{self, Editor, EditorState};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::{prelude::*, *};
@@ -21,9 +22,11 @@ use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::preferences::{Do, settings};
 use crate::profiler;
+use crate::sides::Sides;
 use crate::test_signs;
 use crate::topics;
 use crate::vim;
+use crate::widgets::menu_item;
 use crate::widgets::{
     carried, column, command_button, file_icon, hint, icon, icon_button, row, text,
 };
@@ -101,12 +104,12 @@ impl Workbench {
                 Tab::Commits(commits) => (commits.read(cx).name(), false),
                 Tab::Topics(topics) => (topics.read(cx).name().to_owned(), false),
                 Tab::Topic(page) => (page.read(cx).name(), page.read(cx).has_words(cx)),
-                Tab::CodeMap(_) => ("Code map".to_owned(), false),
-                Tab::Drawing(_) => ("Memory".to_owned(), false),
+                Tab::CodeMap(_) => (t("Code map").to_owned(), false),
+                Tab::Drawing(_) => (t("Memory").to_owned(), false),
                 Tab::Merge(page) => (page.read(cx).name(), false),
                 Tab::Blocks(page) => (page.read(cx).title(), false),
-                Tab::Libraries(_) => ("Libraries".to_owned(), false),
-                Tab::Settings(_) => ("Settings".to_owned(), false),
+                Tab::Libraries(_) => (t("Libraries").to_owned(), false),
+                Tab::Settings(_) => (t("Settings").to_owned(), false),
             };
             self.render_tab(pane, index, name, dirty, cx)
         });
@@ -205,7 +208,7 @@ impl Workbench {
             .size(u(20.))
             .rounded(u(5.))
             .role(Role::Button)
-            .aria_label(format!("Close {name}"))
+            .aria_label(t!("Close {name}", name))
             .hover(move |style| style.bg(hover))
             .map(|button| {
                 if dirty {
@@ -247,10 +250,10 @@ impl Workbench {
             .relative()
             .h_full()
             .flex_none()
-            .pl(u(13.))
-            .pr(u(7.))
+            .ps(u(13.))
+            .pe(u(7.))
             .gap(u(8.))
-            .border_r_1()
+            .border_end()
             .border_color(c(look.edge))
             .when(active, |tab| tab.bg(c(look.bg)))
             .when(!active, |tab| tab.hover(move |style| style.bg(hover)))
@@ -284,39 +287,45 @@ impl Workbench {
                 type Act = fn(&mut Workbench, usize, usize, &mut Window, &mut Context<Workbench>);
                 let item = |words: &'static str, act: Act| {
                     let this = this.clone();
-                    PopupMenuItem::new(words).on_click(move |_, window, cx| {
+                    menu_item(words).on_click(move |_, window, cx| {
                         this.update(cx, |this, cx| act(this, pane, index, window, cx));
                     })
                 };
-                menu.item(item("Close", |this, pane, tab, window, cx| {
+                menu.item(item(t("Close"), |this, pane, tab, window, cx| {
                     this.close_tab(pane, tab, window, cx);
                 }))
-                .item(item("Close the others", |this, pane, tab, window, cx| {
-                    for other in (0..this.panes[pane].tabs.len()).rev() {
-                        if other != tab {
-                            this.close_tab(pane, other, window, cx);
+                .item(item(
+                    t("Close the others"),
+                    |this, pane, tab, window, cx| {
+                        for other in (0..this.panes[pane].tabs.len()).rev() {
+                            if other != tab {
+                                this.close_tab(pane, other, window, cx);
+                            }
                         }
-                    }
-                }))
-                .item(item("Open to the side", |this, pane, tab, window, cx| {
-                    this.activate(pane, tab, window, cx);
-                    this.split(window, cx);
-                }))
+                    },
+                ))
+                .item(item(
+                    t("Open to the side"),
+                    |this, pane, tab, window, cx| {
+                        this.activate(pane, tab, window, cx);
+                        this.split(window, cx);
+                    },
+                ))
                 .separator()
-                .item(item("Copy path", |this, pane, tab, _, cx| {
+                .item(item(t("Copy path"), |this, pane, tab, _, cx| {
                     if let Some(document) = this.panes[pane].tabs[tab].document() {
                         let path = document.read(cx).path.to_string_lossy().into_owned();
                         cx.write_to_clipboard(ClipboardItem::new_string(path));
                     }
                 }))
-                .item(item("Copy a link", |this, pane, tab, window, cx| {
+                .item(item(t("Copy a link"), |this, pane, tab, window, cx| {
                     if let Some(document) = this.panes[pane].tabs[tab].document() {
                         let path = document.read(cx).path.clone();
                         this.copy_link(path, window, cx);
                     }
                 }))
                 .item(item(
-                    "Show in the file manager",
+                    t("Show in the file manager"),
                     |this, pane, tab, _, cx| {
                         if let Some(document) = this.panes[pane].tabs[tab].document() {
                             cx.reveal_path(&document.read(cx).path);
@@ -407,7 +416,7 @@ impl Workbench {
                         .flex_1()
                         .min_w_0()
                         .h_full()
-                        .border_l_1()
+                        .border_start()
                         .border_color(c(look.line))
                         .child(page.view())
                 });
@@ -435,7 +444,7 @@ impl Workbench {
             Content::Pdf(_) | Content::Other => div().into_any_element(),
         };
         let where_ = if read.untitled {
-            "Not saved yet".to_owned()
+            t("Not saved yet").to_owned()
         } else {
             self.short_path(&read.path)
         };
@@ -494,7 +503,7 @@ impl Workbench {
             } else {
                 look.muted
             };
-            let close = icon_button(("close-terminal", index), "x", "Close", cx)
+            let close = icon_button(("close-terminal", index), "x", t("Close"), cx)
                 .size(u(18.))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
@@ -529,7 +538,7 @@ impl Workbench {
         let problems = self
             .panel_tab("problems-tab".into(), active, cx)
             .child(text(
-                "Problems",
+                t("Problems"),
                 12.5,
                 if active { look.fg } else { look.muted },
             ))
@@ -545,7 +554,7 @@ impl Workbench {
             let active = self.panel == Some(Panel::Uses);
             self.panel_tab("uses-tab".into(), active, cx)
                 .child(text(
-                    "Uses",
+                    t("Uses"),
                     12.5,
                     if active { look.fg } else { look.muted },
                 ))
@@ -557,7 +566,7 @@ impl Workbench {
             let active = self.panel == Some(Panel::Bookmarks);
             self.panel_tab("bookmarks-tab".into(), active, cx)
                 .child(text(
-                    "Bookmarks",
+                    t("Bookmarks"),
                     12.5,
                     if active { look.fg } else { look.muted },
                 ))
@@ -568,7 +577,7 @@ impl Workbench {
             let active = self.panel == Some(Panel::Hierarchy);
             self.panel_tab("hierarchy-tab".into(), active, cx)
                 .child(text(
-                    "Hierarchy",
+                    t("Hierarchy"),
                     12.5,
                     if active { look.fg } else { look.muted },
                 ))
@@ -579,7 +588,7 @@ impl Workbench {
             let active = self.panel == Some(Panel::TypeLayout);
             self.panel_tab("layout-tab".into(), active, cx)
                 .child(text(
-                    "Type layout",
+                    t("Type layout"),
                     12.5,
                     if active { look.fg } else { look.muted },
                 ))
@@ -595,7 +604,7 @@ impl Workbench {
             let active = self.panel == Some(Panel::Console);
             self.panel_tab("console-tab".into(), active, cx)
                 .child(text(
-                    "Debug console",
+                    t("Debug console"),
                     12.5,
                     if active { look.fg } else { look.muted },
                 ))
@@ -604,8 +613,8 @@ impl Workbench {
         // Once opened, they stay as long as the program is debugged.
         let is_debugging = self.debugger.read(cx).is_active();
         let below = [
-            (Panel::Memory, "memory-tab", "Memory"),
-            (Panel::Machine, "machine-tab", "Machine code"),
+            (Panel::Memory, "memory-tab", t("Memory")),
+            (Panel::Machine, "machine-tab", t("Machine code")),
         ];
         let below = below.map(|(panel, id, name)| {
             let active = self.panel == Some(panel);
@@ -624,7 +633,7 @@ impl Workbench {
             let active = self.panel == Some(Panel::Coverage);
             self.panel_tab("coverage-tab".into(), active, cx)
                 .child(text(
-                    "Coverage",
+                    t("Coverage"),
                     12.5,
                     if active { look.fg } else { look.muted },
                 ))
@@ -643,13 +652,13 @@ impl Workbench {
             let active = self.panel == Some(Panel::Profiler);
             self.panel_tab("profiler-tab".into(), active, cx)
                 .child(text(
-                    "Profiler",
+                    t("Profiler"),
                     12.5,
                     if active { look.fg } else { look.muted },
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Profiler, cx)))
         });
-        let hide = icon_button("hide-panel", "chevron-down", "Hide this panel", cx).on_click(
+        let hide = icon_button("hide-panel", "chevron-down", t("Hide this panel"), cx).on_click(
             cx.listener(|this, _, window, cx| {
                 this.panel = None;
                 this.focus_editor(window, cx);
@@ -672,7 +681,7 @@ impl Workbench {
                 .size_full()
                 .justify_center()
                 .child(text(
-                    "Run a program, or open a terminal with +",
+                    t("Run a program, or open a terminal with +"),
                     13.,
                     look.muted,
                 ))
@@ -734,8 +743,8 @@ impl Workbench {
                     div()
                         .absolute()
                         .bottom_0()
-                        .left(u(8.))
-                        .right(u(8.))
+                        .start(u(8.))
+                        .end(u(8.))
                         .h(u(2.))
                         .rounded(u(1.))
                         .bg(c(look.accent)),
@@ -777,8 +786,8 @@ pub fn editor_menu(
         .separator(),
         Err(menu) => menu,
     };
-    menu.menu("Cut", Box::new(input::Cut))
-        .menu("Copy", Box::new(input::Copy))
-        .menu("Paste", Box::new(input::Paste))
-        .menu("Select all", Box::new(input::SelectAll))
+    menu.menu(t("Cut"), Box::new(input::Cut))
+        .menu(t("Copy"), Box::new(input::Copy))
+        .menu(t("Paste"), Box::new(input::Paste))
+        .menu(t("Select all"), Box::new(input::SelectAll))
 }

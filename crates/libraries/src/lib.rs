@@ -21,6 +21,7 @@ use std::time::Duration;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::options::Ready;
 use clover_web::Failure;
+use clover_words::t;
 
 pub use fetch::{download, fingerprint};
 use make::Job;
@@ -66,32 +67,28 @@ impl From<Failure> for Problem {
 impl fmt::Display for Problem {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Self::Stopped => formatter.write_str("It was stopped."),
-            Self::Offline(why) => write!(
-                formatter,
-                "It can't be downloaded: {}. Check the connection and try again.",
-                why.trim_start_matches("io: ")
-            ),
+            Self::Stopped => formatter.write_str(t("It was stopped.")),
+            Self::Offline(why) => formatter.write_str(&t!("It can't be downloaded: {why}. Check the connection and try again.", why = why.trim_start_matches("io: "))),
             Self::Gone => formatter.write_str(
-                "Its server doesn't have this version anymore. A newer Clover Notebook may know a newer one.",
+                t("Its server doesn't have this version anymore. A newer Clover Notebook may know a newer one."),
             ),
             Self::Changed => formatter.write_str(
-                "The files that came aren't the ones that were checked for Clover Notebook, so they weren't kept.",
+                t("The files that came aren't the ones that were checked for Clover Notebook, so they weren't kept."),
             ),
             Self::System(missing) => missing.fmt(formatter),
             Self::Boxed => formatter.write_str(
-                "It needs windows, sound or the network, which the safe box doesn't have. Choose another compiler in Settings.",
+                t("It needs windows, sound or the network, which the safe box doesn't have. Choose another compiler in Settings."),
             ),
             Self::Compiler(words) => {
                 let mut lines = words.lines();
                 let first = lines
                     .find(|line| line.contains("error"))
                     .or_else(|| words.lines().next())
-                    .unwrap_or("no reason given");
-                write!(formatter, "It doesn't compile here: {first}")
+                    .unwrap_or(t("no reason given"));
+                formatter.write_str(&t!("It doesn't compile here: {first}", first))
             }
             Self::NoLibrary(why) => formatter.write_str(why),
-            Self::Disk(error) => write!(formatter, "Its files can't be written: {error}"),
+            Self::Disk(error) => formatter.write_str(&t!("Its files can't be written: {error}", error)),
         }
     }
 }

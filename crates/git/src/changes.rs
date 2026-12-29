@@ -1,5 +1,6 @@
 //! Choosing what the next commit has, committing, and undoing changes.
 
+use clover_words::t;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
@@ -71,7 +72,8 @@ impl Repository {
         let known = String::from_utf8_lossy(&known);
         // Such as whether it can be run.
         let kind = known.split(' ').next().filter(|kind| !kind.is_empty());
-        let kind = kind.ok_or_else(|| Problem::Refused(format!("Git doesn't know {name} yet.")))?;
+        let kind =
+            kind.ok_or_else(|| Problem::Refused(t!("Git doesn't know {name} yet.", name)))?;
         // With the name, the filters turn the line endings into those of the commit.
         let of_file = format!("--path={name}");
         let content = self.run_with(&["hash-object", "-w", "--stdin", &of_file], text)?;

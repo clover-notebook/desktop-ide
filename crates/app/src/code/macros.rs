@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::macros::{Answer, Question, explain, flags_of};
+use clover_words::t;
 use gpui_kit::*;
 use serde_json::Value;
 
@@ -22,11 +23,11 @@ impl Code {
     ) -> Task<Result<Answer, String>> {
         let question = self.question(document.read(cx), cx);
         cx.background_executor().spawn(async move {
-            let (question, moved) = question.ok_or("Put the cursor on a name first.")?;
+            let (question, moved) = question.ok_or(t("Put the cursor on a name first."))?;
             let mut answer = explain(&question)?;
             let back = |place: usize| place.checked_add_signed(-moved);
             let range = back(answer.range.start).zip(back(answer.range.end));
-            let (start, end) = range.ok_or("This is outside of the cell.")?;
+            let (start, end) = range.ok_or(t("This is outside of the cell."))?;
             answer.range = start..end;
             Ok(answer)
         })

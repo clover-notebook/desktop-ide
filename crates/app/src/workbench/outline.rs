@@ -8,6 +8,7 @@ use clover_language::clangd;
 use clover_language::lsp_types::{Position, SymbolInformation};
 use clover_language::outline::{Kind, Name, add_macros, kind_of};
 use clover_markdown::{HeadingNames, headings};
+use clover_words::t;
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
@@ -105,7 +106,7 @@ impl Workbench {
         };
         let is_code = matches!(language, "c" | "cpp") || cells.is_some();
         if texts.is_empty() {
-            let words = "Outlines are for C, C++, notebooks and Markdown.";
+            let words = t("Outlines are for C, C++, notebooks and Markdown.");
             return Task::ready(Err(words.to_owned()));
         }
         let asked = is_code.then(|| self.code.update(cx, |code, cx| code.names_in(&path, cx)));
@@ -238,10 +239,10 @@ fn symbol_from(found: SymbolInformation, path: PathBuf, root: Option<&Path>) -> 
 
 fn why_unknown(status: &Status) -> &'static str {
     match status {
-        Status::Missing => "This needs clangd, which isn't on this computer.",
-        Status::Stopped => "clangd stopped, so nobody can tell what is in this file.",
+        Status::Missing => t("This needs clangd, which isn't on this computer."),
+        Status::Stopped => t("clangd stopped, so nobody can tell what is in this file."),
         // It says so once it has.
-        _ => "Reading the file",
+        _ => t("Reading the file"),
     }
 }
 
@@ -347,6 +348,7 @@ mod tests {
         let texts = texts.map(|(name, text)| (notebook.join(name), text.to_owned()));
         let area = Name {
             name: "area".to_owned(),
+            is_unnamed: false,
             detail: "int ()".to_owned(),
             kind: Kind::Function,
             depth: 0,

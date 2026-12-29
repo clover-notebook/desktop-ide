@@ -10,6 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use clover_wire::{read, write};
+use clover_words::t;
 use lsp_types::notification::{self, Notification};
 use lsp_types::request::{self, Request};
 use lsp_types::{
@@ -41,7 +42,7 @@ pub enum Failure {
 impl std::fmt::Display for Failure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Self::Gone => formatter.write_str("clangd has stopped"),
+            Self::Gone => formatter.write_str(t("clangd has stopped")),
             Self::Refused(reason) => formatter.write_str(reason),
         }
     }
@@ -78,7 +79,7 @@ impl Server {
             .stderr(Stdio::null())
             .spawn()?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-            return Err(io::Error::other("the server has no input or output"));
+            return Err(io::Error::other(t("the server has no input or output")));
         };
         let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
         let (outgoing, messages) = mpsc::channel();
@@ -266,7 +267,10 @@ fn receive(
                 .and_then(|id| lock(waiting).as_mut()?.remove(&id));
             let result = match message.get("error") {
                 Some(error) => Err(Failure::Refused(
-                    error["message"].as_str().unwrap_or("no reason").to_owned(),
+                    error["message"]
+                        .as_str()
+                        .unwrap_or(t("no reason"))
+                        .to_owned(),
                 )),
                 None => Ok(message["result"].take()),
             };
@@ -284,7 +288,7 @@ fn receive(
                 *lock(wanted) = serde_json::from_value(message["params"]["edit"].take()).ok();
                 json!({"jsonrpc": "2.0", "id": id, "result": {"applied": true}})
             } else {
-                let error = json!({"code": -32601, "message": "not supported"});
+                let error = json!({"code": -32601, "message": t("not supported")});
                 json!({"jsonrpc": "2.0", "id": id, "error": error})
             };
             let _ = outgoing.send(answer);

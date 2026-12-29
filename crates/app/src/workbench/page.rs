@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use clover_settings::commands::{Command, Group};
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::{prelude::*, *};
 
@@ -12,6 +13,7 @@ use crate::document::Document;
 use crate::look::{c, look, u};
 use crate::pages::{Kind, Shown};
 use crate::preferences;
+use crate::sides::Sides;
 use crate::widgets::{hint, hint_of, icon, row};
 
 use super::Workbench;
@@ -64,7 +66,7 @@ impl Workbench {
             .as_ref()
             .and_then(|document| document.read(cx).kind_of_page());
         let (Some(document), Some(kind)) = (document, kind) else {
-            let words = "Only Markdown, JSON and CSV files have a preview.";
+            let words = t("Only Markdown, JSON and CSV files have a preview.");
             return tell(words, window, cx);
         };
         let folder = self.folder.clone();
@@ -78,10 +80,10 @@ impl Workbench {
     /// The bytes of the file on the disk, and back.
     pub(super) fn toggle_bytes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = self.active_document() else {
-            return tell("Open a file first.", window, cx);
+            return tell(t("Open a file first."), window, cx);
         };
         if document.read(cx).untitled {
-            return tell("Save the file first. It has no bytes yet.", window, cx);
+            return tell(t("Save the file first. It has no bytes yet."), window, cx);
         }
         let is_shown = document.read(cx).shown() == Shown::Bytes;
         let shown = if is_shown { Shown::Text } else { Shown::Bytes };
@@ -139,9 +141,9 @@ impl Workbench {
         if !path.is_file() {
             let name = self.short_path(path);
             let words = if path.is_dir() {
-                format!("{name} is a folder. You find it in the side panel.")
+                t!("{name} is a folder. You find it in the side panel.", name)
             } else {
-                format!("The link leads to {name}, which doesn't exist.")
+                t!("The link leads to {name}, which doesn't exist.", name)
             };
             return failed(words, window, cx);
         }
@@ -197,13 +199,13 @@ pub(super) fn page_switch(
     };
     row()
         .flex_none()
-        .pr(u(12.))
+        .pe(u(12.))
         .gap(u(2.))
-        .child(button(Shown::Text, "pencil", "Text", None))
+        .child(button(Shown::Text, "pencil", t("Text"), None))
         .child(button(
             Shown::Both,
             "columns-2",
-            &format!("{} beside the text", kind.name()),
+            &t!("{name} beside the text", name = kind.name()),
             Some(Command::ShowBoth),
         ))
         .child(button(

@@ -1,5 +1,6 @@
 //! Repositories inside of this one. A commit only notes which commit of them it wants.
 
+use clover_words::t;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -94,8 +95,9 @@ impl Repository {
         let lost = self.at(&folder).run(&lost);
         // One without any commit has none to lose.
         if lost.is_ok_and(|commit| !commit.is_empty()) {
-            return Err(Problem::Refused(format!(
-                "“{name}” has commits that are on no branch. Open its folder and make a branch first, so that they aren't lost."
+            return Err(Problem::Refused(t!(
+                "“{name}” has commits that are on no branch. Open its folder and make a branch first, so that they aren't lost.",
+                name
             )));
         }
         Ok(())
@@ -105,8 +107,9 @@ impl Repository {
     /// are kept with it, so all of their commits have to be on a server.
     pub(crate) fn has_nothing_to_lose(&self) -> Result<(), Problem> {
         let refused = |name: &str| {
-            Problem::Refused(format!(
-                "“{name}” has changes or commits that are on no server"
+            Problem::Refused(t!(
+                "“{name}” has changes or commits that are on no server",
+                name
             ))
         };
         let status = self.status()?;

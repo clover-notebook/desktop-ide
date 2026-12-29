@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use clover_templates::{Kind, Wish};
 use clover_toolchain::language::Language;
+use clover_words::t;
 use clover_workspace::names;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::checkbox::Checkbox;
@@ -15,6 +16,8 @@ use crate::look::{c, look, u, zoom};
 use crate::preferences::settings;
 use crate::repository_form::{browse, buttons, has_something, part};
 use crate::session::Habits;
+use crate::widgets::Titled;
+use crate::widgets::medium;
 use crate::widgets::{column, icon, paragraph, quiet_button, row, text};
 
 /// The answer of the window.
@@ -42,24 +45,24 @@ fn sign(kind: Kind) -> (&'static str, &'static str, &'static str) {
     match kind {
         Kind::Program => (
             "square-terminal",
-            "Program",
-            "Runs in the terminal. The usual start.",
+            t("Program"),
+            t("Runs in the terminal. The usual start."),
         ),
         Kind::Game => (
             "gamepad-2",
-            "Game or graphics",
-            "A window with raylib, ready to draw.",
+            t("Game or graphics"),
+            t("A window with raylib, ready to draw."),
         ),
         Kind::App => (
             "app-window",
-            "App with buttons",
-            "A window with Dear ImGui, ready for more.",
+            t("App with buttons"),
+            t("A window with Dear ImGui, ready for more."),
         ),
-        Kind::Library => ("boxes", "Library", "Code that other projects use."),
+        Kind::Library => ("boxes", t("Library"), t("Code that other projects use.")),
         Kind::Notebook => (
             "notebook-text",
-            "Notebook",
-            "Code, notes and charts on one page.",
+            t("Notebook"),
+            t("Code, notes and charts on one page."),
         ),
     }
 }
@@ -68,19 +71,19 @@ fn sign(kind: Kind) -> (&'static str, &'static str, &'static str) {
 fn place(name: &str, parent: &str) -> Result<PathBuf, String> {
     let (name, parent) = (name.trim(), Path::new(parent.trim()));
     if name.is_empty() {
-        return Err("Give your project a name.".into());
+        return Err(t("Give your project a name.").into());
     }
     if let Some(problem) = names::problem(name) {
         return Err(problem.into());
     }
     if !parent.is_absolute() {
-        return Err("Write the whole path of the folder.".into());
+        return Err(t("Write the whole path of the folder.").into());
     }
     let folder = parent.join(name);
     if has_something(&folder) {
-        return Err(format!(
-            "There is already something in {}. Choose another name.",
-            folder.display()
+        return Err(t!(
+            "There is already something in {folder}. Choose another name.",
+            folder = folder.display()
         ));
     }
     Ok(folder)
@@ -150,7 +153,7 @@ impl ProjectForm {
                     .flex_1()
                     .min_w_0()
                     .gap(u(3.))
-                    .child(text(title, 13., look.fg).font_weight(FontWeight::MEDIUM))
+                    .child(text(title, 13., look.fg).font_weight(medium()))
                     .child(paragraph(detail, 12., look.muted)),
             )
     }
@@ -172,8 +175,8 @@ impl ProjectForm {
             .collect();
         let github = (
             "folder-git-2",
-            "From GitHub",
-            "Your repositories, and everybody's.",
+            t("From GitHub"),
+            t("Your repositories, and everybody's."),
         );
         let done = self.done.clone();
         cards.push(
@@ -249,12 +252,14 @@ impl ProjectForm {
     /// What the choices mean, in a line.
     fn meaning(&self) -> &'static str {
         match (self.kind, self.habits.uses_cmake) {
-            (Kind::Notebook, _) => "Clover Notebook runs it, and so does the one in the browser.",
-            (_, false) => "Clover Notebook builds it by itself, with nothing to set up.",
-            (Kind::Game | Kind::App, true) => {
-                "It also opens in CLion, VS Code and Visual Studio. CMake downloads the libraries at the first build."
+            (Kind::Notebook, _) => {
+                t("Clover Notebook runs it, and so does the one in the browser.")
             }
-            (_, true) => "It also opens in CLion, VS Code and Visual Studio.",
+            (_, false) => t("Clover Notebook builds it by itself, with nothing to set up."),
+            (Kind::Game | Kind::App, true) => t(
+                "It also opens in CLion, VS Code and Visual Studio. CMake downloads the libraries at the first build.",
+            ),
+            (_, true) => t("It also opens in CLion, VS Code and Visual Studio."),
         }
     }
 }
@@ -267,7 +272,7 @@ impl Render for ProjectForm {
             .gap(u(8.))
             .child(div().flex_1().child(Input::new(&self.parent)))
             .child(
-                quiet_button("browse", "folder", "Choose…", cx)
+                quiet_button("browse", "folder", t("Choose…"), cx)
                     .on_click(move |_, window, cx| browse(&parent, None, window, cx)),
             );
         let is_code = self.kind.is_code();
@@ -275,13 +280,13 @@ impl Render for ProjectForm {
             .flex_wrap()
             .gap_x(u(22.))
             .gap_y(u(10.))
-            .child(self.check("example", "Example code", |it| &mut it.has_example, cx))
+            .child(self.check("example", t("Example code"), |it| &mut it.has_example, cx))
             .when(is_code, |line| {
-                line.child(self.check("tests", "Tests", |it| &mut it.has_tests, cx))
+                line.child(self.check("tests", t("Tests"), |it| &mut it.has_tests, cx))
             })
-            .child(self.check("git", "Git repository", |it| &mut it.has_git, cx))
+            .child(self.check("git", t("Git repository"), |it| &mut it.has_git, cx))
             .when(is_code, |line| {
-                line.child(self.check("cmake", "CMake project", |it| &mut it.uses_cmake, cx))
+                line.child(self.check("cmake", t("CMake project"), |it| &mut it.uses_cmake, cx))
             });
         column()
             .gap(u(16.))
@@ -290,10 +295,10 @@ impl Render for ProjectForm {
                 row()
                     .items_end()
                     .gap(u(12.))
-                    .child(part("Name", Input::new(&self.name), cx).flex_1())
-                    .child(part("Language", self.languages(cx), cx).flex_none()),
+                    .child(part(t("Name"), Input::new(&self.name), cx).flex_1())
+                    .child(part(t("Language"), self.languages(cx), cx).flex_none()),
             )
-            .child(part("In this folder", folder, cx))
+            .child(part(t("In this folder"), folder, cx))
             .child(checks)
             .child(match &self.problem {
                 Some(problem) => paragraph(problem.clone(), 12.5, look.bad),
@@ -353,9 +358,9 @@ pub fn open(
         let enter = act.clone();
         dialog
             .w(px(780. * zoom(cx)))
-            .title("New project")
+            .titled(t("New project"))
             .child(form.clone())
-            .footer(buttons("Create project", act, cx))
+            .footer(buttons(t("Create project"), act, cx))
             .on_ok(move |_, window, cx| enter(window, cx))
     });
     window.defer(cx, move |window, cx| {

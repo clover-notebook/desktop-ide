@@ -130,7 +130,7 @@ impl<'a> Note<'a> {
             Node::Delete(delete) => self.around("del", &delete.children),
             Node::Blockquote(quote) if let Some((alert, nodes)) = Alert::read(quote) => {
                 let title = alert.title();
-                let (kind, inside) = (title.to_lowercase(), self.all(&nodes));
+                let (kind, inside) = (alert.id(), self.all(&nodes));
                 format!(
                     "<blockquote class=\"alert {kind}\">\n<p><b>{title}</b></p>\n{inside}</blockquote>\n"
                 )

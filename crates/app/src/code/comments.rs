@@ -8,6 +8,7 @@ use clover_language::lsp_types::{
     MarkupContent, MarkupKind, TextEdit,
 };
 use clover_project::todos::Comments;
+use clover_words::t;
 use gpui_kit::component::input::{Rope, RopeExt};
 
 /// The comment at a place, together with lines of `///` around it.
@@ -62,7 +63,7 @@ pub fn commands(text: &Rope, offset: usize) -> Option<Vec<CompletionItem>> {
         .enumerate()
         .map(|(index, (name, about))| CompletionItem {
             label: (*name).to_owned(),
-            detail: Some((*about).to_owned()),
+            detail: Some(t(about).to_owned()),
             kind: Some(CompletionItemKind::KEYWORD),
             sort_text: Some(format!("{index:02}")),
             text_edit: Some(CompletionTextEdit::Edit(TextEdit::new(

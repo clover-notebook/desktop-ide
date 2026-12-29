@@ -7,6 +7,7 @@ use std::sync::Arc;
 use clover_github::links::is_for_app;
 use clover_settings::commands::Command;
 use clover_toolchain::language::Language;
+use clover_words::{plural, t};
 use clover_workspace::files::new_path;
 use clover_workspace::search::{self, Query};
 use clover_workspace::watch::Watch;
@@ -34,7 +35,6 @@ use crate::snippets;
 const C_START: &str =
     "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello!\\n\");\n    return 0;\n}\n";
 const CPP_START: &str = "#include <iostream>\n\nint main() {\n    std::cout << \"Hello!\\n\";\n}\n";
-const TUTORIAL: &str = include_str!("../../assets/tutorial.c");
 
 impl Workbench {
     fn untitled_folder() -> PathBuf {
@@ -95,7 +95,7 @@ impl Workbench {
                 self.open_file(&path, window, cx);
             }
             Some(path) if !path.is_dir() => {
-                let message = format!("There is no file or folder {}.", path.display());
+                let message = t!("There is no file or folder {path}.", path = path.display());
                 window.defer(cx, |window, cx| failed(message, window, cx));
             }
             _ => {}
@@ -251,7 +251,10 @@ impl Workbench {
             Ok(watch) => Some(watch),
             Err(error) => {
                 tell(
-                    format!("Changes by other programs won't show by themselves: {error}"),
+                    t!(
+                        "Changes by other programs won't show by themselves: {error}",
+                        error
+                    ),
                     window,
                     cx,
                 );
@@ -317,10 +320,12 @@ impl Workbench {
         let name = document.read(cx).name();
         let (keep, take) = (document.clone(), document);
         ask(
-            format!("{name} also changed outside"),
-            "Another program changed this file while it had unsaved changes here. The version you don't choose stays in the history of the file.",
+            t!("{name} also changed outside", name),
+            t(
+                "Another program changed this file while it had unsaved changes here. The version you don't choose stays in the history of the file.",
+            ),
             vec![
-                Answer::new("Take the other version", move |window, cx| {
+                Answer::new(t("Take the other version"), move |window, cx| {
                     take.update(cx, |document, cx| {
                         let mine = document.bytes(cx);
                         let history = &cx.global::<Stores>().history;
@@ -328,7 +333,7 @@ impl Workbench {
                         document.reload(window, cx);
                     });
                 }),
-                Answer::new("Keep mine", move |_, cx| {
+                Answer::new(t("Keep mine"), move |_, cx| {
                     keep.update(cx, |document, cx| {
                         if let Ok(theirs) = std::fs::read(&document.path) {
                             let history = &cx.global::<Stores>().history;
@@ -375,7 +380,11 @@ impl Workbench {
             }
             Err(error) => {
                 let name = self.short_path(path);
-                failed(format!("{name} can't be opened: {error}"), window, cx);
+                failed(
+                    t!("{name} can't be opened: {error}", name, error),
+                    window,
+                    cx,
+                );
                 None
             }
         }
@@ -526,7 +535,7 @@ impl Workbench {
                 if document.read(cx).path == preferences::path() {
                     cx.defer_in(window, |_, window, cx| {
                         for problem in preferences::reload(cx) {
-                            failed(format!("Your settings file: {problem}"), window, cx);
+                            failed(t!("Your settings file: {problem}", problem), window, cx);
                         }
                     });
                 }
@@ -538,8 +547,10 @@ impl Workbench {
             DocumentEvent::SaveFailed(SaveError::Failed(error)) => {
                 let name = document.read(cx).name();
                 failed(
-                    format!(
-                        "{name} can't be saved: {error}. Your text is safe in the app. Try “Save as”."
+                    t!(
+                        "{name} can't be saved: {error}. Your text is safe in the app. Try “Save as”.",
+                        name,
+                        error
                     ),
                     window,
                     cx,
@@ -563,21 +574,28 @@ impl Workbench {
 
     pub(super) fn open_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let keys = |command| preferences::shortcut(command, cx).unwrap_or_default();
-        let text = TUTORIAL
-            .replace("{run}", &keys(Command::Run))
-            .replace("{stop}", &keys(Command::Stop))
-            .replace("{checked}", &keys(Command::RunChecked))
-            .replace("{search}", &keys(Command::Palette));
+        let text = crate::tutorial::program(
+            clover_words::language(),
+            &[
+                ("{run}", &keys(Command::Run)),
+                ("{stop}", &keys(Command::Stop)),
+                ("{checked}", &keys(Command::RunChecked)),
+                ("{search}", &keys(Command::Palette)),
+            ],
+        );
         self.new_untitled("c", &text, window, cx);
     }
 
     pub(super) fn open_notebook_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let keys = |command| preferences::shortcut(command, cx).unwrap_or_default();
-        let notebook = clover_cells::tutorial::notebook(&[
-            ("{cell}", &keys(Command::RunCell)),
-            ("{run}", &keys(Command::Run)),
-            ("{save}", &keys(Command::Save)),
-        ]);
+        let notebook = clover_cells::tutorial::notebook(
+            clover_words::language(),
+            &[
+                ("{cell}", &keys(Command::RunCell)),
+                ("{run}", &keys(Command::Run)),
+                ("{save}", &keys(Command::Save)),
+            ],
+        );
         self.new_untitled("ccnb", &notebook.write(), window, cx);
     }
 
@@ -747,15 +765,15 @@ impl Workbench {
         let this = cx.entity();
         let (dropped, saved, other) = (document.clone(), document, this.clone());
         ask(
-            format!("Save {name}?"),
-            "Its changes are lost if you don't save them.",
+            t!("Save {name}?", name),
+            t("Its changes are lost if you don't save them."),
             vec![
-                Answer::close("Cancel"),
-                Answer::new("Don't save", move |window, cx| {
+                Answer::close(t("Cancel")),
+                Answer::new(t("Don't save"), move |window, cx| {
                     dropped.update(cx, |document, cx| document.discard(cx));
                     this.update(cx, |this, cx| this.remove_document(&dropped, window, cx));
                 }),
-                Answer::new("Save", move |window, cx| {
+                Answer::new(t("Save"), move |window, cx| {
                     let saved = saved.clone();
                     other.update(cx, |this, cx| this.save_and_close(saved, window, cx));
                 })
@@ -891,7 +909,7 @@ impl Workbench {
     pub(super) fn split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.panes.len() == 1 && self.panes[0].tabs.len() < 2 {
             return tell(
-                "Open a second file first. Then one of them can move to the side.",
+                t("Open a second file first. Then one of them can move to the side."),
                 window,
                 cx,
             );
@@ -974,11 +992,8 @@ impl Workbench {
             return;
         };
         let files: BTreeSet<_> = paths.iter().map(|path| file_of(path)).collect();
-        let files = match files.len() {
-            1 => "1 file".to_owned(),
-            count => format!("{count} files"),
-        };
-        let title = format!("Replace in {files}?");
+        let files = plural(files.len(), "{count} file", "{count} files", &[]);
+        let title = t!("Replace in {files}?", files);
         let (query, replacement) = (query.clone(), replacement.to_owned());
         let this = cx.entity();
         let act = move |window: &mut Window, cx: &mut App| {
@@ -993,10 +1008,13 @@ impl Workbench {
                 };
                 let failures = this.change_files(&paths, new, window, cx);
                 if failures.is_empty() {
-                    tell(format!("Replaced in {files}"), window, cx);
+                    tell(t!("Replaced in {files}", files), window, cx);
                 } else {
                     failed(
-                        format!("These files didn't change. {}", failures.join(", ")),
+                        t!(
+                            "These files didn't change. {names}",
+                            names = failures.join(", ")
+                        ),
                         window,
                         cx,
                     );
@@ -1006,10 +1024,12 @@ impl Workbench {
         };
         ask(
             title,
-            "Open files can be undone in the editor. The earlier versions of all files stay in their history.",
+            t(
+                "Open files can be undone in the editor. The earlier versions of all files stay in their history.",
+            ),
             vec![
-                Answer::close("Cancel"),
-                Answer::new("Replace all", act).main(),
+                Answer::close(t("Cancel")),
+                Answer::new(t("Replace all"), act).main(),
             ],
             window,
             cx,

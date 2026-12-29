@@ -1,6 +1,7 @@
 //! One key, or the rest of a macro, from start to end. It works on a copy of the text
 //! and collects what the editor has to do.
 
+use clover_words::t;
 use std::ops::Range;
 
 use crate::command::{Command, Parsed, What, is_change, parse};
@@ -71,7 +72,7 @@ impl<'a> Session<'a> {
             keys += 1;
             if keys > MOST_KEYS {
                 self.vim.queue.clear();
-                self.out.message = Some("The macro was stopped, because it didn't end".into());
+                self.out.message = Some(t("The macro was stopped, because it didn't end").into());
                 break;
             }
             self.take(next);

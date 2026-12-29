@@ -7,6 +7,7 @@ use std::path::Path;
 use clover_git::pulls::Message;
 use clover_github::topics::{Id, Kind, NewPull};
 use clover_settings::commands::Command;
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::{Side, Tab, Workbench};
@@ -58,7 +59,7 @@ impl Workbench {
         });
         match known.or_else(|| own_repository(&self.git, &self.github, cx)) {
             Some(repository) => self.new_topic(kind, repository, window, cx),
-            None => tell("This project isn't on GitHub yet.", window, cx),
+            None => tell(t("This project isn't on GitHub yet."), window, cx),
         }
     }
 
@@ -215,13 +216,14 @@ impl Workbench {
         let from = pull.from.repository.unwrap_or_else(|| "a copy".into());
         let this = cx.entity();
         ask(
-            "Open someone else's code?",
-            format!(
-                "These changes come from {from}. They replace your files until you switch back to your branch. Look at them before you run anything: a program can do on your computer whatever you can."
+            t("Open someone else's code?"),
+            t!(
+                "These changes come from {from}. They replace your files until you switch back to your branch. Look at them before you run anything: a program can do on your computer whatever you can.",
+                from
             ),
             vec![
-                Answer::close("Cancel").main(),
-                Answer::new("Open its branch", move |window, cx| {
+                Answer::close(t("Cancel")).main(),
+                Answer::new(t("Open its branch"), move |window, cx| {
                     let visit = visit.clone();
                     this.update(cx, |this, cx| this.visit(visit, window, cx));
                 }),
@@ -233,8 +235,8 @@ impl Workbench {
 
     fn visit(&mut self, visit: Visit, window: &mut Window, cx: &mut Context<Self>) {
         self.git_work(
-            "Getting the branch",
-            "The branch can't be opened here",
+            t("Getting the branch"),
+            t("The branch can't be opened here"),
             window,
             cx,
             move |git, stop| match &visit.branch {
@@ -242,7 +244,11 @@ impl Workbench {
                 _ => git.visit_pull(&visit.server, visit.number, stop),
             },
             |_, (), window, cx| {
-                tell("Your files are those of the pull request now.", window, cx);
+                tell(
+                    t("Your files are those of the pull request now."),
+                    window,
+                    cx,
+                );
             },
         );
     }
@@ -256,8 +262,8 @@ impl Workbench {
     ) {
         if *self.github.read(cx).state() != State::SignedIn {
             return self.offer_sign_in(
-                "Sign in to write something",
-                "Everybody can read public pull requests and issues. To open one, GitHub has to know who you are.",
+                t("Sign in to write something"),
+                t("Everybody can read public pull requests and issues. To open one, GitHub has to know who you are."),
                 window,
                 cx,
             );
@@ -284,10 +290,10 @@ impl Workbench {
         let git = self.git.read(cx);
         let picture = git.picture().clone();
         let Some(branch) = picture.status.branch.clone() else {
-            return tell("Go to the branch with your changes first.", window, cx);
+            return tell(t("Go to the branch with your changes first."), window, cx);
         };
         let Some(own) = own_repository(&self.git, &self.github, cx) else {
-            return tell("This project isn't on GitHub yet.", window, cx);
+            return tell(t("This project isn't on GitHub yet."), window, cx);
         };
         let place = repository.clone();
         let asked = self.github.update(cx, |github, cx| {
@@ -313,11 +319,11 @@ impl Workbench {
             let _ = this.update_in(cx, |this, window, cx| {
                 if own == repository && branch == main {
                     return ask(
-                        "Your changes need a branch",
-                        format!("You are on {main}, where they would go. Make a branch for them first, and commit there."),
-                        vec![Answer::close("Cancel"), {
+                        t("Your changes need a branch"),
+                        t!("You are on {main}, where they would go. Make a branch for them first, and commit there.", main),
+                        vec![Answer::close(t("Cancel")), {
                             let this = cx.entity();
-                            Answer::new("New branch…", move |window, cx| {
+                            Answer::new(t("New branch…"), move |window, cx| {
                                 this.update(cx, |this, cx| this.new_branch(window, cx));
                             })
                             .main()
@@ -334,8 +340,8 @@ impl Workbench {
                 };
                 let base = main.clone();
                 this.git_work(
-                    "Reading the commits",
-                    "The commits can't be read",
+                    t("Reading the commits"),
+                    t("The commits can't be read"),
                     window,
                     cx,
                     move |git, _| {
@@ -354,7 +360,7 @@ impl Workbench {
                     },
                     move |this, (messages, template), window, cx| {
                         if messages.as_ref().is_some_and(Vec::is_empty) {
-                            let words = format!("{branch} has no commit that {main} doesn't have. Commit your changes first.");
+                            let words = t!("{branch} has no commit that {main} doesn't have. Commit your changes first.", branch, main);
                             return tell(words, window, cx);
                         }
                         let (title, text) =
@@ -402,8 +408,8 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         self.git_work(
-            "Pushing",
-            "The pull request wasn't opened, because your commits can't be pushed",
+            t("Pushing"),
+            t("The pull request wasn't opened, because your commits can't be pushed"),
             window,
             cx,
             |git, stop| {

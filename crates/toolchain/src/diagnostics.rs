@@ -1,5 +1,6 @@
 //! Reads the messages of Clang, GCC and their linkers.
 
+use clover_words::t;
 use std::path::{Path, PathBuf};
 
 use crate::paths::joined;
@@ -148,24 +149,32 @@ pub fn undefined_names(text: &str) -> Vec<String> {
 /// What to say about a name that a linker didn't find.
 pub fn undefined(name: &str) -> String {
     let bare = name.split('(').next().unwrap_or(name);
-    format!("\"{bare}\" is used, but no file of this project defines it.")
+    t!(
+        "\"{bare}\" is used, but no file of this project defines it.",
+        bare
+    )
 }
 
 /// Some systems have the checks of a compiler in a package of their own.
 pub fn missing_checks(errors: &str) -> Option<String> {
     let lower = errors.to_lowercase();
     if lower.contains("libclang_rt.profile") || lower.contains("lgcov") {
-        let words = "This compiler came without what it needs to count which lines run.";
+        let words = t("This compiler came without what it needs to count which lines run.");
         return Some(match cfg!(target_os = "linux") {
-            true => format!("{words} On Ubuntu and Debian that is in the package libclang-rt-dev."),
-            false => format!("{words} Choose another compiler in the settings."),
+            true => t!(
+                "{words} On Ubuntu and Debian that is in the package libclang-rt-dev.",
+                words
+            ),
+            false => t!("{words} Choose another compiler in the settings.", words),
         });
     }
     let names = ["libclang_rt", "lasan", "lubsan", "ltsan"];
     names.iter().any(|name| lower.contains(name)).then(|| {
-        "This compiler came without its checks. Turn off \"Run with checks\" or choose \
-         another compiler in the settings."
-            .to_owned()
+        t(
+            "This compiler came without its checks. Turn off \"Run with checks\" or choose \
+         another compiler in the settings.",
+        )
+        .to_owned()
     })
 }
 
@@ -189,7 +198,7 @@ pub fn link_problem(errors: &str) -> Option<String> {
     let lower = errors.to_lowercase();
     if lower.contains("permission denied") || lower.contains("text file busy") {
         return Some(
-            "The program is still running, so it can't be replaced. Stop it and try again."
+            t("The program is still running, so it can't be replaced. Stop it and try again.")
                 .to_owned(),
         );
     }

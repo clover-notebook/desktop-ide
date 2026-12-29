@@ -2,8 +2,9 @@
 
 use clover_settings::commands::Command;
 use clover_toolchain::diagnostics::Severity;
+use clover_words::t;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu};
 use gpui_kit::component::{Sizable, TitleBar};
 use gpui_kit::{prelude::*, *};
 
@@ -13,7 +14,9 @@ use super::{Panel, Side, Workbench, is_on};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{Do, settings, shortcut};
 use crate::settings_view::Page;
+use crate::sides::{Sides, is_right_to_left};
 use crate::tour::{Spot, mark};
+use crate::widgets::menu_item;
 use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
 
 fn send(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
@@ -35,7 +38,7 @@ fn filled(
     commands.iter().fold(menu, |menu, command| match command {
         None => menu.separator(),
         Some(command) => menu.item(
-            PopupMenuItem::new(command.label())
+            menu_item(command.label())
                 .checked(is_on(workbench.read(cx), *command, cx))
                 .action(Box::new(Do(*command))),
         ),
@@ -60,7 +63,7 @@ impl Workbench {
         let search = row()
             .id("search-everything")
             .role(Role::Button)
-            .aria_label("Search everything")
+            .aria_label(t("Search everything"))
             .h(u(29.))
             .w(u(270.))
             .min_w(u(60.))
@@ -73,7 +76,7 @@ impl Workbench {
             .border_color(c(look.edge))
             .hover(move |style| style.bg(hover))
             .child(icon("search", 14., look.muted))
-            .child(text("Search everything", 12.5, look.muted).flex_1())
+            .child(text(t("Search everything"), 12.5, look.muted).flex_1())
             .child(text(keys, 11., look.hint))
             .children(mark(Spot::Search, cx))
             .on_click(send(Command::Palette));
@@ -95,7 +98,9 @@ impl Workbench {
                     .w_0()
                     .flex_1()
                     .gap(u(10.))
-                    .pr(u(8.))
+                    .pe(u(8.))
+                    // The bar of the toolkit only leaves this space on the left.
+                    .when(is_right_to_left(), |bar| bar.ps(u(12.)))
                     .child(logo(23., cx))
                     .children(bar)
                     .child(div().flex_1())
@@ -134,7 +139,7 @@ impl Workbench {
         let button = Button::new("menus")
             .ghost()
             .small()
-            .label("Menu")
+            .label(t("Menu"))
             .dropdown_caret(true)
             .text_size(u(13.))
             .text_color(c(look(cx).soft))
@@ -159,16 +164,16 @@ impl Workbench {
         let look = look(cx).clone();
         let button = if self.runner.is_building() || self.is_running(cx) {
             let words = if self.runner.is_building() {
-                "Building"
+                t("Building")
             } else {
-                "Stop"
+                t("Stop")
             };
             let stop = shortcut(Command::Stop, cx).unwrap_or_default();
             row()
                 .id("stop")
                 .role(Role::Button)
-                .aria_label("Stop")
-                .tooltip(hint(format!("Stop  ({stop})")))
+                .aria_label(t("Stop"))
+                .tooltip(hint(t!("Stop  ({stop})", stop)))
                 .h(u(30.))
                 .px(u(14.))
                 .gap(u(8.))
@@ -180,8 +185,8 @@ impl Workbench {
                 .on_click(send(Command::Stop))
         } else {
             let run = shortcut(Command::Run, cx).unwrap_or_default();
-            main_button("run", "play", "Run", cx)
-                .tooltip(hint(format!("Build and run  ({run})")))
+            main_button("run", "play", t("Run"), cx)
+                .tooltip(hint(t!("Build and run  ({run})", run)))
                 .on_click(send(Command::Run))
         };
         row()
@@ -221,36 +226,36 @@ impl Workbench {
                 cx.notify();
             }))
         };
-        let files = side("files", "Files", Side::Files, cx);
-        let search = side("search", "Search in all files", Side::Search, cx);
+        let files = side("files", t("Files"), Side::Files, cx);
+        let search = side("search", t("Search in all files"), Side::Search, cx);
         let git = side("git-commit-horizontal", "Git", Side::Git, cx);
         let github = side("folder-git-2", "GitHub", Side::GitHub, cx);
-        let outline = side("list-tree", "Outline", Side::Outline, cx);
-        let todo = side("list-todo", "To do", Side::Todo, cx);
-        let history = side("clock", "History of the file", Side::History, cx);
-        let debug = side("bug", "Debug", Side::Debug, cx);
-        let tests = side("flask-conical", "Tests", Side::Tests, cx);
+        let outline = side("list-tree", t("Outline"), Side::Outline, cx);
+        let todo = side("list-todo", t("To do"), Side::Todo, cx);
+        let history = side("clock", t("History of the file"), Side::History, cx);
+        let debug = side("bug", t("Debug||menu"), Side::Debug, cx);
+        let tests = side("flask-conical", t("Tests"), Side::Tests, cx);
         let in_front = matches!(self.active_tab(), Some(super::Tab::Libraries(_)));
         let libraries =
-            rail_button("boxes", "Libraries", in_front, cx).on_click(send(Command::Libraries));
+            rail_button("boxes", t("Libraries"), in_front, cx).on_click(send(Command::Libraries));
         let problems = rail_button(
             "list-checks",
-            "Problems",
+            t("Problems"),
             self.panel == Some(Panel::Problems),
             cx,
         )
         .on_click(send(Command::Problems));
         let terminal = rail_button(
             "square-terminal",
-            "Terminal",
+            t("Terminal"),
             self.panel == Some(Panel::Terminal),
             cx,
         )
         .on_click(send(Command::ToggleTerminal));
-        let themes = rail_button("palette", "Choose a theme", false, cx)
+        let themes = rail_button("palette", t("Choose a theme"), false, cx)
             .on_click(send(Command::ChooseTheme));
         let settings =
-            rail_button("settings", "Settings", false, cx).on_click(send(Command::Settings));
+            rail_button("settings", t("Settings"), false, cx).on_click(send(Command::Settings));
         column()
             .w(u(50.))
             .h_full()
@@ -259,7 +264,7 @@ impl Workbench {
             .py(u(8.))
             .gap(u(4.))
             .bg(c(look.rail))
-            .border_r_1()
+            .border_end()
             .border_color(c(look.edge))
             .child(files.children(mark(Spot::FilesButton, cx)))
             .child(search)
@@ -287,7 +292,11 @@ impl Workbench {
         let problems = row()
             .id("problem-count")
             .role(Role::Button)
-            .aria_label(format!("{errors} errors, {warnings} warnings"))
+            .aria_label(t!(
+                "Mistakes: {errors}, warnings: {warnings}",
+                errors,
+                warnings
+            ))
             .gap(u(5.))
             .child(icon(
                 "circle-x",
@@ -303,9 +312,9 @@ impl Workbench {
             .child(word(warnings.to_string()))
             .on_click(send(Command::Problems));
         let compiler = match (&self.runner.compilers, self.compiler(cx)) {
-            (None, _) => "Looking for the compiler".to_owned(),
+            (None, _) => t("Looking for the compiler").to_owned(),
             (_, Some(compiler)) => compiler.name(),
-            (_, None) => "No compiler".to_owned(),
+            (_, None) => t("No compiler").to_owned(),
         };
         let debugging = self.debugger.read(cx).status();
         let (state, color) = match &self.runner.state {
@@ -320,7 +329,10 @@ impl Workbench {
             State::Building => {
                 let libraries = self.libraries.read(cx).status();
                 let words = libraries.or_else(|| self.runner.progress.clone());
-                (Some(words.unwrap_or("Building…".to_owned())), look.accent)
+                (
+                    Some(words.unwrap_or(t("Building…").to_owned())),
+                    look.accent,
+                )
             }
             State::Done(words, good) => (
                 Some(words.clone()),
@@ -344,7 +356,11 @@ impl Workbench {
                 let editor = editor.read(cx);
                 let position = editor.cursor_position();
                 let tabs = document.tabs_of(editor.text(), cx);
-                let kind = if tabs.hard_tabs { "Tabs" } else { "Spaces" };
+                let kind = if tabs.hard_tabs {
+                    t("Tabs")
+                } else {
+                    t("Spaces")
+                };
                 let indentation = format!("{kind}: {}", tabs.tab_size);
                 // Those of the project, if it has its own.
                 let options = self.code.read(cx).options();
@@ -360,12 +376,12 @@ impl Workbench {
                     "make" => "Makefile",
                     "json" => "JSON",
                     "markdown" => "Markdown",
-                    "bash" => "Shell",
+                    "bash" => t("Shell"),
                     "python" if document.path.extension().is_none_or(|it| it != "py") => "Meson",
                     "python" => "Python",
                     "yaml" => "YAML",
                     "toml" => "TOML",
-                    _ => "Text",
+                    _ => t("Text"),
                 };
                 // In a project with a build tool, its files say it and not the settings.
                 let by_tool = self.known_standard(&document.path, cx);
@@ -377,7 +393,7 @@ impl Workbench {
                     true => row()
                         .id("standard")
                         .role(Role::Button)
-                        .aria_label("Standard of the language")
+                        .aria_label(t("Standard of the language"))
                         .child(language)
                         .on_click(cx.listener(|this, _, window, cx| match this.folder {
                             Some(_) => this.project_settings(window, cx),
@@ -388,11 +404,11 @@ impl Workbench {
                 let place = row()
                     .id("place")
                     .role(Role::Button)
-                    .aria_label("Go to line")
-                    .child(word(format!(
-                        "Line {}, column {}",
-                        position.line + 1,
-                        position.character + 1
+                    .aria_label(t("Go to line"))
+                    .child(word(t!(
+                        "Line {line}, column {character}",
+                        line = position.line + 1,
+                        character = position.character + 1
                     )))
                     .on_click(send(Command::GoToLine));
                 file = file
@@ -426,7 +442,7 @@ impl Workbench {
                 row()
                     .id("compiler")
                     .role(Role::Button)
-                    .aria_label("Compiler")
+                    .aria_label(t("Compiler"))
                     .gap(u(6.))
                     .child(icon("hammer", 12., look.muted))
                     .child(word(compiler))
@@ -462,7 +478,7 @@ fn rail_button(sign: &'static str, words: &'static str, on: bool, cx: &App) -> S
             button.bg(accent.opacity(0.13)).child(
                 div()
                     .absolute()
-                    .left(u(-6.))
+                    .start(u(-6.))
                     .top(u(9.))
                     .w(u(3.))
                     .h(u(20.))

@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use clover_markdown::{Alert, Drawing, Drawn, Formula, Ink, draw_diagram, draw_formula};
 use clover_settings::themes::Color;
+use clover_words::t;
 use gpui_kit::component::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
-    MarkdownPlugin, TextView, markdown_ast::Node,
+    MarkdownPlugin, TextView, TextViewStyle, markdown_ast::Node,
 };
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{prelude::*, *};
@@ -17,6 +18,8 @@ use url::Url;
 
 use crate::fonts::CODE_FONT;
 use crate::look::{Look, c, look, u};
+use crate::sides::{self, Sides};
+use crate::widgets::medium;
 use crate::widgets::{column, icon, row, text};
 
 /// The size of the letters of a page.
@@ -137,7 +140,14 @@ pub fn page(
     cx: &App,
 ) -> TextView {
     let folders = Folders::of(folder.as_deref());
-    dressed(TextView::markdown(id, source), folders, None, cx)
+    let begins_right = sides::has_arabic(&source);
+    let source = sides::in_marked_lines(source, 64);
+    let view = dressed(TextView::markdown(id, source), folders, None, cx);
+    // By the language of the text, not by the one of the app.
+    match begins_right {
+        true => view.text_right(),
+        false => view.text_left(),
+    }
 }
 
 /// Gives a page our formulas, diagrams and pictures. Pictures of websites don't load:
@@ -160,6 +170,7 @@ pub fn dressed(view: TextView, folders: Folders, on_link: Option<OnLink>, cx: &A
         .parser_revision(revision.finish());
     view.markdown_extensions(extensions)
         .selectable(true)
+        .style(TextViewStyle::default().code_block(StyleRefinement::default().text_left()))
         .text_size(u(LETTERS))
         .image_source(move |address| folders.picture(address))
         .when_some(on_link, |view, on_link| {
@@ -382,7 +393,10 @@ impl MarkdownPlugin for Apart {
                 Ok(picture) => return picture.show(scale).into_any_element(),
                 Err(problem) => problem.clone(),
             };
-            let kind = if is_diagram { "diagram" } else { "formula" };
+            let words = match is_diagram {
+                true => t("This diagram has a mistake:"),
+                false => t("This formula has a mistake:"),
+            };
             column()
                 .w_full()
                 .gap(u(6.))
@@ -390,7 +404,7 @@ impl MarkdownPlugin for Apart {
                 .rounded(u(6.))
                 .border_1()
                 .border_color(c(look.line))
-                .child(text(format!("This {kind} has a mistake:"), 12.5, look.bad))
+                .child(text(words, 12.5, look.bad))
                 .child(text(problem, 12.5, look.soft))
                 .child(
                     div()
@@ -452,7 +466,7 @@ impl MarkdownPlugin for Alerts {
             column()
                 .w_full()
                 .gap(u(6.))
-                .pl(u(14.))
+                .ps(u(14.))
                 .py(u(4.))
                 .border_l(u(3.))
                 .border_color(c(color))
@@ -460,7 +474,7 @@ impl MarkdownPlugin for Alerts {
                     row()
                         .gap(u(7.))
                         .child(icon(picture, 15., color))
-                        .child(text(alert.title(), LETTERS, color).font_weight(FontWeight::MEDIUM)),
+                        .child(text(alert.title(), LETTERS, color).font_weight(medium())),
                 )
                 .child(dressed(view, folders, on_link, cx))
         });

@@ -8,6 +8,7 @@ use clover_cmake::assist::{self, Project, Spot, Suggestion, What};
 use clover_cmake::help::Help;
 use clover_language::clangd;
 use clover_language::lsp_types::{self, *};
+use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::component::input::{
     CompletionProvider, DefinitionProvider, HoverProvider, Rope, RopeExt,
@@ -115,7 +116,7 @@ fn markdown(value: String) -> MarkupContent {
 fn item(suggestion: Suggestion, range: lsp_types::Range) -> CompletionItem {
     let (kind, detail) = match suggestion.what {
         What::Command => (CompletionItemKind::FUNCTION, "command"),
-        What::Function => (CompletionItemKind::FUNCTION, "of this project"),
+        What::Function => (CompletionItemKind::FUNCTION, t("of this project")),
         What::Variable => (CompletionItemKind::VARIABLE, "variable"),
         What::Property => (CompletionItemKind::PROPERTY, "property"),
         What::Module => (CompletionItemKind::MODULE, "module"),

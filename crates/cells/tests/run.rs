@@ -19,6 +19,7 @@ use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::headers;
 use clover_toolchain::options::Options;
+use clover_words::Language;
 
 struct Place {
     _folder: tempfile::TempDir,
@@ -460,7 +461,7 @@ fn a_notebook_becomes_a_source_file() {
 
 #[test]
 fn the_tutorial_works() {
-    let notebook = tutorial::notebook(&[]);
+    let notebook = tutorial::notebook(Language::English, &[]);
     let cells = notebook.cells.iter();
     let cells: Vec<_> = cells.map(|cell| (cell.kind, &*cell.source)).collect();
     for mut place in places(false, &cells) {

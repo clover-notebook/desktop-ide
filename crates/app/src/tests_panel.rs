@@ -8,10 +8,12 @@ use std::time::Duration;
 
 use clover_tests::find::Found;
 use clover_tests::{Failure, Framework, Kind, Report, State, Test};
+use clover_words::{plural, t};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
 use crate::preferences::Do;
+use crate::sides::Sides;
 use crate::widgets::{
     column, command_button, file_icon, heading, hint, icon, icon_button, paragraph, quiet_button,
     row, text,
@@ -371,7 +373,7 @@ impl TestsPanel {
         let buttons = || {
             row()
                 .absolute()
-                .right(u(6.))
+                .end(u(6.))
                 .gap(u(2.))
                 .bg(c(look.side))
                 .rounded(u(7.))
@@ -394,17 +396,17 @@ impl TestsPanel {
                     false => "chevron-down",
                 };
                 let whole = path.clone();
-                let run = icon_button(("run-file", index), "play", "Run this file", cx)
+                let run = icon_button(("run-file", index), "play", t("Run this file"), cx)
                     .size(u(22.))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.stop_propagation();
                         cx.emit(TestsEvent::Run(whole.clone(), None));
                     }));
                 let about = match found.framework {
-                    Framework::Plain => "Passes if it ends with 0".to_owned(),
-                    Framework::CTest => "Tests that this project lists for CTest".to_owned(),
-                    Framework::Meson => "Tests that this project lists in Meson".to_owned(),
-                    framework => format!("Tests of {}", framework.name()),
+                    Framework::Plain => t("Passes if it ends with 0").to_owned(),
+                    Framework::CTest => t("Tests that this project lists for CTest").to_owned(),
+                    Framework::Meson => t("Tests that this project lists in Meson").to_owned(),
+                    framework => t!("Tests of {name}", name = framework.name()),
                 };
                 base.role(Role::Button)
                     .aria_label(name.clone().into_owned())
@@ -435,7 +437,7 @@ impl TestsPanel {
                     outcome.is_some_and(Outcome::has_details),
                     |slot| {
                         slot.role(Role::Button)
-                            .aria_label("Details")
+                            .aria_label(t("Details"))
                             .child(icon(arrow, 13., look.hint))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
@@ -446,7 +448,7 @@ impl TestsPanel {
                 let mut line = base
                     .role(Role::Button)
                     .aria_label(name.clone())
-                    .pl(u(22.))
+                    .ps(u(22.))
                     .child(arrow)
                     .child(self.sign(outcome.map(|it| it.mark), cx))
                     .child(
@@ -458,14 +460,14 @@ impl TestsPanel {
                     .children(time.map(|time| text(short(time), 11.5, look.muted)));
                 if let Some(test) = test {
                     let (file, one) = (path.clone(), test.clone());
-                    let run = icon_button(("run-test", index), "play", "Run this test", cx)
+                    let run = icon_button(("run-test", index), "play", t("Run this test"), cx)
                         .size(u(22.))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.stop_propagation();
                             cx.emit(TestsEvent::Run(file.clone(), Some(one.clone())));
                         }));
                     let (file, one) = (path.clone(), test.clone());
-                    let debug = icon_button(("debug-test", index), "bug", "Debug this test", cx)
+                    let debug = icon_button(("debug-test", index), "bug", t("Debug this test"), cx)
                         .size(u(22.))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.stop_propagation();
@@ -493,7 +495,7 @@ impl TestsPanel {
                     text(format!("{name}:{line}"), 12., look.accent)
                 });
                 let line = base
-                    .pl(u(56.))
+                    .ps(u(56.))
                     .children(label)
                     .child(
                         text(detail.words.clone(), 12., color)
@@ -526,13 +528,14 @@ impl TestsPanel {
         };
         let done = passed + failed + skipped;
         let first = match (self.is_running, done) {
-            (true, _) => Some(format!("Running, {done} of {}", done + waiting)),
+            (true, _) => Some(t!(
+                "Running, {done} of {waiting}",
+                done,
+                waiting = done + waiting
+            )),
             (false, 0) => {
                 let count: usize = self.files.iter().map(|(_, found)| found.tests.len()).sum();
-                Some(match count {
-                    1 => "1 test".to_owned(),
-                    count => format!("{count} tests"),
-                })
+                Some(plural(count, "{count} test", "{count} tests", &[]))
             }
             _ => None,
         };
@@ -591,7 +594,7 @@ fn details(outcome: &Outcome, with_names: bool) -> impl Iterator<Item = Detail> 
                 .map(|words| line(words, true)),
         );
         if lines.next().is_some() {
-            found.push(line("… and more", true));
+            found.push(line(t("… and more"), true));
         }
     }
     found.into_iter()
@@ -618,26 +621,31 @@ impl Render for TestsPanel {
             row()
                 .h(u(38.))
                 .flex_none()
-                .pl(u(14.))
-                .pr(u(8.))
-                .child(heading("Tests", cx))
+                .ps(u(14.))
+                .pe(u(8.))
+                .child(heading(t("Tests"), cx))
                 .child(div().flex_1())
                 .child(buttons),
         );
         if self.files.is_empty() {
             let words = match self.has_looked {
                 false => return page,
-                true => {
-                    "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0. So does everything that a CMake project lists with add_test."
-                }
+                true => t(
+                    "No tests here yet. Clover Notebook finds those of GoogleTest, Catch2, doctest, Boost.Test and Unity by itself, and you get each of them with one button. Programs in a folder named “tests” count as tests too: they pass if they end with 0. So does everything that a CMake project lists with add_test.",
+                ),
             };
             let button = |id: &'static str, icon, words, command| {
                 quiet_button(id, icon, words, cx).on_click(move |_, window, cx| {
                     window.dispatch_action(Box::new(Do(command)), cx);
                 })
             };
-            let new = button("new-test", "plus", "Write a test", Command::NewTest);
-            let libraries = button("libraries", "boxes", "Open Libraries", Command::Libraries);
+            let new = button("new-test", "plus", t("Write a test"), Command::NewTest);
+            let libraries = button(
+                "libraries",
+                "boxes",
+                t("Open Libraries"),
+                Command::Libraries,
+            );
             return page.child(
                 column()
                     .px(u(14.))

@@ -18,6 +18,7 @@ mod variable;
 
 use std::ops::Range;
 
+use clover_words::t;
 use lsp_types::TextEdit;
 
 pub use tree::{Node, ReadTree, ReadTreeParams};
@@ -98,10 +99,10 @@ pub fn check_name(text: &str, name: &str) -> Result<(), Refusal> {
     let is_name = letters.next().is_some_and(is_letter)
         && letters.all(|letter| is_letter(letter) || letter.is_numeric());
     if !is_name {
-        return because(format!("“{name}” can't be a name in C or C++."));
+        return because(t!("“{name}” can't be a name in C or C++.", name));
     }
     if has_word(text, name) {
-        return because(format!("This file already uses the name “{name}”."));
+        return because(t!("This file already uses the name “{name}”.", name));
     }
     Ok(())
 }

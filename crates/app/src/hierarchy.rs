@@ -8,11 +8,13 @@ use std::rc::Rc;
 
 use clover_language::lsp_types::{CallHierarchyItem, Position, TypeHierarchyItem};
 use clover_language::outline::Kind;
+use clover_words::{plural, t};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
 use crate::notebook::cell_of;
 use crate::outline::sign;
+use crate::sides::Sides;
 use crate::widgets::{column, file_icon, hint, icon, row, text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -226,7 +228,7 @@ impl Hierarchy {
             .size(u(13.))
             .when_some(arrow, |slot, arrow| {
                 slot.role(Role::Button)
-                    .aria_label("Show or hide what is inside")
+                    .aria_label(t("Show or hide what is inside"))
                     .child(arrow)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -247,7 +249,7 @@ impl Hierarchy {
         });
         let note = match &branch.inside {
             _ if branch.is_again => Some("again".to_owned()),
-            Inside::Asking(_) => Some("Looking".to_owned()),
+            Inside::Asking(_) => Some(t("Looking").to_owned()),
             Inside::Failed(why) => Some(why.clone()),
             Inside::Known(inside) if inside.is_empty() && at == 0 => {
                 Some(nothing(tree.subject, tree.direction).to_owned())
@@ -267,8 +269,8 @@ impl Hierarchy {
             .tooltip(hint(words))
             .h(u(25.))
             .w_full()
-            .pl(u(12. + 16. * branch.depth as f32))
-            .pr(u(12.))
+            .ps(u(12. + 16. * branch.depth as f32))
+            .pe(u(12.))
             .gap(u(7.))
             .overflow_hidden()
             .when(is_chosen, |line| line.bg(c(look.pick)))
@@ -277,7 +279,14 @@ impl Hierarchy {
             .child(sign)
             .child(text(found.name.clone(), 13., look.fg).flex_none())
             .when(found.times > 1, |line| {
-                line.child(text(format!("{} times", found.times), 12., look.soft).flex_none())
+                line.child(
+                    text(
+                        plural(found.times, "{count} time", "{count} times", &[]),
+                        12.,
+                        look.soft,
+                    )
+                    .flex_none(),
+                )
             })
             .children(place.map(|place| text(place, 12., look.hint).min_w_0().truncate()))
             .children(note.map(|note| text(note, 12., look.muted).flex_none()))
@@ -350,21 +359,21 @@ impl Tree {
 
 fn directions(subject: Subject) -> [(Direction, &'static str); 2] {
     let (up, down) = match subject {
-        Subject::Calls => ("Who calls it", "What it calls"),
-        Subject::Types => ("What it comes from", "What comes from it"),
-        Subject::Includes => ("Who includes it", "What it includes"),
+        Subject::Calls => (t("Who calls it"), t("What it calls")),
+        Subject::Types => (t("What it comes from"), t("What comes from it")),
+        Subject::Includes => (t("Who includes it"), t("What it includes")),
     };
     [(Direction::Up, up), (Direction::Down, down)]
 }
 
 fn nothing(subject: Subject, direction: Direction) -> &'static str {
     match (subject, direction) {
-        (Subject::Calls, Direction::Up) => "Nothing in this project calls it.",
-        (Subject::Calls, Direction::Down) => "It calls no function of this project.",
-        (Subject::Types, Direction::Up) => "It comes from no other type.",
-        (Subject::Types, Direction::Down) => "No type in this project comes from it.",
-        (Subject::Includes, Direction::Up) => "No file in this project includes it.",
-        (Subject::Includes, Direction::Down) => "It includes nothing.",
+        (Subject::Calls, Direction::Up) => t("Nothing in this project calls it."),
+        (Subject::Calls, Direction::Down) => t("It calls no function of this project."),
+        (Subject::Types, Direction::Up) => t("It comes from no other type."),
+        (Subject::Types, Direction::Down) => t("No type in this project comes from it."),
+        (Subject::Includes, Direction::Up) => t("No file in this project includes it."),
+        (Subject::Includes, Direction::Down) => t("It includes nothing."),
     }
 }
 
@@ -375,7 +384,11 @@ fn short(path: &Path, folder: Option<&Path>) -> String {
         inside.unwrap_or(path).to_string_lossy().replace('\\', "/")
     };
     match cell_of(path) {
-        Some((notebook, cell)) => format!("{}, cell {}", short(notebook), cell + 1),
+        Some((notebook, cell)) => t!(
+            "{short}, cell {cell}",
+            short = short(notebook),
+            cell = cell + 1
+        ),
         None => short(path),
     }
 }

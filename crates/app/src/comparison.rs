@@ -9,6 +9,7 @@ use clover_cells::file::{Notebook, is_notebook};
 use clover_git::log::{Commit, Touched};
 use clover_git::program::Repository;
 use clover_git::status::Kind;
+use clover_words::t;
 use clover_workspace::compare::{self, Change};
 use clover_workspace::history::Version;
 use clover_workspace::text;
@@ -228,14 +229,14 @@ impl Comparison {
         let name = self.file.file_name().unwrap_or_default().to_string_lossy();
         match &self.before {
             Before::Version(version) => format!("{name}, {}", clock(version.when)),
-            Before::Committed { .. } => format!("{name}, changes"),
+            Before::Committed { .. } => t!("{name}, changes", name),
             Before::Commit { commit, .. } => format!("{name}, {}", commit.short()),
             Before::Other(other) => {
                 let (other, name) = names(other, &self.file);
-                format!("{other} and {name}")
+                t!("{other} and {name}", other, name)
             }
-            Before::Clipboard { .. } => format!("{name}, copied text"),
-            Before::Saved => format!("{name}, unsaved changes"),
+            Before::Clipboard { .. } => t!("{name}, copied text", name),
+            Before::Saved => t!("{name}, unsaved changes", name),
         }
     }
 
@@ -388,18 +389,20 @@ impl Comparison {
         let about = match &self.before {
             Before::Version(version) => {
                 let (day, time) = (day(version.when), clock(version.when));
-                format!("{day}, {time}, compared with now")
+                t!("{day}, {time}, compared with now", day, time)
             }
-            Before::Committed { name: None, .. } => "New since the last commit".to_owned(),
-            Before::Committed { .. } => "Changes since the last commit".to_owned(),
+            Before::Committed { name: None, .. } => t("New since the last commit").to_owned(),
+            Before::Committed { .. } => t("Changes since the last commit").to_owned(),
             Before::Commit { commit, .. } => format!("{}: {}", commit.short(), commit.subject),
             Before::Other(other) => {
                 let (other, name) = names(other, &self.file);
-                format!("From {other} to {name}")
+                t!("From {other} to {name}", other, name)
             }
-            Before::Clipboard { part: None, .. } => "From what you copied to the file".to_owned(),
-            Before::Clipboard { .. } => "From what you copied to what you had chosen".to_owned(),
-            Before::Saved => "What isn't saved yet".to_owned(),
+            Before::Clipboard { part: None, .. } => {
+                t("From what you copied to the file").to_owned()
+            }
+            Before::Clipboard { .. } => t("From what you copied to what you had chosen").to_owned(),
+            Before::Saved => t("What isn't saved yet").to_owned(),
         };
         let changes = match &self.shown {
             Shown::Changes(state, change) => Some((state.clone(), *change)),
@@ -407,9 +410,9 @@ impl Comparison {
         };
         let side_by_side = settings(cx).editor.compare_side_by_side;
         let (sign, other) = if side_by_side {
-            ("rows-2", "Show in one column")
+            ("rows-2", t("Show in one column"))
         } else {
-            ("columns-2", "Show side by side")
+            ("columns-2", t("Show side by side"))
         };
         let bar = row()
             .h(u(46.))
@@ -428,12 +431,12 @@ impl Comparison {
             .when_some(changes, |bar, (state, _)| {
                 let (previous, next) = (state.clone(), state);
                 bar.child(
-                    icon_button("previous", "chevron-up", "Previous change", cx).on_click(
+                    icon_button("previous", "chevron-up", t("Previous change"), cx).on_click(
                         move |_, _, cx| previous.update(cx, |state, cx| state.previous_change(cx)),
                     ),
                 )
                 .child(
-                    icon_button("next", "chevron-down", "Next change", cx).on_click(
+                    icon_button("next", "chevron-down", t("Next change"), cx).on_click(
                         move |_, _, cx| next.update(cx, |state, cx| state.next_change(cx)),
                     ),
                 )
@@ -445,37 +448,37 @@ impl Comparison {
         match &self.before {
             Before::Version(version) => bar
                 .child(
-                    icon_button("copy", "copy", "Open as a new file", cx)
+                    icon_button("copy", "copy", t("Open as a new file"), cx)
                         .on_click(version_event(version, ComparisonEvent::Copy)),
                 )
                 .when(!is_same, |bar| {
                     bar.child(
-                        main_button("back", "rotate-ccw", "Go back to this version", cx)
+                        main_button("back", "rotate-ccw", t("Go back to this version"), cx)
                             .on_click(version_event(version, ComparisonEvent::GoBack)),
                     )
                 }),
             Before::Committed { .. } => bar
                 .when(self.file.is_file(), |bar| {
                     bar.child(
-                        quiet_button("open", "pencil", "Open the file", cx)
+                        quiet_button("open", "pencil", t("Open the file"), cx)
                             .on_click(event(ComparisonEvent::ShowFile)),
                     )
                 })
                 .when(!is_same, |bar| {
                     bar.child(
-                        quiet_button("undo", "undo-2", "Undo all", cx)
+                        quiet_button("undo", "undo-2", t("Undo all"), cx)
                             .on_click(event(ComparisonEvent::UndoAll)),
                     )
                 }),
             Before::Commit { .. } => bar.when(self.file.is_file(), |bar| {
                 bar.child(
-                    quiet_button("open", "pencil", "Open the file", cx)
+                    quiet_button("open", "pencil", t("Open the file"), cx)
                         .on_click(event(ComparisonEvent::ShowFile)),
                 )
             }),
             Before::Other(other) => bar.child({
                 let (this, other) = (this.clone(), other.clone());
-                quiet_button("swap", "arrow-left-right", "Swap the files", cx).on_click(
+                quiet_button("swap", "arrow-left-right", t("Swap the files"), cx).on_click(
                     move |_, _, cx| {
                         this.update(cx, |this, cx| {
                             let (file, other) = (this.file.clone(), other.clone());
@@ -526,7 +529,7 @@ fn read_at(repository: &Repository, commit: &str, name: &str) -> Result<String, 
 }
 
 fn decode(bytes: &[u8]) -> Result<String, String> {
-    let text = text::decode(bytes).ok_or("it is not text")?;
+    let text = text::decode(bytes).ok_or(t("it is not text"))?;
     Ok(text.source)
 }
 
@@ -542,21 +545,21 @@ impl Render for Comparison {
         let content = match &self.shown {
             Shown::Looking => div().into_any_element(),
             Shown::Same if self.before.is_committed() => {
-                note("The file is the same as in the last commit.".into())
+                note(t("The file is the same as in the last commit.").into())
             }
             Shown::Same if matches!(self.before, Before::Commit { .. }) => {
-                note("The text is the same. Only its name or its place changed.".into())
+                note(t("The text is the same. Only its name or its place changed.").into())
             }
             Shown::Same => note(match self.before {
-                Before::Other(_) => "Both files have the same text.".into(),
-                Before::Clipboard { .. } => "The text is the same as what you copied.".into(),
-                Before::Saved => "Everything is saved.".into(),
-                _ => "The file is the same as in this version.".into(),
+                Before::Other(_) => t("Both files have the same text.").into(),
+                Before::Clipboard { .. } => t("The text is the same as what you copied.").into(),
+                Before::Saved => t("Everything is saved.").into(),
+                _ => t("The file is the same as in this version.").into(),
             }),
-            Shown::OnlyOutputs => {
-                note("The cells are the same. Only what their programs wrote is different.".into())
-            }
-            Shown::Failed(error) => note(format!("This file can't be compared: {error}.")),
+            Shown::OnlyOutputs => note(
+                t("The cells are the same. Only what their programs wrote is different.").into(),
+            ),
+            Shown::Failed(error) => note(t!("This file can't be compared: {error}.", error)),
             Shown::Changes(state, _) => {
                 let mode = mode(cx);
                 if state.read(cx).mode() != mode {

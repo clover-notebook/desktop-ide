@@ -3,6 +3,7 @@
 use super::extract::{is_changed, type_there, value};
 use super::tree::Tree;
 use super::{Edit, Place, Refusal, because, indent_at, line_start, types};
+use clover_words::t;
 
 pub fn extract(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Refusal> {
     let text = place.text;
@@ -10,11 +11,11 @@ pub fn extract(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Refu
     let start = place.selection.start + chosen.len() - chosen.trim_start().len();
     let range = start..start + chosen.trim().len();
     let Some(part) = value(tree, &range).filter(|_| !range.is_empty()) else {
-        return because("Select one whole value first, such as “a + b”.");
+        return because(t("Select one whole value first, such as “a + b”."));
     };
     let kind = type_there(tree, part)?;
     if kind == "void" || is_changed(tree, part) {
-        return because("This has no value that a variable could keep.");
+        return because(t("This has no value that a variable could keep."));
     }
     let mut below = part;
     let mut line = None;
@@ -26,44 +27,44 @@ pub fn extract(place: &Place, tree: &Tree, name: &str) -> Result<Vec<Edit>, Refu
             }
             "For" | "While" | "Do" | "CXXForRange" => {
                 return match is_condition(tree, above, below) {
-                    true => because(
+                    true => because(t(
                         "The loop needs this value again each time, so one variable above it isn't the same.",
-                    ),
-                    false => because(
+                    )),
+                    false => because(t(
                         "Put braces around the line first, so that there is room for a variable.",
-                    ),
+                    )),
                 };
             }
             "If" | "Switch" if !is_condition(tree, above, below) => {
-                return because(
+                return because(t(
                     "Put braces around the line first, so that there is room for a variable.",
-                );
+                ));
             }
             "Case" | "Default" | "Label" => {
-                return because(
+                return because(t(
                     "There is no room for a variable right after a label. Put braces there first.",
-                );
+                ));
             }
-            "Lambda" => return because("Values inside of a lambda can't be moved yet."),
+            "Lambda" => return because(t("Values inside of a lambda can't be moved yet.")),
             "ConditionalOperator" | "BinaryOperator"
                 if tree.is_fragile(part) && is_only_sometimes(tree, above, below) =>
             {
-                return because(
+                return because(t(
                     "This value is only needed sometimes, and asking for it always could do harm.",
-                );
+                ));
             }
             _ => {}
         }
         below = above;
     }
     let Some(range_of_line) = line.and_then(|line| tree.range(line)) else {
-        return because("Only values inside of a function can get a variable.");
+        return because(t("Only values inside of a function can get a variable."));
     };
     let is_new = |mention: &super::tree::Mention| {
         line.is_some_and(|line| tree.inside(line).contains(&mention.declaration))
     };
     if tree.mentions(tree.inside(part)).iter().any(is_new) {
-        return because("This value needs something that the same line declares.");
+        return because(t("This value needs something that the same line declares."));
     }
     let kind = if place.is_cpp { "auto" } else { kind };
     let declared = format!("{} = {};", types::declare(kind, name), &text[range.clone()]);

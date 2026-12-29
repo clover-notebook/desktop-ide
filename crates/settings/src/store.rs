@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use clover_words::t;
 use serde_json::{Map, Value};
 
 use crate::settings::Settings;
@@ -21,7 +22,7 @@ pub fn load(path: &Path) -> Loaded {
         Ok(text) => read(&text),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Loaded::default(),
         Err(error) => Loaded {
-            problems: vec![format!("The settings can't be read: {error}")],
+            problems: vec![t!("The settings can't be read: {error}", error)],
             ..Loaded::default()
         },
     }
@@ -33,7 +34,7 @@ pub fn read(text: &str) -> Loaded {
         Ok(_) => Map::new(),
         Err(error) => {
             return Loaded {
-                problems: vec![format!("The settings file has a mistake: {error}")],
+                problems: vec![t!("The settings file has a mistake: {error}", error)],
                 ..Loaded::default()
             };
         }
@@ -49,7 +50,7 @@ pub fn read(text: &str) -> Loaded {
     let mut problems = Vec::new();
     for (group, values) in &written {
         let Value::Object(values) = values else {
-            problems.push(format!("\"{group}\" should be a group of settings."));
+            problems.push(t!("\"{group}\" should be a group of settings.", group));
             continue;
         };
         for (name, value) in values {
@@ -58,8 +59,11 @@ pub fn read(text: &str) -> Loaded {
             if serde_json::from_value::<Settings>(attempt.clone()).is_ok() {
                 good = attempt;
             } else {
-                problems.push(format!(
-                    "\"{group}.{name}\" can't be {value}, so its default is used."
+                problems.push(t!(
+                    "\"{group}.{name}\" can't be {value}, so its default is used.",
+                    group,
+                    name,
+                    value
                 ));
             }
         }

@@ -7,6 +7,7 @@ use clover_cmake::sources::{self, Added};
 use clover_project::includes;
 use clover_templates::code::Folders;
 use clover_toolchain::language;
+use clover_words::{all_of, t};
 use clover_workspace::{files, text};
 use gpui_kit::{prelude::*, *};
 
@@ -56,7 +57,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(root) = self.folder.clone() else {
-            return tell("Open a folder first.", window, cx);
+            return tell(t("Open a folder first."), window, cx);
         };
         let settings = settings(cx);
         let (editor, options) = (settings.editor.clone(), settings.build.options.clone());
@@ -113,7 +114,7 @@ impl Workbench {
         for (path, text) in &made.files {
             if let Err(error) = files::create_file(path, text) {
                 let name = self.short_path(path);
-                failed(format!("{name} can't be made: {error}"), window, cx);
+                failed(t!("{name} can't be made: {error}", name, error), window, cx);
                 break;
             }
             paths.push(path.clone());
@@ -127,7 +128,7 @@ impl Workbench {
             self.open_file(path, window, cx);
         }
         let names: Vec<_> = paths.iter().map(|path| self.short_path(path)).collect();
-        let words = format!("Made {}.", names.join(" and "));
+        let words = t!("Made {names}.", names = all_of(&names));
         match made.target {
             Some(target) => self.add_to_target(&target, &paths, words, window, cx),
             None => tell(words, window, cx),
@@ -159,12 +160,19 @@ impl Workbench {
         let failures = self.change_files(std::slice::from_ref(&target.file), new, window, cx);
         let (name, file) = (&target.name, self.short_path(&target.file));
         if !failures.is_empty() || is_unclear.get() {
-            let words = format!(
-                "{words} Add it to {name} in {file} yourself: its list of files isn't clear."
+            let words = t!(
+                "{words} Add it to {name} in {file} yourself: its list of files isn't clear.",
+                words,
+                name,
+                file
             );
             return failed(words, window, cx);
         }
-        tell(format!("{words} CMake builds it into {name}."), window, cx);
+        tell(
+            t!("{words} CMake builds it into {name}.", words, name),
+            window,
+            cx,
+        );
         // CMake only looks for new files in a folder when it reads the project.
         self.builder.update(cx, |builder, cx| {
             builder.changed(std::slice::from_ref(&target.file), cx)

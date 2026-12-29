@@ -11,6 +11,7 @@ mod drawn;
 mod formula;
 mod headings;
 
+use clover_words::t;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 pub use alert::Alert;
@@ -46,8 +47,9 @@ pub struct Drawing {
 
 /// The parts that draw read what people write, which may hit a mistake in them.
 fn guarded<T>(draw: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    catch_unwind(AssertUnwindSafe(draw))
-        .unwrap_or_else(|_| Err("It could not be drawn. That is a mistake of the app.".to_owned()))
+    catch_unwind(AssertUnwindSafe(draw)).unwrap_or_else(|_| {
+        Err(t("It could not be drawn. That is a mistake of the app.").to_owned())
+    })
 }
 
 /// Without what comes before the reason, such as "ParseError at position 0: ".

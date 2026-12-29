@@ -7,6 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use clover_toolchain::options::{CStandard, CppStandard, Optimization, Options, Strictness};
+use clover_words::t;
 use clover_workspace::files::new_path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -178,8 +179,9 @@ impl Project {
                 .is_some_and(|first| first == '_' || first.is_alphabetic())
                 && letters.all(|letter| letter == '_' || letter.is_alphanumeric());
             if !is_name {
-                return Err(format!(
-                    "Write macros as NAME or NAME=value. “{define}” isn't one."
+                return Err(t!(
+                    "Write macros as NAME or NAME=value. “{define}” isn't one.",
+                    define
                 ));
             }
             let value = match value {
@@ -191,7 +193,7 @@ impl Project {
                 },
             };
             if defines.insert(name.to_owned(), value).is_some() {
-                return Err(format!("{name} is there twice."));
+                return Err(t!("{name} is there twice.", name));
             }
         }
         // What is turned off in the file isn't shown to anyone, so it isn't gone.
@@ -296,10 +298,10 @@ impl Program {
     pub fn launch(&self, folder: &Path) -> Result<Launch, String> {
         let input = (!self.input.is_empty()).then(|| inside(folder, &self.input));
         if let Some(missing) = input.as_ref().filter(|input| !input.is_file()) {
-            return Err(format!(
-                "“{}” reads its input from {}, which doesn't exist.",
-                self.name,
-                missing.display()
+            return Err(t!(
+                "“{name}” reads its input from {missing}, which doesn't exist.",
+                name = self.name,
+                missing = missing.display()
             ));
         }
         Ok(Launch {

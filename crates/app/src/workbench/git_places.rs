@@ -6,6 +6,7 @@ use clover_git::branches::Branch;
 use clover_git::status::Change;
 use clover_git::submodules::State;
 use clover_git::worktrees::{Wanted, Worktree};
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
@@ -27,12 +28,12 @@ fn news_words(news: &[String]) -> String {
         .iter()
         .take(MOST_NEWS)
         .map(|line| match line.split_at(1) {
-            ("<", words) => format!("Without:{words}"),
-            (_, words) => format!("New:{words}"),
+            ("<", words) => t!("Without:{words}", words),
+            (_, words) => t!("New:{words}", words),
         })
         .collect();
     if news.len() > MOST_NEWS {
-        lines.push(format!("And {} more.", news.len() - MOST_NEWS));
+        lines.push(t!("And {_NEWS} more.", _NEWS = news.len() - MOST_NEWS));
     }
     lines.join("\n")
 }
@@ -42,12 +43,13 @@ impl Workbench {
         let this = cx.entity();
         let place = self.git.read(cx).picture().status.place();
         ask_words(
-            "New branch in a folder of its own",
-            format!(
-                "It starts at the last commit of “{place}”, in a new folder beside this project. Your open changes stay here, so you can work on both."
+            t("New branch in a folder of its own"),
+            t!(
+                "It starts at the last commit of “{place}”, in a new folder beside this project. Your open changes stay here, so you can work on both.",
+                place
             ),
             String::new(),
-            "Create and open",
+            t("Create and open"),
             move |name, window, cx| {
                 let name = branch_name(&name);
                 if !name.is_empty() {
@@ -73,15 +75,15 @@ impl Workbench {
     fn add_folder(&mut self, wanted: Wanted, window: &mut Window, cx: &mut Context<Self>) {
         let name = wanted.name().to_owned();
         self.git_work(
-            "Making a folder",
-            "The branch can't get a folder",
+            t("Making a folder"),
+            t("The branch can't get a folder"),
             window,
             cx,
             move |git, _| git.add_worktree(&wanted),
             move |this, folder, window, cx| {
                 this.open_same_repository(&folder, window, cx);
                 let place = folder.display();
-                tell(format!("“{name}” is open in {place}."), window, cx);
+                tell(t!("“{name}” is open in {place}.", name, place), window, cx);
             },
         );
     }
@@ -107,26 +109,27 @@ impl Workbench {
         let this = cx.entity();
         let path = folder.folder.clone();
         let branch = match &folder.branch {
-            Some(branch) => format!("The branch “{branch}” and its commits stay."),
-            None => "Its commits stay.".to_owned(),
+            Some(branch) => t!("The branch “{branch}” and its commits stay.", branch),
+            None => t("Its commits stay.").to_owned(),
         };
         ask(
-            format!("Remove the folder {}?", path.display()),
-            format!(
-                "{branch} Files that Git ignores, such as built programs, are deleted with the folder. Nothing happens if it has changes that are in no commit."
+            t!("Remove the folder {path}?", path = path.display()),
+            t!(
+                "{branch} Files that Git ignores, such as built programs, are deleted with the folder. Nothing happens if it has changes that are in no commit.",
+                branch
             ),
             vec![
-                Answer::close("Cancel"),
-                Answer::new("Remove", move |window, cx| {
+                Answer::close(t("Cancel")),
+                Answer::new(t("Remove"), move |window, cx| {
                     let path = path.clone();
                     this.update(cx, |this, cx| {
                         this.git_work(
-                            "Removing a folder",
-                            "The folder stays",
+                            t("Removing a folder"),
+                            t("The folder stays"),
                             window,
                             cx,
                             move |git, _| git.remove_worktree(&path),
-                            |_, (), window, cx| tell("The folder is removed.", window, cx),
+                            |_, (), window, cx| tell(t("The folder is removed."), window, cx),
                         );
                     });
                 })
@@ -139,8 +142,8 @@ impl Workbench {
 
     pub(super) fn forget_folders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.git_work(
-            "Tidying up",
-            "Git still knows the deleted folder",
+            t("Tidying up"),
+            t("Git still knows the deleted folder"),
             window,
             cx,
             move |git, _| git.forget_lost_worktrees(),
@@ -156,8 +159,8 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         self.git_work(
-            "Getting repositories",
-            "This doesn't work",
+            t("Getting repositories"),
+            t("This doesn't work"),
             window,
             cx,
             move |git, stop| {
@@ -182,34 +185,34 @@ impl Workbench {
         let inside = change.submodule.unwrap_or_default();
         let asked = name.clone();
         self.git_work(
-            "Looking",
-            "Git can't say what is different",
+            t("Looking"),
+            t("Git can't say what is different"),
             window,
             cx,
             move |git, _| git.submodule_news(&asked),
             move |_, news, window, cx| {
-                let mut words = vec!["This is another repository. A commit here only notes which commit of it belongs to the project.".to_owned()];
+                let mut words = vec![t("This is another repository. A commit here only notes which commit of it belongs to the project.").to_owned()];
                 if !news.is_empty() {
                     words.push(news_words(&news));
                 }
                 if inside.has_changes {
                     words.push(
-                        "It also has changes that are in no commit. Open it to commit them there."
+                        t("It also has changes that are in no commit. Open it to commit them there.")
                             .to_owned(),
                     );
                 }
-                let mut answers = vec![Answer::close("Close")];
+                let mut answers = vec![Answer::close(t("Close"))];
                 let this = cx.entity();
                 if state == State::Elsewhere {
                     let (this, name) = (this.clone(), name.clone());
-                    answers.push(Answer::new("Back to the noted commit", move |window, cx| {
+                    answers.push(Answer::new(t("Back to the noted commit"), move |window, cx| {
                         this.update(cx, |this, cx| {
                             this.bring_submodules(vec![name.clone()], window, cx);
                         });
                     }));
                 }
                 answers.push(
-                    Answer::new("Open it", move |window, cx| {
+                    Answer::new(t("Open it"), move |window, cx| {
                         this.update(cx, |this, cx| {
                             this.open_same_repository(&folder, window, cx);
                         });
@@ -224,10 +227,12 @@ impl Workbench {
     pub(super) fn add_submodule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity();
         ask_words(
-            "Add a repository inside this one",
-            "Paste its address, such as https://github.com/raysan5/raylib. The project then notes which commit of it belongs to each of yours.",
+            t("Add a repository inside this one"),
+            t(
+                "Paste its address, such as https://github.com/raysan5/raylib. The project then notes which commit of it belongs to each of yours.",
+            ),
             String::new(),
-            "Next",
+            t("Next"),
             move |address, window, cx| {
                 let address = address.trim().to_owned();
                 if address.is_empty() {
@@ -236,10 +241,10 @@ impl Workbench {
                 let this = this.clone();
                 let place = place_for(&address);
                 ask_words(
-                    "Where should it go?",
-                    "A new folder in this project.",
+                    t("Where should it go?"),
+                    t("A new folder in this project."),
                     place,
-                    "Download",
+                    t("Download"),
                     move |place, window, cx| {
                         let place = place.trim().trim_matches('/').replace('\\', "/");
                         let address = address.clone();
@@ -248,14 +253,14 @@ impl Workbench {
                         }
                         this.update(cx, |this, cx| {
                             this.git_work(
-                                "Getting repositories",
-                                "It can't be added",
+                                t("Getting repositories"),
+                                t("It can't be added"),
                                 window,
                                 cx,
                                 move |git, stop| git.add_submodule(&address, &place, stop),
                                 |_, (), window, cx| {
                                     tell(
-                                        "It is here. Commit to keep it in the project.",
+                                        t("It is here. Commit to keep it in the project."),
                                         window,
                                         cx,
                                     );

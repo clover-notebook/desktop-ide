@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
+use clover_words::t;
 use gpui_kit::*;
 
 use crate::look::{c, look, u, zoom};
@@ -146,9 +147,9 @@ impl Sheet {
         let button = |id: &'static str, sign: &'static str, about: &'static str| {
             icon_button(id, sign, about, cx)
         };
-        let smaller = button("sheet-smaller", "minus", "Smaller");
-        let larger = button("sheet-larger", "plus", "Larger");
-        let whole = button("sheet-fit", "maximize-2", "Show everything");
+        let smaller = button("sheet-smaller", "minus", t("Smaller"));
+        let larger = button("sheet-larger", "plus", t("Larger"));
+        let whole = button("sheet-fit", "maximize-2", t("Show everything"));
         let change = |by: f32| {
             cx.listener(move |this: &mut T, _: &ClickEvent, _, cx| {
                 of(this).zoom_by(by, cx);

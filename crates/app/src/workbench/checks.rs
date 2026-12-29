@@ -6,6 +6,7 @@ use std::sync::Arc;
 use clover_cells::plan::Plan as Cells;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::reports::{Reporter, Reports};
+use clover_words::{plural, t};
 use gpui_kit::*;
 
 use super::Workbench;
@@ -63,7 +64,7 @@ impl Checking {
     fn read(&self, said: &str) -> Result<Reports, String> {
         let read = self.reporter.read(said, &|path| self.own(path));
         let mut reports =
-            read.map_err(|error| format!("What the checks found can't be read: {error}."))?;
+            read.map_err(|error| t!("What the checks found can't be read: {error}.", error))?;
         if let Some((notebook, plan)) = &self.cells {
             reports.problems = notebook::messages(reports.problems, plan, notebook);
         }
@@ -156,8 +157,15 @@ impl Workbench {
         };
         let more = match reports.problems.len() - 1 {
             0 => String::new(),
-            1 => " There is 1 more.".to_owned(),
-            more => format!(" There are {more} more."),
+            more => format!(
+                " {}",
+                plural(
+                    more,
+                    "There is {count} more.",
+                    "There are {count} more.",
+                    &[]
+                )
+            ),
         };
         Some(format!("{place}{}{more}", first.message))
     }

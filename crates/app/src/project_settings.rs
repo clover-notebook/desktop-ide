@@ -6,16 +6,20 @@ use std::rc::Rc;
 use clover_language::advice::{FILE_NAME as FILE_OF_ADVICE, Topic};
 use clover_project::{Build, FILE_NAME, Project, inside, join_arguments, split_arguments};
 use clover_toolchain::options::{CStandard, CppStandard, Optimization, Options, Strictness};
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{look, u, zoom};
 use crate::preferences::settings;
 use crate::repository_form::{buttons, part};
+use crate::sides::Sides;
+use crate::widgets::Titled;
+use crate::widgets::menu_item;
 use crate::widgets::{column, paragraph, row};
 
 /// What a project wants to be told about its code, which is in a file of its own.
@@ -75,7 +79,7 @@ impl Written {
             }
         }
         if let Some(missing) = include.iter().find(|path| !inside(folder, path).is_dir()) {
-            return Err(format!("There is no folder {missing} for #include."));
+            return Err(t!("There is no folder {missing} for #include.", missing));
         }
         // What the project does by itself needs no line in its file.
         if include != project.include_folders(folder) {
@@ -108,7 +112,7 @@ impl Form {
                 return Ok(());
             }
             clover_project::save(&self.folder, &project)
-                .map_err(|error| format!("{FILE_NAME} can't be saved: {error}"))
+                .map_err(|error| t!("{FILE_NAME} can't be saved: {error}", FILE_NAME, error))
         });
         self.problem = saved.err();
         cx.notify();
@@ -118,7 +122,10 @@ impl Form {
     fn choice<T: Copy + PartialEq>(&self, choice: Choice<T>, cx: &mut Context<Self>) -> Div {
         let usual = (choice.of_user)(&settings(cx).build.options);
         let chosen = *(choice.of)(&mut self.build.clone());
-        let usual = format!("As in your settings: {}", (choice.label)(usual));
+        let usual = t!(
+            "As in your settings: {value}",
+            value = (choice.label)(usual)
+        );
         let words = match chosen {
             Some(value) => (choice.label)(value).to_owned(),
             None => usual.clone(),
@@ -134,7 +141,7 @@ impl Form {
             .dropdown_menu(move |menu, _, _| {
                 let item = |words: String, value: Option<T>| {
                     let form = form.clone();
-                    PopupMenuItem::new(words)
+                    menu_item(words)
                         .checked(chosen == value)
                         .on_click(move |_, _, cx| {
                             form.update(cx, |form, cx| {
@@ -166,14 +173,16 @@ impl Form {
 impl Form {
     fn render_topics(&self, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
-        let words = format!(
-            "What Clang-Tidy says about code without mistakes. Without a choice, only what is nearly always right. Kept in {FILE_OF_ADVICE}, which other editors read too."
+        let words = t!(
+            "What Clang-Tidy says about code without mistakes. Without a choice, only what is nearly always right. Kept in {FILE_OF_ADVICE}, which other editors read too.",
+            FILE_OF_ADVICE
         );
         let Some(chosen) = &self.topics else {
-            let words = format!(
-                "{FILE_OF_ADVICE} has comments between its rules, or a special form. Change it by hand."
+            let words = t!(
+                "{FILE_OF_ADVICE} has comments between its rules, or a special form. Change it by hand.",
+                FILE_OF_ADVICE
             );
-            return part("Advice", paragraph(words, 12., look.muted), cx);
+            return part(t("Advice"), paragraph(words, 12., look.muted), cx);
         };
         let one = |topic: Topic, cx: &mut Context<Self>| {
             let is_on = chosen.contains(&topic);
@@ -195,14 +204,14 @@ impl Form {
                 .min_w_0()
                 .gap(u(2.))
                 .child(box_)
-                .child(paragraph(topic.detail(), 12., look.muted).pl(u(24.)))
+                .child(paragraph(topic.detail(), 12., look.muted).ps(u(24.)))
         };
         let mut lines = column().gap(u(10.));
         for topics in Topic::ALL.chunks(3) {
             let line = row().items_start().gap(u(14.));
             lines = lines.child(line.children(topics.iter().map(|&topic| one(topic, cx))));
         }
-        part("Advice", lines, cx).child(paragraph(words, 12., look.muted))
+        part(t("Advice"), lines, cx).child(paragraph(words, 12., look.muted))
     }
 }
 
@@ -220,7 +229,7 @@ impl Render for Form {
         let languages = pair()
             .child(self.choice(
                 Choice {
-                    words: "Standard of C",
+                    words: t("Standard of C"),
                     all: CStandard::ALL,
                     label: CStandard::label,
                     detail: |_| None,
@@ -231,7 +240,7 @@ impl Render for Form {
             ))
             .child(self.choice(
                 Choice {
-                    words: "Standard of C++",
+                    words: t("Standard of C++"),
                     all: CppStandard::ALL,
                     label: CppStandard::label,
                     detail: |_| None,
@@ -243,7 +252,7 @@ impl Render for Form {
         let programs = pair()
             .child(self.choice(
                 Choice {
-                    words: "Warnings",
+                    words: t("Warnings"),
                     all: Strictness::ALL,
                     label: Strictness::label,
                     detail: |level| Some(level.detail()),
@@ -254,7 +263,7 @@ impl Render for Form {
             ))
             .child(self.choice(
                 Choice {
-                    words: "Speed of programs",
+                    words: t("Speed of programs"),
                     all: Optimization::ALL,
                     label: Optimization::label,
                     detail: |_| None,
@@ -265,13 +274,14 @@ impl Render for Form {
             ));
         let tool = self.tool.map(|tool| {
             paragraph(
-                format!("{tool} decides how its programs are built. What you choose here is for files that belong to none of them."),
+                t!("{tool} decides how its programs are built. What you choose here is for files that belong to none of them.", tool),
                 12.5,
                 look.warn,
             )
         });
-        let kept = format!(
-            "Everything else is kept in {FILE_NAME}. Both files are for everybody who opens the project."
+        let kept = t!(
+            "Everything else is kept in {FILE_NAME}. Both files are for everybody who opens the project.",
+            FILE_NAME
         );
         column()
             .gap(u(16.))
@@ -281,14 +291,14 @@ impl Render for Form {
             .child(
                 pair()
                     .child(half(
-                        "Folders for #include",
-                        "One on each line, from the folder of the project.",
+                        t("Folders for #include"),
+                        t("One on each line, from the folder of the project."),
                         Textarea::new(&self.include).into_any_element(),
                         cx,
                     ))
                     .child(half(
-                        "Macros",
-                        "One on each line, as NAME or NAME=value.",
+                        t("Macros"),
+                        t("One on each line, as NAME or NAME=value."),
                         Textarea::new(&self.defines).into_any_element(),
                         cx,
                     )),
@@ -296,14 +306,14 @@ impl Render for Form {
             .child(
                 pair()
                     .child(half(
-                        "Libraries to link",
-                        "Those of your system. The page Libraries has more.",
+                        t("Libraries to link"),
+                        t("Those of your system. The page Libraries has more."),
                         Input::new(&self.link).into_any_element(),
                         cx,
                     ))
                     .child(half(
-                        "Other compiler options",
-                        "Written as in a terminal.",
+                        t("Other compiler options"),
+                        t("Written as in a terminal."),
                         Input::new(&self.options).into_any_element(),
                         cx,
                     )),
@@ -400,9 +410,9 @@ pub fn open(
         let enter = act.clone();
         dialog
             .w(px(680. * zoom(cx)))
-            .title("Settings of this project")
+            .titled(t("Settings of this project"))
             .child(form.clone())
-            .footer(buttons("Save", act, cx))
+            .footer(buttons(t("Save"), act, cx))
             .on_ok(move |_, window, cx| enter(window, cx))
     });
 }

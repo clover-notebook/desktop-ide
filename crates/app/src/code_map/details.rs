@@ -4,12 +4,14 @@ use std::ops::Range;
 
 use clover_map::drawing::{label, origin};
 use clover_map::{Kind, Link, LinkKind, Map, Place, StepKind};
+use clover_words::{plural, t};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::{prelude::*, *};
 
 use super::picture::color_of;
 use super::{CodeMap, Tab, View};
 use crate::look::{Look, c, look, u};
+use crate::sides::Sides;
 use crate::widgets::{column, icon, paragraph, quiet_button, row, text};
 
 /// More places than this for one thing are only counted.
@@ -24,10 +26,10 @@ struct Group {
 
 fn groups(map: &Map, symbol: usize) -> Vec<Group> {
     let mut groups = [
-        ("Called by", Vec::new()),
-        ("Calls", Vec::new()),
-        ("Used by", Vec::new()),
-        ("Uses", Vec::new()),
+        (t("Called by"), Vec::new()),
+        (t("Calls"), Vec::new()),
+        (t("Used by"), Vec::new()),
+        (t("Uses"), Vec::new()),
     ]
     .map(|(title, lines)| Group { title, lines });
     for (index, link) in map.links.iter().enumerate() {
@@ -56,8 +58,8 @@ fn groups(map: &Map, symbol: usize) -> Vec<Group> {
 
 fn verb(kind: LinkKind) -> Option<&'static str> {
     match kind {
-        LinkKind::Write => Some("changes it"),
-        LinkKind::Address => Some("takes its address"),
+        LinkKind::Write => Some(t("changes it")),
+        LinkKind::Address => Some(t("takes its address")),
         LinkKind::PointerCall => Some("through a pointer"),
         LinkKind::Call | LinkKind::Use => None,
     }
@@ -78,7 +80,7 @@ impl CodeMap {
             .bg(c(look.side))
             .border_color(c(look.line))
             .map(|side| match is_wide {
-                true => side.w(u(330.)).h_full().border_l_1(),
+                true => side.w(u(330.)).h_full().border_start(),
                 false => side.w_full().h(relative(0.42)).border_t_1(),
             });
         Some(side.child(inside).into_any_element())
@@ -87,9 +89,8 @@ impl CodeMap {
     fn render_results(&self, map: &Map, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let (found, count) = self.results(cx);
         let title = match count {
-            0 => "Nothing has this name".to_owned(),
-            1 => "1 name".to_owned(),
-            count => format!("{count} names"),
+            0 => t("Nothing has this name").to_owned(),
+            count => plural(count, "{count} name", "{count} names", &[]),
         };
         let lines = found
             .into_iter()
@@ -121,7 +122,7 @@ impl CodeMap {
         let it = &map.symbols[symbol];
         let hover = c(look.hover);
         let about = match it.owner {
-            Some(owner) => format!("in {}", map.symbols[owner].name),
+            Some(owner) => t!("in {name}", name = map.symbols[owner].name),
             None => origin(map, symbol).unwrap_or_else(|| label(it.kind).to_owned()),
         };
         row()
@@ -150,7 +151,7 @@ impl CodeMap {
                 text(about, 11.5, look.hint)
                     .flex_1()
                     .min_w(u(60.))
-                    .text_right()
+                    .text_end()
                     .truncate(),
             )
             .on_click(cx.listener(move |this, _, window, cx| this.choose(symbol, window, cx)))
@@ -169,7 +170,7 @@ impl CodeMap {
         row()
             .id(id)
             .role(Role::Link)
-            .aria_label(format!("Line {}: {code}", place.line))
+            .aria_label(t!("Line {line}: {code}", line = place.line, code))
             .min_h(u(23.))
             .px(u(8.))
             .gap(u(8.))
@@ -180,7 +181,7 @@ impl CodeMap {
                     .font(look.code_font.clone())
                     .min_w(u(28.))
                     .flex_none()
-                    .text_right(),
+                    .text_end(),
             )
             .child(
                 text(code, 12., look.soft)
@@ -214,16 +215,16 @@ impl CodeMap {
             head = head.child(words.font(look.code_font.clone()));
         }
         let about = match it.kind {
-            Kind::External => Some("No file of the project has its code."),
-            Kind::Unclear => Some(
+            Kind::External => Some(t("No file of the project has its code.")),
+            Kind::Unclear => Some(t(
                 "Several functions have this name, and the text doesn't tell which one is meant.",
-            ),
-            Kind::Pointer => {
-                Some("A variable holds this function, so only a run shows which one it is.")
-            }
-            Kind::Prototype => {
-                Some("It is declared here, but no file of the project has its code.")
-            }
+            )),
+            Kind::Pointer => Some(t(
+                "A variable holds this function, so only a run shows which one it is.",
+            )),
+            Kind::Prototype => Some(t(
+                "It is declared here, but no file of the project has its code.",
+            )),
             _ => None,
         };
         let about = about
@@ -258,13 +259,18 @@ impl CodeMap {
         head = head.children(places);
         let mut buttons = row().pt(u(4.)).gap(u(8.)).flex_wrap();
         if it.kind == Kind::Function && it.place.is_some() {
-            let edit = quiet_button("map-blocks", "blocks", "Edit as blocks", cx);
+            let edit = quiet_button("map-blocks", "blocks", t("Edit as blocks"), cx);
             buttons = buttons.child(edit.on_click(cx.listener(move |this, _, _, cx| {
                 this.edit_as_blocks(symbol, cx);
             })));
         }
         if self.view != View::Around {
-            let around = quiet_button("map-around", "workflow", "Show only what is around it", cx);
+            let around = quiet_button(
+                "map-around",
+                "workflow",
+                t("Show only what is around it"),
+                cx,
+            );
             let around = around.on_click(cx.listener(|this, _, _, cx| {
                 this.set_view(View::Around, cx);
             }));
@@ -272,11 +278,14 @@ impl CodeMap {
         }
         head = head.child(buttons);
         let has_steps = !it.steps.is_empty();
-        let tabs = [(Tab::Connections, "Connections"), (Tab::Steps, "Steps")];
+        let tabs = [
+            (Tab::Connections, t("Connections")),
+            (Tab::Steps, t("Steps")),
+        ];
         let tabs = tabs.map(|(tab, name)| {
             let about = match tab {
-                Tab::Connections => "Who calls it, and what it calls and uses",
-                Tab::Steps => "Its statements in the order of the code",
+                Tab::Connections => t("Who calls it, and what it calls and uses"),
+                Tab::Steps => t("Its statements in the order of the code"),
             };
             super::choice(name, name, about, self.tab == tab, true, look).on_click(cx.listener(
                 move |this, _, _, cx| {
@@ -329,12 +338,12 @@ impl CodeMap {
                 }
             }
             if count > MOST {
-                let words = format!("and {} more", count - MOST);
+                let words = t!("and {count} more", count = count - MOST);
                 lines.push(text(words, 12., look.muted).px(u(8.)).into_any_element());
             }
         }
         if lines.is_empty() {
-            let words = "Nothing in these files calls or uses it, and it calls nothing.";
+            let words = t("Nothing in these files calls or uses it, and it calls nothing.");
             let words = paragraph(words, 12.5, look.muted);
             lines.push(words.px(u(8.)).pt(u(10.)).into_any_element());
         }
@@ -360,8 +369,8 @@ impl CodeMap {
         let note = |words: String| {
             text(words, 11.5, look.muted)
                 .font(look.code_font.clone())
-                .pl(u(52.))
-                .pr(u(8.))
+                .ps(u(52.))
+                .pe(u(8.))
                 .pb(u(2.))
                 .truncate()
                 .into_any_element()
@@ -406,14 +415,14 @@ impl CodeMap {
                 let code = map.text(step.place);
                 let code = self.render_code(("map-step", index), step.place, code, look, cx);
                 row()
-                    .pl(u(8. + depth * 14.))
+                    .ps(u(8. + depth * 14.))
                     .child(sign)
                     .child(code.flex_1().min_w_0())
                     .into_any_element()
             })
             .collect();
         if steps.len() > MOST_STEPS {
-            let words = format!("and {} more", steps.len() - MOST_STEPS);
+            let words = t!("and {count} more", count = steps.len() - MOST_STEPS);
             lines.push(text(words, 12., look.muted).px(u(8.)).into_any_element());
         }
         lines

@@ -7,6 +7,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use clover_page::escape;
 use clover_settings::settings::{Inks, Paper};
+use clover_words::t;
 
 use crate::drawing::{Color, Drawer, Item, Text};
 use crate::fonts::{Cut, Fonts};
@@ -70,9 +71,9 @@ pub fn make(drawer: &Drawer, fonts: &mut Fonts, name: &str, prints: bool) -> Str
         let _ = writeln!(
             pages,
             "<svg id=\"page-{}\" viewBox=\"0 0 {width} {height}\" role=\"document\" \
-             aria-label=\"Page {}\">",
+             aria-label=\"{}\">",
             number + 1,
-            number + 1
+            t!("Page {page}", page = number + 1)
         );
         for item in drawer.page(number) {
             match item {
@@ -99,10 +100,10 @@ pub fn make(drawer: &Drawer, fonts: &mut Fonts, name: &str, prints: bool) -> Str
                 Item::Link { place, page } => {
                     let _ = writeln!(
                         pages,
-                        "<a href=\"#page-{}\" aria-label=\"Page {}\"><rect x=\"{}\" y=\"{}\" \
+                        "<a href=\"#page-{}\" aria-label=\"{}\"><rect x=\"{}\" y=\"{}\" \
                          width=\"{}\" height=\"{}\" fill=\"#000\" fill-opacity=\"0\"/></a>",
                         page + 1,
-                        page + 1,
+                        t!("Page {page}", page = page + 1),
                         place.x0,
                         place.y0,
                         place.width(),

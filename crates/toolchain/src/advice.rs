@@ -3,6 +3,7 @@
 
 use crate::language::Language;
 use crate::options::{CStandard, CppStandard, Options, Strictness};
+use clover_words::{msg, t};
 
 pub struct Choice {
     /// The standard without the extensions of GCC, such as `c17`.
@@ -14,48 +15,52 @@ pub struct Choice {
 }
 
 const C: [(CStandard, u16, &str); 5] = [
-    (CStandard::C90, 1990, "The classic, for very old compilers."),
+    (
+        CStandard::C90,
+        1990,
+        msg("The classic, for very old compilers."),
+    ),
     (
         CStandard::C99,
         1999,
-        "Declare variables where you need them.",
+        msg("Declare variables where you need them."),
     ),
     (
         CStandard::C11,
         2011,
-        "Adds static assertions and generic macros.",
+        msg("Adds static assertions and generic macros."),
     ),
     (
         CStandard::C17,
         2018,
-        "C11 with corrections. A good choice today.",
+        msg("C11 with corrections. A good choice today."),
     ),
     (
         CStandard::C23,
         2024,
-        "The latest, with nullptr, constexpr and binary numbers.",
+        msg("The latest, with nullptr, constexpr and binary numbers."),
     ),
 ];
 const CPP: [(CppStandard, u16, &str); 4] = [
     (
         CppStandard::Cpp11,
         2011,
-        "Where the modern language starts, with auto and lambdas.",
+        msg("Where the modern language starts, with auto and lambdas."),
     ),
     (
         CppStandard::Cpp17,
         2017,
-        "Adds optional values and structured bindings.",
+        msg("Adds optional values and structured bindings."),
     ),
     (
         CppStandard::Cpp20,
         2020,
-        "Adds concepts, ranges and coroutines.",
+        msg("Adds concepts, ranges and coroutines."),
     ),
     (
         CppStandard::Cpp23,
         2024,
-        "The latest, with std::print. A good choice today.",
+        msg("The latest, with std::print. A good choice today."),
     ),
 ];
 
@@ -76,7 +81,7 @@ pub fn choices(language: Language, current: &str) -> Vec<Choice> {
         id,
         label,
         year: Some(year),
-        detail,
+        detail: t(detail),
     };
     let mut choices: Vec<Choice> = match language {
         Language::C => C
@@ -97,7 +102,7 @@ pub fn choices(language: Language, current: &str) -> Vec<Choice> {
             id,
             label,
             year: None,
-            detail: "The one you use now.",
+            detail: t("The one you use now."),
         }));
     }
     choices

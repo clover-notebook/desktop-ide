@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use clover_cells::file::{Kind, Notebook, is_notebook};
+use clover_words::t;
 
 use super::{cell_name, cell_of};
 
@@ -65,7 +66,11 @@ pub fn place_name(path: &Path) -> String {
         name.to_string_lossy().into_owned()
     };
     match cell_of(path) {
-        Some((notebook, cell)) => format!("{}, cell {}", name(notebook), cell + 1),
+        Some((notebook, cell)) => t!(
+            "{name}, cell {cell}",
+            name = name(notebook),
+            cell = cell + 1
+        ),
         None => name(path),
     }
 }
@@ -84,7 +89,7 @@ pub fn change(
         let cell = cell_of(name).filter(|(notebook, _)| *notebook == path);
         let cell = cell.and_then(|(_, index)| notebook.cells.get_mut(index));
         let Some(cell) = cell else {
-            return Err("it has other cells now".into());
+            return Err(t("it has other cells now").into());
         };
         if let Some(text) = new(name, &cell.source).filter(|text| *text != cell.source) {
             cell.source = text;

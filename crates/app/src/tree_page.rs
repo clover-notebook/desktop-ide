@@ -8,13 +8,17 @@ use std::time::Duration;
 
 use clover_formats::json::{Kind, Node, Problem, Style, Tree};
 use clover_formats::position;
+use clover_words::{plural, t};
 use gpui_kit::component::input::{EditorState, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenu};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
 use crate::pages::{self, PAUSE, PageEvent};
-use crate::widgets::{column, hint, icon, icon_button, main_button, paragraph, row, text};
+use crate::widgets::menu_item;
+use crate::widgets::{
+    code_icon, code_row, column, hint, icon, icon_button, main_button, paragraph, row, text,
+};
 
 /// How many rows a file shows when it opens.
 const FIRST_ROWS: usize = 200;
@@ -100,7 +104,7 @@ impl TreePage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find")));
         let changes = [
             cx.subscribe(&editor, |this, _, event, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -318,7 +322,7 @@ impl TreePage {
             return menu;
         };
         let copy = |label: &'static str, words: String| {
-            PopupMenuItem::new(label).on_click(move |_, _, cx| {
+            menu_item(label).on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(words.clone()));
             })
         };
@@ -326,15 +330,15 @@ impl TreePage {
         let key = tree.key(number);
         let name = key.map(|key| key[1..key.len() - 1].to_owned());
         let shown = this.clone();
-        menu.item(
-            PopupMenuItem::new("Show in the text").on_click(move |_, _, cx| {
-                let _ = shown.update(cx, |this, cx| this.show_in_text(number, cx));
-            }),
-        )
+        menu.item(menu_item(t("Show in the text")).on_click(move |_, _, cx| {
+            let _ = shown.update(cx, |this, cx| this.show_in_text(number, cx));
+        }))
         .separator()
-        .item(copy("Copy value", tree.text(number).to_owned()))
-        .when_some(name, |menu, name| menu.item(copy("Copy name", name)))
-        .when(!path.is_empty(), |menu| menu.item(copy("Copy path", path)))
+        .item(copy(t("Copy value"), tree.text(number).to_owned()))
+        .when_some(name, |menu, name| menu.item(copy(t("Copy name"), name)))
+        .when(!path.is_empty(), |menu| {
+            menu.item(copy(t("Copy path"), path))
+        })
     }
 
     fn render_row(&self, row_: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -353,8 +357,8 @@ impl TreePage {
             None => None,
         };
         let (value, color) = match node.kind {
-            Kind::Object => (inside(["{", "}"], node.count, "field"), look.muted),
-            Kind::Array => (inside(["[", "]"], node.count, "item"), look.muted),
+            Kind::Object => (inside(["{", "}"], node.count), look.muted),
+            Kind::Array => (inside(["[", "]"], node.count), look.muted),
             Kind::Text => (short(tree.text(number)), look.string),
             Kind::Number | Kind::Word => (short(tree.text(number)), look.number),
         };
@@ -368,10 +372,10 @@ impl TreePage {
         } else {
             "chevron-right"
         };
-        let arrow = (node.count > 0).then(|| icon(arrow, 13., look.hint));
+        let arrow = (node.count > 0).then(|| code_icon(arrow, 13., look.hint));
         let part = |words: String, color| text(words, 13., color).font(look.code_font.clone());
         let this = cx.weak_entity();
-        row()
+        code_row()
             .id(("value", number as usize))
             .h(u(ROW))
             .min_w_full()
@@ -383,14 +387,14 @@ impl TreePage {
             .aria_expanded(is_open)
             .when(is_selected, |row| row.bg(c(look.pick)))
             .when(!is_selected, |row| row.hover(move |style| style.bg(hover)))
-            .child(row().w(u(20.)).flex_none().children(arrow))
+            .child(code_row().w(u(20.)).flex_none().children(arrow))
             .child(
-                row()
+                code_row()
                     .flex_none()
                     .rounded(u(3.))
                     .when(is_found, |row| row.bg(c(look.accent).opacity(0.22)))
                     .children(name.map(|(name, color)| {
-                        row()
+                        code_row()
                             .child(part(name, color))
                             .child(part(": ".into(), look.muted))
                     }))
@@ -418,10 +422,13 @@ impl TreePage {
         let words = self.field.read(cx).value();
         let count = match self.found.len() {
             _ if words.is_empty() => None,
-            0 => Some("Nothing found".to_owned()),
+            0 => Some(t("Nothing found").to_owned()),
             all => {
                 let at = self.found.binary_search(&self.selected);
-                Some(at.map_or_else(|_| all.to_string(), |at| format!("{} of {all}", at + 1)))
+                Some(at.map_or_else(
+                    |_| all.to_string(),
+                    |at| t!("{index} of {all}", index = at + 1, all),
+                ))
             }
         };
         let every = tree.clone();
@@ -433,7 +440,7 @@ impl TreePage {
                         .id("path-of-value")
                         .truncate()
                         .cursor_pointer()
-                        .tooltip(hint("Copy the path"))
+                        .tooltip(hint(t("Copy the path")))
                         .on_click(move |_, _, cx| {
                             let path = ClipboardItem::new_string(copied.clone());
                             cx.write_to_clipboard(path);
@@ -443,15 +450,15 @@ impl TreePage {
             .children(count.map(|count| text(count, 12., look.muted).flex_none()))
             .child(pages::finder(&self.field))
             .child(
-                icon_button("open-all", "chevrons-up-down", "Open all", cx).on_click(cx.listener(
-                    move |this, _, _, cx| {
+                icon_button("open-all", "chevrons-up-down", t("Open all"), cx).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         this.open = every.all_open();
                         this.arrange(cx);
-                    },
-                )),
+                    }),
+                ),
             )
             .child(
-                icon_button("close-all", "chevrons-down-up", "Close all", cx).on_click(
+                icon_button("close-all", "chevrons-down-up", t("Close all"), cx).on_click(
                     cx.listener(|this, _, _, cx| {
                         this.open.clear();
                         this.arrange(cx);
@@ -468,15 +475,20 @@ impl TreePage {
                 line,
                 column,
             } => (
-                "This is not valid JSON",
-                format!("Line {line}, column {column}: {message}."),
-                "Go to the mistake",
+                t("This is not valid JSON"),
+                t!(
+                    "Line {line}, column {column}: {message}.",
+                    line,
+                    column,
+                    message
+                ),
+                t("Go to the mistake"),
                 (*line, *column),
             ),
             Missing::TooLarge(message) => (
-                "This file is too large for the tree",
-                format!("{message} You can still read and edit it as text."),
-                "Show the text",
+                t("This file is too large for the tree"),
+                t!("{message} You can still read and edit it as text.", message),
+                t("Show the text"),
                 (1, 1),
             ),
         };
@@ -508,12 +520,14 @@ fn letters(node: &Node) -> usize {
 }
 
 /// What a closed object or array has, such as `{ 3 fields }`.
-fn inside([start, end]: [&str; 2], count: u32, what: &str) -> String {
-    match count {
-        0 => format!("{start} {end}"),
-        1 => format!("{start} 1 {what} {end}"),
-        _ => format!("{start} {count} {what}s {end}"),
-    }
+fn inside([start, end]: [&str; 2], count: u32) -> String {
+    let count = count as usize;
+    let words = match (count, start) {
+        (0, _) => return format!("{start} {end}"),
+        (_, "{") => plural(count, "{count} field", "{count} fields", &[]),
+        _ => plural(count, "{count} item", "{count} items", &[]),
+    };
+    format!("{start} {words} {end}")
 }
 
 fn short(value: &str) -> String {
@@ -553,7 +567,7 @@ impl Render for TreePage {
             .size_full()
             .track_focus(&self.focus)
             .role(Role::Tree)
-            .aria_label("Tree")
+            .aria_label(t("Tree"))
             .on_key_down(cx.listener(Self::on_key))
             .child(content)
     }
@@ -586,9 +600,9 @@ mod tests {
 
     #[test]
     fn writes_short_rows() {
-        assert_eq!(inside(["{", "}"], 0, "field"), "{ }");
-        assert_eq!(inside(["[", "]"], 1, "item"), "[ 1 item ]");
-        assert_eq!(inside(["[", "]"], 20, "item"), "[ 20 items ]");
+        assert_eq!(inside(["{", "}"], 0), "{ }");
+        assert_eq!(inside(["[", "]"], 1), "[ 1 item ]");
+        assert_eq!(inside(["[", "]"], 20), "[ 20 items ]");
         assert_eq!(short("é"), "é");
         assert_eq!(short(&"é".repeat(500)).chars().count(), LONGEST + 1);
     }

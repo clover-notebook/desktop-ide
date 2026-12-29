@@ -14,6 +14,7 @@ use clover_language::lsp_types::{
 use clover_language::outline::{self, kind_of};
 use clover_language::server::{Failure, Server};
 use clover_language::{clangd, hierarchy::Signs};
+use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::*;
 
@@ -91,7 +92,7 @@ impl Code {
         cx: &mut Context<Self>,
     ) -> Task<Answer> {
         let Some(server) = self.server.clone() else {
-            return Task::ready(Err("clangd isn't running.".to_owned()));
+            return Task::ready(Err(t("clangd isn't running.").to_owned()));
         };
         self.send_all(cx);
         let sheets = self.sheets();
@@ -186,7 +187,7 @@ fn callers(call: CallHierarchyIncomingCall, sheets: &Sheets) -> Vec<Found> {
             continue;
         };
         let known = cells.entry(cell).or_insert_with(|| Found {
-            name: format!("Cell {}", cell + 1),
+            name: t!("Cell {cell}", cell = cell + 1),
             place: Some(place),
             times: 0,
             target: None,
@@ -204,7 +205,7 @@ async fn called(
     mut place: Position,
     cx: &mut AsyncApp,
 ) -> Answer {
-    let gone = |_| "The window was closed.".to_owned();
+    let gone = |_| t("The window was closed.").to_owned();
     let mut is_second = false;
     loop {
         let (for_now, sheets, signs) = this

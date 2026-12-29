@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use clover_language::refactor::signature::{self, Parameter, name_of};
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
@@ -10,6 +11,7 @@ use gpui_kit::{prelude::*, *};
 use crate::code::signature::{Changed, Function};
 use crate::look::{c, look, u, zoom};
 use crate::repository_form::{buttons, part};
+use crate::widgets::Titled;
 use crate::widgets::{column, icon_button, paragraph, quiet_button, row, text};
 
 struct Row {
@@ -31,28 +33,30 @@ fn problem_of(new: &[Parameter], is_called: bool) -> Option<String> {
     for parameter in new {
         let words = parameter.text.trim();
         if words.is_empty() {
-            return Some("Write the type and the name of each parameter, or remove it.".into());
+            return Some(t("Write the type and the name of each parameter, or remove it.").into());
         }
         let read = signature::read(&format!("({words})"), 0);
         let read = read.filter(|read| read.parameters == [words] && !read.takes_more);
         if read.is_none() || words == "void" {
-            return Some(format!(
-                "“{words}” isn't one parameter, such as “const char *name”."
+            return Some(t!(
+                "“{words}” isn't one parameter, such as “const char *name”.",
+                words
             ));
         }
         let name = name_of(words);
         if parameter.from.is_none() && name.is_none() {
-            return Some(format!("“{words}” needs a type and a name."));
+            return Some(t!("“{words}” needs a type and a name.", words));
         }
         if let Some(name) = name {
             if names.contains(&name) {
-                return Some(format!("Two parameters have the name “{name}”."));
+                return Some(t!("Two parameters have the name “{name}”.", name));
             }
             names.push(name);
         }
         if parameter.from.is_none() && is_called && parameter.value.trim().is_empty() {
-            return Some(format!(
-                "Write what the calls that exist give for “{words}”."
+            return Some(t!(
+                "Write what the calls that exist give for “{words}”.",
+                words
             ));
         }
     }
@@ -108,14 +112,14 @@ impl SignatureForm {
         let is_new = one.from.is_none() && self.function.is_called();
         let field = |field: &Entity<InputState>| Input::new(field).font_family(code.clone());
         let last = self.rows.len() - 1;
-        let up = icon_button(("up", number), "arrow-up", "Move up", cx);
-        let down = icon_button(("down", number), "arrow-down", "Move down", cx);
-        let remove = icon_button(("remove", number), "x", "Remove", cx);
+        let up = icon_button(("up", number), "arrow-up", t("Move up"), cx);
+        let down = icon_button(("down", number), "arrow-down", t("Move down"), cx);
+        let remove = icon_button(("remove", number), "x", t("Remove"), cx);
         row()
             .gap(u(4.))
             .child(div().flex_1().min_w_0().child(field(&one.words)))
             .when(is_new, |row| {
-                let words = text("calls give", 12.5, look(cx).muted);
+                let words = text(t("calls give"), 12.5, look(cx).muted);
                 row.child(words.px(u(6.)))
                     .child(div().w(u(130.)).child(field(&one.value)))
             })
@@ -153,11 +157,11 @@ impl Render for SignatureForm {
             shown.push("...".into());
         }
         let shown = format!("{}({})", self.function.name, shown.join(", "));
-        let add = quiet_button("add", "plus", "Add a parameter", cx);
+        let add = quiet_button("add", "plus", t("Add a parameter"), cx);
         column()
             .gap(u(16.))
             .child(part(
-                "Type and name, in their order",
+                t("Type and name, in their order"),
                 column()
                     .gap(u(6.))
                     .children(rows)
@@ -182,7 +186,7 @@ impl Render for SignatureForm {
                     .child(paragraph(shown, 12.5, look.soft)),
             )
             .child(paragraph(
-                "Changes the function, its declarations and every call in this project.",
+                t("Changes the function, its declarations and every call in this project."),
                 12.5,
                 look.muted,
             ))
@@ -200,7 +204,7 @@ pub fn open(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let title = format!("Parameters of “{}”", function.name);
+    let title = t!("Parameters of “{name}”", name = function.name);
     let form = cx.new(|cx| {
         let mut form = SignatureForm {
             rows: Vec::new(),
@@ -236,9 +240,9 @@ pub fn open(
         };
         dialog
             .w(px(620. * zoom(cx)))
-            .title(title.clone())
+            .titled(title.clone())
             .child(form.clone())
-            .footer(buttons("Change", act.clone(), cx))
+            .footer(buttons(t("Change"), act.clone(), cx))
             .close_button(false)
             .on_ok(move |_, window, cx| act(window, cx))
     });

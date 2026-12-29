@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use clover_github::branch::{Change, Entry, Head, Trouble};
 use clover_github::web::{Key, Problem, Server};
+use clover_words::t;
 use clover_workspace::history::History;
 use serde_json::{Map, Value};
 
@@ -142,7 +143,8 @@ impl Syncer<'_> {
                 Err(error) => Some(error.to_string()),
                 // More likely a disk that isn't connected than someone who meant it.
                 Ok(contents) if contents.files.is_empty() && !synced.files.is_empty() => Some(
-                    "This folder is empty now. Nothing was deleted on your other computers.".into(),
+                    t("This folder is empty now. Nothing was deleted on your other computers.")
+                        .into(),
                 ),
                 Ok(_) => None,
             };
@@ -308,10 +310,7 @@ impl Syncer<'_> {
             // Going on would save this project a second time.
             let read = workspaces::read(folder, &text, &entry.sha, &head.entries);
             let read = read.ok_or_else(|| {
-                Problem::Refused(format!(
-                    "{} has a form that this version of the app doesn't know. Look for an update, or restore that file.",
-                    entry.path
-                ))
+                Problem::Refused(t!("{file} has a form that this version of the app doesn't know. Look for an update, or restore that file.", file = entry.path))
             })?;
             // Someone copied the folder there. Only the first counts.
             if all.iter().all(|it| it.id != read.id) {
@@ -475,11 +474,11 @@ impl Syncer<'_> {
         report: &mut Report,
     ) -> Result<(), Trouble> {
         let mistake = |report: &mut Report, whose: &str| {
-            let words = format!("{whose} has a mistake, so it wasn't synced.");
+            let words = t!("{whose} has a mistake, so it wasn't synced.", whose);
             report.problems.push((file.path.clone(), words));
         };
         let Some(raw) = file.read().map_err(local)? else {
-            mistake(report, "This file");
+            mistake(report, t("This file"));
             return Ok(());
         };
         let mine = file.shared(&raw);
@@ -489,7 +488,7 @@ impl Syncer<'_> {
             Some(entry) => match settings::parse(&self.text(head, entry, memory)?) {
                 Some(theirs) => Some(file.shared(&theirs)),
                 None => {
-                    mistake(report, "The one on GitHub");
+                    mistake(report, t("The one on GitHub"));
                     return Ok(());
                 }
             },
@@ -565,7 +564,7 @@ fn check(bytes: &[u8], sha: &str) -> Result<(), Problem> {
     if Hash::of(sha).name(bytes) == sha {
         Ok(())
     } else {
-        Err(Problem::Offline("a file arrived incomplete".into()))
+        Err(Problem::Offline(t("a file arrived incomplete").into()))
     }
 }
 

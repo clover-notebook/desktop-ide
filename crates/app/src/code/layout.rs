@@ -3,6 +3,7 @@
 use clover_language::clangd;
 use clover_language::layout::{self, Layout, Which};
 use clover_language::lsp_types::{TextDocumentIdentifier, TextDocumentPositionParams, Uri};
+use clover_words::t;
 use gpui_kit::*;
 
 use super::Code;
@@ -23,7 +24,7 @@ pub enum Wanted {
 impl Code {
     pub fn layout(&mut self, wanted: Wanted, cx: &mut Context<Self>) -> Task<Answer> {
         let Some(server) = self.server.clone() else {
-            return Task::ready(Err("clangd isn't running.".to_owned()));
+            return Task::ready(Err(t("clangd isn't running.").to_owned()));
         };
         self.send_all(cx);
         cx.spawn(async move |this, cx| {
@@ -59,7 +60,7 @@ impl Code {
                                 break;
                             }
                         }
-                        Which::In(found.ok_or("Put the cursor on the name of a structure, class or union, or of a variable that has one as its type.")?)
+                        Which::In(found.ok_or(t("Put the cursor on the name of a structure, class or union, or of a variable that has one as its type."))?)
                     }
                 };
                 layout::read(&server, which).await

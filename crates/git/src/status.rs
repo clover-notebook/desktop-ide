@@ -1,5 +1,6 @@
 //! What is different from the last commit, and where the branch is.
 
+use clover_words::t;
 use std::path::PathBuf;
 
 use crate::program::{Problem, Repository};
@@ -29,12 +30,12 @@ impl Kind {
 
     pub fn words(self) -> &'static str {
         match self {
-            Self::Added => "Added",
-            Self::Changed => "Changed",
-            Self::Deleted => "Deleted",
-            Self::Renamed => "Renamed",
-            Self::New => "New, not in a commit yet",
-            Self::Conflict => "Changed on both sides",
+            Self::Added => t("Added"),
+            Self::Changed => t("Changed"),
+            Self::Deleted => t("Deleted"),
+            Self::Renamed => t("Renamed"),
+            Self::New => t("New, not in a commit yet"),
+            Self::Conflict => t("Changed on both sides"),
         }
     }
 }
@@ -109,10 +110,10 @@ pub enum Doing {
 impl Doing {
     pub fn words(self) -> &'static str {
         match self {
-            Self::Merge => "Merging",
-            Self::Rebase => "Rebasing",
-            Self::CherryPick => "Taking over a commit",
-            Self::Revert => "Undoing a commit",
+            Self::Merge => t("Merging"),
+            Self::Rebase => t("Rebasing"),
+            Self::CherryPick => t("Taking over a commit"),
+            Self::Revert => t("Undoing a commit"),
         }
     }
 

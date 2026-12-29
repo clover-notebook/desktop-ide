@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use clover_toolchain::process;
 use clover_wire::{read, write};
+use clover_words::t;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value as Json, json};
@@ -88,37 +89,40 @@ impl Stop {
     pub fn words(&self) -> String {
         let detail = format!("{} {}", self.description, self.text);
         let crash = [
-            ("SIGSEGV", "It used memory that isn't its own"),
-            ("EXC_BAD_ACCESS", "It used memory that isn't its own"),
-            ("0xc0000005", "It used memory that isn't its own"),
-            ("Access violation", "It used memory that isn't its own"),
-            ("SIGBUS", "It used memory that doesn't exist"),
-            ("SIGFPE", "It divided by zero"),
-            ("EXC_ARITHMETIC", "It divided by zero"),
-            ("0xc0000094", "It divided by zero"),
-            ("0xc00000fd", "Too many functions called each other"),
-            ("SIGABRT", "It ended itself with abort"),
-            ("SIGILL", "It reached code that can't run"),
-            ("EXC_BAD_INSTRUCTION", "It reached code that can't run"),
-            ("SIGTRAP", "Paused by the program itself"),
-            (BREAK, "Paused by the program itself"),
+            ("SIGSEGV", t("It used memory that isn't its own")),
+            ("EXC_BAD_ACCESS", t("It used memory that isn't its own")),
+            ("0xc0000005", t("It used memory that isn't its own")),
+            (
+                t("Access violation"),
+                t("It used memory that isn't its own"),
+            ),
+            ("SIGBUS", t("It used memory that doesn't exist")),
+            ("SIGFPE", t("It divided by zero")),
+            ("EXC_ARITHMETIC", t("It divided by zero")),
+            ("0xc0000094", t("It divided by zero")),
+            ("0xc00000fd", t("Too many functions called each other")),
+            ("SIGABRT", t("It ended itself with abort")),
+            ("SIGILL", t("It reached code that can't run")),
+            ("EXC_BAD_INSTRUCTION", t("It reached code that can't run")),
+            ("SIGTRAP", t("Paused by the program itself")),
+            (BREAK, t("Paused by the program itself")),
         ];
         if let Some((_, words)) = crash.iter().find(|(sign, _)| detail.contains(sign)) {
             return (*words).to_owned();
         }
         match self.reason.as_str() {
-            _ if self.changed().is_some() => "Paused after a value changed".into(),
-            "breakpoint" | "function breakpoint" => "Paused at a breakpoint".into(),
-            "step" | "pause" | "goto" | "entry" => "Paused".into(),
+            _ if self.changed().is_some() => t("Paused after a value changed").into(),
+            "breakpoint" | "function breakpoint" => t("Paused at a breakpoint").into(),
+            "step" | "pause" | "goto" | "entry" => t("Paused").into(),
             // Clang and GCC both name the function that throws.
             "exception" if detail.contains("Throw") || detail.contains("throw") => {
-                "It threw an exception".into()
+                t("It threw an exception").into()
             }
             // This is how LLDB stops a program that was asked to pause.
-            "exception" | "signal" if detail.contains("SIGSTOP") => "Paused".into(),
+            "exception" | "signal" if detail.contains("SIGSTOP") => t("Paused").into(),
             _ => match self.description.trim() {
-                "" => "Paused".into(),
-                other => format!("Paused: {other}"),
+                "" => t("Paused").into(),
+                other => t!("Paused: {other}", other),
             },
         }
     }
@@ -167,7 +171,7 @@ fn plain_problem(reason: &str) -> &str {
 impl std::fmt::Display for Failure {
     fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Self::Gone => formatter.write_str("the debugger has stopped"),
+            Self::Gone => formatter.write_str(t("the debugger has stopped")),
             Self::Refused(reason) => formatter.write_str(plain_problem(reason)),
         }
     }
@@ -255,7 +259,7 @@ impl Session {
             .stderr(Stdio::null())
             .spawn()?;
         let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-            return Err(io::Error::other("the debugger has no input or output"));
+            return Err(io::Error::other(t("the debugger has no input or output")));
         };
         let (outgoing, messages) = mpsc::channel::<Json>();
         thread::spawn(move || {
@@ -674,7 +678,7 @@ fn receive(mut message: Json, line: &Line, on_event: &impl Fn(Event)) {
             } else {
                 let detail = body["error"]["format"].as_str();
                 let detail = detail.or(message["message"].as_str());
-                Err(Failure::Refused(clean(detail.unwrap_or("no reason"))))
+                Err(Failure::Refused(clean(detail.unwrap_or(t("no reason")))))
             };
             if let Some(reply) = reply {
                 let _ = reply.try_send(result);
@@ -693,7 +697,7 @@ fn receive(mut message: Json, line: &Line, on_event: &impl Fn(Event)) {
             } else {
                 line.send(json!({
                     "type": "response", "request_seq": number, "command": command,
-                    "success": false, "message": "not supported",
+                    "success": false, "message": t("not supported"),
                 }));
             }
         }

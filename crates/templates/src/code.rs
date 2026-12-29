@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use clover_project::includes;
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::CppStandard;
+use clover_words::t;
 
 use crate::names;
 
@@ -202,22 +203,23 @@ pub fn files(
 pub fn problem(wish: &Wish) -> Option<String> {
     let name = wish.name.as_str();
     if name.is_empty() {
-        return Some("Write a name.".into());
+        return Some(t("Write a name.").into());
     }
     if wish.kind == Kind::Class {
         if !names::is_word(name) {
-            return Some("A class can only have letters, digits and _ in its name.".into());
+            return Some(t("A class can only have letters, digits and _ in its name.").into());
         }
         if names::is_keyword(name) {
-            return Some(format!("“{name}” already means something in C++."));
+            return Some(t!("“{name}” already means something in C++.", name));
         }
     } else if let Some(problem) = clover_workspace::names::problem(name) {
         return Some(problem.into());
     }
     if wish.kind.has_header() && names::is_standard_header(&stem(wish)) {
         let stem = stem(wish);
-        return Some(format!(
-            "C has a header called {stem}.h, which programs could find in its place. Choose another name."
+        return Some(t!(
+            "C has a header called {stem}.h, which programs could find in its place. Choose another name.",
+            stem
         ));
     }
     let mut parts = wish.namespace.split("::");

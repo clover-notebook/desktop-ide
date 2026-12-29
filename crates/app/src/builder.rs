@@ -21,6 +21,7 @@ use clover_toolchain::build::Turns;
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::options::Options;
+use clover_words::{msg, t};
 use gpui_kit::{prelude::*, *};
 use serde::{Deserialize, Serialize};
 
@@ -33,8 +34,8 @@ const SETTLE: Duration = Duration::from_millis(700);
 pub const KINDS: [(&str, &str); 4] = [
     ("Debug", "Debug"),
     ("Release", "Release"),
-    ("RelWithDebInfo", "Release that can be debugged"),
-    ("MinSizeRel", "Smallest files"),
+    ("RelWithDebInfo", msg("Release that can be debugged")),
+    ("MinSizeRel", msg("Smallest files")),
 ];
 
 /// The name for everything that a project builds.
@@ -430,7 +431,11 @@ impl Builder {
             }
             Err(error) => {
                 let system = self.wanted.as_ref().map_or(System::CMake, |it| it.system);
-                let words = format!("{} can't read the project: {error}", system.name());
+                let words = t!(
+                    "{name} can't read the project: {error}",
+                    name = system.name(),
+                    error
+                );
                 self.problems = vec![Diagnostic::about_program(words)];
                 self.state = State::Failed;
             }

@@ -8,6 +8,7 @@ use clover_language::lsp_types::{Range, TextEdit, WorkspaceEdit};
 use clover_language::{clangd, convert, format};
 use clover_templates::code::Style;
 use clover_toolchain::language::{self, Language};
+use clover_words::{plural, t};
 use clover_workspace::files;
 use gpui_kit::*;
 
@@ -28,7 +29,7 @@ impl Workbench {
         let is_code = matches!(document.language, "c" | "cpp") && document.notebook().is_none();
         let editor = document.editor_in_use(cx).filter(|_| is_code);
         let Some(editor) = editor else {
-            let words = "This works in source files and headers, not in notebooks yet.";
+            let words = t("This works in source files and headers, not in notebooks yet.");
             return tell(words, window, cx);
         };
         let path = document.path.clone();
@@ -103,13 +104,13 @@ impl Workbench {
             return;
         };
         let doubt = Doubt {
-            title: format!("Move “{name}” without all of its uses?"),
-            anyway: "Move anyway",
+            title: t!("Move “{name}” without all of its uses?", name),
+            anyway: t("Move anyway"),
             name: name.rsplit("::").next().unwrap_or_default().to_owned(),
         };
         let what = match names.len() {
             1 => format!("“{name}”"),
-            count => format!("{count} things"),
+            count => plural(count, "{count} thing", "{count} things", &[]),
         };
         let seen = seen(&found, &doubt.name);
         let done = move |this: &mut Self, left, window: &mut Window, cx: &mut Context<Self>| {
@@ -143,7 +144,7 @@ impl Workbench {
                 None => false,
             };
             let Some((before, uri)) = before.zip(clangd::uri(path)).filter(|_| is_same) else {
-                let words = "The code changed meanwhile, so nothing was done. Try it once more.";
+                let words = t("The code changed meanwhile, so nothing was done. Try it once more.");
                 return failed(words, window, cx);
             };
             if before != after {
@@ -159,7 +160,7 @@ impl Workbench {
             };
             if let Err(error) = made.and_then(|()| files::create_file(to, text)) {
                 let name = self.short_path(to);
-                return failed(format!("{name} can't be made: {error}"), window, cx);
+                return failed(t!("{name} can't be made: {error}", name, error), window, cx);
             }
         }
         let edit = WorkspaceEdit::new(edits.into_iter().collect());
@@ -177,10 +178,11 @@ impl Workbench {
         let place = place.and_then(|text| found.moving.new_place(text));
         let (line, column) = place.unwrap_or((1, 1));
         self.go_to_place(to, line, column, window, cx);
-        let words = format!(
-            "Moved {what} to {}.{}",
-            self.short_path(to),
-            still_there(left)
+        let words = t!(
+            "Moved {what} to {place}.{rest}",
+            what,
+            place = self.short_path(to),
+            rest = still_there(left)
         );
         let target = chosen.is_new.then(|| language::of_source(to)).flatten();
         let target = target.and_then(|language| {

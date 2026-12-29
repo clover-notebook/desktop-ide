@@ -1,23 +1,24 @@
 //! The user's own colors on top of a theme, by the same rules as the web IDE:
 //! one chosen color changes the others that depend on it.
 
+use clover_words::msg;
 use std::collections::BTreeMap;
 
 use crate::themes::{self, Color, Palette, Theme};
 
 /// The colors that people can choose, with their key in the settings file.
 pub const CHOICES: [(&str, &str); 11] = [
-    ("bg", "Background"),
-    ("fg", "Text"),
-    ("accent", "Accent"),
-    ("keyword", "Keywords"),
-    ("type", "Types"),
-    ("fn", "Functions"),
-    ("string", "Strings"),
-    ("number", "Numbers"),
-    ("meta", "Preprocessor"),
-    ("comment", "Comments"),
-    ("doc-comment", "Documentation"),
+    ("bg", msg("Background")),
+    ("fg", msg("Text")),
+    ("accent", msg("Accent")),
+    ("keyword", msg("Keywords")),
+    ("type", msg("Types")),
+    ("fn", msg("Functions")),
+    ("string", msg("Strings")),
+    ("number", msg("Numbers")),
+    ("meta", msg("Preprocessor")),
+    ("comment", msg("Comments")),
+    ("doc-comment", msg("Documentation")),
 ];
 
 const WHITE: Color = Color(0xffff_ffff);

@@ -10,6 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use clover_cells::media::Sound;
+use clover_words::{msg, t};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, FromSample, I24, SampleFormat, SizedSample, StreamConfig};
 use gpui_kit::{App, Global};
@@ -18,7 +19,7 @@ use gpui_kit::{App, Global};
 const LOOK: Duration = Duration::from_millis(40);
 /// The last part is still on its way to the speaker when all was read.
 const REST: Duration = Duration::from_millis(250);
-const NO_SPEAKER: &str = "no speaker or headphones are on. Connect some and press Play.";
+const NO_SPEAKER: &str = msg("no speaker or headphones are on. Connect some and press Play.");
 
 /// A sound that is on, or was until its end.
 pub struct Playing {
@@ -66,7 +67,7 @@ impl Playing {
     }
 
     fn fail(&self, problem: &str) {
-        let words = format!("The sound can't be played: {problem}");
+        let words = t!("The sound can't be played: {problem}", problem);
         *self.problem.lock().unwrap_or_else(PoisonError::into_inner) = Some(words);
         self.stop();
     }
@@ -149,14 +150,14 @@ pub fn play(sound: Arc<Sound>, from: f64, cx: &mut App) -> Arc<Playing> {
 
 fn words(error: cpal::Error) -> String {
     match error.kind() {
-        cpal::ErrorKind::DeviceNotAvailable => NO_SPEAKER.to_owned(),
+        cpal::ErrorKind::DeviceNotAvailable => t(NO_SPEAKER).to_owned(),
         _ => format!("{}.", error.to_string().trim_end_matches('.')),
     }
 }
 
 fn play_until_end(playing: &Arc<Playing>) -> Result<(), String> {
     let device = cpal::default_host().default_output_device();
-    let device = device.ok_or(NO_SPEAKER)?;
+    let device = device.ok_or(t(NO_SPEAKER))?;
     let config = device.default_output_config().map_err(words)?;
     let format = config.sample_format();
     let start = match format {
@@ -171,7 +172,7 @@ fn play_until_end(playing: &Arc<Playing>) -> Result<(), String> {
         SampleFormat::U64 => open::<u64>,
         SampleFormat::F32 => open::<f32>,
         SampleFormat::F64 => open::<f64>,
-        _ => return Err(format!("the speaker wants {format} samples.")),
+        _ => return Err(t!("the speaker wants {format} samples.", format)),
     };
     let stream = start(&device, config.into(), playing).map_err(words)?;
     stream.play().map_err(words)?;

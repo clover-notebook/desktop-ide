@@ -1,5 +1,6 @@
 //! The lines that Meson writes around what the tests write themselves.
 
+use clover_words::t;
 use std::time::Duration;
 
 use crate::State;
@@ -100,13 +101,13 @@ fn end_of<'a>(text: &str) -> Option<Line<'a>> {
         "SKIP" | "IGNORED" => (State::Skipped, None),
         "UNEXPECTEDPASS" => (
             State::Failed,
-            Some("It should fail, as the project says, but it passed.".to_owned()),
+            Some(t("It should fail, as the project says, but it passed.").to_owned()),
         ),
         "TIMEOUT" => (
             State::Failed,
-            Some("It took longer than the project allows.".to_owned()),
+            Some(t("It took longer than the project allows.").to_owned()),
         ),
-        "INTERRUPT" => (State::Failed, Some("It was stopped.".to_owned())),
+        "INTERRUPT" => (State::Failed, Some(t("It was stopped.").to_owned())),
         "FAIL" | "ERROR" => (State::Failed, Some(explain(more))),
         _ => return None,
     };
@@ -115,20 +116,20 @@ fn end_of<'a>(text: &str) -> Option<Line<'a>> {
 
 fn explain(more: &str) -> String {
     let more = more.trim_matches(['(', ')']);
-    let memory = "The program crashed: it used memory that isn't its own.";
+    let memory = t("The program crashed: it used memory that isn't its own.");
     if let Some(signal) = more.strip_prefix("killed by signal ") {
         return match signal.split(' ').nth(1).unwrap_or_default() {
-            "SIGABRT" => "The program stopped itself, for example because of an assert.".into(),
+            "SIGABRT" => t("The program stopped itself, for example because of an assert.").into(),
             "SIGSEGV" | "SIGBUS" => memory.into(),
-            "SIGFPE" => "The program crashed: it calculated something impossible, such as a division by zero.".into(),
-            _ => format!("The program crashed: {signal}"),
+            "SIGFPE" => t("The program crashed: it calculated something impossible, such as a division by zero.").into(),
+            _ => t!("The program crashed: {signal}", signal),
         };
     }
     match more.strip_prefix("exit status ") {
         // How Windows says it.
         Some("3221225477") => memory.into(),
-        Some(code) => format!("The program ended with {code} instead of 0."),
-        None if more.is_empty() => "It didn't end as the project expects.".into(),
+        Some(code) => t!("The program ended with {code} instead of 0.", code),
+        None if more.is_empty() => t("It didn't end as the project expects.").into(),
         None => more.to_owned(),
     }
 }

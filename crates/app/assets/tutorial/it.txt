@@ -1,0 +1,38 @@
+Primi passi con Clover Notebook
+
+Questo file è un programma C completo, pronto da eseguire.
+Premi "Esegui" in alto a destra, o {run} sulla tastiera.
+@
+Le tue funzioni vanno qui, sopra main.
+@
+1. Il programma comincia qui, all’inizio di main.
+Questa riga mostra il suo testo nel terminale.
+Cambia il testo ed esegui di nuovo il programma.
+@
+2. Ora il programma ti aspetta.
+Scrivi un numero nel terminale e premi Invio.
+@
+3. La risposta passa per la funzione qui sopra.
+@
+Se qualcosa va storto
+
+- Togli un punto e virgola ed esegui. L’errore è segnato
+  nel codice, e "Problemi" li elenca tutti. Rimettilo
+  ed esegui.
+- Se un programma non finisce mai, premi {stop}, o "Interrompi",
+  al posto di "Esegui".
+- "Esegui con controlli", {checked}, si ferma al primo errore
+  di memoria, come una lettura oltre la fine di un array.
+
+Come proseguire
+
+- {search} trova ogni comando e ogni file.
+- Ogni file con un proprio main è un programma a sé.
+  Esegui quello aperto.
+- Un programma può usare più file. Apri la loro cartella ed
+  esegui quello con main. Gli altri che servono vengono
+  trovati per te.
+
+Questo file è tuo, cambia quello che vuoi. Salvalo per
+conservarlo. "Tutorial dei file sorgente", nella pagina
+iniziale, ne apre una copia nuova.

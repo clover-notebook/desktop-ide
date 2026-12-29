@@ -12,6 +12,7 @@ use clover_cells::media::encode_png;
 use clover_pdf::File;
 use clover_print::{Fonts, Pages, Section, Titles};
 use clover_settings::settings::{Design, Inks, Paper, Print};
+use clover_words::{plural, t};
 use clover_workspace::zip::Writer;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::checkbox::Checkbox;
@@ -27,6 +28,8 @@ use crate::pdf_page::PdfPage;
 use crate::preferences::{change, settings};
 use crate::repository_form::part;
 use crate::save_file::{file_name, save_file};
+use crate::sides::Sides;
+use crate::widgets::Titled;
 use crate::widgets::{column, icon_button, main_button, paragraph, quiet_button, row, text};
 use crate::workbench::export::leave_for_browser;
 
@@ -168,7 +171,7 @@ impl Job {
         self.done.store(self.files.paths.len(), Ordering::Relaxed);
         let known = kept.known.as_ref()?;
         if known.sections.is_empty() {
-            return Some(Err("None of these files has a text to print.".into()));
+            return Some(Err(t("None of these files has a text to print.").into()));
         }
         if kept.fonts.is_none() {
             match Fonts::new(fonts::source(&self.font), self.has_ligatures) {
@@ -197,12 +200,12 @@ impl Job {
         let made = self.with_pages(false, |pages, fonts, _| {
             Some(Ok(pages.web(fonts, &self.font, prints)))
         });
-        made.unwrap_or_else(|| Err("It was stopped.".into()))
+        made.unwrap_or_else(|| Err(t("It was stopped.").into()))
     }
 
     /// One picture, or a ZIP file with one for each page.
     fn pictures(&self) -> Result<Vec<u8>, String> {
-        let stopped = || Err("It was stopped.".into());
+        let stopped = || Err(t("It was stopped.").into());
         let made = self.pdf(true).unwrap_or_else(stopped)?;
         pictures(made.pdf, &file_name(&self.titles.title, "page"))
     }
@@ -210,7 +213,7 @@ impl Job {
 
 /// Draws the pages of a PDF.
 fn pictures(pdf: Vec<u8>, name: &str) -> Result<Vec<u8>, String> {
-    let unreadable = "The pages can't be drawn.";
+    let unreadable = t("The pages can't be drawn.");
     let file = File::open(pdf, "").map_err(|_| unreadable)?;
     if file.sizes.len() > MOST_PICTURES {
         return Err(too_many(file.sizes.len()));
@@ -227,7 +230,7 @@ fn pictures(pdf: Vec<u8>, name: &str) -> Result<Vec<u8>, String> {
         return draw(0);
     }
     let mut archive = Writer::new(Vec::new());
-    let problem = |error: io::Error| format!("The ZIP file can't be made: {error}.");
+    let problem = |error: io::Error| t!("The ZIP file can't be made: {error}.", error);
     for page in 0..file.sizes.len() {
         let name = format!("{name}-{:02}.png", page + 1);
         archive
@@ -238,8 +241,10 @@ fn pictures(pdf: Vec<u8>, name: &str) -> Result<Vec<u8>, String> {
 }
 
 fn too_many(count: usize) -> String {
-    format!(
-        "These would be {count} pictures, and {MOST_PICTURES} is the most. Choose fewer files or a PDF."
+    t!(
+        "These would be {count} pictures, and {most} is the most. Choose fewer files or a PDF.",
+        count,
+        most = MOST_PICTURES
     )
 }
 
@@ -261,9 +266,9 @@ impl PrintForm {
             .detach();
             field
         };
-        let title = field("Title", title);
-        let subtitle = field("Subtitle", String::new());
-        let author = field("Your name", options.author.clone());
+        let title = field(t("Title"), title);
+        let subtitle = field(t("Subtitle"), String::new());
+        let author = field(t("Your name"), options.author.clone());
         // Work for a window that is gone would only cost time.
         cx.on_release(|form, _| {
             form.wanted.fetch_add(1, Ordering::Relaxed);
@@ -436,7 +441,7 @@ impl PrintForm {
         let make = move |_: &Path| match format {
             Format::Pdf => match job.pdf(false) {
                 Some(made) => made.map(|made| made.pdf),
-                None => Err("It was stopped.".into()),
+                None => Err(t("It was stopped.").into()),
             },
             Format::Web => job.web(false).map(String::into_bytes),
             Format::Pictures => job.pictures(),
@@ -449,7 +454,7 @@ impl PrintForm {
 
     fn print(&mut self, cx: &mut Context<Self>) {
         let job = self.job(None, cx);
-        self.message = Some(("Making the pages…".into(), false));
+        self.message = Some((t("Making the pages…").into(), false));
         cx.notify();
         let work = cx.background_spawn(async move {
             let page = job.web(true)?;
@@ -461,7 +466,7 @@ impl PrintForm {
                 form.message = Some(match written {
                     Ok(page) => {
                         cx.open_with_system(&page);
-                        ("Your browser asks for the printer.".into(), false)
+                        (t("Your browser asks for the printer.").into(), false)
                     }
                     Err(problem) => (problem, true),
                 });
@@ -511,9 +516,9 @@ impl PrintForm {
             let is_on = self.options.design == design;
             let words = match design {
                 Design::Clover => "Clover",
-                Design::Simple => "Simple",
-                Design::Window => "Window",
-                Design::Listing => "Listing",
+                Design::Simple => t("Simple"),
+                Design::Window => t("Window"),
+                Design::Listing => t("Listing"),
             };
             let picture = self.samples.get(index).cloned();
             column()
@@ -556,13 +561,13 @@ impl PrintForm {
         };
         row()
             .gap(u(6.))
-            .child(icon_button("smaller-text", "minus", "Smaller text", cx).on_click(step(-0.5)))
+            .child(icon_button("smaller-text", "minus", t("Smaller text"), cx).on_click(step(-0.5)))
             .child(
                 text(format!("{size} pt"), 13., look(cx).soft)
                     .w(u(48.))
                     .text_center(),
             )
-            .child(icon_button("larger-text", "plus", "Larger text", cx).on_click(step(0.5)))
+            .child(icon_button("larger-text", "plus", t("Larger text"), cx).on_click(step(0.5)))
     }
 
     fn render_options(&self, cx: &Context<Self>) -> Div {
@@ -574,42 +579,42 @@ impl PrintForm {
         });
         let choices = row().flex_wrap().gap(u(6.)).children(choices);
         let inks = [
-            (Inks::Light, "Light"),
-            (Inks::Dark, "Dark"),
-            (Inks::Mono, "Black and white"),
+            (Inks::Light, t("Light")),
+            (Inks::Dark, t("Dark")),
+            (Inks::Mono, t("Black and white")),
         ];
         let papers = [(Paper::A4, "A4"), (Paper::Letter, "US Letter")];
-        let directions = [(false, "Upright"), (true, "Sideways")];
+        let directions = [(false, t("Upright")), (true, t("Sideways"))];
         let checks = row()
             .flex_wrap()
             .gap_y(u(9.))
             .child(self.check(
-                "Line numbers",
+                t("Line numbers"),
                 options.line_numbers,
                 |it, on| it.line_numbers = on,
                 cx,
             ))
-            .child(self.check("Border", options.border, |it, on| it.border = on, cx))
+            .child(self.check(t("Border"), options.border, |it, on| it.border = on, cx))
             .child(self.check(
-                "File names",
+                t("File names"),
                 options.file_names,
                 |it, on| it.file_names = on,
                 cx,
             ))
             .child(self.check(
-                "Title and date",
+                t("Title and date"),
                 options.header,
                 |it, on| it.header = on,
                 cx,
             ))
             .child(self.check(
-                "Page numbers",
+                t("Page numbers"),
                 options.page_numbers,
                 |it, on| it.page_numbers = on,
                 cx,
             ))
             .child(self.check(
-                "Title page",
+                t("Title page"),
                 options.title_page,
                 |it, on| it.title_page = on,
                 cx,
@@ -617,13 +622,13 @@ impl PrintForm {
             .when(is_several, |checks| {
                 checks
                     .child(self.check(
-                        "List of files",
+                        t("List of files"),
                         options.contents,
                         |it, on| it.contents = on,
                         cx,
                     ))
                     .child(self.check(
-                        "New page per file",
+                        t("New page per file"),
                         options.new_pages,
                         |it, on| it.new_pages = on,
                         cx,
@@ -631,33 +636,33 @@ impl PrintForm {
             });
         column()
             .gap(u(15.))
-            .child(part("Files", choices, cx))
-            .child(part("Design", self.render_designs(cx), cx))
+            .child(part(t("Files"), choices, cx))
+            .child(part(t("Design"), self.render_designs(cx), cx))
             .child(part(
-                "Colors",
+                t("Colors"),
                 self.options(&inks, options.colors, |it, value| it.colors = value, cx),
                 cx,
             ))
-            .child(part("Show", checks, cx))
-            .child(part("Title", Input::new(&self.title), cx))
+            .child(part(t("Show"), checks, cx))
+            .child(part(t("Title"), Input::new(&self.title), cx))
             .when(options.title_page, |form| {
                 form.child(
                     row()
                         .gap(u(10.))
-                        .child(part("Subtitle", Input::new(&self.subtitle), cx).flex_1())
-                        .child(part("Author", Input::new(&self.author), cx).flex_1()),
+                        .child(part(t("Subtitle"), Input::new(&self.subtitle), cx).flex_1())
+                        .child(part(t("Author"), Input::new(&self.author), cx).flex_1()),
                 )
             })
             .child(
                 row()
                     .gap(u(22.))
                     .child(part(
-                        "Paper",
+                        t("Paper"),
                         self.options(&papers, options.paper, |it, value| it.paper = value, cx),
                         cx,
                     ))
                     .child(part(
-                        "Direction",
+                        t("Direction"),
                         self.options(
                             &directions,
                             options.landscape,
@@ -667,14 +672,14 @@ impl PrintForm {
                         cx,
                     )),
             )
-            .child(part("Text size", self.render_size(cx), cx))
+            .child(part(t("Text size"), self.render_size(cx), cx))
     }
 
     fn render_formats(&self, cx: &Context<Self>) -> Div {
         let formats = [
             (Format::Pdf, "PDF"),
-            (Format::Web, "Web page"),
-            (Format::Pictures, "Pictures"),
+            (Format::Web, t("Web page")),
+            (Format::Pictures, t("Pictures")),
         ];
         let formats = formats.into_iter().map(|(format, words)| {
             option(words, format == self.format, cx).on_click(cx.listener(move |form, _, _, cx| {
@@ -694,22 +699,26 @@ impl PrintForm {
         let working = || {
             let done = self.done.load(Ordering::Relaxed);
             match done.saturating_sub(self.around.choices[self.choice].files.len()) {
-                _ if done < SLOW => "Making the pages…".to_owned(),
-                0 => format!("Reading the files… {done}"),
-                pages => format!("Making the pages… {pages}"),
+                _ if done < SLOW => t("Making the pages…").to_owned(),
+                0 => t!("Reading the files… {done}", done),
+                pages => t!("Making the pages… {pages}", pages),
             }
         };
         let Some((count, without)) = self.made.filter(|_| !self.is_slow()) else {
             return (working(), false);
         };
-        let pages = match count {
-            1 => "1 page".to_owned(),
-            count => format!("{count} pages"),
-        };
+        let pages = plural(count, "{count} page", "{count} pages", &[]);
         let without = match without {
             0 => String::new(),
-            1 => ". 1 file has no text and is left out".into(),
-            count => format!(". {count} files have no text and are left out"),
+            count => format!(
+                ". {}",
+                plural(
+                    count,
+                    "{count} file has no text and is left out",
+                    "{count} files have no text and are left out",
+                    &[]
+                )
+            ),
         };
         (format!("{pages}{without}"), false)
     }
@@ -733,7 +742,7 @@ impl Render for PrintForm {
             .w(u(372.))
             .flex_none()
             .h_full()
-            .pr(u(14.))
+            .pe(u(14.))
             .child(self.render_options(cx))
             .overflow_y_scrollbar();
         let preview = div()
@@ -759,21 +768,21 @@ impl Render for PrintForm {
             .child(
                 row()
                     .flex_wrap()
-                    .justify_end()
+                    .at_end()
                     .gap(u(8.))
                     .child(paragraph(words, 12.5, color).flex_1().min_w(u(120.)))
-                    .child(self.render_formats(cx).mr(u(10.)))
+                    .child(self.render_formats(cx).me(u(10.)))
                     .child(
-                        quiet_button("close-print", "", "Close", cx)
+                        quiet_button("close-print", "", t("Close"), cx)
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .when(is_ready, |line| {
                         line.child(
-                            quiet_button("print", "", "Print…", cx)
+                            quiet_button("print", "", t("Print…"), cx)
                                 .on_click(cx.listener(|form, _, _, cx| form.print(cx))),
                         )
                         .child(
-                            main_button("save-print", "", "Save…", cx)
+                            main_button("save-print", "", t("Save…"), cx)
                                 .on_click(cx.listener(|form, _, window, cx| form.save(window, cx))),
                         )
                     }),
@@ -787,7 +796,7 @@ pub fn open(around: Around, window: &mut Window, cx: &mut App) {
         let room = f32::from(window.viewport_size().width) / zoom(cx);
         dialog
             .w(px((room - 60.).clamp(400., 1160.) * zoom(cx)))
-            .title("Print or save with a design")
+            .titled(t("Print or save with a design"))
             .child(form.clone())
     });
 }

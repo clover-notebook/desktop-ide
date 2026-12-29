@@ -7,6 +7,7 @@ use crate::text::{
     row_start,
 };
 use crate::{Mode, Shape};
+use clover_words::t;
 
 impl Session<'_> {
     pub fn register(&self, name: Option<char>) -> Option<Register> {
@@ -47,9 +48,9 @@ impl Session<'_> {
     /// `p` and the ones like it.
     pub fn put(&mut self, name: &str, count: usize, register: Option<char>) -> Done {
         let Some(mut found) = self.register(register) else {
-            return complain(format!(
-                "Nothing is in the register {}",
-                register.unwrap_or('"')
+            return complain(t!(
+                "Nothing is in the register {name}",
+                name = register.unwrap_or('"')
             ));
         };
         let is_before = matches!(name, "P" | "gP" | "[p");
@@ -180,9 +181,9 @@ impl Session<'_> {
     /// `p` on a selection, which goes to the register. With `P` it doesn't.
     pub fn put_over(&mut self, name: &str, count: usize, register: Option<char>) -> Done {
         let Some(found) = self.register(register) else {
-            return complain(format!(
-                "Nothing is in the register {}",
-                register.unwrap_or('"')
+            return complain(t!(
+                "Nothing is in the register {name}",
+                name = register.unwrap_or('"')
             ));
         };
         let Mode::Visual(shape) = self.me.mode else {

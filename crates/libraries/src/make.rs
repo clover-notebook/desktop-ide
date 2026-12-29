@@ -14,6 +14,7 @@ use clover_toolchain::compiler::Compiler;
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::Ready;
 use clover_toolchain::process;
+use clover_words::t;
 use sha2::{Digest, Sha256};
 
 use crate::fetch::matching;
@@ -39,16 +40,17 @@ impl fmt::Display for Missing {
             header,
             command,
         } = self;
-        write!(
-            formatter,
-            "{library} needs {header}, which belongs to the system and isn't installed. "
-        )?;
+        formatter.write_str(&t!(
+            "{library} needs {header}, which belongs to the system and isn't installed. ",
+            library,
+            header
+        ))?;
         match command {
-            Some(command) => write!(
-                formatter,
-                "Type this in a terminal, then try again:\n\n{command}"
-            ),
-            None => formatter.write_str("Install its development files, then try again."),
+            Some(command) => formatter.write_str(&t!(
+                "Type this in a terminal, then try again:\n\n{command}",
+                command
+            )),
+            None => formatter.write_str(t("Install its development files, then try again.")),
         }
     }
 }

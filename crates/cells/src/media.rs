@@ -4,6 +4,7 @@ use std::fmt;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use clover_words::t;
 use serde_json::{Value, json};
 
 use crate::file::Output;
@@ -120,7 +121,7 @@ pub fn encode_png(pixels: &[u8], width: u32, height: u32, channels: u8) -> Resul
         writer.write_image_data(pixels)?;
         writer.finish()
     });
-    written.map_err(|error| format!("The picture can't be made: {error}."))?;
+    written.map_err(|error| t!("The picture can't be made: {error}.", error))?;
     Ok(file)
 }
 

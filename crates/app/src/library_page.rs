@@ -4,12 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use clover_libraries::own::Own as Added;
 use clover_libraries::recipe::{self, Category, Recipe};
+use clover_words::{msg, plural, t};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::libraries::{Libraries, Progress};
 use crate::look::{c, look, u, zoom};
+use crate::sides::Sides;
 use crate::widgets::{
     column, heading, hint, icon, icon_button, logo, main_button, paragraph, quiet_button, row, text,
 };
@@ -58,10 +60,10 @@ enum Group {
 impl Group {
     fn label(self) -> &'static str {
         match self {
-            Self::All => "All libraries",
-            Self::InProject => "In this project",
-            Self::Here => "On this computer",
-            Self::Added => "Your libraries",
+            Self::All => t("All libraries"),
+            Self::InProject => t("In this project"),
+            Self::Here => t("On this computer"),
+            Self::Added => t("Your libraries"),
             Self::About(category) => category.label(),
             Self::Own => "Clover Notebook",
         }
@@ -104,25 +106,25 @@ struct Own {
 const OWN: &[Own] = &[
     Own {
         name: "plot.h",
-        summary: "Line plots, bar charts, histograms and heatmaps.",
+        summary: msg("Line plots, bar charts, histograms and heatmaps."),
         page: "plot",
         example: include_str!("examples/plot.c"),
     },
     Own {
         name: "picture.h",
-        summary: "Shows pixels that a program computes as a picture.",
+        summary: msg("Shows pixels that a program computes as a picture."),
         page: "picture",
         example: include_str!("examples/picture.c"),
     },
     Own {
         name: "sound.h",
-        summary: "Plays the samples that a program computes.",
+        summary: msg("Plays the samples that a program computes."),
         page: "sound",
         example: include_str!("examples/sound.c"),
     },
     Own {
         name: "stats.h",
-        summary: "Mean, range, variance and standard deviation of many numbers.",
+        summary: msg("Mean, range, variance and standard deviation of many numbers."),
         page: "stats",
         example: include_str!("examples/stats.c"),
     },
@@ -162,7 +164,7 @@ impl EventEmitter<LibraryEvent> for LibraryPage {}
 
 impl LibraryPage {
     pub fn new(libraries: Entity<Libraries>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search libraries"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search libraries")));
         let events = vec![
             cx.observe(&libraries, |_, _, cx| cx.notify()),
             cx.subscribe(&search, |this, _, event, cx| {
@@ -230,16 +232,18 @@ impl LibraryPage {
         }
         let look = look(cx).clone();
         let names: Vec<_> = picked.iter().map(|recipe| recipe.name.as_str()).collect();
-        let act = match picked.len() {
-            1 => "Install 1 library".to_owned(),
-            count => format!("Install {count} libraries"),
-        };
+        let act = plural(
+            picked.len(),
+            "Install {count} library",
+            "Install {count} libraries",
+            &[],
+        );
         let others = self.choosable(cx);
         let has_more = others
             .iter()
             .any(|it| !self.picked.contains(it.id.as_str()));
         let all = has_more.then(|| {
-            quiet_button("pick-all", "", "Choose all shown", cx).on_click(cx.listener(
+            quiet_button("pick-all", "", t("Choose all shown"), cx).on_click(cx.listener(
                 |this, _, _, cx| {
                     let all = this.choosable(cx);
                     this.picked
@@ -263,11 +267,13 @@ impl LibraryPage {
                     .min_w(u(200.))
                     .gap(u(2.))
                     .child(text(names.join(", "), 13., look.fg).truncate())
-                    .child(text("For every project on this computer", 12., look.muted).truncate()),
+                    .child(
+                        text(t("For every project on this computer"), 12., look.muted).truncate(),
+                    ),
             )
             .children(all)
             .child(
-                quiet_button("pick-none", "", "Clear", cx).on_click(cx.listener(
+                quiet_button("pick-none", "", t("Clear"), cx).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.picked.clear();
                         cx.notify();
@@ -360,8 +366,12 @@ impl LibraryPage {
                 15.,
                 if is_on { look.accent } else { look.muted },
             ))
-            .child(text(group.label(), 13., look.fg))
-            .child(div().flex_1())
+            .child(
+                text(group.label(), 13., look.fg)
+                    .flex_1()
+                    .min_w_0()
+                    .truncate(),
+            )
             .child(text(count.to_string(), 11.5, look.hint))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.group = group;
@@ -381,15 +391,15 @@ impl LibraryPage {
             .collect();
         if is_wide {
             column()
-                .w(u(228.))
+                .w(u(252.))
                 .flex_none()
                 .h_full()
                 .gap(u(1.))
                 .p(u(12.))
                 .bg(c(look.panel))
-                .border_r_1()
+                .border_end()
                 .border_color(c(look.edge))
-                .child(heading("Libraries", cx).px(u(11.)).py(u(8.)))
+                .child(heading(t("Libraries"), cx).px(u(11.)).py(u(8.)))
                 .children(lines)
         } else {
             row().flex_wrap().gap(u(4.)).children(lines)
@@ -454,12 +464,12 @@ impl LibraryPage {
             .relative()
             .when(is_picked, |card| card.border_color(c(look.accent)))
             .child(div().flex_1().min_h(u(38.)).child(paragraph(
-                recipe.summary.clone(),
+                t(&recipe.summary),
                 12.5,
                 look.soft,
             )));
         if let Some(terms) = &recipe.terms {
-            card = card.tooltip(hint(terms.clone()));
+            card = card.tooltip(hint(t(terms)));
         }
         if let Some(progress) = progress {
             return card
@@ -472,11 +482,11 @@ impl LibraryPage {
             let name = recipe.name.clone();
             let pick = Checkbox::new(id("pick"))
                 .checked(is_picked)
-                .accessibility_label(format!("Choose {name}"))
+                .accessibility_label(t!("Choose {name}", name))
                 .on_click(cx.listener(move |this, is_on: &bool, _, cx| {
                     this.pick(recipe, *is_on, cx);
                 }));
-            card = card.child(div().absolute().top(u(14.)).right(u(14.)).child(pick));
+            card = card.child(div().absolute().top(u(14.)).end(u(14.)).child(pick));
         }
         let emit = |event: fn(&'static Recipe) -> LibraryEvent| {
             cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(event(recipe)))
@@ -484,8 +494,8 @@ impl LibraryPage {
         let state = if made_with.is_some() {
             let other = made_with.filter(|version| **version != recipe.version);
             let words = match other {
-                Some(version) => format!("Made with {version}"),
-                None => "In this project".to_owned(),
+                Some(version) => t!("Made with {version}", version),
+                None => t("In this project").to_owned(),
             };
             row()
                 .gap(u(7.))
@@ -493,16 +503,18 @@ impl LibraryPage {
                 .child(icon("circle-check", 15., look.accent))
                 .child(text(words, 12.5, look.accent))
                 .child(
-                    icon_button(id("remove"), "x", "Take it out of this project", cx)
+                    icon_button(id("remove"), "x", t("Take it out of this project"), cx)
                         .on_click(emit(LibraryEvent::Remove)),
                 )
         } else if self.has_cmake {
             row().child(
-                main_button(id("add"), "plus", "Add to the project", cx)
+                main_button(id("add"), "plus", t("Add to the project"), cx)
                     .on_click(emit(LibraryEvent::Add)),
             )
         } else if is_here {
-            let words = "Name it in this project, so that others get it too, and include it in the open file";
+            let words = t(
+                "Name it in this project, so that others get it too, and include it in the open file",
+            );
             let add = self.project.is_some().then(|| {
                 icon_button(id("add"), "plus", words, cx).on_click(emit(LibraryEvent::Add))
             });
@@ -510,16 +522,16 @@ impl LibraryPage {
                 .gap(u(7.))
                 .h(u(30.))
                 .child(icon("circle-check", 15., look.accent))
-                .child(text("Ready to use", 12.5, look.accent))
+                .child(text(t("Ready to use"), 12.5, look.accent))
                 .children(add)
         } else {
             row().child(
-                main_button(id("install"), "download", "Install", cx)
+                main_button(id("install"), "download", t("Install"), cx)
                     .on_click(emit(|recipe| LibraryEvent::Install(vec![recipe]))),
             )
         };
         let delete = (is_here && made_with.is_none()).then(|| {
-            icon_button(id("delete"), "trash", "Delete it from this computer", cx)
+            icon_button(id("delete"), "trash", t("Delete it from this computer"), cx)
                 .on_click(emit(LibraryEvent::Delete))
         });
         let page = recipe.documentation.as_str();
@@ -555,7 +567,7 @@ impl LibraryPage {
                 .hover(move |style| style.text_color(bright).underline())
                 .tooltip(hint(more))
         };
-        let example = link("example", "Example", "Open an example in a new tab").on_click(
+        let example = link("example", t("Example"), t("Open an example in a new tab")).on_click(
             cx.listener(move |_, _, _, cx| {
                 cx.emit(LibraryEvent::Example {
                     source: example,
@@ -563,16 +575,20 @@ impl LibraryPage {
                 })
             }),
         );
-        let docs = link("docs", "Docs", "Read the documentation in the browser")
-            .on_click(move |_, _, cx| cx.open_url(&page));
+        let docs = link(
+            "docs",
+            t("Docs"),
+            t("Read the documentation in the browser"),
+        )
+        .on_click(move |_, _, cx| cx.open_url(&page));
         row().child(example).child(docs)
     }
 
     fn render_progress(&self, id: &str, progress: Progress, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
         let part = f32::from(progress.percent) / 100.;
-        let stop =
-            icon_button(SharedString::from(format!("stop-{id}")), "x", "Stop", cx).on_click({
+        let stop = icon_button(SharedString::from(format!("stop-{id}")), "x", t("Stop"), cx)
+            .on_click({
                 let id = id.to_owned();
                 cx.listener(move |this, _, _, cx| this.libraries.read(cx).stop(&id))
             });
@@ -619,18 +635,18 @@ impl LibraryPage {
             own.page
         );
         let picture = logo(22., cx).into_any_element();
-        let detail = "Made for Clover Notebook  ·  MIT".to_owned();
+        let detail = t("Made for Clover Notebook  ·  MIT").to_owned();
         let state = row()
             .gap(u(7.))
             .h(u(30.))
             .child(icon("circle-check", 15., look.accent))
-            .child(text("Always there", 12.5, look.accent));
+            .child(text(t("Always there"), 12.5, look.accent));
         self.card(own.name, picture, own.name, detail, cx)
             .child(
                 div()
                     .flex_1()
                     .min_h(u(38.))
-                    .child(paragraph(own.summary, 12.5, look.soft)),
+                    .child(paragraph(t(own.summary), 12.5, look.soft)),
             )
             .child(row().child(state).child(div().flex_1()).child(self.links(
                 own.name,
@@ -654,18 +670,23 @@ impl LibraryPage {
                 let file = problem.file.file_name().unwrap_or_default();
                 match file.to_string_lossy() {
                     file if file.is_empty() => problem.message.clone(),
-                    file => format!("{file}, line {}: {}", problem.line, problem.message),
+                    file => t!(
+                        "{file}, line {line}: {message}",
+                        file,
+                        line = problem.line,
+                        message = problem.message
+                    ),
                 }
             }),
         };
         let is_copy = libraries.is_copy(own);
         let place = match &own.entry.origin {
-            Some(origin) => format!("From GitHub: {}", origin.repository),
-            None if is_copy => "From a ZIP file".to_owned(),
+            Some(origin) => t!("From GitHub: {repository}", repository = origin.repository),
+            None if is_copy => t("From a ZIP file").to_owned(),
             None => own.entry.folder.display().to_string(),
         };
         let facts = library.map(|library| {
-            let language = library.is_cpp.then(|| "For C++ only".to_owned());
+            let language = library.is_cpp.then(|| t("For C++ only").to_owned());
             let facts = [library.version.clone(), library.license.clone(), language];
             facts.into_iter().flatten().collect::<Vec<_>>()
         });
@@ -678,7 +699,7 @@ impl LibraryPage {
             let headers = library.headers.iter().take(3).cloned();
             let headers = headers.collect::<Vec<_>>().join(", ");
             let description = library.description.clone();
-            description.unwrap_or_else(|| format!("Headers: {headers}"))
+            description.unwrap_or_else(|| t!("Headers: {headers}", headers))
         });
         let sign = if problem.is_some() {
             "triangle-alert"
@@ -694,7 +715,7 @@ impl LibraryPage {
         let body = match &problem {
             Some(problem) => column()
                 .gap(u(4.))
-                .child(text("It can't be built", 12.5, look.warn))
+                .child(text(t("It can't be built"), 12.5, look.warn))
                 .child(paragraph(problem.clone(), 12.5, look.soft)),
             None => column().child(paragraph(about.unwrap_or_default(), 12.5, look.soft)),
         };
@@ -721,11 +742,11 @@ impl LibraryPage {
         let has_places = !libraries.problems(name).is_empty();
         let main = match problem {
             None => Some(
-                main_button(id("include"), "plus", "Include it", cx)
+                main_button(id("include"), "plus", t("Include it"), cx)
                     .on_click(emit(OwnAct::Include)),
             ),
             Some(_) if has_places => Some(
-                quiet_button(id("problem"), "", "Show the mistakes", cx)
+                quiet_button(id("problem"), "", t("Show the mistakes"), cx)
                     .on_click(emit(OwnAct::Problem)),
             ),
             Some(_) => None,
@@ -735,20 +756,25 @@ impl LibraryPage {
             icon_button(
                 id("example"),
                 "file-text",
-                "Open its example in a new tab",
+                t("Open its example in a new tab"),
                 cx,
             )
             .on_click(emit(OwnAct::Example))
         });
         let update = own.entry.origin.is_some().then(|| {
-            icon_button(id("update"), "refresh-cw", "Get the newest version", cx)
+            icon_button(id("update"), "refresh-cw", t("Get the newest version"), cx)
                 .on_click(emit(OwnAct::Update))
         });
         let page = library.and_then(|library| library.documentation.clone());
         let page = page.or_else(|| Some(own.entry.origin.as_ref()?.page()));
         let page = page.map(|page| {
-            icon_button(id("docs"), "book-open", "Read about it in the browser", cx)
-                .on_click(move |_, _, cx| cx.open_url(&page))
+            icon_button(
+                id("docs"),
+                "book-open",
+                t("Read about it in the browser"),
+                cx,
+            )
+            .on_click(move |_, _, cx| cx.open_url(&page))
         });
         card.child(
             row()
@@ -759,11 +785,11 @@ impl LibraryPage {
                 .children(page)
                 .children(update)
                 .child(
-                    icon_button(id("folder"), "folder-open", "Show its folder", cx)
+                    icon_button(id("folder"), "folder-open", t("Show its folder"), cx)
                         .on_click(emit(OwnAct::Folder)),
                 )
                 .child(
-                    icon_button(id("remove"), "trash", "Remove it", cx)
+                    icon_button(id("remove"), "trash", t("Remove it"), cx)
                         .on_click(emit(OwnAct::Remove)),
                 ),
         )
@@ -816,7 +842,7 @@ impl LibraryPage {
             }
         }
         for own in OWN {
-            let text = format!("{} {}", own.name, own.summary).to_lowercase();
+            let text = format!("{} {}", own.name, t(own.summary)).to_lowercase();
             let is_shown = match is_searching {
                 true => words.split_whitespace().all(|word| text.contains(word)),
                 false => self.group == Group::Own,
@@ -833,21 +859,21 @@ impl LibraryPage {
         let look = look(cx).clone();
         let is_searching = !self.search.read(cx).value().is_empty();
         let words = match self.group {
-            _ if is_searching => {
+            _ if is_searching => t(
                 "No library here fits these words. You can add others yourself, from a folder, a ZIP \
-                 file or GitHub, or name one in Settings if it is installed on this computer."
-            }
-            Group::Added => {
+                 file or GitHub, or name one in Settings if it is installed on this computer.",
+            ),
+            Group::Added => t(
                 "Add libraries that you wrote, or small and medium ones that you find on GitHub. \
-                 Clover Notebook finds out how to build them."
-            }
-            Group::InProject => "This project uses no library yet.",
-            _ => "No library was downloaded yet.",
+                 Clover Notebook finds out how to build them.",
+            ),
+            Group::InProject => t("This project uses no library yet."),
+            _ => t("No library was downloaded yet."),
         };
         let act = if self.group == Group::Added && !is_searching {
             self.add_button("add-first", cx)
         } else {
-            quiet_button("all-libraries", "", "Show all libraries", cx)
+            quiet_button("all-libraries", "", t("Show all libraries"), cx)
                 .on_click(cx.listener(|this, _, window, cx| this.find("", window, cx)))
         };
         column()
@@ -864,7 +890,7 @@ impl LibraryPage {
     }
 
     fn add_button(&self, id: &'static str, cx: &mut Context<Self>) -> Stateful<Div> {
-        quiet_button(id, "plus", "Add your own…", cx)
+        quiet_button(id, "plus", t("Add your own…"), cx)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(LibraryEvent::Own(OwnAct::Add))))
     }
 }
@@ -878,18 +904,18 @@ impl Render for LibraryPage {
         let columns = ((room + GAP) / (CARD + GAP)).floor().max(1.) as u16;
         let detail = match &self.project {
             _ if self.group == Group::Added => {
-                "Programs use them as soon as they include one of their headers.".to_owned()
+                t("Programs use them as soon as they include one of their headers.").to_owned()
             }
             _ if self.has_cmake => {
-                "CMake builds this project. One button adds a library to its CMake files, for the program that you are working on.".to_owned()
+                t("CMake builds this project. One button adds a library to its CMake files, for the program that you are working on.").to_owned()
             }
-            _ => "Install one, or choose several and install them together. After that, every program on this computer can include them.".to_owned(),
+            _ => t("Install one, or choose several and install them together. After that, every program on this computer can include them.").to_owned(),
         };
         let title = column()
             .flex_1()
             .min_w(u(280.))
             .gap(u(6.))
-            .child(text("Libraries", 22., look.fg).font_weight(FontWeight::SEMIBOLD))
+            .child(text(t("Libraries"), 22., look.fg).font_weight(FontWeight::SEMIBOLD))
             .child(paragraph(detail, 13., look.muted));
         let head = row().flex_wrap().gap(u(16.)).child(title).child(
             row()
@@ -909,9 +935,9 @@ impl Render for LibraryPage {
             .child(
                 paragraph(
                     if self.group == Group::Added {
-                        "Only add code that you wrote or trust. It runs as a part of your programs."
+                        t("Only add code that you wrote or trust. It runs as a part of your programs.")
                     } else {
-                        "All files come from the official places, in versions that were tried for Clover Notebook. They are kept on this computer, so they also work offline."
+                        t("All files come from the official places, in versions that were tried for Clover Notebook. They are kept on this computer, so they also work offline.")
                     },
                     12.,
                     look.muted,

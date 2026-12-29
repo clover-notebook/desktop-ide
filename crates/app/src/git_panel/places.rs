@@ -2,11 +2,14 @@
 
 use clover_git::submodules::{State, Submodule};
 use clover_git::worktrees::Worktree;
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use clover_words::t;
+use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::{prelude::*, *};
 
 use super::{GitPanel, GitPanelEvent, LINE, note};
 use crate::look::{c, look, u};
+use crate::sides::Sides;
+use crate::widgets::menu_item;
 use crate::widgets::{column, heading, hint, icon, icon_button, quiet_button, row, text};
 
 fn name_of(folder: &Worktree) -> String {
@@ -17,10 +20,10 @@ fn name_of(folder: &Worktree) -> String {
 /// What to say about a repository inside of this one, if anything.
 fn news_of(submodule: &Submodule) -> Option<&'static str> {
     match (submodule.state, submodule.has_changes) {
-        (State::Missing, _) => Some("not here yet"),
-        (State::Elsewhere, true) => Some("moved, changed"),
-        (State::Elsewhere, false) => Some("moved"),
-        (State::AsNoted, true) => Some("changed"),
+        (State::Missing, _) => Some(t("not here yet")),
+        (State::Elsewhere, true) => Some(t("moved, changed")),
+        (State::Elsewhere, false) => Some(t("moved")),
+        (State::AsNoted, true) => Some(t("changed")),
         (State::AsNoted, false) => None,
     }
 }
@@ -37,7 +40,7 @@ impl GitPanel {
             .px(u(14.))
             .pt(u(10.))
             .pb(u(4.))
-            .child(heading("Folders of this repository", cx));
+            .child(heading(t("Folders of this repository"), cx));
         let lines = folders.into_iter().enumerate();
         let lines: Vec<_> = lines
             .map(|(index, folder)| self.render_folder(index, folder, cx))
@@ -51,9 +54,9 @@ impl GitPanel {
         let hover = c(look.hover);
         let name = name_of(&folder);
         let branch = match &folder.branch {
-            _ if folder.is_gone => "deleted".to_owned(),
+            _ if folder.is_gone => t("deleted").to_owned(),
             Some(branch) => branch.clone(),
-            None => "a commit".to_owned(),
+            None => t("a commit").to_owned(),
         };
         let (sign, color) = match (folder.is_here, folder.is_gone) {
             (true, _) => (icon("check", 14., look.accent), look.fg),
@@ -92,24 +95,24 @@ impl GitPanel {
             .context_menu(move |menu, _, _| {
                 let send = |words: &'static str, event: fn(Worktree) -> GitPanelEvent| {
                     let (this, folder) = (this.clone(), folder.clone());
-                    PopupMenuItem::new(words).on_click(move |_, _, cx| {
+                    menu_item(words).on_click(move |_, _, cx| {
                         this.update(cx, |_, cx| cx.emit(event(folder.clone())));
                     })
                 };
                 let mut menu = menu;
                 if folder.is_gone {
-                    return menu.item(send("Forget it", |_| GitPanelEvent::ForgetFolders));
+                    return menu.item(send(t("Forget it"), |_| GitPanelEvent::ForgetFolders));
                 }
                 if !folder.is_here {
-                    menu = menu.item(send("Open", |folder| {
+                    menu = menu.item(send(t("Open"), |folder| {
                         GitPanelEvent::OpenFolder(folder.folder)
                     }));
                 }
                 if !folder.is_here && !folder.is_main {
-                    menu = menu.item(send("Remove…", GitPanelEvent::RemoveFolder));
+                    menu = menu.item(send(t("Remove…"), GitPanelEvent::RemoveFolder));
                 }
                 let path = folder.folder.to_string_lossy().into_owned();
-                menu.item(PopupMenuItem::new("Copy path").on_click(move |_, _, cx| {
+                menu.item(menu_item(t("Copy path")).on_click(move |_, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(path.clone()));
                 }))
             })
@@ -136,7 +139,7 @@ impl GitPanel {
         let head = row()
             .id("submodules")
             .role(Role::Button)
-            .aria_label("Repositories inside this one")
+            .aria_label(t("Repositories inside this one"))
             .h(u(32.))
             .flex_none()
             .px(u(12.))
@@ -144,7 +147,7 @@ impl GitPanel {
             .hover(move |style| style.bg(hover))
             .child(icon(sign, 13., look.muted))
             .child(icon("boxes", 14., look.muted))
-            .child(text("Repositories inside", 13., look.soft).flex_1())
+            .child(text(t("Repositories inside"), 13., look.soft).flex_1())
             .child(text(all.len().to_string(), 12., look.muted))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.submodules = Some(!is_open);
@@ -157,10 +160,13 @@ impl GitPanel {
             .collect();
         let offer = (!missing.is_empty()).then(|| {
             let words = match &missing[..] {
-                [name] => format!("The files of {name} aren't on this computer yet."),
-                all => format!("{} of them aren't on this computer yet.", all.len()),
+                [name] => t!("The files of {name} aren't on this computer yet.", name),
+                all => t!(
+                    "{count} of them aren't on this computer yet.",
+                    count = all.len()
+                ),
             };
-            let button = quiet_button("bring-all", "cloud-download", "Download", cx).on_click(
+            let button = quiet_button("bring-all", "cloud-download", t("Download"), cx).on_click(
                 cx.listener(move |_, _, _, cx| {
                     cx.emit(GitPanelEvent::BringSubmodules(missing.clone()));
                 }),
@@ -209,7 +215,7 @@ impl GitPanel {
             icon_button(
                 ("bring-one", index),
                 "archive-restore",
-                "Bring it to the commit that is noted here",
+                t("Bring it to the commit that is noted here"),
                 cx,
             )
             .size(u(24.))
@@ -221,9 +227,9 @@ impl GitPanel {
         let about = if is_missing {
             submodule.name.clone()
         } else {
-            format!(
-                "{}: click to open it as a project of its own",
-                submodule.name
+            t!(
+                "{name}: click to open it as a project of its own",
+                name = submodule.name
             )
         };
         let folder = submodule.folder.clone();
@@ -235,8 +241,8 @@ impl GitPanel {
             .h(u(LINE))
             .w_full()
             .flex_none()
-            .pl(u(33.))
-            .pr(u(8.))
+            .ps(u(33.))
+            .pe(u(8.))
             .gap(u(8.))
             .overflow_hidden()
             .hover(move |style| style.bg(hover))

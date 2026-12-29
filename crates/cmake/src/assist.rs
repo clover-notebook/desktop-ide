@@ -1,6 +1,7 @@
 //! Helps someone who writes a CMake file: what can come next, what a word means, and
 //! where it comes from. Nothing of the project runs for this.
 
+use clover_words::t;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -436,7 +437,11 @@ fn code(own: &Own) -> String {
 fn place_of(project: &Project, own: &Own) -> String {
     let path = own.spot.path.strip_prefix(&project.root);
     let path = path.unwrap_or(&own.spot.path).to_string_lossy();
-    format!("{}, line {}", path.replace('\\', "/"), own.spot.line + 1)
+    t!(
+        "{replace}, line {line}",
+        replace = path.replace('\\', "/"),
+        line = own.spot.line + 1
+    )
 }
 
 fn explain_own(project: &Project, own: &Own) -> String {

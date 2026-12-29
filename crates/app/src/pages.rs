@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use clover_words::t;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::input::{EditorState, Input, InputState};
 use gpui_kit::{prelude::*, *};
@@ -88,9 +89,9 @@ impl Kind {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Markdown => "Preview",
-            Self::Tree => "Tree",
-            Self::Table => "Table",
+            Self::Markdown => t("Preview"),
+            Self::Tree => t("Tree"),
+            Self::Table => t("Table"),
         }
     }
 }

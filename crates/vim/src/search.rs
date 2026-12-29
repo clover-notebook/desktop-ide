@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use clover_words::t;
 use regex::{Regex, RegexBuilder};
 
 /// Turns a pattern into a regular expression. Vim's have a backslash before most signs
@@ -18,7 +19,7 @@ pub fn compile(pattern: &str) -> Result<Regex, String> {
         let (letter, is_escaped) = match letter {
             '\\' => match letters.next() {
                 Some(next) => (next, true),
-                None => return Err("The pattern ends with a backslash".into()),
+                None => return Err(t("The pattern ends with a backslash").into()),
             },
             _ => (letter, false),
         };
@@ -114,7 +115,7 @@ pub fn compile(pattern: &str) -> Result<Regex, String> {
             'r' if is_escaped => out.push_str(r"\r"),
             'e' if is_escaped => out.push_str(r"\x1b"),
             '1'..='9' if is_escaped => {
-                return Err(format!("\\{letter} in a pattern isn't supported"));
+                return Err(t!("\\{letter} in a pattern isn't supported", letter));
             }
             '_' if is_escaped => match letters.next() {
                 Some('s') => out.push_str(r"[ \t\n]"),
@@ -124,7 +125,7 @@ pub fn compile(pattern: &str) -> Result<Regex, String> {
             _ if is_escaped => match class(letter) {
                 Some(class) => out.push_str(class),
                 None if letter.is_alphanumeric() => {
-                    return Err(format!("\\{letter} in a pattern isn't supported"));
+                    return Err(t!("\\{letter} in a pattern isn't supported", letter));
                 }
                 None => out.push_str(&regex::escape(&letter.to_string())),
             },
@@ -135,7 +136,7 @@ pub fn compile(pattern: &str) -> Result<Regex, String> {
         .multi_line(true)
         .case_insensitive(ignores_case)
         .build()
-        .map_err(|_| format!("This isn't a valid pattern: {pattern}"))
+        .map_err(|_| t!("This isn't a valid pattern: {pattern}", pattern))
 }
 
 fn class(letter: char) -> Option<&'static str> {

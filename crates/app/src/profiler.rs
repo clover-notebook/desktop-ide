@@ -14,6 +14,7 @@ use std::time::Duration;
 use clover_profile::{Node, Profile};
 use clover_settings::commands::Command;
 use clover_settings::themes::Color;
+use clover_words::t;
 use gpui_kit::base::input::{LineDecoration, LineDecorationProvider};
 use gpui_kit::component::input::{EditorState, Rope};
 use gpui_kit::component::scroll::ScrollableElement;
@@ -23,6 +24,7 @@ use crate::beside;
 use crate::coverage::{moved, name_of};
 use crate::debug_marks::Place;
 use crate::look::{Look, c, look, u, zoom};
+use crate::sides::Sides;
 use crate::widgets::{column, command_button, hint, quiet_button, row, text};
 
 /// With fewer looks, a function can be missing or have twice its share.
@@ -310,26 +312,24 @@ impl Measured {
                 .gap(u(8.))
                 .child(text(self.title.clone(), 13., look.fg))
                 .child(text(
-                    format!("worked for {}", duration(profile.worked)),
+                    t!("worked for {duration}", duration = duration(profile.worked)),
                     12.5,
                     look.soft,
                 ))
                 .when(profile.looks < FEW_LOOKS, |line| {
-                    let words = format!(
-                        "Only {looks} looks at it, so this is rough. Let it work for longer."
+                    let words = t!(
+                        "Only {looks} looks at it, so this is rough. Let it work for longer.",
+                        looks
                     );
                     line.child(text(words, 12.5, look.warn))
                 })
                 .when(profile.is_full, |line| {
-                    let words = "It ran for very long. This is only its beginning.";
+                    let words = t("It ran for very long. This is only its beginning.");
                     line.child(text(words, 12.5, look.warn))
                 })
         });
         let short = self.was_short.then(|| {
-            let words = format!(
-                "{} ended too soon to measure anything. Give it more to do, for example the same work many times.",
-                self.title
-            );
+            let words = t!("{title} ended too soon to measure anything. Give it more to do, for example the same work many times.", title = self.title);
             text(words, 12.5, look.warn).min_w_0().truncate()
         });
         let is_near = self.near != 0;
@@ -359,7 +359,7 @@ impl Measured {
             .child(div().flex_1())
             .when(is_near, |line| {
                 line.child(
-                    quiet_button("whole-profile", "undo-2", "Show everything", cx).on_click(
+                    quiet_button("whole-profile", "undo-2", t("Show everything"), cx).on_click(
                         cx.listener(|this, _, _, cx| {
                             this.near = 0;
                             cx.notify();
@@ -368,8 +368,8 @@ impl Measured {
                 )
             })
             .when(!is_wide && profile.is_some(), |line| {
-                line.child(choose("show-calls", "Calls", false))
-                    .child(choose("show-functions", "Functions", true))
+                line.child(choose("show-calls", t("Calls"), false))
+                    .child(choose("show-functions", t("Functions"), true))
             })
             .child(command_button("rotate-ccw", Command::RunProfiled, cx))
             .child(command_button("trash", Command::ClearProfile, cx))
@@ -380,17 +380,23 @@ impl Measured {
         let look = look(cx).clone();
         let line = row().flex_none().h(u(26.)).px(u(16.)).gap(u(10.));
         let Some(call) = self.hovered.and_then(|index| self.calls.get(index)) else {
-            let words = "The wider a function, the more time. Click to go nearer, double-click for the code.";
+            let words = t(
+                "The wider a function, the more time. Click to go nearer, double-click for the code.",
+            );
             return line.child(text(words, 12., look.hint).min_w_0().truncate());
         };
         let own = match call.own == call.total {
-            true => "all by itself".to_owned(),
-            false => format!("{} by itself", percent(self.share(call.own))),
+            true => t("all by itself").to_owned(),
+            false => t!(
+                "{percent} by itself",
+                percent = percent(self.share(call.own))
+            ),
         };
-        let words = format!(
-            "{} of the time, {}, {own}",
-            percent(self.share(call.total)),
-            duration(self.time(call.total))
+        let words = t!(
+            "{percent} of the time, {duration}, {own}",
+            percent = percent(self.share(call.total)),
+            duration = duration(self.time(call.total)),
+            own
         );
         line.child(text(self.name(call.function), 12.5, look.fg))
             .child(text(words, 12., look.soft))
@@ -410,7 +416,7 @@ impl Measured {
         div()
             .id("profile-calls")
             .role(Role::Image)
-            .aria_label("Which functions called which, and how long they took")
+            .aria_label(t("Which functions called which, and how long they took"))
             .size_full()
             .overflow_y_scrollbar()
             .child(
@@ -536,7 +542,7 @@ impl Measured {
                 .aria_label(tip)
                 .flex_none()
                 .w(u(if by_total { 84. } else { 130. }))
-                .justify_end()
+                .at_end()
                 .child(text(words, 12., if is_on { look.fg } else { look.muted }))
                 .tooltip(hint(tip))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -549,17 +555,17 @@ impl Measured {
             .h(u(26.))
             .px(u(16.))
             .gap(u(10.))
-            .child(text("Function", 12., look.muted).flex_1())
+            .child(text(t("Function"), 12., look.muted).flex_1())
             .child(sort(
                 "sort-own",
-                "Itself",
-                "Sort by the time in the function itself",
+                t("Itself"),
+                t("Sort by the time in the function itself"),
                 false,
             ))
             .child(sort(
                 "sort-total",
-                "With calls",
-                "Sort by the time with everything that the function called",
+                t("With calls"),
+                t("Sort by the time with everything that the function called"),
                 true,
             ));
         let list = uniform_list(
@@ -596,10 +602,11 @@ impl Measured {
         let name = self.name(function);
         let color = self.color_of(function, &look);
         let hover = c(look.hover);
-        let label = format!(
-            "{name}, {} itself, {} with calls",
-            percent(own),
-            percent(total)
+        let label = t!(
+            "{name}, {percent} itself, {total} with calls",
+            name,
+            percent = percent(own),
+            total = percent(total)
         );
         row()
             .id(("measured", function))
@@ -650,17 +657,13 @@ impl Measured {
                                     .bg(c(heat(own, &look))),
                             ),
                     )
-                    .child(text(percent(own), 12.5, look.soft).w(u(44.)).text_right()),
+                    .child(text(percent(own), 12.5, look.soft).w(u(44.)).text_end()),
             )
-            .child(
-                text(percent(total), 12.5, look.muted)
-                    .w(u(84.))
-                    .text_right(),
-            )
-            .tooltip(hint(format!(
-                "{} itself, {} with what it called",
-                duration(self.time(known.own)),
-                duration(self.time(known.total))
+            .child(text(percent(total), 12.5, look.muted).w(u(84.)).text_end())
+            .tooltip(hint(t!(
+                "{duration} itself, {total} with what it called",
+                duration = duration(self.time(known.own)),
+                total = duration(self.time(known.total))
             )))
             .on_click(cx.listener(move |this, _, _, cx| this.open_function(function, cx)))
             .into_any_element()
@@ -672,19 +675,20 @@ impl Render for Measured {
         let look = look(cx).clone();
         let page = column().size_full();
         if self.is_empty() {
-            let words = "The profiler shows where a program spends its time, so you know what is worth making faster.";
+            let words = t(
+                "The profiler shows where a program spends its time, so you know what is worth making faster.",
+            );
             return page
                 .items_center()
                 .justify_center()
                 .gap(u(12.))
                 .child(text(words, 13., look.muted))
                 .child(
-                    quiet_button("start-profiler", "play", "Run with the profiler", cx).on_click(
-                        |_, window, cx| {
+                    quiet_button("start-profiler", "play", t("Run with the profiler"), cx)
+                        .on_click(|_, window, cx| {
                             let run = crate::preferences::Do(Command::RunProfiled);
                             window.dispatch_action(Box::new(run), cx);
-                        },
-                    ),
+                        }),
                 );
         }
         let width = f32::from(window.viewport_size().width) / zoom(cx);
@@ -707,7 +711,7 @@ impl Render for Measured {
                 .when(is_wide, |it| {
                     it.flex_none()
                         .w(u(LIST))
-                        .border_l_1()
+                        .border_start()
                         .border_color(c(look.line))
                 })
                 .when(!is_wide, |it| it.flex_1().min_w_0())

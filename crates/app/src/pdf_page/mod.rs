@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use clover_pdf::{Area, Entry, File, Goal, Link, Problem, Words};
+use clover_words::t;
 use clover_workspace::save::{self, Stamp};
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -198,10 +199,10 @@ fn read(path: &Path, password: &str) -> Result<(File, Vec<Entry>), State> {
     let broken = |words: String| State::Broken(words);
     let length = std::fs::metadata(path).map_or(0, |it| it.len());
     if length > LARGEST {
-        return Err(broken("This PDF is too large to show.".into()));
+        return Err(broken(t("This PDF is too large to show.").into()));
     }
     let bytes = std::fs::read(path);
-    let bytes = bytes.map_err(|error| broken(format!("This file can’t be read: {error}")))?;
+    let bytes = bytes.map_err(|error| broken(t!("This file can’t be read: {error}", error)))?;
     read_bytes(bytes, password)
 }
 
@@ -209,8 +210,8 @@ fn read_bytes(bytes: Vec<u8>, password: &str) -> Result<(File, Vec<Entry>), Stat
     let broken = |words: &str| State::Broken(words.into());
     let file = File::open(bytes, password).map_err(|problem| match problem {
         Problem::Password => State::Locked(!password.is_empty()),
-        Problem::Protected => broken("This PDF is protected in a way that the app can’t read."),
-        Problem::Broken => broken("This PDF is damaged and can’t be shown."),
+        Problem::Protected => broken(t("This PDF is protected in a way that the app can’t read.")),
+        Problem::Broken => broken(t("This PDF is damaged and can’t be shown.")),
     })?;
     let contents = file.contents();
     Ok((file, contents))
@@ -245,12 +246,12 @@ impl PdfPage {
     }
 
     fn empty(path: &Path, is_preview: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let finder = cx.new(|cx| InputState::new(window, cx).placeholder("Find text"));
-        let goer = cx.new(|cx| InputState::new(window, cx).placeholder("Go to page"));
+        let finder = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find text")));
+        let goer = cx.new(|cx| InputState::new(window, cx).placeholder(t("Go to page")));
         let unlocker = cx.new(|cx| {
             InputState::new(window, cx)
                 .masked(true)
-                .placeholder("Password")
+                .placeholder(t("Password"))
         });
         let changes = [
             cx.subscribe(&finder, |this, _, event, cx| match event {
@@ -382,7 +383,7 @@ impl PdfPage {
             }
             // A program that writes the file again may only be halfway.
             Err(State::Broken(_)) if matches!(self.state, State::Open(_)) => {
-                self.message = Some("The file changed, but can’t be read now".into());
+                self.message = Some(t("The file changed, but can’t be read now").into());
             }
             Err(state) => self.state = state,
         }
@@ -500,7 +501,7 @@ impl PdfPage {
                 window.focus(&self.focus, cx);
             }
             _ if words.trim().is_empty() => {}
-            _ => self.message = Some(format!("Write a page from 1 to {count}")),
+            _ => self.message = Some(t!("Write a page from 1 to {count}", count)),
         }
         cx.notify();
     }
@@ -512,7 +513,8 @@ impl PdfPage {
             Goal::Address(address) => match Folders::default().link(address) {
                 Leads::Web => cx.open_url(address),
                 _ => {
-                    self.message = Some("This link leads to something that isn’t a website".into());
+                    self.message =
+                        Some(t("This link leads to something that isn’t a website").into());
                     cx.notify();
                 }
             },
@@ -845,7 +847,7 @@ impl PdfPage {
         cx.spawn(async move |this, cx| {
             let text = work.await;
             let _ = this.update(cx, |this, cx| {
-                this.message = Some("Copied".into());
+                this.message = Some(t("Copied").into());
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 cx.notify();
             });
@@ -913,11 +915,11 @@ impl PdfPage {
         self.current = number;
         cx.notify();
         let Some(found) = self.found.get(number) else {
-            self.message = Some("Nothing found".into());
+            self.message = Some(t("Nothing found").into());
             return;
         };
         let count = self.found.len();
-        self.message = Some(format!("{} of {count}", number + 1));
+        self.message = Some(t!("{at} of {count}", at = number + 1, count));
         let sheet = self.layout.sheets.get(found.page).copied();
         let (Some(sheet), Some(area)) = (sheet, found.areas.first()) else {
             return;
@@ -1050,7 +1052,7 @@ impl PdfPage {
             Under::Link(page, link) => {
                 let link = self.words.get(&page).and_then(|read| read.1.get(link));
                 link.map(|link| match &link.goal {
-                    Goal::Page(page, _) => format!("Page {}", page + 1),
+                    Goal::Page(page, _) => t!("Page {page}", page = page + 1),
                     Goal::Address(address) => address.clone(),
                 })
             }
@@ -1058,7 +1060,7 @@ impl PdfPage {
         };
         let words = match (address, &self.search, &self.message) {
             (Some(address), ..) => address,
-            (_, Some(_), _) => "Searching…".into(),
+            (_, Some(_), _) => t("Searching…").into(),
             (_, _, Some(message)) => message.clone(),
             _ => String::new(),
         };
@@ -1082,12 +1084,12 @@ impl PdfPage {
         pages::bar(cx)
             .when(is_file && !self.contents.is_empty(), |bar| {
                 bar.child(
-                    icon_button("pdf-contents", "list-tree", "Contents", cx).on_click(cx.listener(
-                        |this, _, _, cx| {
+                    icon_button("pdf-contents", "list-tree", t("Contents"), cx).on_click(
+                        cx.listener(|this, _, _, cx| {
                             this.has_contents = !this.has_contents;
                             cx.notify();
-                        },
-                    )),
+                        }),
+                    ),
                 )
             })
             .when(is_file, |bar| {
@@ -1100,32 +1102,36 @@ impl PdfPage {
             })
             .child(
                 text(
-                    format!("{} of {count}", self.seen_page() + 1),
+                    t!("{at} of {count}", at = self.seen_page() + 1, count),
                     12.,
                     look.muted,
                 )
                 .flex_none(),
             )
             .child(
-                icon_button("pdf-smaller", "minus", "Smaller", cx)
+                icon_button("pdf-smaller", "minus", t("Smaller"), cx)
                     .on_click(cx.listener(|this, _, _, cx| this.step(false, cx))),
             )
             .child(
-                choice("pdf-size", size, false, "As large as on paper")
+                choice("pdf-size", size, false, t("As large as on paper"))
                     .on_click(cx.listener(|this, _, _, cx| this.resize(Zoom::Exact(1.), None, cx))),
             )
             .child(
-                icon_button("pdf-larger", "plus", "Larger", cx)
+                icon_button("pdf-larger", "plus", t("Larger"), cx)
                     .on_click(cx.listener(|this, _, _, cx| this.step(true, cx))),
             )
             .child(
-                choice("pdf-width", "Fit".into(), is_fit, "As wide as the window").on_click(
-                    cx.listener(|this, _, _, cx| {
-                        let is_fit = this.zoom == Zoom::Width;
-                        let zoom = if is_fit { Zoom::Auto } else { Zoom::Width };
-                        this.resize(zoom, None, cx);
-                    }),
-                ),
+                choice(
+                    "pdf-width",
+                    t("Fit").into(),
+                    is_fit,
+                    t("As wide as the window"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let is_fit = this.zoom == Zoom::Width;
+                    let zoom = if is_fit { Zoom::Auto } else { Zoom::Width };
+                    this.resize(zoom, None, cx);
+                })),
             )
             .child(
                 text(words, 12., look.muted)
@@ -1137,11 +1143,11 @@ impl PdfPage {
             .when(is_file, |bar| {
                 bar.child(pages::finder(&self.finder))
                     .child(
-                        icon_button("find-before", "arrow-up", "The one before", cx)
+                        icon_button("find-before", "arrow-up", t("The one before"), cx)
                             .on_click(cx.listener(|this, _, _, cx| this.find_next(true, cx))),
                     )
                     .child(
-                        icon_button("find-next", "arrow-down", "The next one", cx)
+                        icon_button("find-next", "arrow-down", t("The next one"), cx)
                             .on_click(cx.listener(|this, _, _, cx| this.find_next(false, cx))),
                     )
             })
@@ -1194,10 +1200,10 @@ impl PdfPage {
     fn render_lock(&self, was_tried: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let look = look(cx).clone();
         let words = if was_tried {
-            ("That isn’t the password. Try again.", look.bad)
+            (t("That isn’t the password. Try again."), look.bad)
         } else {
             (
-                "This PDF is protected. Write its password to read it.",
+                t("This PDF is protected. Write its password to read it."),
                 look.soft,
             )
         };
@@ -1215,7 +1221,7 @@ impl PdfPage {
                     .child(
                         Button::new("unlock")
                             .primary()
-                            .label("Open")
+                            .label(t("Open"))
                             .on_click(cx.listener(|this, _, window, cx| this.unlock(window, cx))),
                     ),
             )
@@ -1263,7 +1269,7 @@ impl Render for PdfPage {
             .on_key_down(cx.listener(Self::on_key));
         let other = match &self.state {
             State::Open(_) => None,
-            State::Reading => Some(words("Opening…".into()).into_any_element()),
+            State::Reading => Some(words(t("Opening…").into()).into_any_element()),
             State::Broken(problem) => Some(words(problem.clone()).into_any_element()),
             State::Locked(was_tried) => Some(self.render_lock(*was_tried, cx).into_any_element()),
         };
@@ -1297,7 +1303,7 @@ impl Render for PdfPage {
                     .size_full()
                     .cursor(cursor)
                     .role(Role::Document)
-                    .aria_label("Pages")
+                    .aria_label(t("Pages"))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_press))
                     .on_mouse_move(cx.listener(Self::on_move))
                     .on_mouse_up(MouseButton::Left, cx.listener(Self::on_release))

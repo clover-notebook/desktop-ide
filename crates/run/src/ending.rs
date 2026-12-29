@@ -1,5 +1,6 @@
 //! What it means that a program ended the way it did.
 
+use clover_words::{msg, t};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ending {
     pub code: u32,
@@ -27,59 +28,67 @@ impl Ending {
     /// Such as "Finished" or "Ended with code 3".
     pub fn title(&self) -> String {
         if self.stopped {
-            "Stopped".to_owned()
+            t("Stopped").to_owned()
         } else if self.is_success() {
-            "Finished".to_owned()
+            t("Finished").to_owned()
         } else if self.reason().is_some() {
-            "Crashed".to_owned()
+            t("Crashed").to_owned()
         } else {
             match &self.signal {
-                Some(signal) => format!("Ended by a signal: {signal}"),
-                None => format!("Ended with code {}", self.code),
+                Some(signal) => t!("Ended by a signal: {signal}", signal),
+                None => t!("Ended with code {code}", code = self.code),
             }
         }
     }
 
     /// In plain words, what went wrong and where to look, if it is known.
     pub fn reason(&self) -> Option<&'static str> {
-        const MEMORY: &str = "It used memory that isn't its own, often a null or old pointer, or an \
-                              index past the end of an array. \"Run with checks\" shows the line.";
-        const DIVISION: &str = "It divided a whole number by zero.";
-        const ABORT: &str = "It ended itself after a failed check, such as assert or an exception \
-                             that nothing caught.";
-        const INSTRUCTION: &str = "It reached code that must never run, for example the end of a \
-                                   function without its return.";
+        const MEMORY: &str = msg(
+            "It used memory that isn't its own, often a null or old pointer, or an \
+                              index past the end of an array. \"Run with checks\" shows the line.",
+        );
+        const DIVISION: &str = msg("It divided a whole number by zero.");
+        const ABORT: &str = msg(
+            "It ended itself after a failed check, such as assert or an exception \
+                             that nothing caught.",
+        );
+        const INSTRUCTION: &str = msg(
+            "It reached code that must never run, for example the end of a \
+                                   function without its return.",
+        );
         if self.stopped {
             return None;
         }
         if let Some(signal) = &self.signal {
             // macOS adds the number: "Segmentation fault: 11".
             return match signal.split(':').next().unwrap_or_default() {
-                "Segmentation fault" | "Bus error" => Some(MEMORY),
-                "Floating point exception" | "Arithmetic exception" => Some(DIVISION),
-                "Aborted" | "Abort trap" => Some(ABORT),
+                "Segmentation fault" | "Bus error" => Some(t(MEMORY)),
+                "Floating point exception" | "Arithmetic exception" => Some(t(DIVISION)),
+                "Aborted" | "Abort trap" => Some(t(ABORT)),
                 "Illegal instruction" | "Trace/breakpoint trap" | "Trace/BPT trap" => {
-                    Some(INSTRUCTION)
+                    Some(t(INSTRUCTION))
                 }
-                "Killed" => Some("The system ended it, usually because it used too much memory."),
+                "Killed" => Some(t(
+                    "The system ended it, usually because it used too much memory.",
+                )),
                 _ => None,
             };
         }
         // What Windows reports instead of a signal.
         match self.code {
-            0xc000_0005 => Some(MEMORY),
-            0xc000_0094 => Some(DIVISION),
-            0xc000_0409 => Some(ABORT),
-            0xc000_001d | 0x8000_0003 => Some(INSTRUCTION),
-            0xc000_00fd => {
-                Some("It ran out of stack, usually because a function calls itself without end.")
-            }
-            0xc000_0135 => {
-                Some("A library file (DLL) that it needs isn't beside it or in the PATH.")
-            }
-            0xc000_0139 => {
-                Some("A library file (DLL) that it uses has another version than expected.")
-            }
+            0xc000_0005 => Some(t(MEMORY)),
+            0xc000_0094 => Some(t(DIVISION)),
+            0xc000_0409 => Some(t(ABORT)),
+            0xc000_001d | 0x8000_0003 => Some(t(INSTRUCTION)),
+            0xc000_00fd => Some(t(
+                "It ran out of stack, usually because a function calls itself without end.",
+            )),
+            0xc000_0135 => Some(t(
+                "A library file (DLL) that it needs isn't beside it or in the PATH.",
+            )),
+            0xc000_0139 => Some(t(
+                "A library file (DLL) that it uses has another version than expected.",
+            )),
             _ => None,
         }
     }

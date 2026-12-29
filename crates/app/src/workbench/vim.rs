@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use clover_settings::commands::Command;
 use clover_vim::{Ask, Key};
+use clover_words::t;
 use gpui_kit::component::input::{EditorState, RopeExt};
 use gpui_kit::component::{WindowExt, input};
 use gpui_kit::{prelude::*, *};
@@ -210,7 +211,7 @@ impl Workbench {
                 let formatted = self.format(&document, Some(part), window, cx);
                 cx.spawn_in(window, async move |this, cx| {
                     if let Err(why) = formatted.await {
-                        let words = format!("The code wasn't formatted. {why}");
+                        let words = t!("The code wasn't formatted. {why}", why);
                         let _ = this.update(cx, |this, cx| this.vim_say(words, cx));
                     }
                 })
@@ -227,7 +228,7 @@ impl Workbench {
             Ask::Set(option) => {
                 let is_known = set(&option, cx);
                 if !is_known {
-                    self.vim_say(format!("This option isn't known: {option}"), cx);
+                    self.vim_say(t!("This option isn't known: {option}", option), cx);
                 }
                 return;
             }
@@ -247,7 +248,7 @@ impl Workbench {
         let here = here.and_then(|document| Some(document.read(cx).path.parent()?.to_owned()));
         match find_file(name, here.as_deref(), self.folder.as_deref(), &self.files) {
             Some(path) => self.open_path(&path, window, cx),
-            None => self.vim_say(format!("There is no file {name}"), cx),
+            None => self.vim_say(t!("There is no file {name}", name), cx),
         }
     }
 

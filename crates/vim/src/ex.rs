@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use clover_words::{plural, t};
 use regex::Regex;
 
 use crate::operator::Span;
@@ -48,7 +49,10 @@ impl Confirm {
 
     pub fn question(&self) -> String {
         let with = &self.with;
-        format!("Replace with \"{with}\"? y: yes, n: no, a: all, l: only this one, q: stop")
+        t!(
+            "Replace with \"{with}\"? y: yes, n: no, a: all, l: only this one, q: stop",
+            with
+        )
     }
 }
 
@@ -133,7 +137,7 @@ impl Session<'_> {
         let more = rest.strip_prefix('!').unwrap_or(rest).trim();
         match name {
             "" => self.run_sign(line, first, last),
-            "write" if !more.is_empty() => complain("Use Save as to write to another file"),
+            "write" if !more.is_empty() => complain(t("Use Save as to write to another file")),
             "write" | "update" => self.ask(Ask::Save),
             "wall" => self.ask(Ask::SaveAll),
             "wq" | "xit" => self.ask(Ask::SaveAndClose),
@@ -141,7 +145,7 @@ impl Session<'_> {
             "quit" | "close" | "bdelete" | "tabclose" => self.ask(Ask::Close { is_forced }),
             "qall" => self.ask(Ask::CloseAll { is_forced }),
             "edit" | "find" | "tabedit" | "tabnew" if more.is_empty() => {
-                complain("Write the name of a file after it")
+                complain(t("Write the name of a file after it"))
             }
             "edit" | "find" | "tabedit" | "tabnew" => self.ask(Ask::Open(more.to_owned())),
             "bnext" | "tabnext" => self.ask(Ask::NextTab),
@@ -182,7 +186,7 @@ impl Session<'_> {
             "put" => {
                 let (register, _) = read_register(more);
                 let Some(mut found) = self.register(register) else {
-                    return complain("Nothing is in this register");
+                    return complain(t("Nothing is in this register"));
                 };
                 if found.shape != Shape::Line {
                     found.shape = Shape::Line;
@@ -236,7 +240,7 @@ impl Session<'_> {
                 Ok(())
             }
             "set" => self.set(more),
-            _ => complain(format!("This command isn't known: {word}")),
+            _ => complain(t!("This command isn't known: {word}", word)),
         }
     }
 
@@ -255,12 +259,12 @@ impl Session<'_> {
                 Ok(())
             }
             Some('=') => {
-                self.out.message = Some(format!("Line {}", last + 1));
+                self.out.message = Some(t!("Line {line}", line = last + 1));
                 Ok(())
             }
             Some('&') => self.substitute(first, last, line[1..].trim_start_matches('&')),
-            Some('!') => complain("Use the terminal to run other programs"),
-            _ => complain(format!("This command isn't known: {line}")),
+            Some('!') => complain(t("Use the terminal to run other programs")),
+            _ => complain(t!("This command isn't known: {line}", line)),
         }
     }
 
@@ -306,7 +310,7 @@ impl Session<'_> {
             [.., first, second] => Some((first.min(second), first.max(second))),
         };
         if rows.is_some_and(|(start, _)| start < -1) {
-            return complain("There is no line before the first");
+            return complain(t("There is no line before the first"));
         }
         let last = last as isize;
         if rows.is_some_and(|(_, end)| end > last) {
@@ -314,7 +318,7 @@ impl Session<'_> {
             if rest.trim().is_empty() {
                 return Ok((Some((last, last)), rest));
             }
-            return complain("There are fewer lines than that");
+            return complain(t("There are fewer lines than that"));
         }
         Ok((rows, rest))
     }
@@ -341,7 +345,7 @@ impl Session<'_> {
                     return beep();
                 };
                 let Some(at) = self.mark(letter) else {
-                    return complain(format!("There is no mark {letter}"));
+                    return complain(t!("There is no mark {letter}", letter));
                 };
                 (
                     Some(row_of(&self.text, at) as isize),
@@ -359,7 +363,7 @@ impl Session<'_> {
                     start
                 };
                 let Some(found) = find(&self.text, from, &compiled, sign == '?') else {
-                    return complain(format!("Not found: {pattern}"));
+                    return complain(t!("Not found: {pattern}", pattern));
                 };
                 (Some(row_of(&self.text, found.start) as isize), rest)
             }
@@ -385,14 +389,14 @@ impl Session<'_> {
             (Some(row), _) if (-1..=last_row(&self.text) as isize).contains(&row) => {
                 Ok((row + 1) as usize)
             }
-            _ => complain("Write a line after it, such as 0 or $"),
+            _ => complain(t("Write a line after it, such as 0 or $")),
         }
     }
 
     fn move_rows(&mut self, first: usize, last: usize, to: usize, keeps: bool) -> Done {
         let count = last - first + 1;
         if !keeps && to > first && to <= last {
-            return complain("Lines can't move into themselves");
+            return complain(t("Lines can't move into themselves"));
         }
         let mut lines = self.text[self.rows(first, last)].to_owned();
         if !lines.ends_with('\n') {
@@ -475,7 +479,7 @@ impl Session<'_> {
 
     fn global(&mut self, rows: (usize, usize), rest: &str, keeps_others: bool) -> Done {
         let Some(sign) = rest.chars().next().filter(|sign| !sign.is_alphanumeric()) else {
-            return complain("Write a pattern after it, such as :g/word/d");
+            return complain(t("Write a pattern after it, such as :g/word/d"));
         };
         let (pattern, command) = cut_at(&rest[sign.len_utf8()..], sign);
         let pattern = self.pattern_or_last(&pattern)?;
@@ -492,7 +496,7 @@ impl Session<'_> {
             .map(|row| Some(row_start(&self.text, row)));
         self.marked = places.collect();
         if self.marked.is_empty() {
-            return complain(format!("Not found: {pattern}"));
+            return complain(t!("Not found: {pattern}", pattern));
         }
         self.note_jump();
         let count = self.marked.len();
@@ -518,7 +522,7 @@ impl Session<'_> {
     fn pattern_or_last(&self, pattern: &str) -> Result<String, Stop> {
         match (pattern, &self.vim.pattern) {
             ("", Some(last)) => Ok(last.text.clone()),
-            ("", None) => complain("There is no last search"),
+            ("", None) => complain(t("There is no last search")),
             _ => Ok(pattern.to_owned()),
         }
     }
@@ -551,7 +555,7 @@ impl Session<'_> {
             )
         } else {
             let Some(last) = self.vim.last_substitution.clone() else {
-                return complain("Nothing was replaced before");
+                return complain(t("Nothing was replaced before"));
             };
             let keeps = rest.starts_with('&');
             let flags = if keeps {
@@ -567,7 +571,7 @@ impl Session<'_> {
             .collect();
         let count: String = flags.chars().filter(|it| it.is_ascii_digit()).collect();
         if let Some(unknown) = letters.chars().find(|flag| !"giIcne".contains(*flag)) {
-            return complain(format!("This flag isn't known: {unknown}"));
+            return complain(t!("This flag isn't known: {unknown}", unknown));
         }
         let what = Substitution {
             flags: format!("{}{letters}", what.flags),
@@ -601,10 +605,10 @@ impl Session<'_> {
             if has('e') {
                 return Ok(());
             }
-            return complain(format!("Not found: {}", what.pattern));
+            return complain(t!("Not found: {words}", words = what.pattern));
         }
         if has('n') {
-            self.out.message = Some(format!("Found {}", times(places.len())));
+            self.out.message = Some(t!("Found {places}", places = times(places.len())));
             return Ok(());
         }
         if has('c') {
@@ -647,7 +651,7 @@ impl Session<'_> {
         let at = last.min(self.end());
         self.me.cursor = first_letter(&self.text, at);
         if count > 2 {
-            self.out.message = Some(format!("Replaced {}", times(count)));
+            self.out.message = Some(t!("Replaced {places}", places = times(count)));
         }
         self.note_change();
         Ok(())
@@ -723,7 +727,7 @@ impl Session<'_> {
                 return Ok(());
             }
         }
-        self.out.message = Some(format!("Replaced {}", times(confirm.count)));
+        self.out.message = Some(t!("Replaced {places}", places = times(confirm.count)));
         self.note_change();
         Ok(())
     }
@@ -762,10 +766,7 @@ impl Session<'_> {
 }
 
 fn times(count: usize) -> String {
-    match count {
-        1 => "1 place".into(),
-        _ => format!("{count} places"),
-    }
+    plural(count, "{count} place", "{count} places", &[])
 }
 
 fn command_name(word: &str) -> &'static str {

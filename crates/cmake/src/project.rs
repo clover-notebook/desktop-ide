@@ -12,6 +12,7 @@ use std::thread;
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::{self, Diagnostic, Severity};
 use clover_toolchain::process;
+use clover_words::t;
 
 use crate::messages;
 use crate::model::{self, Model};
@@ -243,7 +244,8 @@ pub fn failed<T>(mut problems: Vec<Diagnostic>, finished: Finished) -> Outcome<T
             .collect();
         if reasons.is_empty() {
             let reason = diagnostics::link_problem(&finished.output);
-            reasons.push(reason.unwrap_or("The build stopped. Its messages say why.".to_owned()));
+            reasons
+                .push(reason.unwrap_or(t("The build stopped. Its messages say why.").to_owned()));
         }
         problems.splice(0..0, reasons.into_iter().map(Diagnostic::about_program));
     }

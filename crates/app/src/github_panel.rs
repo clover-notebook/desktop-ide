@@ -6,8 +6,9 @@ use std::path::PathBuf;
 use clover_github::repositories::{Repository, is_full_name};
 use clover_github::sign_in::{Code, Keys};
 use clover_settings::commands::Command;
+use clover_words::t;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::component::{Sizable, WindowExt};
 use gpui_kit::{prelude::*, *};
 
@@ -16,9 +17,13 @@ use crate::git::Git;
 use crate::github::{GitHub, State};
 use crate::look::{c, look, u, zoom};
 use crate::preferences::Do;
+use crate::sides::Sides;
 use crate::sync::Sync;
 use crate::sync_form::words_about;
 use crate::topics::own_repository;
+use crate::widgets::Titled;
+use crate::widgets::medium;
+use crate::widgets::menu_item;
 use crate::widgets::{
     column, heading, hint, icon, icon_button, main_button, paragraph, quiet_button, row, text,
 };
@@ -68,8 +73,9 @@ impl GitHubPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let filter = cx
-            .new(|cx| InputState::new(window, cx).placeholder("Find a repository, or owner/name"));
+        let filter = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(t("Find a repository, or owner/name"))
+        });
         let events = [
             cx.observe(&github, |this, _, cx| this.find(cx)),
             cx.observe(&git, |_, _, cx| cx.notify()),
@@ -117,7 +123,7 @@ impl GitHubPanel {
         let copies = copies.map(|(name, folder)| Line::Copy(name.clone(), folder.clone()));
         lines.extend(copies);
         if !lines.is_empty() {
-            lines.insert(0, Line::Heading("On this computer"));
+            lines.insert(0, Line::Heading(t("On this computer")));
         }
         let all = github.repositories().cloned().unwrap_or_default();
         let online = all
@@ -125,7 +131,7 @@ impl GitHubPanel {
             .filter(|it| github.copy_of(&it.name).is_none() && fits(&it.name));
         let online: Vec<_> = online.cloned().map(Line::Online).collect();
         if !online.is_empty() {
-            lines.push(Line::Heading("On GitHub"));
+            lines.push(Line::Heading(t("On GitHub")));
             lines.extend(online);
         }
         let is_known = |name: &str| {
@@ -182,17 +188,17 @@ impl GitHubPanel {
                         .flex_1()
                         .min_w_0()
                         .cursor_pointer()
-                        .tooltip(hint("Open your page on GitHub"))
+                        .tooltip(hint(t("Open your page on GitHub")))
                         .on_click(move |_, _, cx| cx.open_url(&page))
-                        .child(text("Connected as", 11.5, look.muted))
+                        .child(text(t("Connected as"), 11.5, look.muted))
                         .child(
                             text(account.login.clone(), 13.5, look.fg)
-                                .font_weight(FontWeight::MEDIUM)
+                                .font_weight(medium())
                                 .truncate(),
                         ),
                 )
                 .child(
-                    icon_button("sign-out", "log-out", "Sign out", cx).on_click(cx.listener(
+                    icon_button("sign-out", "log-out", t("Sign out"), cx).on_click(cx.listener(
                         |this, _, _, cx| {
                             this.github.update(cx, |github, cx| github.sign_out(cx));
                         },
@@ -204,7 +210,9 @@ impl GitHubPanel {
 
     fn render_sign_in(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
-        let words = "Sign in once. Then your repositories are here to choose from, and pulling and pushing just works.";
+        let words = t(
+            "Sign in once. Then your repositories are here to choose from, and pulling and pushing just works.",
+        );
         let github = self.github.clone();
         let key = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
             ask_key(github.clone(), window, cx);
@@ -216,16 +224,17 @@ impl GitHubPanel {
             .gap(u(12.))
             .child(paragraph(words, 13., look.soft));
         if self.github.read(cx).has_codes() {
-            let button = main_button("sign-in", "folder-git-2", "Sign in to GitHub", cx).on_click(
-                cx.listener(|this, _, _, cx| {
+            let button = main_button("sign-in", "folder-git-2", t("Sign in to GitHub"), cx)
+                .on_click(cx.listener(|this, _, _, cx| {
                     this.github.update(cx, |github, cx| github.sign_in(cx));
-                }),
-            );
-            place
-                .child(row().child(button))
-                .child(row().child(quiet_button("key", "", "Use a key instead", cx).on_click(key)))
+                }));
+            place.child(row().child(button)).child(
+                row().child(quiet_button("key", "", t("Use a key instead"), cx).on_click(key)),
+            )
         } else {
-            place.child(row().child(main_button("key", "", "Sign in with a key", cx).on_click(key)))
+            place.child(
+                row().child(main_button("key", "", t("Sign in with a key"), cx).on_click(key)),
+            )
         }
         .into_any_element()
     }
@@ -238,7 +247,7 @@ impl GitHubPanel {
             .px(u(14.))
             .pb(u(14.))
             .gap(u(12.))
-            .child(paragraph("Type this code on GitHub:", 13., look.soft))
+            .child(paragraph(t("Type this code on GitHub:"), 13., look.soft))
             .child(
                 row()
                     .justify_center()
@@ -254,7 +263,7 @@ impl GitHubPanel {
                     ),
             )
             .child(row().child(
-                main_button("copy-code", "copy", "Copy it and open GitHub", cx).on_click(
+                main_button("copy-code", "copy", t("Copy it and open GitHub"), cx).on_click(
                     move |_, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(words.clone()));
                         cx.open_url(&page);
@@ -262,11 +271,11 @@ impl GitHubPanel {
                 ),
             ))
             .child(paragraph(
-                "Only type it on github.com, and only if you started this yourself. This window goes on by itself.",
+                t("Only type it on github.com, and only if you started this yourself. This window goes on by itself."),
                 12.,
                 look.muted,
             ))
-            .child(row().child(quiet_button("cancel", "", "Cancel", cx).on_click(cx.listener(
+            .child(row().child(quiet_button("cancel", "", t("Cancel"), cx).on_click(cx.listener(
                 |this, _, _, cx| this.github.update(cx, |github, cx| github.cancel(cx)),
             ))))
             .into_any_element()
@@ -294,7 +303,7 @@ impl GitHubPanel {
                         )
                         .child(text(format!("{percent}%"), 12., look.muted))
                         .child(
-                            icon_button("stop-download", "x", "Stop", cx)
+                            icon_button("stop-download", "x", t("Stop"), cx)
                                 .size(u(22.))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.github.update(cx, |github, _| github.stop_download());
@@ -342,7 +351,7 @@ impl GitHubPanel {
                     true => owner(&repository.name),
                     false => format!("{} · {description}", owner(&repository.name)),
                 };
-                let tip = format!("Download {}", repository.name);
+                let tip = t!("Download {name}", name = repository.name);
                 (
                     "cloud-download",
                     repository.name.clone(),
@@ -354,8 +363,8 @@ impl GitHubPanel {
             Line::Name(name) => (
                 "search",
                 name.clone(),
-                "Look for this repository".into(),
-                format!("Look for {name}"),
+                t("Look for this repository").into(),
+                t!("Look for {name}", name),
                 false,
             ),
         };
@@ -397,19 +406,18 @@ impl GitHubPanel {
             .context_menu(move |popup, _, _| {
                 let page = page.clone();
                 let popup = popup.item(
-                    PopupMenuItem::new("Show it on GitHub")
-                        .on_click(move |_, _, cx| cx.open_url(&page)),
+                    menu_item(t("Show it on GitHub")).on_click(move |_, _, cx| cx.open_url(&page)),
                 );
                 let Some((name, _)) = menu.clone() else {
                     return popup;
                 };
                 let this = this.clone();
-                popup.item(PopupMenuItem::new("Take it out of this list").on_click(
-                    move |_, _, cx| {
+                popup.item(
+                    menu_item(t("Take it out of this list")).on_click(move |_, _, cx| {
                         let name = name.clone();
                         this.update(cx, |_, cx| cx.emit(GitHubPanelEvent::Forget(name)));
-                    },
-                ))
+                    }),
+                )
             })
             .into_any_element()
     }
@@ -420,13 +428,17 @@ impl GitHubPanel {
         if self.lines.is_empty() {
             let is_empty = self.filter.read(cx).value().trim().is_empty();
             let words = if github.is_loading() {
-                "Reading your repositories…"
+                t("Reading your repositories…")
             } else if *github.state() != State::SignedIn && is_empty {
-                "Without signing in, you can type the name of any public repository above, such as raysan5/raylib."
+                t(
+                    "Without signing in, you can type the name of any public repository above, such as raysan5/raylib.",
+                )
             } else if is_empty {
-                "You have no repository yet. Make one with the plus above."
+                t("You have no repository yet. Make one with the plus above.")
             } else {
-                "Nothing found. For someone else's repository, type its full name, such as raysan5/raylib."
+                t(
+                    "Nothing found. For someone else's repository, type its full name, such as raysan5/raylib.",
+                )
             };
             return div()
                 .flex_1()
@@ -476,28 +488,28 @@ fn ask_key(github: Entity<GitHub>, window: &mut Window, cx: &mut App) {
             }
         };
         let enter = done.clone();
-        let words = "Make a key on GitHub and paste it here. It is like a password: never show it to anyone, and never put it in a file or a message. The app keeps it in the safe of your system.";
+        let words = t("Make a key on GitHub and paste it here. It is like a password: never show it to anyone, and never put it in a file or a message. The app keeps it in the safe of your system.");
         dialog
             .w(px(480. * zoom(cx)))
-            .title("Sign in with a key")
+            .titled(t("Sign in with a key"))
             .child(paragraph(words, 13.5, look.soft))
             .child(
                 row().py(u(10.)).child(
-                    quiet_button("make-key", "", "Make a key on GitHub", cx)
+                    quiet_button("make-key", "", t("Make a key on GitHub"), cx)
                         .on_click(|_, _, cx| cx.open_url(NEW_KEY)),
                 ),
             )
             .child(Input::new(&field))
             .footer(
                 row()
-                    .justify_end()
+                    .at_end()
                     .gap(u(8.))
                     .pt(u(6.))
                     .child(
-                        quiet_button("cancel", "", "Cancel", cx)
+                        quiet_button("cancel", "", t("Cancel"), cx)
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
-                    .child(main_button("use-key", "", "Sign in", cx).on_click(
+                    .child(main_button("use-key", "", t("Sign in"), cx).on_click(
                         move |_, window, cx| {
                             if done(cx) {
                                 window.close_dialog(cx);
@@ -527,17 +539,17 @@ impl Render for GitHubPanel {
         let head = row()
             .h(u(38.))
             .flex_none()
-            .pl(u(14.))
-            .pr(u(8.))
+            .ps(u(14.))
+            .pe(u(8.))
             .child(heading("GitHub", cx))
             .child(div().flex_1())
             .when(is_in, |head| {
                 head.child(
-                    icon_button("new-repository", "plus", "New repository…", cx)
+                    icon_button("new-repository", "plus", t("New repository…"), cx)
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(GitHubPanelEvent::New))),
                 )
                 .child(
-                    icon_button("read-again", "refresh-cw", "Read the list again", cx).on_click(
+                    icon_button("read-again", "refresh-cw", t("Read the list again"), cx).on_click(
                         cx.listener(|this, _, _, cx| {
                             this.github.update(cx, |github, cx| github.load(cx));
                         }),
@@ -550,7 +562,7 @@ impl Render for GitHubPanel {
                 div()
                     .px(u(14.))
                     .pb(u(14.))
-                    .child(paragraph("Asking GitHub…", 13., look.muted))
+                    .child(paragraph(t("Asking GitHub…"), 13., look.muted))
                     .into_any_element(),
             ),
             State::Typing(code) => Some(self.render_code(code, cx)),
@@ -580,23 +592,23 @@ impl Render for GitHubPanel {
                 .pb(u(10.))
                 .child(line(
                     "git-pull-request",
-                    "Pull requests",
+                    t("Pull requests"),
                     Command::PullRequests,
                 ))
-                .child(line("circle-dot", "Issues", Command::Issues))
+                .child(line("circle-dot", t("Issues"), Command::Issues))
         });
         let sync = is_in.then(|| {
             let (words, is_bad) = words_about(self.sync.read(cx), cx);
             let tip = words.clone();
             // The whole problem is in the window.
             let (words, color) = match is_bad {
-                true => ("Stopped".into(), look.bad),
+                true => (t("Stopped").into(), look.bad),
                 false => (words, look.muted),
             };
             row()
                 .id("sync")
                 .role(Role::Button)
-                .aria_label("Sync with your other computers")
+                .aria_label(t("Sync with your other computers"))
                 .flex_none()
                 .h(u(30.))
                 .mx(u(8.))
@@ -607,13 +619,13 @@ impl Render for GitHubPanel {
                 .hover(|style| style.bg(c(look.hover)))
                 .tooltip(hint(tip))
                 .child(icon("refresh-cw", 15., look.muted))
-                .child(text("Sync", 13., look.fg))
+                .child(text(t("Sync"), 13., look.fg))
                 .child(
                     text(words, 12., color)
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_right(),
+                        .text_end(),
                 )
                 .on_click(|_, window, cx| {
                     window.dispatch_action(Box::new(Do(Command::Sync)), cx);

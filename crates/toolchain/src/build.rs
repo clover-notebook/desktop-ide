@@ -2,6 +2,7 @@
 //! it needs, so that nobody has to list them. Files that didn't change since the
 //! last build are not compiled again.
 
+use clover_words::t;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
@@ -77,7 +78,7 @@ struct Candidate<'a> {
 
 pub fn build(request: &Request) -> io::Result<Outcome> {
     let Some(_) = language::of_source(request.main) else {
-        let message = "This is not a C or C++ source file, so it can't be run.".to_owned();
+        let message = t("This is not a C or C++ source file, so it can't be run.").to_owned();
         return Ok(failed(vec![Diagnostic::about_program(message)]));
     };
     fs::create_dir_all(request.output)?;
@@ -396,7 +397,7 @@ fn compile(request: &Request, source: &Path) -> io::Result<Option<Compiled>> {
         .map(|input| request.folder.join(input))
         .collect();
     let symbols = objects::read(&path)
-        .ok_or_else(|| io::Error::other(format!("{} can't be read", path.display())))?;
+        .ok_or_else(|| io::Error::other(t!("{file} can't be read", file = path.display())))?;
     Record::write(&record, &identity, started, &inputs, &finished.errors)?;
     Ok(Some(Compiled::Object(Box::new(Object {
         source: source.to_owned(),
@@ -413,7 +414,7 @@ fn first_line(errors: &str) -> String {
         .lines()
         .find(|line| line.contains("error"))
         .or_else(|| errors.lines().next())
-        .unwrap_or("The compiler stopped without a message.")
+        .unwrap_or(t("The compiler stopped without a message."))
         .to_owned()
 }
 

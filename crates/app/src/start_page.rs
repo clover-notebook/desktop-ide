@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use clover_settings::commands::Command;
 use clover_settings::themes::Color;
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use crate::art::SceneKind;
@@ -12,6 +13,7 @@ use crate::look::{c, look, u};
 use crate::places;
 use crate::preferences::{Do, shortcut};
 use crate::tour::{Spot, blue, mark};
+use crate::widgets::medium;
 use crate::widgets::{column, heading, icon, logo, paragraph, row, text};
 
 pub enum StartEvent {
@@ -74,15 +76,18 @@ impl StartPage {
                 row()
                     .justify_center()
                     .size(u(32.))
+                    .flex_none()
                     .rounded(u(8.))
                     .bg(c(color).opacity(0.14))
                     .child(icon(sign, 17., color)),
             )
             .child(
                 column()
+                    .flex_1()
+                    .min_w_0()
                     .gap(u(2.))
-                    .child(text(title, 13.5, look.fg).font_weight(FontWeight::MEDIUM))
-                    .child(text(detail, 12., look.muted)),
+                    .child(text(title, 13.5, look.fg).font_weight(medium()).truncate())
+                    .child(text(detail, 12., look.muted).truncate()),
             )
     }
 
@@ -128,7 +133,10 @@ impl StartPage {
 
 /// Two cards beside each other.
 fn pair(one: Stateful<Div>, other: Stateful<Div>) -> Div {
-    row().gap(u(9.)).child(one.flex_1()).child(other.flex_1())
+    row()
+        .gap(u(9.))
+        .child(one.flex_1().min_w_0())
+        .child(other.flex_1().min_w_0())
 }
 
 impl Render for StartPage {
@@ -150,13 +158,13 @@ impl Render for StartPage {
             .flex_1()
             .min_w(u(280.))
             .gap(u(9.))
-            .child(heading("Get started", cx).pb(u(3.)))
+            .child(heading(t("Get started"), cx).pb(u(3.)))
             .child(
                 self.card(
                     "tutorial",
                     "graduation-cap",
-                    "Source file tutorial",
-                    format!("A small program, run it with {run}"),
+                    t("Source file tutorial"),
+                    t!("A small program, run it with {run}", run),
                     blue,
                     cx,
                 )
@@ -166,8 +174,8 @@ impl Render for StartPage {
                 self.card(
                     "notebook-tutorial",
                     "graduation-cap",
-                    "Notebook tutorial",
-                    "Notes, code and results on one page",
+                    t("Notebook tutorial"),
+                    t("Notes, code and results on one page"),
                     blue,
                     cx,
                 )
@@ -177,8 +185,8 @@ impl Render for StartPage {
                 self.card(
                     "tour",
                     "map",
-                    "Guided tour",
-                    "Where everything is, in a minute",
+                    t("Guided tour"),
+                    t("Where everything is, in a minute"),
                     green,
                     cx,
                 )
@@ -192,8 +200,8 @@ impl Render for StartPage {
                         self.card(
                             "new-c",
                             "file-plus-corner",
-                            "C program",
-                            "One file",
+                            t("C program"),
+                            t("One file"),
                             green,
                             cx,
                         )
@@ -201,8 +209,8 @@ impl Render for StartPage {
                         self.card(
                             "new-cpp",
                             "file-plus-corner",
-                            "C++ program",
-                            "One file",
+                            t("C++ program"),
+                            t("One file"),
                             green,
                             cx,
                         )
@@ -212,8 +220,8 @@ impl Render for StartPage {
                         self.card(
                             "new-c-notebook",
                             "notebook-text",
-                            "C notebook",
-                            "Code, text, results",
+                            t("C notebook"),
+                            t("Code, text, results"),
                             green,
                             cx,
                         )
@@ -221,8 +229,8 @@ impl Render for StartPage {
                         self.card(
                             "new-cpp-notebook",
                             "notebook-text",
-                            "C++ notebook",
-                            "Code, text, results",
+                            t("C++ notebook"),
+                            t("Code, text, results"),
                             green,
                             cx,
                         )
@@ -234,8 +242,8 @@ impl Render for StartPage {
                 self.card(
                     "new-project",
                     "folder-plus",
-                    "New project",
-                    "Program, game, app with buttons, library or notebook",
+                    t("New project"),
+                    t("Program, game, app with buttons, library or notebook"),
                     green,
                     cx,
                 )
@@ -245,7 +253,7 @@ impl Render for StartPage {
                 self.card(
                     "open-folder",
                     "folder-open",
-                    "Open folder",
+                    t("Open folder"),
                     keys(Command::OpenFolder),
                     green,
                     cx,
@@ -254,7 +262,7 @@ impl Render for StartPage {
                 self.card(
                     "open-file",
                     "file",
-                    "Open file",
+                    t("Open file"),
                     keys(Command::OpenFile),
                     green,
                     cx,
@@ -265,8 +273,8 @@ impl Render for StartPage {
                 self.card(
                     "from-github",
                     "folder-git-2",
-                    "From GitHub",
-                    "Your repositories, and everybody's",
+                    t("From GitHub"),
+                    t("Your repositories, and everybody's"),
                     green,
                     cx,
                 )
@@ -282,9 +290,13 @@ impl Render for StartPage {
             // In a low window the drawing reaches up here.
             .bg(c(look.bg))
             .rounded(u(8.))
-            .child(heading("Recent", cx).pb(u(9.)))
+            .child(heading(t("Recent"), cx).pb(u(9.)))
             .when(nothing, |list| {
-                list.child(paragraph("What you open shows up here.", 13., look.muted))
+                list.child(paragraph(
+                    t("What you open shows up here."),
+                    13.,
+                    look.muted,
+                ))
             })
             .children(
                 folders
@@ -302,7 +314,7 @@ impl Render for StartPage {
             column()
                 .gap(u(3.))
                 .child(text("Clover Notebook", 27., look.fg).font_weight(FontWeight::BOLD))
-                .child(text("C and C++, ready when you are", 14., look.muted)),
+                .child(text(t("C and C++, ready when you are"), 14., look.muted)),
         );
         div()
             .relative()
@@ -330,7 +342,7 @@ impl Render for StartPage {
                         column()
                             .mx_auto()
                             .w_full()
-                            .max_w(u(860.))
+                            .max_w(u(920.))
                             .px(u(32.))
                             .pt(u(56.))
                             .pb(u(40.))

@@ -5,6 +5,7 @@ use std::path::Path;
 use clover_comments::template::{self, Style};
 use clover_map::Map;
 use clover_snippets::Snippet;
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::*;
@@ -92,7 +93,7 @@ impl Workbench {
             Some((document, editor))
         });
         let Some((document, editor)) = found else {
-            return tell("Open a file with code first.", window, cx);
+            return tell(t("Open a file with code first."), window, cx);
         };
         let (rope, cursor) = (editor.read(cx).text().clone(), editor.read(cx).cursor());
         let text = rope.to_string();
@@ -100,20 +101,20 @@ impl Workbench {
             .then(|| start_of_function(&document.read(cx).path, &text, cursor))
             .flatten();
         let Some(start) = start else {
-            return tell("Put the cursor in a function first.", window, cx);
+            return tell(t("Put the cursor in a function first."), window, cx);
         };
         let above = text[..start].trim_end().lines().next_back().unwrap_or("");
         let is_beside = text[..start].trim_end_matches([' ', '\t']).ends_with('\n')
             && !text[..start].ends_with("\n\n");
         if is_beside && (above.ends_with("*/") || above.trim_start().starts_with("//")) {
-            return tell("This function already has a comment.", window, cx);
+            return tell(t("This function already has a comment."), window, cx);
         }
         let line = text[start..].split('\n').next().unwrap_or_default();
         let first = start + (line.len() - line.trim_start().len());
         // `template` belongs to what the comment says too.
         let Some(function) = template::read(&text[first..]) else {
             return tell(
-                "This function isn't clear enough to describe it.",
+                t("This function isn't clear enough to describe it."),
                 window,
                 cx,
             );

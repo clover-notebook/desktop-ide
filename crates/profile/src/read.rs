@@ -1,5 +1,6 @@
 //! Reads what `sampler.c` wrote and sorts it into functions and lines.
 
+use clover_words::t;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -153,7 +154,7 @@ fn stack(sample: &Sample, places: &mut Places, is_own: &dyn Fn(&Path) -> bool) -
         // A thread of a library, or what happens before and after `main`.
         let library = last.and_then(|frame| frame.library);
         kept.push(Frame {
-            name: "outside of the project".to_owned(),
+            name: t("outside of the project").to_owned(),
             place: None,
             library: Some(library.unwrap_or_else(|| "library".to_owned())),
         });

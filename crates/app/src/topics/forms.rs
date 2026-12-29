@@ -3,12 +3,16 @@
 use std::rc::Rc;
 
 use clover_github::topics::{Kind, NewPull, Way};
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u, zoom};
+use crate::sides::Sides;
+use crate::widgets::Titled;
+use crate::widgets::medium;
 use crate::widgets::{column, main_button, paragraph, quiet_button, row, text};
 
 /// Longer lists of branches are searched by typing.
@@ -47,9 +51,9 @@ impl NewForm {
             is_draft: self.is_draft,
         };
         self.problem = if new.title.is_empty() {
-            Some("Give it a title.")
+            Some(t("Give it a title."))
         } else if self.start.kind == Kind::Pull && new.into.is_empty() {
-            Some("Say which branch the changes should go into.")
+            Some(t("Say which branch the changes should go into."))
         } else {
             None
         };
@@ -108,14 +112,14 @@ impl Render for NewForm {
         let look = look(cx).clone();
         let is_pull = self.start.kind == Kind::Pull;
         let words = if is_pull {
-            format!("From {} into this branch", self.start.from)
+            t!("From {from} into this branch", from = self.start.from)
         } else {
             String::new()
         };
         let into = is_pull.then(|| part(words, self.render_into(cx), cx));
         let draft = is_pull.then(|| {
             Checkbox::new("draft")
-                .label("It is a draft: nobody should review or merge it yet")
+                .label(t("It is a draft: nobody should review or merge it yet"))
                 .checked(self.is_draft)
                 .on_click(cx.listener(|this, on: &bool, _, cx| {
                     this.is_draft = *on;
@@ -125,12 +129,12 @@ impl Render for NewForm {
         column()
             .gap(u(14.))
             .children(into)
-            .child(part("Title", Input::new(&self.title), cx))
+            .child(part(t("Title"), Input::new(&self.title), cx))
             .child(part(
                 if is_pull {
-                    "What changes, and why"
+                    t("What changes, and why")
                 } else {
-                    "What it is about"
+                    t("What it is about")
                 },
                 Textarea::new(&self.text),
                 cx,
@@ -153,10 +157,16 @@ pub fn new(
 ) {
     let (title, button) = match start.kind {
         Kind::Pull => (
-            format!("New pull request in {}", start.repository),
-            "Create it",
+            t!(
+                "New pull request in {repository}",
+                repository = start.repository
+            ),
+            t("Create it"),
         ),
-        Kind::Issue => (format!("New issue in {}", start.repository), "Create it"),
+        Kind::Issue => (
+            t!("New issue in {repository}", repository = start.repository),
+            t("Create it"),
+        ),
     };
     let mut field = |value: String, example: &'static str| {
         cx.new(|cx| {
@@ -166,7 +176,7 @@ pub fn new(
         })
     };
     let (name, into) = (
-        field(start.title.clone(), "In a few words"),
+        field(start.title.clone(), t("In a few words")),
         field(start.into.clone(), "main"),
     );
     let words = start.text.clone();
@@ -174,7 +184,7 @@ pub fn new(
         TextareaState::new(window, cx)
             .auto_grow(7, 14)
             .default_value(words)
-            .placeholder("Markdown works here.")
+            .placeholder(t("Markdown works here."))
     });
     let first = name.clone();
     let form = cx.new(|cx| {
@@ -205,7 +215,7 @@ pub fn new(
         };
         dialog
             .w(px(620. * zoom(cx)))
-            .title(title.clone())
+            .titled(title.clone())
             .child(form)
             .footer(buttons(button, act, cx))
             .close_button(false)
@@ -224,11 +234,11 @@ fn buttons(
     cx: &App,
 ) -> Div {
     row()
-        .justify_end()
+        .at_end()
         .gap(u(8.))
         .pt(u(6.))
         .child(
-            quiet_button("cancel", "", "Cancel", cx)
+            quiet_button("cancel", "", t("Cancel"), cx)
                 .on_click(|_, window, cx| window.close_dialog(cx)),
         )
         .child(
@@ -253,16 +263,16 @@ impl Render for MergeForm {
             let is_on = at == self.chosen;
             let (name, words) = match way {
                 Way::Merge => (
-                    "Keep every commit",
-                    "They go in as they are, with one more commit for the merge.",
+                    t("Keep every commit"),
+                    t("They go in as they are, with one more commit for the merge."),
                 ),
                 Way::Squash => (
-                    "Make one commit of all",
-                    "The branch gets a single new commit with everything.",
+                    t("Make one commit of all"),
+                    t("The branch gets a single new commit with everything."),
                 ),
                 Way::Rebase => (
-                    "One after the other",
-                    "The commits are put on top of the branch, without a commit for the merge.",
+                    t("One after the other"),
+                    t("The commits are put on top of the branch, without a commit for the merge."),
                 ),
             };
             column()
@@ -276,7 +286,7 @@ impl Render for MergeForm {
                 .border_1()
                 .border_color(c(if is_on { look.accent } else { look.line }))
                 .cursor_pointer()
-                .child(text(name, 13.5, look.fg).font_weight(FontWeight::MEDIUM))
+                .child(text(name, 13.5, look.fg).font_weight(medium()))
                 .child(paragraph(words, 12.5, look.muted))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.chosen = at;
@@ -284,7 +294,10 @@ impl Render for MergeForm {
                 }))
         });
         let ways: Vec<_> = ways.collect();
-        let words = format!("The changes go into {} for everyone. How?", self.into);
+        let words = t!(
+            "The changes go into {into} for everyone. How?",
+            into = self.into
+        );
         column()
             .gap(u(10.))
             .child(paragraph(words, 13.5, look.soft))
@@ -320,9 +333,9 @@ pub fn merge(
         let enter = act.clone();
         dialog
             .w(px(480. * zoom(cx)))
-            .title(format!("Merge #{number}"))
+            .titled(t!("Merge #{number}", number))
             .child(form.clone())
-            .footer(buttons("Merge", act, cx))
+            .footer(buttons(t("Merge"), act, cx))
             .close_button(false)
             .on_ok(move |_, window, cx| enter(window, cx))
     });

@@ -1,6 +1,7 @@
 //! The bytes of a stopped program, as LLDB prints them.
 
 /// Bytes that follow each other.
+use clover_words::t;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Memory {
     pub start: u64,
@@ -45,7 +46,7 @@ pub fn read(answer: &str) -> Result<Memory, String> {
     let mut memory = memory.ok_or_else(|| problem_of(answer))?;
     memory.bytes.truncate(readable);
     match memory.bytes.is_empty() {
-        true => Err("The program has no memory there.".to_owned()),
+        true => Err(t("The program has no memory there.").to_owned()),
         false => Ok(memory),
     }
 }
@@ -54,13 +55,13 @@ fn problem_of(answer: &str) -> String {
     let problem = answer.lines().find_map(|line| line.strip_prefix("error: "));
     match problem {
         Some(problem) if problem.starts_with("memory read failed") => {
-            "The program has no memory there.".to_owned()
+            t("The program has no memory there.").to_owned()
         }
         Some(problem) if problem.starts_with("invalid start address") => {
-            "The debugger finds nothing with this name here.".to_owned()
+            t("The debugger finds nothing with this name here.").to_owned()
         }
         Some(problem) => problem.to_owned(),
-        None => "The debugger gave no answer.".to_owned(),
+        None => t("The debugger gave no answer.").to_owned(),
     }
 }
 

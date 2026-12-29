@@ -6,6 +6,7 @@ use std::ops::Range;
 use clover_toolchain::advice::{self, Sample};
 use clover_toolchain::language::Language;
 use clover_toolchain::options::{Options, Strictness};
+use clover_words::{plural, t};
 use gpui_kit::component::highlighter::SyntaxHighlighter;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Rope, WindowExt};
@@ -13,6 +14,8 @@ use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u, zoom};
 use crate::preferences::{change, settings};
+use crate::widgets::Titled;
+use crate::widgets::code_row;
 use crate::widgets::{column, icon, main_button, paragraph, quiet_button, row, text};
 
 /// More than any language has standards on offer.
@@ -27,7 +30,7 @@ pub fn open(language: Language, window: &mut Window, cx: &mut App) {
         let chosen = setup.clone();
         dialog
             .w(px(800. * zoom(cx)))
-            .title("Make Clover Notebook yours")
+            .titled(t("Make Clover Notebook yours"))
             .child(setup.clone())
             .footer(footer(&setup, cx))
             .on_ok(move |_, _, cx| {
@@ -58,7 +61,7 @@ fn footer(setup: &Entity<Setup>, cx: &App) -> Div {
         .pt(u(6.))
         .child(
             paragraph(
-                "You can change all of this later in Settings, Building.",
+                t("You can change all of this later in Settings, Building."),
                 12.,
                 look.muted,
             )
@@ -66,10 +69,11 @@ fn footer(setup: &Entity<Setup>, cx: &App) -> Div {
             .min_w_0(),
         )
         .child(
-            quiet_button("skip", "", "Skip", cx).on_click(|_, window, cx| window.close_dialog(cx)),
+            quiet_button("skip", "", t("Skip"), cx)
+                .on_click(|_, window, cx| window.close_dialog(cx)),
         )
         .child(
-            main_button("start", "", "Start coding", cx).on_click(move |_, window, cx| {
+            main_button("start", "", t("Start coding"), cx).on_click(move |_, window, cx| {
                 keep(&setup, cx);
                 window.close_dialog(cx);
             }),
@@ -265,10 +269,10 @@ impl Setup {
                         this.choose_standard(current, *on, cx);
                     })),
             )
-            .child(text("GNU extensions", 13., look.fg))
+            .child(text(t("GNU extensions"), 13., look.fg))
             .child(
                 paragraph(
-                    "What GCC adds to the standard and allows by default.",
+                    t("What GCC adds to the standard and allows by default."),
                     12.,
                     look.muted,
                 )
@@ -282,14 +286,16 @@ impl Setup {
         let look = look(cx).clone();
         let sample = Sample::of(self.language);
         let found: Vec<_> = sample.findings(self.options.strictness).collect();
-        let count = match found.len() {
-            1 => "1 warning in this program".to_owned(),
-            many => format!("{many} warnings in this program"),
-        };
+        let count = plural(
+            found.len(),
+            "{count} warning in this program",
+            "{count} warnings in this program",
+            &[],
+        );
         let lines = colored_lines(sample.code, self.language, cx);
         let lines = lines.into_iter().enumerate().map(|(index, line)| {
             let finding = found.iter().find(|finding| finding.line == index + 1);
-            row()
+            code_row()
                 .h(u(21.))
                 .px(u(14.))
                 .gap(u(18.))
@@ -383,8 +389,8 @@ impl Render for Setup {
         let look = look(cx).clone();
         let question = |words| text(words, 14., look.fg).font_weight(FontWeight::SEMIBOLD);
         let which = match self.language {
-            Language::C => "Which C do you write?",
-            Language::Cpp => "Which C++ do you write?",
+            Language::C => t("Which C do you write?"),
+            Language::Cpp => t("Which C++ do you write?"),
         };
         column()
             .pt(u(8.))
@@ -404,7 +410,7 @@ impl Render for Setup {
             .child(
                 column()
                     .gap(u(10.))
-                    .child(question("How strict should it be?"))
+                    .child(question(t("How strict should it be?")))
                     .child(self.levels(cx)),
             )
             .child(self.example(cx))

@@ -1,6 +1,7 @@
 //! Variables that stop the program when they change. LLDB calls them watchpoints.
 
 /// One of them, as LLDB lists it.
+use clover_words::t;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Followed {
     pub number: i64,
@@ -19,9 +20,12 @@ pub fn created(answer: &str) -> Result<i64, String> {
     });
     number.ok_or_else(|| {
         let problem = answer.lines().find_map(|line| line.strip_prefix("error: "));
-        let problem = problem.unwrap_or("the debugger doesn't say why");
+        let problem = problem.unwrap_or(t("the debugger doesn't say why"));
         match problem.contains("size") || problem.contains("resource") {
-            true => format!("The processor can only follow a few small values. {problem}"),
+            true => t!(
+                "The processor can only follow a few small values. {problem}",
+                problem
+            ),
             false => problem.to_owned(),
         }
     })

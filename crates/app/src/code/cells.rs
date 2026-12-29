@@ -10,6 +10,7 @@ use clover_cells::reading::Reading;
 use clover_language::lsp_types::*;
 use clover_language::{clangd, convert};
 use clover_toolchain::diagnostics::Diagnostic as Problem;
+use clover_words::t;
 
 use crate::notebook::cell_name;
 
@@ -70,7 +71,7 @@ impl Sheet {
 
     /// In Free mode, a cell can use what a cell below it declares, once that one ran.
     fn may_be_known(&self, problem: &Problem) -> bool {
-        let is_unknown = ["undeclared", "Unknown type name", "undefined"];
+        let is_unknown = ["undeclared", t("Unknown type name"), "undefined"];
         let mut words = problem.message.split('\'');
         is_unknown.iter().any(|sign| problem.message.contains(sign))
             && words.nth(1).is_some_and(|name| {

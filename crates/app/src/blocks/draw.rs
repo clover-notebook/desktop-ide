@@ -2,15 +2,17 @@
 
 use clover_blocks::{Control, Group, Kind, Part, Program, Role, Tool, What, operators};
 use clover_settings::themes::Color;
+use clover_words::{plural, t};
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
-use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu, PopupMenu};
 use gpui_kit::{prelude::*, *};
 
 use super::{BlocksEvent, BlocksPage, Carried, Moving, has_line};
 use crate::look::{Look, c, look, u, zoom};
-use crate::widgets::{hint, icon, row, text};
+use crate::widgets::menu_item;
+use crate::widgets::{code_icon, code_row, hint, icon, text};
 
 const LINE: f32 = 38.;
 const END: f32 = 13.;
@@ -69,35 +71,35 @@ pub fn color_of_tool(tool: Tool, look: &Look) -> Color {
 /// The word that a line starts with.
 fn title(program: &Program, block: usize) -> &'static str {
     match program.blocks[block].kind {
-        Kind::Include => "Include",
-        Kind::Define => "Constant",
+        Kind::Include => t("Include"),
+        Kind::Define => t("Constant"),
         Kind::Condition => "",
-        Kind::Function => "Function",
-        Kind::Record => "Type",
-        Kind::Enum => "Enumeration",
-        Kind::Namespace => "Namespace",
-        Kind::Variable => "Variable",
-        Kind::Array => "Array",
-        Kind::Assign => "Set",
+        Kind::Function => t("Function"),
+        Kind::Record => t("Type"),
+        Kind::Enum => t("Enumeration"),
+        Kind::Namespace => t("Namespace"),
+        Kind::Variable => t("Variable"),
+        Kind::Array => t("Array"),
+        Kind::Assign => t("Set"),
         Kind::Change => match program.field(block, "Operator") {
-            Some("--") => "Count down",
-            _ => "Count up",
+            Some("--") => t("Count down"),
+            _ => t("Count up"),
         },
-        Kind::Call => "Call",
-        Kind::Print => "Print",
-        Kind::Read => "Read",
-        Kind::If => "If",
-        Kind::While => "While",
-        Kind::For => "Repeat",
-        Kind::Each => "For each",
-        Kind::Do => "Do",
-        Kind::Switch => "Switch",
-        Kind::Case if program.blocks[block].parts.len() < 2 => "Otherwise",
-        Kind::Case => "Case",
-        Kind::Return => "Return",
-        Kind::Break => "Break",
-        Kind::Continue => "Continue",
-        Kind::Scope => "Group",
+        Kind::Call => t("Call"),
+        Kind::Print => t("Print"),
+        Kind::Read => t("Read"),
+        Kind::If => t("If"),
+        Kind::While => t("While"),
+        Kind::For => t("Repeat"),
+        Kind::Each => t("For each"),
+        Kind::Do => t("Do"),
+        Kind::Switch => t("Switch"),
+        Kind::Case if program.blocks[block].parts.len() < 2 => t("Otherwise"),
+        Kind::Case => t("Case"),
+        Kind::Return => t("Return"),
+        Kind::Break => t("Break"),
+        Kind::Continue => t("Continue"),
+        Kind::Scope => t("Group"),
         _ => "",
     }
 }
@@ -106,15 +108,17 @@ fn title(program: &Program, block: usize) -> &'static str {
 fn before(kind: Kind, label: &str) -> &'static str {
     match (kind, label) {
         (Kind::Variable | Kind::Array, "Value") => "=",
-        (Kind::For, "From") => "from",
-        (Kind::For, "While") => "while",
-        (Kind::For, "Operator") => "then",
-        (Kind::Each, "In") => "in",
-        (Kind::Array, "Size") => "of",
-        (Kind::Assign | Kind::Change | Kind::Lookup, "Item") => "item",
-        (Kind::Choose, "If") => "if",
-        (Kind::Choose, "Yes") => "then",
-        (Kind::Choose, "No") => "else",
+        (Kind::For, "From") => t("from||between the parts of a block"),
+        (Kind::For, "While") => t("while||between the parts of a block"),
+        (Kind::For, "Operator") => t("then||between the parts of a block"),
+        (Kind::Each, "In") => t("in||between the parts of a block"),
+        (Kind::Array, "Size") => t("of||between the parts of a block"),
+        (Kind::Assign | Kind::Change | Kind::Lookup, "Item") => {
+            t("item||between the parts of a block")
+        }
+        (Kind::Choose, "If") => t("if||between the parts of a block"),
+        (Kind::Choose, "Yes") => t("then||between the parts of a block"),
+        (Kind::Choose, "No") => t("else||between the parts of a block"),
         (Kind::Define, "Value") => "=",
         _ => "",
     }
@@ -143,7 +147,7 @@ impl BlocksPage {
         let inside = match what {
             What::Start => {
                 let title = self.source.as_ref().map(|source| source.title.clone());
-                row()
+                code_row()
                     .h_full()
                     .gap(u(8.))
                     .child(icon("play", 12., look.hint))
@@ -153,7 +157,7 @@ impl BlocksPage {
             What::Block(block) => self.render_block(&program, block, "", &look, cx),
             What::ElseIf(block) => {
                 let word = match program.blocks[block].kind {
-                    Kind::If => "Else if",
+                    Kind::If => t("Else if"),
                     _ => "",
                 };
                 self.render_block(&program, block, word, &look, cx)
@@ -162,17 +166,17 @@ impl BlocksPage {
                 let owner = program.lists[list].owner.unwrap_or(0);
                 let color = color_of(program.blocks[owner].kind, &look);
                 group_line(color, false, &look)
-                    .child(word("Else", color))
+                    .child(word(t("Else"), color))
                     .into_any_element()
             }
-            What::Empty(_) => row()
+            What::Empty(_) => code_row()
                 .h(u(LINE - 10.))
                 .px(u(12.))
                 .rounded(u(7.))
                 .border_1()
                 .border_dashed()
                 .border_color(c(look.line))
-                .child(text("Nothing here yet", 12.5, look.hint))
+                .child(text(t("Nothing here yet"), 12.5, look.hint))
                 .into_any_element(),
             What::End(block) => div()
                 .h(u(6.))
@@ -188,7 +192,7 @@ impl BlocksPage {
                     .map(|(part, _)| self.render_part(&program, block, part, 0, &look, cx))
                     .collect();
                 group_line(color, true, &look)
-                    .child(word("While", color))
+                    .child(word(t("While"), color))
                     .children(test)
                     .into_any_element()
             }
@@ -290,15 +294,15 @@ impl BlocksPage {
                 true => "chevron-right",
                 false => "chevron-down",
             };
-            row()
+            code_row()
                 .id(("fold", block))
                 .flex_none()
                 .size(u(18.))
                 .justify_center()
                 .rounded(u(4.))
                 .role(gpui_kit::Role::Button)
-                .aria_label(if is_closed { "Open" } else { "Close" })
-                .child(icon(name, 13., look.muted))
+                .aria_label(if is_closed { t("Open") } else { t("Close") })
+                .child(code_icon(name, 13., look.muted))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.set_open(block, is_closed, cx);
@@ -316,7 +320,7 @@ impl BlocksPage {
         let can_move = has_line(program, block) && other.is_empty();
         let line = match is_group {
             true => group_line(color, is_closed, look),
-            false => row()
+            false => code_row()
                 .h(u(LINE - 6.))
                 .pl(u(12.))
                 .pr(u(8.))
@@ -376,7 +380,7 @@ impl BlocksPage {
             Part::Field(field) => {
                 let words = before(kind, field.label);
                 let first = (!words.is_empty()).then(|| quiet(words));
-                row()
+                code_row()
                     .gap(u(6.))
                     .flex_none()
                     .children(first)
@@ -386,7 +390,7 @@ impl BlocksPage {
             Part::Input { label, value } => {
                 let words = before(kind, label);
                 let first = (!words.is_empty()).then(|| quiet(words));
-                row()
+                code_row()
                     .gap(u(6.))
                     .flex_none()
                     .children(first)
@@ -414,7 +418,7 @@ impl BlocksPage {
                 let fields = 0..program.blocks[item].parts.len();
                 let fields = fields.map(|part| self.render_field(program, item, part, look, cx));
                 let fields: Vec<_> = fields.collect();
-                row()
+                code_row()
                     .flex_none()
                     .h(u(26.))
                     .px(u(3.))
@@ -431,7 +435,7 @@ impl BlocksPage {
         let is_parameters = it.role == Role::Parameters;
         let at = it.items.len();
         let kind = program.blocks[block].kind;
-        let more = row()
+        let more = code_row()
             .id(("more", list))
             .flex_none()
             .size(u(18.))
@@ -441,9 +445,9 @@ impl BlocksPage {
             .hover(|style| style.opacity(1.))
             .role(gpui_kit::Role::Button)
             .aria_label(if is_parameters {
-                "Change parameters"
+                t("Change parameters")
             } else {
-                "Add a value"
+                t("Add a value")
             })
             .child(icon(
                 if is_parameters { "pencil" } else { "plus" },
@@ -451,9 +455,9 @@ impl BlocksPage {
                 look.muted,
             ))
             .tooltip(hint(if is_parameters {
-                "Change the parameters here and in all calls"
+                t("Change the parameters here and in all calls")
             } else {
-                "Add a value"
+                t("Add a value")
             }))
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
@@ -474,12 +478,12 @@ impl BlocksPage {
                 let answer = program.add_value(list, at, &words);
                 this.finish(answer, window, cx);
             }));
-        row()
+        code_row()
             .flex_none()
             .gap(u(5.))
             .children(items)
             .when(left > 0, |line| {
-                line.child(text(format!("and {left} more"), 12., look.muted))
+                line.child(text(t!("and {more} more", more = left), 12., look.muted))
             })
             .child(more)
             .into_any_element()
@@ -513,7 +517,7 @@ impl BlocksPage {
         };
         let this = cx.entity();
         let words = short(program.words(&it.range));
-        row()
+        code_row()
             .id(("value", value))
             .flex_none()
             .h(u(height))
@@ -596,8 +600,8 @@ impl BlocksPage {
         let shown = match (field.control, whole.is_empty()) {
             (Control::Text, _) => format!("\"{}\"", short(whole)),
             (_, true) => match field.label {
-                "Size" => "as many as needed".to_owned(),
-                label => label.to_lowercase(),
+                "Size" => t("as many as needed").to_owned(),
+                label => t(label).to_owned(),
             },
             _ => short(whole),
         };
@@ -624,8 +628,8 @@ impl BlocksPage {
             .hover(move |style| style.bg(hover))
             .child(text(shown, 12.5, color).font(look.code_font.clone()))
             .role(gpui_kit::Role::Button)
-            .aria_label(format!("{}: {whole}", field.label))
-            .tooltip(hint(field.label))
+            .aria_label(format!("{}: {whole}", t(field.label)))
+            .tooltip(hint(t(field.label)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.write(block, part, window, cx);
@@ -664,7 +668,7 @@ impl BlocksPage {
                 operators(kind).iter().fold(menu, |menu, &sign| {
                     let this = this.clone();
                     let words = format!("{sign}   {}", meaning(kind, sign));
-                    menu.item(PopupMenuItem::new(words).checked(sign == now).on_click(
+                    menu.item(menu_item(words).checked(sign == now).on_click(
                         move |_, window, cx| {
                             this.update(cx, |this, cx| {
                                 let Some(program) = this.program.clone() else {
@@ -684,7 +688,7 @@ impl BlocksPage {
         type Act = fn(&mut BlocksPage, &mut Window, &mut Context<BlocksPage>);
         let item = |words: &'static str, act: Act| {
             let this = this.clone();
-            PopupMenuItem::new(words).on_click(move |_, window, cx| {
+            menu_item(words).on_click(move |_, window, cx| {
                 this.update(cx, |this, cx| {
                     this.select(block, cx);
                     act(this, window, cx);
@@ -699,7 +703,7 @@ impl BlocksPage {
             return menu;
         };
         let is_line = has_line(program, block);
-        let shown = item("Show in the text", |this, _, cx| {
+        let shown = item(t("Show in the text"), |this, _, cx| {
             if let Some(block) = this.selected {
                 this.open_text(block, cx);
             }
@@ -707,13 +711,13 @@ impl BlocksPage {
         let menu = menu.item(shown).separator();
         let menu = match is_line {
             true => menu
-                .item(item("Move up", |this, window, cx| {
+                .item(item(t("Move up"), |this, window, cx| {
                     this.shift(false, window, cx)
                 }))
-                .item(item("Move down", |this, window, cx| {
+                .item(item(t("Move down"), |this, window, cx| {
                     this.shift(true, window, cx)
                 }))
-                .item(item("Duplicate", |this, window, cx| {
+                .item(item(t("Duplicate"), |this, window, cx| {
                     this.duplicate(window, cx)
                 }))
                 .separator(),
@@ -721,7 +725,9 @@ impl BlocksPage {
         };
         let is_in_list = matches!(it.home, clover_blocks::Home::List(..));
         let menu = match is_in_list {
-            true => menu.item(item("Delete", |this, window, cx| this.remove(window, cx))),
+            true => menu.item(item(t("Delete"), |this, window, cx| {
+                this.remove(window, cx)
+            })),
             false => menu,
         };
         if !it.kind.is_value() {
@@ -738,14 +744,14 @@ impl BlocksPage {
                     }
                     _ => known.name,
                 };
-                menu.item(PopupMenuItem::new(format!("Use {words}")).on_click(
-                    move |_, window, cx| {
+                menu.item(
+                    menu_item(t!("Use {words}", words)).on_click(move |_, window, cx| {
                         this.update(cx, |this, cx| {
                             this.select(block, cx);
                             this.use_name(&words, window, cx);
                         });
-                    },
-                ))
+                    }),
+                )
             },
         );
         menu.scrollable(true)
@@ -754,7 +760,7 @@ impl BlocksPage {
 
 /// The first line of a block that has others in it.
 fn group_line(color: Color, is_closed: bool, _: &Look) -> Div {
-    row()
+    code_row()
         .h(u(LINE - 4.))
         .pl(u(9.))
         .pr(u(12.))
@@ -777,35 +783,35 @@ fn word(words: &'static str, color: Color) -> Div {
 fn meaning(kind: Kind, sign: &str) -> &'static str {
     match (kind, sign) {
         (Kind::Assign, "=") => "is",
-        (Kind::Assign, "+=") => "grows by",
-        (Kind::Assign, "-=") => "shrinks by",
+        (Kind::Assign, "+=") => t("grows by"),
+        (Kind::Assign, "-=") => t("shrinks by"),
         (Kind::Assign, "*=") => "times",
-        (Kind::Assign, "/=") => "divided by",
-        (Kind::Assign, "%=") => "what is left of a division",
+        (Kind::Assign, "/=") => t("divided by"),
+        (Kind::Assign, "%=") => t("what is left of a division"),
         (Kind::Unary, "-") => "minus",
         (Kind::Unary, "+") => "plus",
         (Kind::Unary, "!") => "not",
-        (Kind::Unary, "~") => "all bits the other way",
-        (Kind::Unary, "*") => "what a pointer points to",
-        (Kind::Unary, "&") => "address of",
-        (_, "++") => "one more",
-        (_, "--") => "one less",
+        (Kind::Unary, "~") => t("all bits the other way"),
+        (Kind::Unary, "*") => t("what a pointer points to"),
+        (Kind::Unary, "&") => t("address of"),
+        (_, "++") => t("one more"),
+        (_, "--") => t("one less"),
         (_, "+") => "plus",
         (_, "-") => "minus",
         (_, "*") => "times",
-        (_, "/") => "divided by",
-        (_, "%") => "what is left of a division",
-        (_, "<<" | "<<=") => "bits to the left",
-        (_, ">>" | ">>=") => "bits to the right",
-        (_, "&" | "&=") => "bits that both have",
-        (_, "|" | "|=") => "bits that one has",
-        (_, "^" | "^=") => "bits that only one has",
-        (_, "<") => "smaller than",
-        (_, "<=") => "smaller or the same",
-        (_, ">") => "larger than",
-        (_, ">=") => "larger or the same",
-        (_, "==") => "the same as",
-        (_, "!=") => "not the same as",
+        (_, "/") => t("divided by"),
+        (_, "%") => t("what is left of a division"),
+        (_, "<<" | "<<=") => t("bits to the left"),
+        (_, ">>" | ">>=") => t("bits to the right"),
+        (_, "&" | "&=") => t("bits that both have"),
+        (_, "|" | "|=") => t("bits that one has"),
+        (_, "^" | "^=") => t("bits that only one has"),
+        (_, "<") => t("smaller than"),
+        (_, "<=") => t("smaller or the same"),
+        (_, ">") => t("larger than"),
+        (_, ">=") => t("larger or the same"),
+        (_, "==") => t("the same as"),
+        (_, "!=") => t("not the same as"),
         (_, "&&") => "and",
         (_, "||") => "or",
         _ => "",
@@ -822,7 +828,7 @@ fn short(words: &str) -> String {
         shown.push('…');
     }
     if lines > 1 {
-        shown += &format!("  {lines} lines");
+        shown += &format!("  {}", plural(lines, "{count} line", "{count} lines", &[]));
     }
     shown
 }

@@ -19,7 +19,8 @@ use clover_toolchain::compiler::Compiler;
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::{CStandard, CppStandard, Options};
 use clover_toolchain::reports::Reporter;
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
+use clover_words::t;
+use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::{prelude::*, *};
 
 use super::run::{Goal, ListedTests, Plan, State, Target};
@@ -31,6 +32,7 @@ use crate::builder::{
 };
 use crate::preferences::Do;
 use crate::terminal_view::took;
+use crate::widgets::menu_item;
 
 /// More answers don't fit in a question.
 const MOST_ANSWERS: usize = 3;
@@ -100,7 +102,7 @@ impl Workbench {
     pub(super) fn read_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.builder.read(cx).state {
             Reading::None => tell(
-                "Open a folder with a CMakeLists.txt, a meson.build or a Makefile first.",
+                t("Open a folder with a CMakeLists.txt, a meson.build or a Makefile first."),
                 window,
                 cx,
             ),
@@ -129,7 +131,9 @@ impl Workbench {
             .clone()
             .filter(|folder| System::that_builds(folder).is_some());
         let Some(folder) = folder else {
-            let words = "This is only for folders with a CMakeLists.txt, a meson.build or a Makefile. Build compiles the program of the open file.";
+            let words = t(
+                "This is only for folders with a CMakeLists.txt, a meson.build or a Makefile. Build compiles the program of the open file.",
+            );
             return tell(words, window, cx);
         };
         self.run_target(Target::of_tool(&folder, ALL), Goal::Build, window, cx);
@@ -211,7 +215,9 @@ impl Workbench {
         match builder.state {
             Reading::None | Reading::Untrusted => {
                 if is_needed {
-                    let words = "This program needs the file of this folder that says how to build it, which can't be used now.";
+                    let words = t(
+                        "This program needs the file of this folder that says how to build it, which can't be used now.",
+                    );
                     failed(words, window, cx);
                 }
                 return (!is_needed).then(|| target.clone());
@@ -242,8 +248,10 @@ impl Workbench {
             Some(name) if name == ALL || configuration.target(&name).is_some() => name,
             Some(name) => {
                 let system = system.name();
-                let words = format!(
-                    "{system} doesn't build “{name}” in this project anymore. Choose another program in the menu beside Run."
+                let words = t!(
+                    "{system} doesn't build “{name}” in this project anymore. Choose another program in the menu beside Run.",
+                    system,
+                    name
                 );
                 failed(words, window, cx);
                 return None;
@@ -256,7 +264,7 @@ impl Workbench {
                     found.name.clone()
                 } else {
                     // A library can't run, but a program that uses it can.
-                    let title = format!("This file belongs to the library {}", found.name);
+                    let title = t!("This file belongs to the library {name}", name = found.name);
                     match self.likely_program(&configuration) {
                         Some(name) => name,
                         None => {
@@ -280,7 +288,9 @@ impl Workbench {
             });
         }
         if goal == Goal::RunBoxed {
-            let words = "The safe box only runs programs that Clover Notebook builds itself, without CMake or Meson. Use Run or Run with checks instead.";
+            let words = t(
+                "The safe box only runs programs that Clover Notebook builds itself, without CMake or Meson. Use Run or Run with checks instead.",
+            );
             failed(words, window, cx);
             return None;
         }
@@ -346,7 +356,7 @@ impl Workbench {
         let shown = builder.presets.iter().find(|it| it.name == preset);
         let shown = shown.map_or(preset, |it| it.label.clone());
         let (this, target) = (cx.entity(), target.clone());
-        let switch = Answer::new("Debug without the preset", move |window, cx| {
+        let switch = Answer::new(t("Debug without the preset"), move |window, cx| {
             this.update(cx, |this, cx| {
                 let kind = Some(KINDS[0].0.to_owned());
                 this.choose_build(|chosen| (chosen.kind, chosen.preset) = (kind, None), cx);
@@ -354,9 +364,11 @@ impl Workbench {
             });
         });
         ask(
-            format!("“{shown}” can't be debugged"),
-            "This preset leaves out what a debugger needs, so it would never stop at a breakpoint. The kind “Debug” in the menu beside Run has it, with the usual options of the project.",
-            vec![Answer::close("Cancel"), switch.main()],
+            t!("“{shown}” can't be debugged", shown),
+            t(
+                "This preset leaves out what a debugger needs, so it would never stop at a breakpoint. The kind “Debug” in the menu beside Run has it, with the usual options of the project.",
+            ),
+            vec![Answer::close(t("Cancel")), switch.main()],
             window,
             cx,
         );
@@ -377,19 +389,20 @@ impl Workbench {
         let name = first.name;
         let size: u64 = packages.iter().map(|package| package.size).sum();
         let what = match packages.len() {
-            1 => "CMake is on this computer, but not a program that starts the compilers for it. Clover Notebook can download Ninja, which does.".to_owned(),
-            _ => "CMake says how this project is built, but it isn't on this computer. Clover Notebook can download it, together with Ninja, which starts the compilers.".to_owned(),
+            1 => t("CMake is on this computer, but not a program that starts the compilers for it. Clover Notebook can download Ninja, which does.").to_owned(),
+            _ => t("CMake says how this project is built, but it isn't on this computer. Clover Notebook can download it, together with Ninja, which starts the compilers.").to_owned(),
         };
-        let detail = format!(
-            "{what} That is {:.1} MB, once. Only this app uses it, and nothing else on the computer changes.",
-            size as f64 / 1e6
+        let detail = t!(
+            "{what} That is {amount} MB, once. Only this app uses it, and nothing else on the computer changes.",
+            what,
+            amount = format!("{:.1}", size as f64 / 1e6)
         );
         let this = cx.entity();
-        let get = Answer::new(format!("Get {name}"), move |window, cx| {
+        let get = Answer::new(t!("Get {name}", name), move |window, cx| {
             this.update(cx, |this, cx| this.get_tools(waiting.clone(), window, cx));
         });
-        let title = format!("This project needs {name}");
-        let answers = vec![Answer::close("Cancel"), get.main()];
+        let title = t!("This project needs {name}", name);
+        let answers = vec![Answer::close(t("Cancel")), get.main()];
         ask(title, detail, answers, window, cx);
     }
 
@@ -411,7 +424,7 @@ impl Workbench {
         let stopped = stop.clone();
         let (send, steps) = async_channel::unbounded();
         self.runner.state = State::Building;
-        self.runner.progress = Some(format!("Downloading {name}…"));
+        self.runner.progress = Some(t!("Downloading {name}…", name));
         let work = cx.background_executor().spawn(async move {
             let last = Cell::new(0);
             own::get(&packages, &shelf(), &stopped, |percent| {
@@ -420,7 +433,7 @@ impl Workbench {
                 }
             })
         });
-        self.show_steps(format!("Downloading {name}"), steps, cx);
+        self.show_steps(t!("Downloading {name}", name), steps, cx);
         let task = cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -434,7 +447,11 @@ impl Workbench {
                             .update(cx, |builder, cx| builder.read_again(cx));
                     }
                     Err(own::Problem::Stopped) => {}
-                    Err(problem) => failed(format!("{name} isn't here yet. {problem}"), window, cx),
+                    Err(problem) => failed(
+                        t!("{name} isn't here yet. {problem}", name, problem),
+                        window,
+                        cx,
+                    ),
                 }
                 cx.notify();
             });
@@ -512,7 +529,7 @@ impl Workbench {
         match self.likely_program(&configuration) {
             Some(name) => self.run_target(Target::of_tool(&folder, &name), goal, window, cx),
             None => {
-                let title = "Which program do you want to run?".to_owned();
+                let title = t("Which program do you want to run?").to_owned();
                 self.ask_target(title, &folder, &configuration, goal, window, cx);
             }
         }
@@ -530,22 +547,22 @@ impl Workbench {
     ) {
         let this = cx.entity();
         let count = configuration.programs().count();
-        let mut answers = vec![Answer::close("Cancel")];
+        let mut answers = vec![Answer::close(t("Cancel"))];
         for program in configuration.programs().take(MOST_ANSWERS) {
             let name = &program.name;
             let (this, target) = (this.clone(), Target::of_tool(folder, name));
-            answers.push(Answer::new(format!("Run {name}"), move |window, cx| {
+            answers.push(Answer::new(t!("Run {name}", name), move |window, cx| {
                 this.update(cx, |this, cx| {
                     this.run_target(target.clone(), goal, window, cx)
                 });
             }));
         }
         let detail = match count {
-            0 => "This project builds no program that could run.",
-            count if count > MOST_ANSWERS => {
-                "Choose the program that you want in the menu beside Run. There are more than fit here."
-            }
-            _ => "Choose a program of the project.",
+            0 => t("This project builds no program that could run."),
+            count if count > MOST_ANSWERS => t(
+                "Choose the program that you want in the menu beside Run. There are more than fit here.",
+            ),
+            _ => t("Choose a program of the project."),
         };
         let last = answers.pop().expect("there is always one");
         answers.push(last.main());
@@ -632,7 +649,7 @@ impl Workbench {
             name => name.to_owned(),
         };
         self.runner.state = State::Building;
-        self.runner.progress = Some(format!("Building {shown}…"));
+        self.runner.progress = Some(t!("Building {shown}…", shown));
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
         let started = Instant::now();
@@ -645,7 +662,7 @@ impl Workbench {
                 })
             })
         });
-        self.show_steps(format!("Building {shown}"), steps, cx);
+        self.show_steps(t!("Building {shown}", shown), steps, cx);
         let task = cx.spawn_in(window, async move |this, cx| {
             let made = work.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -717,9 +734,7 @@ impl Workbench {
         cx: &App,
     ) -> PopupMenu {
         let builder = self.builder.read(cx);
-        let read = |words: &'static str| {
-            PopupMenuItem::new(words).action(Box::new(Do(Command::ReadCMake)))
-        };
+        let read = |words: &'static str| menu_item(words).action(Box::new(Do(Command::ReadCMake)));
         let Some(system) = self.folder.as_deref().and_then(System::that_builds) else {
             return menu;
         };
@@ -728,14 +743,14 @@ impl Workbench {
             Reading::Untrusted => {
                 return menu
                     .separator()
-                    .item(read("Show the programs of this project…"));
+                    .item(read(t("Show the programs of this project…")));
             }
             Reading::Missing => {
                 let this = this.clone();
                 let offer = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
                     this.update(cx, |this, cx| this.offer_tools(None, window, cx));
                 };
-                let words = PopupMenuItem::new("This project needs CMake…").on_click(offer);
+                let words = menu_item(t("This project needs CMake…")).on_click(offer);
                 return menu.separator().item(words);
             }
             _ => {}
@@ -750,9 +765,9 @@ impl Workbench {
             }
         };
         menu = menu.separator().label(match system {
-            System::CMake => "CMake programs",
-            System::Meson => "Meson programs",
-            System::Make | System::List => "Programs of the Makefile",
+            System::CMake => t("CMake programs"),
+            System::Meson => t("Meson programs"),
+            System::Make | System::List => t("Programs of the Makefile"),
         });
         let has_own = |name: &str| {
             let mut all = project.programs.iter().flatten();
@@ -766,7 +781,7 @@ impl Workbench {
             is_empty = false;
             let (this, name) = (this.clone(), program.name.clone());
             menu = menu.item(
-                PopupMenuItem::new(name.clone())
+                menu_item(name.clone())
                     .checked(chosen.target.as_ref() == Some(&name))
                     .on_click(move |_, _, cx| {
                         this.update(cx, |this, cx| this.choose_target(Some(name.clone()), cx));
@@ -776,50 +791,48 @@ impl Workbench {
         if builder.state == Reading::Failed {
             let this = this.clone();
             menu = menu.item(
-                PopupMenuItem::new("The project can't be read. Show why").on_click(
-                    move |_, _, cx| {
-                        this.update(cx, |this, cx| this.show_panel(Panel::Problems, cx));
-                    },
-                ),
+                menu_item(t("The project can't be read. Show why")).on_click(move |_, _, cx| {
+                    this.update(cx, |this, cx| this.show_panel(Panel::Problems, cx));
+                }),
             );
         } else if is_empty {
             let words = match builder.model() {
-                None => "Reading the project…",
-                Some(_) => "None besides those above",
+                None => t("Reading the project…"),
+                Some(_) => t("None besides those above"),
             };
-            menu = menu.item(PopupMenuItem::new(words).disabled(true));
+            menu = menu.item(menu_item(words).disabled(true));
         }
         if system == System::Make {
-            return menu.separator().item(read("Read the project again"));
+            return menu.separator().item(read(t("Read the project again")));
         }
         menu = menu
             .separator()
-            .label(format!("How {} builds", system.name()));
+            .label(t!("How {name} builds", name = system.name()));
         for (kind, label) in KINDS {
             let is_chosen = chosen.preset.is_none() && chosen.kind() == kind;
             let change = move |chosen: &mut Chosen| {
                 (chosen.kind, chosen.preset) = (Some(kind.to_owned()), None);
             };
             menu = menu.item(
-                PopupMenuItem::new(label)
+                menu_item(t(label))
                     .checked(is_chosen)
                     .on_click(choose(Box::new(change))),
             );
         }
         if !builder.presets.is_empty() {
-            menu = menu.label("Presets of the project");
+            menu = menu.label(t("Presets of the project"));
         }
         for preset in &builder.presets {
             let name = preset.name.clone();
             let is_chosen = chosen.preset.as_ref() == Some(&name);
             let change = move |chosen: &mut Chosen| chosen.preset = Some(name.clone());
             menu = menu.item(
-                PopupMenuItem::new(preset.label.clone())
+                menu_item(preset.label.clone())
                     .checked(is_chosen)
                     .on_click(choose(Box::new(change))),
             );
         }
-        menu.separator().item(read("Read the project again"))
+        menu.separator().item(read(t("Read the project again")))
     }
 
     /// The standard that the project compiles a file with, for the status bar.
@@ -844,8 +857,8 @@ impl Workbench {
     pub(super) fn builder_status(&self, cx: &App) -> Option<&'static str> {
         let builder = self.builder.read(cx);
         match builder.state {
-            Reading::Reading => Some("Reading the project…"),
-            Reading::Missing => Some("This project needs CMake"),
+            Reading::Reading => Some(t("Reading the project…")),
+            Reading::Missing => Some(t("This project needs CMake")),
             _ => None,
         }
     }
@@ -866,8 +879,10 @@ impl Workbench {
 /// For systems without a package.
 fn explain_missing(window: &mut Window, cx: &mut App) {
     ask(
-        "This project needs CMake",
-        "This project is built with CMake and Ninja, which aren't on this computer. Install them with the package manager of your system. Then choose “Read the project again” in the Build menu.",
+        t("This project needs CMake"),
+        t(
+            "This project is built with CMake and Ninja, which aren't on this computer. Install them with the package manager of your system. Then choose “Read the project again” in the Build menu.",
+        ),
         vec![Answer::close("OK").main()],
         window,
         cx,

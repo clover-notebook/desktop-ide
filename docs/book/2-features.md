@@ -156,7 +156,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Viewers for PDF, pictures, Markdown, JSON, CSV and bytes. Done       | W V  |
 | Designs for printed code, with borders, titles and a first page. Done | W    |
 | Projects as one ZIP file, links that open code: done                 | W    |
-| The interface in the 11 languages of the web IDE, also right to left | W    |
+| The interface in the 11 languages of the web IDE, also right to left. Done | W    |
 | Spelling in comments, Doxygen comments and preview. Done             | V C  |
 | Bookmarks with notes. Done                                           | V C  |
 | Compare any two files, or a file with what you copied. Done          | V C  |

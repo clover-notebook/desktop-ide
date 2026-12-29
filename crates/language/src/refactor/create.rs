@@ -3,6 +3,7 @@
 use super::extract::result_of;
 use super::tree::Tree;
 use super::{Edit, Place, Refusal, because, parameters, start_of, types, unit};
+use clover_words::t;
 
 pub fn function(place: &Place, tree: &Tree) -> Result<Vec<Edit>, Refusal> {
     let at = place.selection.start;
@@ -15,7 +16,9 @@ pub fn function(place: &Place, tree: &Tree) -> Result<Vec<Edit>, Refusal> {
     // The name of an inner call can be a part of an outer one.
     let call = calls.rfind(|&call| name_of(tree, call).is_some_and(|(_, end)| at <= end));
     let Some((call, (name, _))) = call.and_then(|call| Some((call, name_of(tree, call)?))) else {
-        return because("Put the cursor on the name of a function that is missing.");
+        return because(t(
+            "Put the cursor on the name of a function that is missing.",
+        ));
     };
     let mut names: Vec<String> = Vec::new();
     let mut declared = Vec::new();
@@ -31,9 +34,9 @@ pub fn function(place: &Place, tree: &Tree) -> Result<Vec<Edit>, Refusal> {
             _ => kind.to_owned(),
         };
         if !types::can_be_written(&kind) {
-            return because(format!(
-                "The type of “{}” isn't known, so the function can't be written yet.",
-                tree.written(part)
+            return because(t!(
+                "The type of “{name}” isn't known, so the function can't be written yet.",
+                name = tree.written(part)
             ));
         }
         let is_object =
@@ -49,9 +52,9 @@ pub fn function(place: &Place, tree: &Tree) -> Result<Vec<Edit>, Refusal> {
     }
     let result = expected(place, tree, call);
     if !types::can_be_written(&result) {
-        return because(
+        return because(t(
             "The type of its result isn't known, so the function can't be written yet.",
-        );
+        ));
     }
     let outer = tree
         .range(0)

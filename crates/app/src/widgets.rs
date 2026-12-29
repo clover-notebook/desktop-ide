@@ -1,15 +1,29 @@
 //! Small pieces that every part of the window uses.
 
+use crate::fonts::for_language;
 use clover_settings::commands::Command;
 use clover_settings::themes::Color;
 use clover_workspace::compare::Change;
+use gpui_kit::component::dialog::Dialog;
+use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
 use crate::preferences::{Do, shortcut};
+use crate::sides::{Sides, flowing, is_right_to_left};
 
+/// Parts beside each other, in the direction of the language.
 pub fn row() -> Div {
+    let row = code_row();
+    match is_right_to_left() {
+        true => row.flex_row_reverse(),
+        false => row,
+    }
+}
+
+/// Parts of code or data, which read from left to right in every language.
+pub fn code_row() -> Div {
     div().flex().items_center()
 }
 
@@ -18,6 +32,19 @@ pub fn column() -> Div {
 }
 
 pub fn icon(name: &str, size: f32, color: Color) -> Svg {
+    let picture = code_icon(name, size, color);
+    let points_ahead = matches!(
+        name,
+        "chevron-right" | "chevron-left" | "arrow-right" | "arrow-left" | "log-out" | "panel-left"
+    );
+    match points_ahead && is_right_to_left() {
+        true => picture.with_transformation(Transformation::scale(gpui_kit::size(-1., 1.))),
+        false => picture,
+    }
+}
+
+/// A picture beside code, which looks the same in every language.
+pub fn code_icon(name: &str, size: f32, color: Color) -> Svg {
     svg()
         .path(SharedString::from(format!("icons/{name}.svg")))
         .size(u(size))
@@ -26,20 +53,22 @@ pub fn icon(name: &str, size: f32, color: Color) -> Svg {
 }
 
 pub fn text(words: impl Into<SharedString>, size: f32, color: Color) -> Div {
-    div()
+    in_language(div())
         .text_size(u(size))
         .text_color(c(color))
         .whitespace_nowrap()
+        // Menus and dialogs don't take this from the window.
+        .text_start()
         .child(words.into())
 }
 
 /// Text that continues on the next line.
 pub fn paragraph(words: impl Into<SharedString>, size: f32, color: Color) -> Div {
-    div()
+    in_language(div())
         .text_size(u(size))
         .line_height(relative(1.5))
         .text_color(c(color))
-        .child(words.into())
+        .child(flowing(words.into()))
 }
 
 /// How many lines a change added and removed, such as "+3 −1".
@@ -56,11 +85,64 @@ pub fn changed_lines(change: Change, cx: &App) -> Div {
         .children(count('−', change.removed, look.bad))
 }
 
+/// Has the system look for letters of the language in the right fonts.
+pub fn in_language<T: Styled>(mut part: T) -> T {
+    if let Some(fonts) = for_language(clover_words::language()) {
+        part.text_style().font_fallbacks = Some(fonts);
+    }
+    part
+}
+
+/// Between normal and bold. Fonts of other scripts often only have these two, and
+/// Linux then takes the letters from any other font.
+pub fn medium() -> FontWeight {
+    match for_language(clover_words::language()) {
+        Some(_) => FontWeight::SEMIBOLD,
+        None => FontWeight::MEDIUM,
+    }
+}
+
+pub trait Titled {
+    fn titled(self, words: impl Into<SharedString>) -> Self;
+}
+
+impl Titled for Dialog {
+    /// The toolkit's own titles always begin at the left.
+    fn titled(self, words: impl Into<SharedString>) -> Self {
+        let words = words.into();
+        match for_language(clover_words::language()) {
+            Some(_) => self.title(in_language(div()).w_full().text_start().child(words)),
+            // As a plain text it also names the window for screen readers.
+            None => self.title(words),
+        }
+    }
+}
+
 /// The title of a panel.
 pub fn heading(words: &str, cx: &App) -> Div {
-    text(words.to_uppercase(), 11., look(cx).muted)
-        .font(look(cx).code_font.clone())
-        .font_weight(FontWeight::MEDIUM)
+    let words = text(words.to_uppercase(), 11., look(cx).muted).font_weight(medium());
+    // The fonts for code have no letters of these languages.
+    match clover_words::language().id() {
+        "ar" | "ja" | "ko" | "zh" => words,
+        _ => words.font(look(cx).code_font.clone()),
+    }
+}
+
+/// One line of a menu. The toolkit's own always has its words at the left.
+pub fn menu_item(words: impl Into<SharedString>) -> PopupMenuItem {
+    let words = words.into();
+    if !is_right_to_left() {
+        return PopupMenuItem::new(words);
+    }
+    let shown = words.clone();
+    PopupMenuItem::element(move |_, _| {
+        in_language(div())
+            .flex_1()
+            .text_right()
+            .whitespace_nowrap()
+            .child(shown.clone())
+    })
+    .accessibility_label(words)
 }
 
 pub fn logo(size: f32, cx: &App) -> Div {
@@ -127,7 +209,7 @@ pub fn carried(name: SharedString, cx: &App) -> Div {
         .border_color(c(look.line))
         .child(text(name, 13., look.fg));
     // Beside the pointer, so that the place under it stays readable.
-    div().pl(u(16.)).pt(u(12.)).child(label)
+    div().ps(u(16.)).pt(u(12.)).child(label)
 }
 
 /// A square button that runs a command.

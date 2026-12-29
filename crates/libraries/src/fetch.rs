@@ -1,5 +1,6 @@
 //! Gets the files of a library and checks that they are the right ones.
 
+use clover_words::t;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Read};
@@ -102,7 +103,7 @@ pub fn unpack(
         }
         left = left
             .checked_sub(entry.size())
-            .ok_or_else(|| io::Error::other("the library is too large"))?;
+            .ok_or_else(|| io::Error::other(t("the library is too large")))?;
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes)?;
         files.insert(name, bytes);

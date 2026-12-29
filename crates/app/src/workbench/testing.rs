@@ -15,6 +15,7 @@ use clover_tests::run::{Launch, Running, Told};
 use clover_tests::{Failure, Framework, Kind, Test};
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language;
+use clover_words::t;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
@@ -280,7 +281,7 @@ impl Workbench {
             Command::RunFailedTests => self.run_failed_tests(window, cx),
             _ => {
                 let Some((file, line)) = self.test_place_here(cx) else {
-                    return tell("Put the cursor in a test first.", window, cx);
+                    return tell(t("Put the cursor in a test first."), window, cx);
                 };
                 self.with_tests(window, cx, move |this, window, cx| {
                     let files = this.tests.read(cx).files();
@@ -293,7 +294,7 @@ impl Workbench {
                         above.max_by_key(|test| test.line).or(found.tests.first())
                     });
                     let Some(test) = test.cloned() else {
-                        let words = "Clover Notebook finds no test in this file.";
+                        let words = t("Clover Notebook finds no test in this file.");
                         return tell(words, window, cx);
                     };
                     match command {
@@ -398,7 +399,7 @@ impl Workbench {
         let folder = self.folder.as_ref().filter(|_| is_built.is_some());
         let Some(first) = first.or(folder.map(|folder| folder.join(clover_cmake::FILE_NAME)))
         else {
-            return tell("There are no tests here yet.", window, cx);
+            return tell(t("There are no tests here yet."), window, cx);
         };
         if !self.session.is_trusted(&first) {
             let folder = self.project_folder(&first);
@@ -413,11 +414,11 @@ impl Workbench {
             return;
         }
         if self.tests.read(cx).files().is_empty() {
-            return tell("There are no tests here yet.", window, cx);
+            return tell(t("There are no tests here yet."), window, cx);
         }
         let jobs = self.jobs_of(&which, cx);
         if jobs.is_empty() {
-            return tell("No test failed the last time.", window, cx);
+            return tell(t("No test failed the last time."), window, cx);
         }
         if self.recorded.of_tests {
             self.forget_coverage(cx);
@@ -680,7 +681,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(listed) = plan.listed.take() else {
-            let words = "The project didn't say how to start these tests.".to_owned();
+            let words = t("The project didn't say how to start these tests.").to_owned();
             return self.end_job(&job, vec![without_place(words)], window, cx);
         };
         let chosen: Vec<&Test> = job.chosen.iter().flatten().collect();
@@ -727,7 +728,7 @@ impl Workbench {
         let running = match running {
             Ok(running) => running,
             Err(error) => {
-                let words = format!("The program with these tests can't start: {error}");
+                let words = t!("The program with these tests can't start: {error}", error);
                 return self.end_job(&job, vec![without_place(words)], window, cx);
             }
         };
@@ -886,7 +887,7 @@ impl Workbench {
             return;
         }
         if self.debugger.read(cx).state().is_some() {
-            return failed("The debugger is busy. Stop it first.", window, cx);
+            return failed(t("The debugger is busy. Stop it first."), window, cx);
         }
         let files = self.tests.read(cx).files().iter();
         let framework = files
@@ -896,7 +897,9 @@ impl Workbench {
         let filter = framework.and_then(|framework| framework.filter(&[test]));
         let (target, debugged) = if is_listed {
             let Some(program) = self.program_of_listed(test, cx) else {
-                let words = "This test starts no program of the project, so there is nothing for the debugger.";
+                let words = t(
+                    "This test starts no program of the project, so there is nothing for the debugger.",
+                );
                 return tell(words, window, cx);
             };
             let folder = self.folder.clone().unwrap_or_default();
@@ -1019,7 +1022,7 @@ fn without_place(message: String) -> Failure {
 fn explain(ending: &Ending, output: &str) -> Failure {
     let mut words = match ending.reason() {
         Some(reason) => format!("{}. {reason}", ending.title()),
-        None => format!("{}, although no test failed.", ending.title()),
+        None => t!("{title}, although no test failed.", title = ending.title()),
     };
     let lines: Vec<_> = output.lines().filter(|line| !line.is_empty()).collect();
     for line in &lines[lines.len().saturating_sub(12)..] {

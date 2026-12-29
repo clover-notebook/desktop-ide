@@ -1,5 +1,6 @@
 //! Listing, creating, renaming and copying files and folders.
 
+use clover_words::t;
 use std::cmp::Ordering;
 use std::fs;
 use std::io;
@@ -129,13 +130,13 @@ pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
     if to.symlink_metadata().is_ok() && !same {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            "something with this name exists already",
+            t("something with this name exists already"),
         ));
     }
     if to.starts_with(from) && !same {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "a folder can't be moved into itself",
+            t("a folder can't be moved into itself"),
         ));
     }
     fs::rename(from, to)
@@ -180,13 +181,13 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
     if to.starts_with(from) && from.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "a folder can't be copied into itself",
+            t("a folder can't be copied into itself"),
         ));
     }
     if to.symlink_metadata().is_ok() {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            "something with this name exists already",
+            t("something with this name exists already"),
         ));
     }
     if !from.is_dir() {

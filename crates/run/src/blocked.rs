@@ -1,6 +1,7 @@
 //! Why the system refused to start a program that was just built, in plain
 //! words. See chapter 4 of the book.
 
+use clover_words::t;
 use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,38 +35,38 @@ impl Reason {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::ApplicationControl => "Windows doesn't allow this program to start",
-            Self::Antivirus => "The antivirus stopped this program",
-            Self::Policy => "A rule of this computer stopped the program",
-            Self::Removed => "The program disappeared after it was built",
-            Self::Denied => "The system refused to start this program",
+            Self::ApplicationControl => t("Windows doesn't allow this program to start"),
+            Self::Antivirus => t("The antivirus stopped this program"),
+            Self::Policy => t("A rule of this computer stopped the program"),
+            Self::Removed => t("The program disappeared after it was built"),
+            Self::Denied => t("The system refused to start this program"),
         }
     }
 
     pub fn explanation(self) -> &'static str {
         match self {
-            Self::ApplicationControl => {
+            Self::ApplicationControl => t(
                 "Smart App Control in Windows 11 refuses programs that Microsoft doesn't know yet, and \
                  a program you just built is new to everyone. Your code isn't the problem. Exceptions \
                  in the antivirus don't help here, because this protection doesn't read them. On a \
-                 computer of a school or company, its administrator can also have set this."
-            }
-            Self::Antivirus => {
+                 computer of a school or company, its administrator can also have set this.",
+            ),
+            Self::Antivirus => t(
                 "It took your new program for something harmful, which happens with small programs that \
                  nobody has seen before. You can look at the message of the antivirus and allow the \
-                 folder of your built programs there."
-            }
-            Self::Policy => {
-                "Only an administrator of this computer can allow it, for example at a school or company."
-            }
-            Self::Removed => {
+                 folder of your built programs there.",
+            ),
+            Self::Policy => t(
+                "Only an administrator of this computer can allow it, for example at a school or company.",
+            ),
+            Self::Removed => t(
                 "This is typical for an antivirus that puts new programs into quarantine. Look at its \
-                 last messages to see what it did."
-            }
-            Self::Denied => {
+                 last messages to see what it did.",
+            ),
+            Self::Denied => t(
                 "An antivirus may still be checking the new file, so trying again in a moment can be \
-                 enough. If it happens every time, the antivirus or a rule of this computer blocks it."
-            }
+                 enough. If it happens every time, the antivirus or a rule of this computer blocks it.",
+            ),
         }
     }
 }

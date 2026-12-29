@@ -1,6 +1,7 @@
 //! Tests of a project: where they are, how to run some of them, and what they say.
 //! Nothing here builds a program. See `workbench/testing.rs` in the app.
 
+use clover_words::t;
 use std::time::Duration;
 
 mod boost;
@@ -39,7 +40,7 @@ impl Framework {
             Self::Unity => "Unity",
             Self::CTest => "CTest",
             Self::Meson => "Meson",
-            Self::Plain => "Program",
+            Self::Plain => t("Program"),
         }
     }
 

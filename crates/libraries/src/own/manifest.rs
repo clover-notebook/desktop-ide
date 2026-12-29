@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use clover_words::t;
 use regex::Regex;
 use serde_json::{Map, Value};
 
@@ -30,9 +31,9 @@ static DEFINE: LazyLock<Regex> =
 
 pub fn read(text: &str) -> Result<Manifest, String> {
     let data: Value = serde_json::from_str(text)
-        .map_err(|error| format!("{NAME} is not valid JSON: {error}."))?;
+        .map_err(|error| t!("{NAME} is not valid JSON: {error}.", NAME, error))?;
     let Value::Object(data) = data else {
-        return Err(format!("{NAME} must hold an object in {{ }}."));
+        return Err(t!("{name} must hold an object in { }.", name = NAME));
     };
     let (c_standard, cpp_standard) = standard(&data)?;
     Ok(Manifest {
@@ -52,7 +53,12 @@ pub fn read(text: &str) -> Result<Manifest, String> {
 }
 
 fn wrong(field: &str, expected: &str) -> String {
-    format!("{NAME}: “{field}” must be {expected}.")
+    t!(
+        "{NAME}: “{field}” must be {expected}.",
+        NAME,
+        field,
+        expected
+    )
 }
 
 fn words(data: &Map<String, Value>, field: &str) -> Result<Option<String>, String> {
@@ -62,7 +68,7 @@ fn words(data: &Map<String, Value>, field: &str) -> Result<Option<String>, Strin
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
             Ok(Some(text).filter(|text| !text.is_empty()))
         }
-        Some(_) => Err(wrong(field, "a short text")),
+        Some(_) => Err(wrong(field, t("a short text"))),
     }
 }
 
@@ -76,15 +82,16 @@ fn list(data: &Map<String, Value>, field: &str) -> Result<Option<Vec<String>>, S
     });
     texts
         .map(Some)
-        .ok_or_else(|| wrong(field, "a list of texts"))
+        .ok_or_else(|| wrong(field, t("a list of texts")))
 }
 
 fn link(data: &Map<String, Value>) -> Result<Option<String>, String> {
     let link = words(data, "documentation")?;
     match &link {
-        Some(link) if !link.starts_with("https://") || link.contains(' ') => {
-            Err(wrong("documentation", "a link that starts with https://"))
-        }
+        Some(link) if !link.starts_with("https://") || link.contains(' ') => Err(wrong(
+            "documentation",
+            t("a link that starts with https://"),
+        )),
         _ => Ok(link),
     }
 }
@@ -110,12 +117,12 @@ fn defines(data: &Map<String, Value>) -> Result<Vec<String>, String> {
     };
     defines
         .filter(|list| list.iter().all(|define| DEFINE.is_match(define)))
-        .ok_or_else(|| wrong("defines", "an object such as { \"MAX_ITEMS\": 64 }"))
+        .ok_or_else(|| wrong("defines", t("an object such as { \"MAX_ITEMS\": 64 }")))
 }
 
 /// The one for files in C, or the one for files in C++.
 fn standard(data: &Map<String, Value>) -> Result<(Option<String>, Option<String>), String> {
-    let problem = || wrong("standard", "a standard such as c11 or c++20");
+    let problem = || wrong("standard", t("a standard such as c11 or c++20"));
     let Some(value) = data.get("standard") else {
         return Ok((None, None));
     };

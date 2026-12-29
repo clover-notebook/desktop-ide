@@ -11,6 +11,7 @@ use clover_github::topics::{
     Changed, Id, Kind, Merging, Outcome, Page, Remark, Rights, Side, State, Verdict, Way,
 };
 use clover_github::web::{Key, Problem, Server};
+use clover_words::{plural, t};
 use gpui_kit::component::diff::{DiffFile, DiffMode, DiffState};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::{prelude::*, *};
@@ -20,6 +21,8 @@ use super::{address, is_signed_in};
 use crate::ask::failed;
 use crate::github::GitHub;
 use crate::look::{c, look, u};
+use crate::sides::Sides;
+use crate::widgets::medium;
 use crate::widgets::{column, icon, icon_button, main_button, paragraph, quiet_button, row, text};
 
 /// While checks run, the page is read again after this time.
@@ -106,7 +109,7 @@ impl TopicPage {
         let comment = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(3, 14)
-                .placeholder("What do you think? Markdown works here.")
+                .placeholder(t("What do you think? Markdown works here."))
         });
         let mut is_in = is_signed_in(&github, cx);
         let events = cx.observe(&github, move |this: &mut Self, github, cx| {
@@ -365,7 +368,7 @@ impl TopicPage {
             return;
         }
         self.act(
-            "Sending your comment",
+            t("Sending your comment"),
             move |server, key, id| server.comment(id, &words, key),
             |this, window, cx| {
                 this.empty_comment(window, cx);
@@ -391,7 +394,7 @@ impl TopicPage {
         let words = self.comment.read(cx).value().trim().to_owned();
         let remarks: Vec<_> = self.kept().map(|draft| draft.remark.clone()).collect();
         if words.is_empty() && verdict == Verdict::AskForChanges && remarks.is_empty() {
-            return failed("Say what should change first.", window, cx);
+            return failed(t("Say what should change first."), window, cx);
         }
         // The remarks belong to the lines of the files that are shown.
         let files = self.files.as_ref().filter(|_| !remarks.is_empty());
@@ -401,7 +404,7 @@ impl TopicPage {
             return;
         };
         self.act(
-            "Sending your review",
+            t("Sending your review"),
             move |server, key, id| server.review(id, &commit, verdict, &words, &remarks, key),
             |this, window, cx| {
                 this.empty_comment(window, cx);
@@ -438,7 +441,7 @@ impl TopicPage {
                 TextareaState::new(window, cx)
                     .auto_grow(2, 12)
                     .default_value(text)
-                    .placeholder("What about this line?")
+                    .placeholder(t("What about this line?"))
             });
             self.number += 1;
             self.drafts.push(Draft {
@@ -494,7 +497,7 @@ impl TopicPage {
             cx.new(|cx| {
                 TextareaState::new(window, cx)
                     .auto_grow(2, 12)
-                    .placeholder("Your answer")
+                    .placeholder(t("Your answer"))
             })
         });
         let field = field.clone();
@@ -511,7 +514,7 @@ impl TopicPage {
             return;
         };
         self.act(
-            "Sending your answer",
+            t("Sending your answer"),
             move |server, key, id| server.answer(id, first, &words, key),
             move |this, _, _| {
                 this.answers.remove(&first);
@@ -530,7 +533,7 @@ impl TopicPage {
         cx: &mut Context<Self>,
     ) {
         self.act(
-            "Asking GitHub",
+            t("Asking GitHub"),
             move |server, key, _| server.set_solved(&node, is_solved, key),
             move |this, _, _| {
                 this.unfolded.remove(&first);
@@ -551,7 +554,7 @@ impl TopicPage {
         let words = self.comment.read(cx).value().trim().to_owned();
         let kind = self.kind;
         self.act(
-            "Asking GitHub",
+            t("Asking GitHub"),
             move |server, key, id| {
                 if !words.is_empty() {
                     server.comment(id, &words, key)?;
@@ -572,7 +575,7 @@ impl TopicPage {
         let pull = self.page.as_ref().and_then(|page| page.pull.as_ref());
         if let Some(node) = pull.map(|pull| pull.node.clone()) {
             self.act(
-                "Asking GitHub",
+                t("Asking GitHub"),
                 move |server, key, _| server.is_ready(&node, key),
                 |_, _, _| {},
                 window,
@@ -585,7 +588,7 @@ impl TopicPage {
         let pull = self.page.as_ref().and_then(|page| page.pull.as_ref());
         if let Some(commit) = pull.map(|pull| pull.from.commit.clone()) {
             self.act(
-                "Merging",
+                t("Merging"),
                 move |server, key, id| server.merge(id, &commit, way, key),
                 |_, _, _| {},
                 window,
@@ -598,7 +601,7 @@ impl TopicPage {
         let pull = self.page.as_ref().and_then(|page| page.pull.as_ref());
         if let Some(branch) = pull.map(|pull| pull.from.branch.clone()) {
             self.act(
-                "Deleting the branch",
+                t("Deleting the branch"),
                 move |server, key, id| server.delete_branch(&id.repository, &branch, key),
                 |_, _, _| {},
                 window,
@@ -622,10 +625,12 @@ impl TopicPage {
             .child(text(topic.state.words(), 12.5, color).font_weight(FontWeight::SEMIBOLD));
         let about = match &page.pull {
             Some(pull) => {
-                let commits = match pull.commits {
-                    1 => "1 commit".to_owned(),
-                    count => format!("{count} commits"),
-                };
+                let commits = plural(
+                    pull.commits as usize,
+                    "{count} commit",
+                    "{count} commits",
+                    &[],
+                );
                 let from = match &pull.from.repository {
                     Some(place) if pull.is_from_a_copy() => {
                         format!("{place}: {}", pull.from.branch)
@@ -650,7 +655,7 @@ impl TopicPage {
                     .flex_wrap()
                     .gap(u(7.))
                     .child(text(
-                        format!("{} · {commits} from", topic.author),
+                        t!("{author} · {commits} from", author = topic.author, commits),
                         12.5,
                         look.muted,
                     ))
@@ -690,11 +695,11 @@ impl TopicPage {
                             .min_w_0(),
                     )
                     .child(
-                        icon_button("read-again", "refresh-cw", "Read it again", cx)
+                        icon_button("read-again", "refresh-cw", t("Read it again"), cx)
                             .on_click(cx.listener(|this, _, _, cx| this.read(cx))),
                     )
                     .child(
-                        icon_button("on-github", "external-link", "Show it on GitHub", cx)
+                        icon_button("on-github", "external-link", t("Show it on GitHub"), cx)
                             .on_click(move |_, _, cx| cx.open_url(&page_there)),
                     ),
             )
@@ -727,10 +732,18 @@ impl TopicPage {
         );
         let checks = |ready: &'static str| match (bad, running) {
             (0, 0) => ready.to_owned(),
-            (0, 1) => "1 check still runs.".to_owned(),
-            (0, count) => format!("{count} checks still run."),
-            (1, _) => "1 check failed.".to_owned(),
-            (count, _) => format!("{count} checks failed."),
+            (0, count) => plural(
+                count,
+                "{count} check still runs.",
+                "{count} checks still run.",
+                &[],
+            ),
+            (count, _) => plural(
+                count,
+                "{count} check failed.",
+                "{count} checks failed.",
+                &[],
+            ),
         };
         let (sign, color, words) = match (state, pull.merging) {
             (State::Merged, _) => return self.render_leftover(page, may, cx),
@@ -738,38 +751,43 @@ impl TopicPage {
             (State::Draft, _) => (
                 "pencil",
                 look.muted,
-                "It is a draft, so nobody can merge it yet.".to_owned(),
+                t("It is a draft, so nobody can merge it yet.").to_owned(),
             ),
             (_, Merging::Conflicts) => (
                 "triangle-alert",
                 look.warn,
-                format!(
-                    "It has conflicts with {}. Open its branch here and merge {} into it to solve them.",
-                    pull.into.branch, pull.into.branch
+                t!(
+                    "It has conflicts with {branch}. Open its branch here and merge {branch} into it to solve them.",
+                    branch = pull.into.branch
                 ),
             ),
             (_, Merging::Unknown) => (
                 "clock",
                 look.muted,
-                "GitHub is finding out whether it can be merged…".into(),
+                t("GitHub is finding out whether it can be merged…").into(),
             ),
             (_, Merging::Blocked) => (
                 "lock",
                 look.warn,
-                checks("The rules of the repository want something first, such as a review."),
+                checks(t(
+                    "The rules of the repository want something first, such as a review.",
+                )),
             ),
             (_, Merging::Behind) => (
                 "git-merge",
                 look.warn,
-                format!("It needs the newest commits of {} first.", pull.into.branch),
+                t!(
+                    "It needs the newest commits of {branch} first.",
+                    branch = pull.into.branch
+                ),
             ),
             (_, Merging::Unsure | Merging::Ready) if bad > 0 => {
-                ("circle-x", look.bad, checks("It can be merged."))
+                ("circle-x", look.bad, checks(t("It can be merged.")))
             }
             (_, Merging::Unsure | Merging::Ready) if running > 0 => {
-                ("clock", look.warn, checks("It can be merged."))
+                ("clock", look.warn, checks(t("It can be merged.")))
             }
-            _ => ("circle-check", look.accent, "It can be merged.".into()),
+            _ => ("circle-check", look.accent, t("It can be merged.").into()),
         };
         let can = matches!(
             pull.merging,
@@ -780,21 +798,21 @@ impl TopicPage {
             .flex_none()
             .gap(u(8.))
             .child(
-                quiet_button("visit", "git-branch", "Open its branch here", cx)
+                quiet_button("visit", "git-branch", t("Open its branch here"), cx)
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Visit))),
             )
             .when(
                 state == State::Draft && is_in && (may || self.is_mine(cx)),
                 |line| {
                     line.child(
-                        main_button("ready", "", "It is ready", cx)
+                        main_button("ready", "", t("It is ready"), cx)
                             .on_click(cx.listener(|this, _, window, cx| this.is_ready(window, cx))),
                     )
                 },
             )
             .when(state == State::Open && may && can, |line| {
                 line.child(
-                    main_button("merge", "git-merge", "Merge…", cx)
+                    main_button("merge", "git-merge", t("Merge…"), cx)
                         .on_click(cx.listener(move |_, _, _, cx| cx.emit(PageEvent::Merge))),
                 )
             });
@@ -828,13 +846,13 @@ impl TopicPage {
             return None;
         }
         let color = look(cx).keyword;
-        let words = format!(
-            "It is merged, so {} isn't needed anymore.",
-            pull.from.branch
+        let words = t!(
+            "It is merged, so {branch} isn't needed anymore.",
+            branch = pull.from.branch
         );
         Some(
             self.render_note("git-merge", color, words, cx).child(
-                quiet_button("delete-branch", "trash", "Delete the branch", cx)
+                quiet_button("delete-branch", "trash", t("Delete the branch"), cx)
                     .on_click(cx.listener(|this, _, window, cx| this.delete_branch(window, cx))),
             ),
         )
@@ -851,10 +869,10 @@ impl TopicPage {
             (_, true) => ("clock", look.warn),
             _ => ("circle-check", look.accent),
         };
-        let mut sections = vec![(Section::Talk, "Conversation", said.to_string())];
+        let mut sections = vec![(Section::Talk, t("Conversation"), said.to_string())];
         if let Some(files) = files {
-            sections.push((Section::Files, "Files", files.to_string()));
-            sections.push((Section::Checks, "Checks", page.checks.len().to_string()));
+            sections.push((Section::Files, t("Files"), files.to_string()));
+            sections.push((Section::Checks, t("Checks"), page.checks.len().to_string()));
         }
         let sections = sections.into_iter().map(|(section, words, count)| {
             let is_on = self.section == section;
@@ -874,7 +892,7 @@ impl TopicPage {
                 .children(shows_sign.then(|| icon(sign, 14., color)))
                 .child(
                     text(words, 13., if is_on { look.fg } else { look.muted })
-                        .font_weight(FontWeight::MEDIUM),
+                        .font_weight(medium()),
                 )
                 .child(text(count, 12., look.muted))
                 .on_click(cx.listener(move |this, _, _, cx| this.open_section(section, cx)))
@@ -902,7 +920,7 @@ impl TopicPage {
                     .map(|words| text(format!("{words}…"), 12.5, look.muted)),
             )
             .children(changed)
-            .pr(u(20.))
+            .pe(u(20.))
     }
 }
 
@@ -926,10 +944,10 @@ impl Render for TopicPage {
             let waiting = problem.is_none().then(|| {
                 div()
                     .p(u(28.))
-                    .child(text("Asking GitHub…", 13.5, look.muted))
+                    .child(text(t("Asking GitHub…"), 13.5, look.muted))
             });
             let sign_in = (problem.is_some() && is_out).then(|| {
-                let button = quiet_button("sign-in", "folder-git-2", "Sign in to GitHub", cx)
+                let button = quiet_button("sign-in", "folder-git-2", t("Sign in to GitHub"), cx)
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::SignIn)));
                 row().px(u(20.)).child(button)
             });

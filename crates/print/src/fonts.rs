@@ -3,6 +3,7 @@
 //! A character of the code font is one column wide. What another font draws starts at
 //! its column, so that the code after it stays where it belongs.
 
+use clover_words::t;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -174,7 +175,7 @@ impl Fonts {
             from_system: HashMap::new(),
             letter: 0.6,
         };
-        let problem = || "The code font can’t be read. Choose another one in the settings.";
+        let problem = || t("The code font can’t be read. Choose another one in the settings.");
         match source {
             Source::Files(regular, bold, italic) => {
                 let mut add = |file: &'static [u8]| {

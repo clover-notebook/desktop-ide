@@ -11,11 +11,13 @@ use std::time::{Duration, Instant};
 
 use clover_settings::commands::Command;
 use clover_settings::themes::Color;
+use clover_words::t;
 use gpui_kit::component::FocusTrapElement;
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u, zoom};
 use crate::preferences::shortcut;
+use crate::sides::Sides;
 use crate::widgets::{column, icon, icon_button, logo, main_button, paragraph, quiet_button};
 use crate::widgets::{row, text};
 use place::Scene;
@@ -149,19 +151,27 @@ impl Tour {
         let step = &STEPS[self.index];
         let is_last = self.index + 1 == STEPS.len();
         let words = step.words(step.keys.and_then(|command| shortcut(command, cx)));
-        let count = format!("{} of {}", self.index + 1, STEPS.len());
-        let close = icon_button("end-tour", "x", "End the tour", cx)
+        let count = t!(
+            "{index} of {all}",
+            index = self.index + 1,
+            all = STEPS.len()
+        );
+        let close = icon_button("end-tour", "x", t("End the tour"), cx)
             .tab_index(0)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(TourEvent::End)));
         let back = (self.index > 0).then(|| {
-            quiet_button("back", "arrow-left", "Back", cx)
+            quiet_button("back", "arrow-left", t("Back"), cx)
                 .tab_index(0)
                 .on_click(cx.listener(|this, _, window, cx| this.go(false, window, cx)))
         });
         let next = main_button(
             "next",
             "",
-            if is_last { "Start coding" } else { "Next" },
+            if is_last {
+                t("Start coding")
+            } else {
+                t("Next")
+            },
             cx,
         )
         .track_focus(&self.next)
@@ -201,19 +211,19 @@ impl Tour {
             .border_color(c(look.line))
             .shadow_lg()
             .role(Role::Dialog)
-            .aria_label(format!("{}. {words}", step.title))
+            .aria_label(format!("{}. {words}", t(step.title)))
             .child(
                 row()
                     .justify_between()
-                    .mr(u(-6.))
+                    .me(u(-6.))
                     .child(text(count, 11.5, look.muted))
                     .child(close),
             )
-            .child(text(step.title, 15.5, look.fg).font_weight(FontWeight::SEMIBOLD))
+            .child(text(t(step.title), 15.5, look.fg).font_weight(FontWeight::SEMIBOLD))
             .child(paragraph(words, 13., look.soft).mt(u(5.)))
             .when(is_last, |card| card.child(tutorials(&look, cx)))
             .child(progress.mt(u(15.)).mb(u(13.)))
-            .child(row().justify_end().gap(u(8.)).children(back).child(next))
+            .child(row().at_end().gap(u(8.)).children(back).child(next))
     }
 }
 
@@ -242,8 +252,12 @@ fn tutorials(look: &Look, cx: &mut Context<Tour>) -> Div {
     column()
         .mt(u(12.))
         .gap(u(7.))
-        .child(tutorial("Source file tutorial", Command::Tutorial, cx))
-        .child(tutorial("Notebook tutorial", Command::NotebookTutorial, cx))
+        .child(tutorial(t("Source file tutorial"), Command::Tutorial, cx))
+        .child(tutorial(
+            t("Notebook tutorial"),
+            Command::NotebookTutorial,
+            cx,
+        ))
 }
 
 /// The color of what helps people who are lost.
@@ -347,12 +361,14 @@ pub fn invitation(
     cx: &App,
 ) -> Stateful<Div> {
     let look = look(cx);
-    let question = "Would you like a short tour of where everything is? You can also take it later, from this page.";
+    let question = t(
+        "Would you like a short tour of where everything is? You can also take it later, from this page.",
+    );
     let answers = row()
         .mt(u(13.))
         .gap(u(8.))
-        .child(main_button("take-tour", "", "Show me around", cx).on_click(accept))
-        .child(quiet_button("no-tour", "", "No, thanks", cx).on_click(decline));
+        .child(main_button("take-tour", "", t("Show me around"), cx).on_click(accept))
+        .child(quiet_button("no-tour", "", t("No, thanks"), cx).on_click(decline));
     row()
         .id("invitation")
         .occlude()
@@ -371,7 +387,7 @@ pub fn invitation(
                 .flex_1()
                 .min_w_0()
                 .child(
-                    text("Welcome to Clover Notebook", 14.5, look.fg)
+                    text(t("Welcome to Clover Notebook"), 14.5, look.fg)
                         .font_weight(FontWeight::SEMIBOLD),
                 )
                 .child(paragraph(question, 12.5, look.soft).mt(u(4.)))

@@ -510,6 +510,16 @@ Groups on the left, search on top. Everything can also be edited as a text file 
 
 ![Settings, the Look page](../pictures/settings.webp)
 
+### Languages
+
+The whole app, its messages and both tutorials come in the 11 languages of the web IDE. At first it speaks the one of the system, and a choice in the settings counts at once. Code, the words of compilers and Git, and what the app writes into your files stay as they are. No native speaker has checked the translations yet.
+
+![The languages in the settings](../pictures/languages.webp)
+
+In Arabic, everything is arranged from right to left, except for code:
+
+![A program in the Arabic app](../pictures/arabic.webp)
+
 ## Settings of a project
 
 A project can need C11, a macro or folders for its headers on every computer. **Build, Settings of this project** or a click on the standard in the status bar opens this window. What isn't chosen here follows your own settings. The choices are in `clover-project.json`, the file that the web IDE also reads: it takes the folders and macros from it and leaves the rest alone. In a CMake, Meson or Make project the window says that these files decide.

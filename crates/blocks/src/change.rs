@@ -1,6 +1,7 @@
 //! Changes of blocks as changes of the text. Every one is read again before it counts, so
 //! a block can never change code around it without anyone noticing.
 
+use clover_words::{msg, t};
 use std::ops::Range;
 
 use crate::{Control, Home, Kind, Part, Program, Role, Tool};
@@ -16,8 +17,8 @@ type Edit = (Range<usize>, String);
 /// Words for the person, without a change.
 type Answer = Result<Change, String>;
 
-const NOT_CLEAR: &str = "This would change the code around it too. Write it as text instead.";
-const NO_ROOM: &str = "This block can't be there.";
+const NOT_CLEAR: &str = msg("This would change the code around it too. Write it as text instead.");
+const NO_ROOM: &str = msg("This block can't be there.");
 
 /// Puts the changes into the text. The place is in the edit with this number, so many
 /// bytes after its start.
@@ -62,7 +63,7 @@ impl Program {
     fn again(&self, change: Change) -> Result<(Change, Self), String> {
         let role = self.lists[0].role;
         let new = Self::read(&change.text, self.is_cpp, role)
-            .map_err(|_| "The code would be too long for blocks.".to_owned())?;
+            .map_err(|_| t("The code would be too long for blocks.").to_owned())?;
         Ok((change, new))
     }
 
@@ -111,7 +112,7 @@ impl Program {
 
     pub fn set_field(&self, block: usize, part: usize, words: &str) -> Answer {
         let Some(Part::Field(field)) = self.blocks[block].parts.get(part) else {
-            return Err(NOT_CLEAR.to_owned());
+            return Err(t(NOT_CLEAR).to_owned());
         };
         if field.control == Control::Value {
             return self.set_value(block, words);
@@ -126,10 +127,10 @@ impl Program {
                 words = words.trim().to_owned();
                 let can_be_empty = matches!(field.label, "Size" | "Also" | "Loop");
                 if words.is_empty() && !can_be_empty {
-                    return Err(format!("“{}” can't be empty.", field.label));
+                    return Err(t!("“{label}” can't be empty.", label = t(field.label)));
                 }
                 if words.contains('\n') {
-                    return Err("This has room for one line only.".to_owned());
+                    return Err(t("This has room for one line only.").to_owned());
                 }
             }
         }
@@ -138,13 +139,13 @@ impl Program {
         }
         let place = self.blocks[block].range.start;
         let edit = (field.range.clone(), words.clone());
-        let change = put(&self.text, &[edit], (0, 0)).ok_or(NOT_CLEAR)?;
+        let change = put(&self.text, &[edit], (0, 0)).ok_or(t(NOT_CLEAR))?;
         let (change, new) = self.again(Change { place, ..change })?;
         if field.control == Control::Code {
             // Whole lines can become anything that is right.
             return match new.mistakes <= self.mistakes {
                 true => Ok(change),
-                false => Err("The compiler wouldn't understand this.".to_owned()),
+                false => Err(t("The compiler wouldn't understand this.").to_owned()),
             };
         }
         let is_same = new.mistakes <= self.mistakes
@@ -173,7 +174,7 @@ impl Program {
             ];
             return self.set_value(block, &format!("({})", inside.concat()));
         }
-        Err(NOT_CLEAR.to_owned())
+        Err(t(NOT_CLEAR).to_owned())
     }
 
     fn end_of(&self, block: usize) -> usize {
@@ -184,15 +185,15 @@ impl Program {
     pub fn set_value(&self, block: usize, words: &str) -> Answer {
         let words = words.trim();
         if words.is_empty() {
-            return Err("This place needs a value.".to_owned());
+            return Err(t("This place needs a value.").to_owned());
         }
         if !is_whole(words) {
-            return Err("This isn't a value that fits here.".to_owned());
+            return Err(t("This isn't a value that fits here.").to_owned());
         }
         let range = self.blocks[block].range.clone();
         for words in [words.to_owned(), format!("({words})")] {
             let edit = (range.clone(), words.clone());
-            let change = put(&self.text, &[edit], (0, 0)).ok_or(NOT_CLEAR)?;
+            let change = put(&self.text, &[edit], (0, 0)).ok_or(t(NOT_CLEAR))?;
             let (change, new) = self.again(change)?;
             let is_same = new.mistakes <= self.mistakes
                 && new
@@ -203,7 +204,7 @@ impl Program {
                 return Ok(change);
             }
         }
-        Err("This isn't a value that fits here.".to_owned())
+        Err(t("This isn't a value that fits here.").to_owned())
     }
 
     /// Adds a new block. `unit` is one step of indentation.
@@ -239,14 +240,14 @@ impl Program {
     }
 
     fn finish(&self, edits: Vec<Edit>, into: usize, more: isize) -> Answer {
-        let change = put(&self.text, &edits, (0, into)).ok_or(NO_ROOM)?;
+        let change = put(&self.text, &edits, (0, into)).ok_or(t(NO_ROOM))?;
         let (change, new) = self.again(change)?;
         let before = self.lines_with_blocks() as isize;
         let is_right =
             new.mistakes <= self.mistakes && new.lines_with_blocks() as isize >= before + more;
         match is_right {
             true => Ok(change),
-            false => Err(NO_ROOM.to_owned()),
+            false => Err(t(NO_ROOM).to_owned()),
         }
     }
 
@@ -262,7 +263,7 @@ impl Program {
     ) -> Result<(Vec<Edit>, usize), String> {
         let it = &self.lists[list];
         if !it.role.has_lines() || at > it.items.len() {
-            return Err(NO_ROOM.to_owned());
+            return Err(t(NO_ROOM).to_owned());
         }
         let outer = match it.owner {
             Some(owner) => self.indent_of(self.blocks[owner].range.start).to_owned(),
@@ -278,14 +279,14 @@ impl Program {
                 .owner
                 .is_some_and(|owner| self.blocks[owner].kind == Kind::Condition)
             {
-                return Err(NO_ROOM.to_owned());
+                return Err(t(NO_ROOM).to_owned());
             }
             return Ok(self.wrap(text, old, list, at, (&outer, &deeper)));
         }
         let Some(&near) = it.items.get(at.saturating_sub(1)) else {
             let inside = &self.text[it.range.clone()];
             if !inside.trim().is_empty() {
-                return Err(NO_ROOM.to_owned());
+                return Err(t(NO_ROOM).to_owned());
             }
             let words = shift(text, old, &deeper);
             let kind = it.owner.map(|owner| self.blocks[owner].kind);
@@ -383,14 +384,14 @@ impl Program {
     fn cut(&self, block: usize) -> Result<Edit, String> {
         let range = self.blocks[block].range.clone();
         let Home::List(list, at) = self.blocks[block].home else {
-            return Err("This place needs a value.".to_owned());
+            return Err(t("This place needs a value.").to_owned());
         };
         let list = &self.lists[list];
         if !list.role.has_lines() {
             let range = match (at, list.items.get(at + 1)) {
                 (_, Some(&next)) => range.start..self.blocks[next].range.start,
                 (0, None) if list.role == Role::Stream => {
-                    return Err("One value has to stay.".to_owned());
+                    return Err(t("One value has to stay.").to_owned());
                 }
                 (0, None) => range,
                 (_, None) => self.end_of(list.items[at - 1])..range.end,
@@ -402,7 +403,7 @@ impl Program {
                 .owner
                 .is_some_and(|owner| self.blocks[owner].kind == Kind::Condition);
             if is_condition {
-                return Err(NO_ROOM.to_owned());
+                return Err(t(NO_ROOM).to_owned());
             }
             let owner = list.owner.map_or(0, |owner| self.blocks[owner].range.start);
             let before = self.text[..range.start].trim_end().len();
@@ -424,10 +425,10 @@ impl Program {
     pub fn remove(&self, block: usize) -> Answer {
         let edit = self.cut(block)?;
         let place = edit.0.start;
-        let change = put(&self.text, &[edit], (0, 0)).ok_or(NOT_CLEAR)?;
+        let change = put(&self.text, &[edit], (0, 0)).ok_or(t(NOT_CLEAR))?;
         let (mut change, new) = self.again(change)?;
         if new.mistakes > self.mistakes {
-            return Err(NOT_CLEAR.to_owned());
+            return Err(t(NOT_CLEAR).to_owned());
         }
         // The one before it, or what it was in.
         change.place = match self.blocks[block].home {
@@ -455,7 +456,7 @@ impl Program {
 
     pub fn move_to(&self, block: usize, list: usize, at: usize, unit: &str) -> Answer {
         if !self.can_move(block, list, at) {
-            return Err(NO_ROOM.to_owned());
+            return Err(t(NO_ROOM).to_owned());
         }
         let range = self.blocks[block].range.clone();
         let text = self.text[range.clone()].trim_end();
@@ -464,7 +465,7 @@ impl Program {
         let away = self.cut(block)?;
         let meets = |edit: &Edit| edit.0.start < away.0.end && away.0.start < edit.0.end;
         if edits.iter().any(meets) {
-            return Err(NO_ROOM.to_owned());
+            return Err(t(NO_ROOM).to_owned());
         }
         edits.push(away);
         self.finish(edits, into, 0)
@@ -519,7 +520,7 @@ impl Program {
 
     pub fn duplicate(&self, block: usize, unit: &str) -> Answer {
         let Home::List(list, at) = self.blocks[block].home else {
-            return Err(NO_ROOM.to_owned());
+            return Err(t(NO_ROOM).to_owned());
         };
         let range = self.blocks[block].range.clone();
         let mut text = self.text[range.clone()].trim_end().to_owned();
@@ -546,14 +547,14 @@ impl Program {
         let between = match it.role {
             Role::Arguments => ", ",
             Role::Stream => {
-                let first = &self.blocks[*it.items.first().ok_or(NO_ROOM)?];
+                let first = &self.blocks[*it.items.first().ok_or(t(NO_ROOM))?];
                 let before = self.text[..first.range.start].trim_end();
                 match before.ends_with("<<") {
                     true => " << ",
                     false => " >> ",
                 }
             }
-            _ => return Err(NO_ROOM.to_owned()),
+            _ => return Err(t(NO_ROOM).to_owned()),
         };
         let (place, words, into) = match (at, it.items.get(at)) {
             (_, Some(&next)) => {
@@ -566,11 +567,11 @@ impl Program {
                 (end, format!("{between}{words}"), between.len())
             }
         };
-        let change = put(&self.text, &[(place..place, words)], (0, into)).ok_or(NOT_CLEAR)?;
+        let change = put(&self.text, &[(place..place, words)], (0, into)).ok_or(t(NOT_CLEAR))?;
         let (change, new) = self.again(change)?;
         match new.mistakes <= self.mistakes && new.blocks.len() > self.blocks.len() {
             true => Ok(change),
-            false => Err(NOT_CLEAR.to_owned()),
+            false => Err(t(NOT_CLEAR).to_owned()),
         }
     }
 }

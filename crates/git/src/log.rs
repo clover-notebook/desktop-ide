@@ -1,5 +1,6 @@
 //! Earlier commits, and who wrote a line.
 
+use clover_words::t;
 use std::sync::atomic::AtomicBool;
 
 use crate::program::{Problem, Repository};
@@ -103,7 +104,7 @@ impl Repository {
     pub fn one_commit(&self, id: &str) -> Result<Commit, Problem> {
         let id = self.find_commit(id)?;
         let found = self.list_commits(&Wanted::default(), &["--no-walk", &id], 0, 1)?;
-        let missing = || Problem::Refused("there is no such commit".into());
+        let missing = || Problem::Refused(t("there is no such commit").into());
         found.into_iter().next().ok_or_else(missing)
     }
 
@@ -206,7 +207,7 @@ impl Repository {
             // Git stops in the middle when nothing is left to do.
             Err(problem) if is_free && problem.changes_nothing() => {
                 self.run(&[command, "--abort"])?;
-                let words = "the files are like that already";
+                let words = t("the files are like that already");
                 Err(Problem::Refused(words.into()))
             }
             result => result,
@@ -217,7 +218,7 @@ impl Repository {
     /// `commit` has to be the last one still.
     pub fn take_back(&self, commit: &str) -> Result<(), Problem> {
         if self.find_commit("HEAD")? != commit {
-            let words = "there is a newer commit";
+            let words = t("there is a newer commit");
             return Err(Problem::Refused(words.into()));
         }
         self.run(&["reset", "-q", "--soft", "HEAD~1"]).map(|_| ())

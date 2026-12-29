@@ -12,6 +12,7 @@ use clover_git::program::{Door, Problem, Repository, find, root_around};
 use clover_git::status::{Kind, Status};
 use clover_git::submodules::Submodule;
 use clover_git::worktrees::Worktree;
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -296,11 +297,11 @@ impl Git {
 }
 
 fn cannot_read() -> Problem {
-    Problem::Refused("Git can't read this repository.".into())
+    Problem::Refused(t("Git can't read this repository.").into())
 }
 
 fn no_git() -> Problem {
-    Problem::Refused("This computer has no Git.".into())
+    Problem::Refused(t("This computer has no Git.").into())
 }
 
 fn draw(repository: &Repository) -> Result<Picture, Problem> {

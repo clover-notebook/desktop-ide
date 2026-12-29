@@ -7,6 +7,7 @@ use std::time::SystemTime;
 
 use clover_cells::plan::Plan as Cells;
 use clover_profile::{Profile, Profiler};
+use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::component::input::Rope;
 use gpui_kit::{prelude::*, *};
@@ -43,7 +44,7 @@ impl Measuring {
     ) -> Result<(Self, Vec<(String, String)>), String> {
         let variables = profiler
             .start()
-            .map_err(|error| format!("What the last run left can't be removed: {error}"))?;
+            .map_err(|error| t!("What the last run left can't be removed: {error}", error))?;
         let measuring = Self {
             profiler,
             title: title.to_owned(),
@@ -152,7 +153,8 @@ impl Workbench {
                     let read = match read {
                         Ok(read) => read,
                         Err(error) => {
-                            let problem = format!("What the profiler found can't be read: {error}");
+                            let problem =
+                                t!("What the profiler found can't be read: {error}", error);
                             return failed(problem, window, cx);
                         }
                     };

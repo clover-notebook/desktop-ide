@@ -34,6 +34,7 @@ use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::{Diagnostic as Problem, Severity};
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::{CStandard, Options, Strictness};
+use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::component::input::{
     CodeActionProvider, CompletionProvider, DefinitionProvider, EditorState, HoverProvider, Rope,
@@ -1414,7 +1415,7 @@ fn short_explanation(words: &str) -> String {
             // Only where a loop or a function starts, which is not worth knowing.
         } else if !in_parameters
             && line != "---"
-            && !["### ", "→ ", "Type: ", "Passed "]
+            && !["### ", "→ ", t("Type: "), t("Passed ")]
                 .iter()
                 .any(|start| line.starts_with(start))
         {
@@ -1422,7 +1423,7 @@ fn short_explanation(words: &str) -> String {
             comment.push('\n');
         }
     }
-    let header = header.replacen("provided by", "From", 1);
+    let header = header.replacen("provided by", t("From||a header"), 1);
     let comment = doxygen::to_markdown(&comment);
     [code.trim(), comment.trim(), &header]
         .into_iter()
@@ -1528,16 +1529,16 @@ impl Helper {
             });
             let accept = edit.map(|edit| CodeAction {
                 title: match is_alone {
-                    true => "Accept it on this line".to_owned(),
-                    false => format!("Accept {rule} here"),
+                    true => t("Accept it on this line").to_owned(),
+                    false => t!("Accept {rule} here", rule),
                 },
                 edit: Some(edit),
                 ..Default::default()
             });
             let turn_off = CodeAction {
                 title: match is_alone {
-                    true => "Turn it off in the project".to_owned(),
-                    false => format!("Turn off {rule}"),
+                    true => t("Turn it off in the project").to_owned(),
+                    false => t!("Turn off {rule}", rule),
                 },
                 data: Some(rule.into()),
                 ..Default::default()
@@ -1608,7 +1609,7 @@ fn own_changes(
     {
         offer(
             Command::CreateFunction,
-            format!("Create the function “{name}”"),
+            t!("Create the function “{name}”", name),
         );
     }
     found

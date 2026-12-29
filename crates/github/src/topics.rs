@@ -1,6 +1,7 @@
 //! Pull requests and issues. Both are a "topic" here, because GitHub counts them
 //! together and people talk about both in the same way.
 
+use clover_words::t;
 mod actions;
 mod read;
 mod when;
@@ -35,11 +36,11 @@ impl State {
 
     pub fn words(self) -> &'static str {
         match self {
-            Self::Open => "Open",
-            Self::Draft => "Draft",
-            Self::Merged => "Merged",
-            Self::Done => "Done",
-            Self::Closed => "Closed",
+            Self::Open => t("Open"),
+            Self::Draft => t("Draft"),
+            Self::Merged => t("Merged"),
+            Self::Done => t("Done"),
+            Self::Closed => t("Closed"),
         }
     }
 }

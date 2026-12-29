@@ -3,6 +3,7 @@
 
 use clover_sync::run::{Other, Report};
 use clover_sync::state::Synced;
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::{Side, Workbench};
@@ -16,9 +17,11 @@ impl Workbench {
     pub(super) fn show_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_signed_in(cx) {
             return ask(
-                "Where should your projects meet?",
-                "A private repository on your own GitHub account brings your projects and settings to all your computers, and to Clover Notebook in the browser. Sign in first.",
-                vec![Answer::close("Cancel"), Self::sign_in_answer(cx)],
+                t("Where should your projects meet?"),
+                t(
+                    "A private repository on your own GitHub account brings your projects and settings to all your computers, and to Clover Notebook in the browser. Sign in first.",
+                ),
+                vec![Answer::close(t("Cancel")), Self::sign_in_answer(cx)],
                 window,
                 cx,
             );
@@ -34,7 +37,11 @@ impl Workbench {
                         this.open_folder(&folder, window, cx);
                     }
                     Choice::Open(folder) => {
-                        failed(format!("{} isn't there.", folder.display()), window, cx);
+                        failed(
+                            t!("{folder} isn't there.", folder = folder.display()),
+                            window,
+                            cx,
+                        );
                     }
                 });
             },
@@ -46,10 +53,12 @@ impl Workbench {
     fn get_synced(&mut self, other: Other, window: &mut Window, cx: &mut Context<Self>) {
         let parent = self.projects_folder();
         let question = Question {
-            title: format!("Get {}", other.name),
+            title: t!("Get {name}", name = other.name),
             name: clover_sync::workspaces::folder_name(&other.name),
-            detail: Some("From now on, what you change here goes to your other computers.".into()),
-            act: "Get it",
+            detail: Some(
+                t("From now on, what you change here goes to your other computers.").into(),
+            ),
+            act: t("Get it"),
         };
         let this = cx.entity();
         repository_form::place(
@@ -57,7 +66,11 @@ impl Workbench {
             &parent,
             move |folder, window, cx| {
                 if let Err(error) = std::fs::create_dir_all(&folder) {
-                    let words = format!("{} can't be made: {error}", folder.display());
+                    let words = t!(
+                        "{folder} can't be made: {error}",
+                        folder = folder.display(),
+                        error
+                    );
                     return failed(words, window, cx);
                 }
                 let synced = Synced {
@@ -95,7 +108,7 @@ impl Workbench {
         } = report;
         if settings.contains(&"settings.json") {
             for problem in preferences::reload(cx) {
-                failed(format!("Your settings file: {problem}"), window, cx);
+                failed(t!("Your settings file: {problem}", problem), window, cx);
             }
         }
         if settings.contains(&"snippets.json") {
@@ -111,19 +124,19 @@ impl Workbench {
         match &both[..] {
             [] => {}
             [it] => warn(
-                format!(
-                    "{} changed on two computers. Yours stays, and the other version is beside it as {}.",
-                    name(&it.mine),
-                    name(&it.theirs)
+                t!(
+                    "{name} changed on two computers. Yours stays, and the other version is beside it as {other}.",
+                    name = name(&it.mine),
+                    other = name(&it.theirs)
                 ),
                 window,
                 cx,
             ),
             all => warn(
-                format!(
-                    "{} files changed on two computers. Yours stay, and the other versions are beside them, such as {}.",
-                    all.len(),
-                    name(&all[0].theirs)
+                t!(
+                    "{all} files changed on two computers. Yours stay, and the other versions are beside them, such as {name}.",
+                    all = all.len(),
+                    name = name(&all[0].theirs)
                 ),
                 window,
                 cx,
@@ -137,7 +150,10 @@ impl Workbench {
         let mut changed = open.filter(|path| received.contains(path));
         if let Some(path) = changed.next() {
             tell(
-                format!("{} is now as on your other computer.", name(&path)),
+                t!(
+                    "{name} is now as on your other computer.",
+                    name = name(&path)
+                ),
                 window,
                 cx,
             );

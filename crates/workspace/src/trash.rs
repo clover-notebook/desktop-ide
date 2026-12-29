@@ -1,6 +1,7 @@
 //! Moves files to the trash of the system, where people can get them back. It
 //! never deletes anything itself.
 
+use clover_words::t;
 use std::io;
 use std::path::Path;
 #[cfg(not(target_os = "linux"))]
@@ -52,7 +53,7 @@ fn check(output: std::process::Output, path: &Path) -> io::Result<()> {
         return Ok(());
     }
     let message = String::from_utf8_lossy(&output.stderr);
-    let reason = message.lines().next().unwrap_or("the system refused it");
+    let reason = message.lines().next().unwrap_or(t("the system refused it"));
     Err(io::Error::other(reason.to_owned()))
 }
 
@@ -64,7 +65,7 @@ pub fn move_to_trash(path: &Path) -> io::Result<()> {
         .map(std::path::PathBuf::from)
         .filter(|folder| folder.is_absolute())
         .or_else(|| Some(std::env::home_dir()?.join(".local/share")))
-        .ok_or_else(|| io::Error::other("there is no home folder"))?;
+        .ok_or_else(|| io::Error::other(t("there is no home folder")))?;
     move_to(path, &data.join("Trash"))
 }
 
@@ -76,7 +77,7 @@ fn move_to(path: &Path, trash: &Path) -> io::Result<()> {
     let path = std::path::absolute(path)?;
     let name = path
         .file_name()
-        .ok_or_else(|| io::Error::other("this is not a file"))?
+        .ok_or_else(|| io::Error::other(t("this is not a file")))?
         .to_string_lossy()
         .into_owned();
     let (files, facts) = (trash.join("files"), trash.join("info"));

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clover_settings::commands::Command;
+use clover_words::{plural, t};
 use clover_workspace::pack::{self, Package};
 use gpui_kit::*;
 
@@ -19,10 +20,7 @@ pub(super) fn is_zip(path: &Path) -> bool {
 }
 
 fn count(files: usize) -> String {
-    match files {
-        1 => "1 file".to_owned(),
-        files => format!("{files} files"),
-    }
+    plural(files, "{count} file", "{count} files", &[])
 }
 
 /// What isn't there, as a sentence. A long list helps nobody.
@@ -34,9 +32,9 @@ fn without(left_out: &[String]) -> String {
     let names = left_out.iter().take(MOST).map(String::as_str);
     let mut names = names.collect::<Vec<_>>().join(", ");
     if left_out.len() > MOST {
-        names += &format!(" and {} more", left_out.len() - MOST);
+        names += &t!(" and {more} more", more = left_out.len() - MOST);
     }
-    format!(" Left out: {names}.")
+    t!(" Left out: {names}.", names)
 }
 
 fn name_of(path: &Path) -> String {
@@ -77,7 +75,7 @@ impl Workbench {
 
     /// Asks where the project should be, unpacks it there and opens it.
     pub(super) fn open_zip(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        let (path, title) = (path.to_owned(), format!("Open {}", name_of(path)));
+        let (path, title) = (path.to_owned(), t!("Open {name}", name = name_of(path)));
         let work = cx
             .background_executor()
             .spawn(async move { Package::open(&path) });
@@ -93,7 +91,7 @@ impl Workbench {
                     title,
                     name: package.name.clone(),
                     detail: Some(format!("{files}.{}", without(&package.left_out))),
-                    act: "Open",
+                    act: t("Open"),
                 };
                 let parent = this.projects_folder();
                 let this = cx.entity();
@@ -123,7 +121,7 @@ impl Workbench {
             let unpacked = work.await;
             let _ = this.update_in(cx, |this, window, cx| match unpacked {
                 Ok(()) => this.open_folder(&folder, window, cx),
-                Err(error) => failed(format!("It can't be unpacked: {error}."), window, cx),
+                Err(error) => failed(t!("It can't be unpacked: {error}.", error), window, cx),
             });
         })
         .detach();
@@ -131,7 +129,7 @@ impl Workbench {
 
     fn save_zip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
-            return tell("Open the folder of your project first.", window, cx);
+            return tell(t("Open the folder of your project first."), window, cx);
         };
         let saved = self.save_all(cx);
         let name = format!("{}.zip", file_name(&name_of(&folder), "project"));
@@ -159,10 +157,15 @@ impl Workbench {
             let _ = this.update_in(cx, |_, window, cx| match packed {
                 Ok(packed) => {
                     let without = without(&packed.left_out);
-                    let words = format!("{name} has {}.{without}", count(packed.files));
+                    let words = t!(
+                        "{name} has {count}.{without}",
+                        name,
+                        count = count(packed.files),
+                        without
+                    );
                     tell(words, window, cx);
                 }
-                Err(error) => failed(format!("{name} wasn't saved. {error}."), window, cx),
+                Err(error) => failed(t!("{name} wasn't saved. {error}.", name, error), window, cx),
             });
         })
         .detach();

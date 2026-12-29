@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use clover_words::t;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,10 +46,10 @@ impl Breakpoint {
     pub fn detail(&self) -> String {
         let mut parts = Vec::new();
         if !self.condition.is_empty() {
-            parts.push(format!("when {}", self.condition));
+            parts.push(t!("when {condition}", condition = self.condition));
         }
         if !self.hits.is_empty() {
-            parts.push(format!("from visit {}", self.hits));
+            parts.push(t!("from visit {count}", count = self.hits));
         }
         if !self.message.is_empty() {
             parts.push(format!("writes “{}”", self.message));

@@ -9,6 +9,7 @@ use clover_cells::source;
 use clover_page::{Page, Part};
 use clover_settings::commands::Command;
 use clover_settings::themes::{self, Palette};
+use clover_words::t;
 use clover_workspace::save;
 use gpui_kit::*;
 
@@ -94,7 +95,8 @@ impl Export {
 /// Leaves the page where a browser can open it, and removes those of earlier prints.
 pub(crate) fn leave_for_browser(title: &str, page: &str) -> Result<PathBuf, String> {
     let folder = places::cache().join("print");
-    let problem = |error: std::io::Error| format!("The page for printing wasn't written: {error}.");
+    let problem =
+        |error: std::io::Error| t!("The page for printing wasn't written: {error}.", error);
     fs::create_dir_all(&folder).map_err(problem)?;
     for entry in fs::read_dir(&folder).map_err(problem)?.flatten() {
         let changed = entry.metadata().and_then(|about| about.modified());
@@ -106,7 +108,7 @@ pub(crate) fn leave_for_browser(title: &str, page: &str) -> Result<PathBuf, Stri
     }
     let path = folder.join(format!("{}.html", file_name(title, "page")));
     save::write(&path, page.as_bytes())
-        .map_err(|error| format!("The page for printing wasn't written: {error}."))?;
+        .map_err(|error| t!("The page for printing wasn't written: {error}.", error))?;
     Ok(path)
 }
 
@@ -118,7 +120,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(document) = self.active_document() else {
-            return tell("Open a file first.", window, cx);
+            return tell(t("Open a file first."), window, cx);
         };
         let document = document.read(cx);
         // Notes with headings and pictures look better as one long page.
@@ -135,7 +137,7 @@ impl Workbench {
         let stem = stem.to_string_lossy().into_owned();
         if command == Command::SaveAsSource {
             let Some(view) = document.notebook().map(|view| view.read(cx)) else {
-                return tell("Open a notebook first.", window, cx);
+                return tell(t("Open a notebook first."), window, cx);
             };
             let is_cpp = view.is_cpp();
             let cells = view.sources(cx);
@@ -147,7 +149,7 @@ impl Workbench {
             return save_file(&stem, "notebook", extension, &folder, make, window, cx);
         }
         let Some(export) = Export::new(document, cx) else {
-            return tell("This file has no text to export.", window, cx);
+            return tell(t("This file has no text to export."), window, cx);
         };
         if command == Command::ExportPage {
             let make = move |_: &Path| Ok(export.write(false).into_bytes());
@@ -162,8 +164,10 @@ impl Workbench {
             let _ = this.update_in(cx, |_, window, cx| match written {
                 Ok(page) => {
                     tell(
-                        "Your browser opens the page and asks for a printer. Choose \
+                        t(
+                            "Your browser opens the page and asks for a printer. Choose \
                          “Save as PDF” there for a file.",
+                        ),
                         window,
                         cx,
                     );

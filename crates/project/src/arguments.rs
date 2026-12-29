@@ -1,5 +1,6 @@
 /// Splits arguments as a terminal does, with quotes and backslashes. A backslash
 /// only escapes a quote, a space or itself, so that paths of Windows survive.
+use clover_words::t;
 pub fn split(text: &str) -> Result<Vec<String>, String> {
     let mut arguments = Vec::new();
     let mut current: Option<String> = None;
@@ -20,8 +21,9 @@ pub fn split(text: &str) -> Result<Vec<String>, String> {
         }
     }
     if let Some(quote) = quote {
-        return Err(format!(
-            "The arguments have a {quote} that is never closed."
+        return Err(t!(
+            "The arguments have a {quote} that is never closed.",
+            quote
         ));
     }
     arguments.extend(current);

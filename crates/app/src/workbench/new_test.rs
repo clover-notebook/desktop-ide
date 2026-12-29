@@ -6,6 +6,7 @@ use std::sync::Arc;
 use clover_map::{Kind, Map};
 use clover_tests::{find, write};
 use clover_toolchain::language::{self, Language};
+use clover_words::{all_of, t};
 use clover_workspace::files;
 use gpui_kit::*;
 
@@ -65,7 +66,7 @@ fn brings_main(target: &Target) -> bool {
 impl Workbench {
     pub(super) fn new_test(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = self.folder.clone() else {
-            return tell("Open a folder first.", window, cx);
+            return tell(t("Open a folder first."), window, cx);
         };
         let settings = settings(cx);
         let (editor, options) = (settings.editor.clone(), settings.build.options.clone());
@@ -125,7 +126,11 @@ impl Workbench {
                 for (path, text) in &new {
                     if let Err(error) = files::create_file(path, text) {
                         let name = self.short_path(path);
-                        return failed(format!("{name} can't be made: {error}"), window, cx);
+                        return failed(
+                            t!("{name} can't be made: {error}", name, error),
+                            window,
+                            cx,
+                        );
                     }
                 }
                 self.files_changed(window, cx);
@@ -135,7 +140,7 @@ impl Workbench {
                 };
                 self.go_to_place(test, line, column, window, cx);
                 let names: Vec<_> = paths.iter().map(|path| self.short_path(path)).collect();
-                let words = format!("Made {}.", names.join(" and "));
+                let words = t!("Made {names}.", names = all_of(&names));
                 match target {
                     Some(target) => {
                         self.add_to_target(&target, &paths[..1], words, window, cx);
@@ -165,8 +170,9 @@ impl Workbench {
             return failed(problem.clone(), window, cx);
         }
         let Some(line) = line.get() else {
-            let words = format!(
-                "Nothing changed: {name} isn't written in a way that shows where a new test belongs. Write it there yourself, or choose a new file."
+            let words = t!(
+                "Nothing changed: {name} isn't written in a way that shows where a new test belongs. Write it there yourself, or choose a new file.",
+                name
             );
             return failed(words, window, cx);
         };

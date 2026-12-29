@@ -9,6 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+use clover_words::t;
 use serde_json::Value;
 
 use crate::compiler::{Compiler, Family};
@@ -46,18 +47,18 @@ pub enum Answer {
 /// Why this compiler can't do it, in words for people.
 pub fn problem_with(compiler: &Compiler, language: Language) -> Option<&'static str> {
     if compiler.boxed {
-        return Some(
+        return Some(t(
             "The compiler of the safe box can't look for these mistakes. Choose another one in the menu beside Run.",
-        );
+        ));
     }
     match (compiler.family, language) {
         (Family::Clang, _) => None,
-        (Family::Gcc, Language::Cpp) => Some(
+        (Family::Gcc, Language::Cpp) => Some(t(
             "GCC only finds these mistakes in C. For C++, choose Clang in the menu beside Run.",
-        ),
-        (Family::Gcc, Language::C) if compiler.major < OLDEST_GCC => Some(
+        )),
+        (Family::Gcc, Language::C) if compiler.major < OLDEST_GCC => Some(t(
             "This GCC is too old to look for these mistakes. Choose Clang, or GCC 13 or newer.",
-        ),
+        )),
         (Family::Gcc, Language::C) => None,
     }
 }
@@ -66,8 +67,13 @@ pub fn look(question: &Question, stop: &AtomicBool) -> Result<Answer, String> {
     let Question {
         compiler, place, ..
     } = question;
-    fs::create_dir_all(place)
-        .map_err(|error| format!("{} can't be used: {error}", place.display()))?;
+    fs::create_dir_all(place).map_err(|error| {
+        t!(
+            "{folder} can't be used: {error}",
+            folder = place.display(),
+            error
+        )
+    })?;
     let file = place.join("found.sarif");
     // The answer about another file must not count for this one.
     let _ = fs::remove_file(&file);
@@ -93,8 +99,13 @@ pub fn look(question: &Question, stop: &AtomicBool) -> Result<Answer, String> {
     }
     // As the last one it wins over that of the project.
     command.arg("-Wno-error").arg(&question.path);
-    let finished = process::run(command, stop)
-        .map_err(|error| format!("{} can't be started: {error}", compiler.name()))?;
+    let finished = process::run(command, stop).map_err(|error| {
+        t!(
+            "{compiler} can't be started: {error}",
+            compiler = compiler.name(),
+            error
+        )
+    })?;
     let Some(finished) = finished else {
         return Ok(Answer::Stopped);
     };

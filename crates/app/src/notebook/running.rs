@@ -14,6 +14,7 @@ use clover_cells::{charts, media};
 use clover_run::ending::Ending;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::options::Options;
+use clover_words::t;
 use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
@@ -176,7 +177,11 @@ impl NotebookView {
             if !output.text.is_empty() && !output.text.ends_with('\n') {
                 output.text.push('\n');
             }
-            output.text += &format!("Line {}: {}\n", problem.line, problem.message);
+            output.text += &t!(
+                "Line {line}: {message}\n",
+                line = problem.line,
+                message = problem.message
+            );
             output.error = true;
             cell.set_output(Some(output));
         }
@@ -206,13 +211,22 @@ impl NotebookView {
             .map(|problem| match problem.file.file_name() {
                 Some(name) if problem.line > 0 => {
                     let name = name.to_string_lossy();
-                    let place = match cell_number(&name) {
-                        Some(number) if number == index + 1 => String::new(),
-                        Some(number) => format!("Cell {number}, "),
-                        None => format!("{name}, "),
+                    let (line, message) = (problem.line, &problem.message);
+                    let words = match cell_number(&name) {
+                        Some(number) if number == index + 1 => {
+                            t!("Line {line}: {message}", line, message)
+                        }
+                        Some(number) => {
+                            t!(
+                                "Cell {number}, line {line}: {message}",
+                                number,
+                                line,
+                                message
+                            )
+                        }
+                        None => t!("{name}, line {line}: {message}", name, line, message),
                     };
-                    let line = if place.is_empty() { "Line" } else { "line" };
-                    format!("{place}{line} {}: {}\n", problem.line, problem.message)
+                    words + "\n"
                 }
                 _ => format!("{}\n", problem.message),
             })
@@ -337,7 +351,10 @@ impl NotebookView {
                 Event::TooMuch => {
                     let most = run::MOST_TEXT / 1024 / 1024;
                     self.add_text(
-                        &format!("\n[More than {most} MB of text. The rest isn't shown.]\n"),
+                        &t!(
+                            "\n[More than {most} MB of text. The rest isn't shown.]\n",
+                            most
+                        ),
                         cx,
                     );
                 }
@@ -587,18 +604,21 @@ fn add_to_list(
 /// Why the program ended before its last cell did.
 fn explain(ending: &run::Ending, mode: Mode) -> String {
     let after = match mode {
-        Mode::Free => " The variables are as they were before.",
+        Mode::Free => t(" The variables are as they were before."),
         Mode::TopToBottom => "",
     };
     if let Some(problem) = &ending.refused {
         return format!("{problem}{after}");
     }
     if ending.stopped {
-        return format!("Stopped.{after}");
+        return t!("Stopped.{after}", after);
     }
     let ended = Ending::of(ending.code, ending.signal);
     if ended.is_success() {
-        return format!("The program ended before the end of the cell.{after}");
+        return t!(
+            "The program ended before the end of the cell.{after}",
+            after
+        );
     }
     let reason = ended.reason().map(|reason| format!(" {reason}"));
     format!("{}.{}{after}", ended.title(), reason.unwrap_or_default())

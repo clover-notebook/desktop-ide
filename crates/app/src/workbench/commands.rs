@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use clover_settings::commands::{Command, Group};
 use clover_toolchain::language::{self, Language};
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input;
 use gpui_kit::{prelude::*, *};
@@ -393,7 +394,7 @@ impl Workbench {
                 self.explorer
                     .update(cx, |explorer, cx| explorer.new_folder(window, cx));
             }
-            Command::NewFolder => tell("Open a folder first.", window, cx),
+            Command::NewFolder => tell(t("Open a folder first."), window, cx),
             Command::OpenFile => self.ask_for_path(false, window, cx),
             Command::OpenFolder => self.ask_for_path(true, window, cx),
             Command::Save => {
@@ -599,7 +600,7 @@ impl Workbench {
                 match counterpart(&path, &files) {
                     Some(other) => drop(self.open_file(&other, window, cx)),
                     None => tell(
-                        "This file has no source or header with the same name.",
+                        t("This file has no source or header with the same name."),
                         window,
                         cx,
                     ),
@@ -717,7 +718,9 @@ impl Workbench {
             Command::Licenses => match places::licenses() {
                 Some(page) => cx.open_with_system(&page),
                 None => tell(
-                    "The list of licenses is part of the installed app. This one was built from source.",
+                    t(
+                        "The list of licenses is part of the installed app. This one was built from source.",
+                    ),
                     window,
                     cx,
                 ),
@@ -864,13 +867,13 @@ fn about(window: &mut Window, cx: &mut App) {
                 .child(logo(64., cx))
                 .child(text("Clover Notebook", 21., look.fg).font_weight(FontWeight::BOLD))
                 .child(text(
-                    format!("Version {}", env!("CARGO_PKG_VERSION")),
+                    t!("Version {env}", env = env!("CARGO_PKG_VERSION")),
                     13.,
                     look.muted,
                 ))
                 .child(
                     paragraph(
-                        "A free and open source IDE for C and C++, by Simon Céleste VANDAMME.",
+                        t("A free and open source IDE for C and C++, by Simon Céleste VANDAMME."),
                         13.,
                         look.soft,
                     )
@@ -891,7 +894,7 @@ pub fn system_menus() -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action(Command::Settings.label(), Do(Command::Settings)),
             MenuItem::separator(),
-            MenuItem::action("Quit Clover Notebook", Do(Command::Quit)),
+            MenuItem::action(t("Quit Clover Notebook"), Do(Command::Quit)),
         ],
         disabled: false,
     };

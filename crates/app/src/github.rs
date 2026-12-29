@@ -13,6 +13,7 @@ use clover_github::repositories::{Account, Repository};
 use clover_github::sign_in::{Answer, CLIENT, Code, Keys};
 use clover_github::topics::repository_of;
 use clover_github::web::{Key, Problem, Server};
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use crate::git::Git;
@@ -289,9 +290,9 @@ impl GitHub {
                     Ok(Answer::NotYet) if now() < ends => continue,
                     // The connection may come back.
                     Err(Problem::Offline(_)) if now() < ends => continue,
-                    Ok(Answer::No) => "Signing in was cancelled on GitHub.".to_owned(),
+                    Ok(Answer::No) => t("Signing in was cancelled on GitHub.").to_owned(),
                     Ok(Answer::NotYet | Answer::TooLate) => {
-                        "The code is too old. Try again.".to_owned()
+                        t("The code is too old. Try again.").to_owned()
                     }
                     Err(problem) => problem.to_string(),
                 };
@@ -333,7 +334,7 @@ impl GitHub {
                     this.load(cx);
                     cx.emit(GitHubEvent::Changed);
                 }
-                Err(Problem::Key) => this.stay_out("GitHub doesn't know this key.".into(), cx),
+                Err(Problem::Key) => this.stay_out(t("GitHub doesn't know this key.").into(), cx),
                 Err(problem) => this.stay_out(problem.to_string(), cx),
             });
         }));
@@ -345,7 +346,7 @@ impl GitHub {
         cx.spawn(async move |this, cx| {
             if let Err(error) = writing.await {
                 eprintln!("The safe of the system can't be used: {error}");
-                let words = "Your computer has no safe place for the key of GitHub, so you stay signed in only until you close the app.";
+                let words = t("Your computer has no safe place for the key of GitHub, so you stay signed in only until you close the app.");
                 let _ = this.update(cx, |_, cx| cx.emit(GitHubEvent::Trouble(words.into())));
             }
         })
@@ -370,8 +371,10 @@ impl GitHub {
         let deleting = cx.delete_credentials(SAFE);
         cx.spawn(async move |this, cx| {
             if let Err(error) = deleting.await {
-                let words =
-                    format!("The key of GitHub is still in the safe of your system: {error}");
+                let words = t!(
+                    "The key of GitHub is still in the safe of your system: {error}",
+                    error
+                );
                 let _ = this.update(cx, |_, cx| cx.emit(GitHubEvent::Trouble(words)));
             }
         })
@@ -493,7 +496,7 @@ impl GitHub {
         let place = folder.clone();
         let work = cx.background_executor().spawn(async move {
             let git = program::find()
-                .ok_or_else(|| program::Problem::Refused("This computer has no Git.".into()))?;
+                .ok_or_else(|| program::Problem::Refused(t("This computer has no Git.").into()))?;
             let door = door.as_ref().map(|door| door as &dyn Door);
             program::Repository::download(&git, &address, &place, door, &stop, &percent)
         });

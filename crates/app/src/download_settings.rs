@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use crate::ask::no_file_window;
@@ -75,18 +76,23 @@ impl Render for DownloadSettings {
         let is_gone = !is_usual && !folder.is_dir();
         let words = match (moving, &self.problem) {
             (Some(percent), _) => paragraph(
-                format!("Moving what is there, {percent} %. You can go on working."),
+                t!(
+                    "Moving what is there, {percent} %. You can go on working.",
+                    percent
+                ),
                 12.5,
                 look.soft,
             ),
             (None, Some(problem)) => paragraph(problem.clone(), 12.5, look.bad),
             (None, None) if is_gone => paragraph(
-                "This folder isn't there now. Connect its disk, or choose another folder.",
+                t("This folder isn't there now. Connect its disk, or choose another folder."),
                 12.5,
                 look.bad,
             ),
             (None, None) => paragraph(
-                "Libraries, CMake and Ninja for all your projects, on any disk. When you choose another folder, everything in this one moves along.",
+                t(
+                    "Libraries, CMake and Ninja for all your projects, on any disk. When you choose another folder, everything in this one moves along.",
+                ),
                 12.5,
                 look.muted,
             ),
@@ -109,11 +115,11 @@ impl Render for DownloadSettings {
             );
         let buttons = moving.is_none().then(|| {
             let usual = (!is_usual).then(|| {
-                quiet_button("usual-downloads", "", "Back to the usual folder", cx)
+                quiet_button("usual-downloads", "", t("Back to the usual folder"), cx)
                     .on_click(cx.listener(|this, _, _, cx| this.choose(None, cx)))
             });
             row().gap(u(8.)).children(usual).child(
-                quiet_button("browse-downloads", "folder", "Choose…", cx)
+                quiet_button("browse-downloads", "folder", t("Choose…"), cx)
                     .on_click(cx.listener(|this, _, window, cx| this.browse(window, cx))),
             )
         });

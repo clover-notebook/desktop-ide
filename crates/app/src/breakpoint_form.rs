@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use clover_debug::breakpoints::Breakpoint;
+use clover_words::t;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
@@ -11,6 +12,7 @@ use gpui_kit::{prelude::*, *};
 use crate::debugger::Debugger;
 use crate::look::{look, u, zoom};
 use crate::notebook::place_name;
+use crate::widgets::Titled;
 use crate::widgets::{column, main_button, paragraph, quiet_button, row, text};
 
 struct Form {
@@ -22,10 +24,10 @@ struct Form {
 }
 
 pub fn open(debugger: Entity<Debugger>, breakpoint: Breakpoint, window: &mut Window, cx: &mut App) {
-    let title = format!(
-        "Stop at {}:{}",
-        place_name(&breakpoint.file),
-        breakpoint.line
+    let title = t!(
+        "Stop at {name}:{line}",
+        name = place_name(&breakpoint.file),
+        line = breakpoint.line
     );
     let mut field = |value: &str, example: &'static str| {
         let value = value.to_owned();
@@ -50,13 +52,13 @@ pub fn open(debugger: Entity<Debugger>, breakpoint: Breakpoint, window: &mut Win
     });
     window.open_dialog(cx, move |dialog, _, cx| {
         let (removed, clicked, entered) = (form.clone(), keep.clone(), keep.clone());
-        let remove = quiet_button("remove", "", "Remove", cx).on_click(move |_, window, cx| {
+        let remove = quiet_button("remove", "", t("Remove"), cx).on_click(move |_, window, cx| {
             removed.update(cx, |form, cx| form.remove(cx));
             window.close_dialog(cx);
         });
-        let cancel = quiet_button("cancel", "", "Cancel", cx)
+        let cancel = quiet_button("cancel", "", t("Cancel"), cx)
             .on_click(|_, window, cx| window.close_dialog(cx));
-        let save = main_button("keep", "", "Save", cx).on_click(move |_, window, cx| {
+        let save = main_button("keep", "", t("Save"), cx).on_click(move |_, window, cx| {
             clicked(cx);
             window.close_dialog(cx);
         });
@@ -70,7 +72,7 @@ pub fn open(debugger: Entity<Debugger>, breakpoint: Breakpoint, window: &mut Win
             .child(save);
         dialog
             .w(px(500. * zoom(cx)))
-            .title(title.clone())
+            .titled(title.clone())
             .child(form.clone())
             .footer(buttons)
             .close_button(false)
@@ -116,7 +118,7 @@ impl Render for Form {
                 .child(paragraph(about, 12., look.muted))
         };
         let on = Checkbox::new("on")
-            .label("Stop here")
+            .label(t("Stop here"))
             .checked(!self.breakpoint.off)
             .on_click(cx.listener(|this, on: &bool, _, cx| {
                 this.breakpoint.off = !on;
@@ -126,18 +128,18 @@ impl Render for Form {
             .gap(u(14.))
             .child(on)
             .child(field(
-                "Only when this is true",
-                "An expression with the variables of this line.",
+                t("Only when this is true"),
+                t("An expression with the variables of this line."),
                 &self.condition,
             ))
             .child(field(
-                "Only from this visit on",
-                "How often the program has to come here before it stops.",
+                t("Only from this visit on"),
+                t("How often the program has to come here before it stops."),
                 &self.hits,
             ))
             .child(field(
-                "Write this and go on",
-                "The program doesn't stop. The text appears in the debug console, with the values of what is in braces.",
+                t("Write this and go on"),
+                t("The program doesn't stop. The text appears in the debug console, with the values of what is in braces."),
                 &self.message,
             ))
     }

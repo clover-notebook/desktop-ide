@@ -12,6 +12,7 @@ use clover_cmake::project::Outcome;
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::options::Options;
 use clover_toolchain::paths::joined;
+use clover_words::t;
 use serde_json::Value;
 
 use crate::{add_options, shell};
@@ -34,8 +35,10 @@ pub fn read(folder: &Path) -> io::Result<Outcome<Model>> {
     let entries: Vec<Value> = match serde_json::from_slice(&fs::read(&file)?) {
         Ok(entries) => entries,
         Err(error) => {
-            let mut problem =
-                Diagnostic::about_program(format!("This list of commands can't be read: {error}"));
+            let mut problem = Diagnostic::about_program(t!(
+                "This list of commands can't be read: {error}",
+                error
+            ));
             problem.line = u32::try_from(error.line()).unwrap_or(1).max(1);
             problem.column = u32::try_from(error.column()).unwrap_or(1).max(1);
             problem.file = file;

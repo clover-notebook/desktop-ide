@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use clover_debug::drawn::layout::{CardKind, Drawing, Item, arrange};
+use clover_words::{plural, t};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{prelude::*, *};
 
@@ -326,7 +327,11 @@ impl DrawingPage {
             name.to_string_lossy().into_owned()
         };
         let place = match cell_of(&step.file) {
-            Some((_, cell)) => format!("Cell {}, line {}", cell + 1, step.line),
+            Some((_, cell)) => t!(
+                "Cell {cell}, line {line}",
+                cell = cell + 1,
+                line = step.line
+            ),
             None => format!("{}:{}", name(file_of(&step.file)), step.line),
         };
         let code = recording.code(step).unwrap_or_default();
@@ -355,53 +360,68 @@ impl DrawingPage {
         let first = button(
             "drawing-first",
             "skip-back",
-            "First step (Home)",
+            t("First step (Home)"),
             can_go_back,
         );
         let before = button(
             "drawing-before",
             "step-back",
-            "Step before (←)",
+            t("Step before (←)"),
             can_go_back,
         );
         let play = match is_playing {
-            true => button("drawing-play", "pause", "Pause (Space)", true),
+            true => button("drawing-play", "pause", t("Pause (Space)"), true),
             false => button(
                 "drawing-play",
                 "play",
-                "Play (Space)",
+                t("Play (Space)"),
                 last > 0 && !is_going,
             ),
         };
-        let next = button("drawing-next", "step-forward", "Next step (→)", can_go_on);
-        let end = button("drawing-last", "skip-forward", "Last step (End)", can_go_on);
+        let next = button(
+            "drawing-next",
+            "step-forward",
+            t("Next step (→)"),
+            can_go_on,
+        );
+        let end = button(
+            "drawing-last",
+            "skip-forward",
+            t("Last step (End)"),
+            can_go_on,
+        );
         let step = self.step;
         let hover = c(look.hover);
         let go = |to: usize| {
             cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| this.step_to(to, cx))
         };
         let count = match (is_going, self.count) {
-            (true, count) => format!("Recording step {count}"),
-            (_, count) => format!("Step {} of {count}", step + 1),
+            (true, count) => t!("Recording step {count}", count),
+            (_, count) => t!("Step {step} of {count}", step = step + 1, count),
         };
         let speed = row()
             .id("drawing-speed")
             .role(Role::Button)
-            .aria_label("Speed")
+            .aria_label(t("Speed"))
             .flex_none()
             .justify_center()
             .w(u(42.))
             .h(u(26.))
             .rounded(u(6.))
-            .tooltip(hint("How fast it plays"))
+            .tooltip(hint(t("How fast it plays")))
             .hover(move |style| style.bg(hover))
             .child(text(format!("{}×", SPEEDS[self.speed]), 12.5, look.muted))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.speed = (this.speed + 1) % SPEEDS.len();
                 cx.notify();
             }));
-        let again = icon_button("drawing-again", "circle-dot-dashed", "Record a new run", cx)
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(DrawingEvent::Record)));
+        let again = icon_button(
+            "drawing-again",
+            "circle-dot-dashed",
+            t("Record a new run"),
+            cx,
+        )
+        .on_click(cx.listener(|_, _, _, cx| cx.emit(DrawingEvent::Record)));
         let place = self.place(cx).map(|(place, code)| {
             row()
                 .id("drawing-place")
@@ -440,7 +460,7 @@ impl DrawingPage {
                     .child(
                         div().flex_1().min_w(u(60.)).px(u(12.)).child(
                             Slider::new(&self.slider)
-                                .accessibility_label("Step")
+                                .accessibility_label(t("Step"))
                                 .disabled(is_going || last == 0),
                         ),
                     )
@@ -459,20 +479,26 @@ impl DrawingPage {
         let mut notes = Vec::new();
         if step.moment.left_out > 0 {
             let count = step.moment.left_out;
-            notes.push(format!("{count} functions that wait are left out."));
+            notes.push(plural(
+                count,
+                "{count} function that waits is left out.",
+                "{count} functions that wait are left out.",
+                &[],
+            ));
         }
         if step.moment.is_cut {
-            notes.push("There is more in the memory than fits here.".to_owned());
+            notes.push(t("There is more in the memory than fits here.").to_owned());
         }
         if self.step + 1 == self.count {
             match recording.progress {
-                Progress::Full => notes.push(format!(
-                    "The recording ends here: it keeps at most {MOST_STEPS} steps."
+                Progress::Full => notes.push(t!(
+                    "The recording ends here: it keeps at most {MOST_STEPS} steps.",
+                    MOST_STEPS
                 )),
                 Progress::Broken if debugger.state().is_some() => {
-                    notes.push("The program stopped here.".to_owned());
+                    notes.push(t("The program stopped here.").to_owned());
                 }
-                Progress::Broken => notes.push("The program was stopped here.".to_owned()),
+                Progress::Broken => notes.push(t("The program was stopped here.").to_owned()),
                 _ => {}
             }
         }
@@ -484,17 +510,19 @@ impl DrawingPage {
         let state = self.debugger.read(cx).state();
         if state.is_some() {
             let words = match self.was_going {
-                true => "Recording…",
-                false => "The memory shows here when the program stops.",
+                true => t("Recording…"),
+                false => t("The memory shows here when the program stops."),
             };
             return row()
                 .flex_1()
                 .justify_center()
                 .child(text(words, 13., look.muted));
         }
-        let about = "Record a run to see every step of your program: its variables, what its \
+        let about = t(
+            "Record a run to see every step of your program: its variables, what its \
                      pointers lead to, and memory that nobody frees. You can go back and forth \
-                     as you like.";
+                     as you like.",
+        );
         column()
             .flex_1()
             .items_center()
@@ -502,19 +530,19 @@ impl DrawingPage {
             .gap(u(14.))
             .p(u(24.))
             .child(icon("waypoints", 30., look.accent))
-            .child(text("Watch the memory", 16., look.fg).font_weight(FontWeight::SEMIBOLD))
+            .child(text(t("Watch the memory"), 16., look.fg).font_weight(FontWeight::SEMIBOLD))
             .child(
                 paragraph(about, 13., look.muted)
                     .max_w(u(400.))
                     .text_center(),
             )
             .child(
-                main_button("drawing-record", "circle-dot-dashed", "Record a run", cx)
+                main_button("drawing-record", "circle-dot-dashed", t("Record a run"), cx)
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(DrawingEvent::Record))),
             )
             .child(
                 paragraph(
-                    "It also follows a program that you debug: each stop becomes a step.",
+                    t("It also follows a program that you debug: each stop becomes a step."),
                     12.,
                     look.hint,
                 )
@@ -587,11 +615,11 @@ impl DrawingPage {
                 .child(icon("info", 13., look.muted))
                 .child(paragraph(note, 12., look.muted).min_w_0())
         });
-        let words = format!(
-            "The memory at step {} of {}, with {} blocks",
-            self.step + 1,
-            self.count,
-            self.drawing.cards.len(),
+        let words = t!(
+            "The memory at step {step} of {count}, with {cards} blocks",
+            step = self.step + 1,
+            count = self.count,
+            cards = self.drawing.cards.len()
         );
         div()
             .relative()

@@ -50,8 +50,13 @@ fn from(start: usize, query: &[char], letters: &[char], lower: &[char]) -> Optio
 
 /// The best ones first.
 pub fn sort<T>(query: &str, items: impl Iterator<Item = T>, name: impl Fn(&T) -> &str) -> Vec<T> {
+    sort_by(items, |item| score(query, name(item)))
+}
+
+/// The same for things with a score of their own.
+pub fn sort_by<T>(items: impl Iterator<Item = T>, score: impl Fn(&T) -> Option<i32>) -> Vec<T> {
     let mut found: Vec<(i32, T)> = items
-        .filter_map(|item| Some((score(query, name(&item))?, item)))
+        .filter_map(|item| Some((score(&item)?, item)))
         .collect();
     found.sort_by_key(|(score, _)| -score);
     found.into_iter().map(|(_, item)| item).collect()

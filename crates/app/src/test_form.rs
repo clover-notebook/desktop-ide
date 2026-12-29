@@ -8,6 +8,7 @@ use clover_tests::find::Found;
 use clover_tests::place;
 use clover_tests::write::{self, Fresh, Wish};
 use clover_tests::{Framework, Test};
+use clover_words::{all_of, t};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
@@ -15,6 +16,7 @@ use gpui_kit::{prelude::*, *};
 use crate::code_form::{Target, folder_of, option, short};
 use crate::look::{look, u, zoom};
 use crate::repository_form::{buttons, part};
+use crate::widgets::Titled;
 use crate::widgets::{column, paragraph, row};
 
 /// More files than this only fill the window.
@@ -157,7 +159,7 @@ fn choices(around: &Around) -> (Vec<usize>, Option<usize>) {
 /// How the window names a framework.
 fn title(framework: Framework) -> &'static str {
     match framework {
-        Framework::Plain => "Without a library",
+        Framework::Plain => t("Without a library"),
         framework => framework.name(),
     }
 }
@@ -258,12 +260,16 @@ impl TestForm {
         };
         if !is_fine {
             let example = if self.is_cpp { "cpp" } else { "c" };
-            return Err(format!("Write a file such as tests/test_list.{example}."));
+            return Err(t!(
+                "Write a file such as tests/test_list.{example}.",
+                example
+            ));
         }
         if path.exists() {
             let name = short(root, &path);
-            return Err(format!(
-                "There is already a file {name}. Choose another name."
+            return Err(t!(
+                "There is already a file {name}. Choose another name.",
+                name
             ));
         }
         let folder = path.parent().unwrap_or(root);
@@ -285,9 +291,10 @@ impl TestForm {
                 check
             });
             if !files.is_empty() && check.exists() {
-                return Err(
-                    "There is another check.h in this folder. Choose a folder without one.".into(),
-                );
+                return Err(t(
+                    "There is another check.h in this folder. Choose a folder without one.",
+                )
+                .into());
             }
             name_of(&check).map(|name| format!("#include \"{name}\""))
         } else {
@@ -310,7 +317,7 @@ impl TestForm {
         };
         let written = write::file(&words.as_wish(), &fresh);
         if !write::is_found(&path, &written) {
-            return Err("Put it in a folder called tests, or start its name with test_. This is how a program counts as a test.".into());
+            return Err(t("Put it in a folder called tests, or start its name with test_. This is how a program counts as a test.").into());
         }
         files.insert(0, (path, written.text));
         Ok(Made::File {
@@ -331,7 +338,7 @@ impl TestForm {
                 cx.listener(move |this, _, window, cx| this.choose(Some(index), window, cx)),
             ));
         }
-        let new = option("New file", self.chosen.is_none(), cx)
+        let new = option(t("New file"), self.chosen.is_none(), cx)
             .on_click(cx.listener(|this, _, window, cx| this.choose(None, window, cx)));
         options.push(new);
         row().flex_wrap().gap(u(6.)).children(options)
@@ -370,7 +377,7 @@ impl TestForm {
     fn meaning(&self, cx: &App) -> String {
         let words = self.words(cx);
         if words.name.is_empty() && self.framework != Framework::Plain {
-            return "Write it in your own words, such as “keeps an empty list”.".into();
+            return t("Write it in your own words, such as “keeps an empty list”.").into();
         }
         let made = match self.made(cx) {
             Ok(made) => made,
@@ -383,22 +390,27 @@ impl TestForm {
         };
         match made {
             Made::Added { file, .. } => {
-                format!("Adds {name} to {}.", short(&self.around.root, &file))
+                t!(
+                    "Adds {name} to {short}.",
+                    name,
+                    short = short(&self.around.root, &file)
+                )
             }
             Made::File { files, target, .. } => {
                 let paths = files.iter().map(|(path, _)| short(&self.around.root, path));
-                let paths = paths.collect::<Vec<_>>().join(" and ");
+                let paths = all_of(&paths.collect::<Vec<_>>());
                 let ending = match target {
-                    Some(target) => format!(" CMake builds it into {}.", target.name),
+                    Some(target) => t!(" CMake builds it into {name}.", name = target.name),
                     None => String::new(),
                 };
                 match self.framework {
                     Framework::Plain => {
-                        format!(
-                            "Makes {paths}, a program that passes if every CHECK in it is true."
+                        t!(
+                            "Makes {paths}, a program that passes if every CHECK in it is true.",
+                            paths
                         )
                     }
-                    _ => format!("Makes {paths} with {name}.{ending}"),
+                    _ => t!("Makes {paths} with {name}.{ending}", paths, name, ending),
                 }
             }
         }
@@ -416,7 +428,7 @@ impl Render for TestForm {
         column()
             .gap(u(16.))
             .when(!self.choices.is_empty(), |form| {
-                form.child(part("Put it in", self.places(cx), cx))
+                form.child(part(t("Put it in"), self.places(cx), cx))
             })
             .when(is_new, |form| {
                 form.child(
@@ -424,21 +436,21 @@ impl Render for TestForm {
                         .items_end()
                         .justify_between()
                         .gap(u(12.))
-                        .child(part("With", self.frameworks(cx), cx))
-                        .child(part("Language", self.languages(cx), cx).flex_none()),
+                        .child(part(t("With"), self.frameworks(cx), cx))
+                        .child(part(t("Language"), self.languages(cx), cx).flex_none()),
                 )
             })
             .when(has_name, |form| {
                 form.child(
                     row()
                         .gap(u(12.))
-                        .child(field("What it checks", &self.name, cx))
+                        .child(field(t("What it checks"), &self.name, cx))
                         .when(self.framework == Framework::GoogleTest, |line| {
-                            line.child(field("Group", &self.suite, cx).max_w(u(200.)))
+                            line.child(field(t("Group"), &self.suite, cx).max_w(u(200.)))
                         }),
                 )
             })
-            .when(is_new, |form| form.child(field("File", &self.file, cx)))
+            .when(is_new, |form| form.child(field(t("File"), &self.file, cx)))
             .child(match &self.problem {
                 Some(problem) => paragraph(problem.clone(), 12.5, look.bad),
                 None => paragraph(self.meaning(cx), 12.5, look.muted),
@@ -461,11 +473,11 @@ pub fn open(
         })
     };
     let name = field(
-        "Such as: keeps an empty list",
+        t("Such as: keeps an empty list"),
         around.function.clone().unwrap_or_default(),
     );
-    let suite = field("Such as WordCount", String::new());
-    let file = field("Such as tests/test_list.c", String::new());
+    let suite = field(t("Such as WordCount"), String::new());
+    let file = field(t("Such as tests/test_list.c"), String::new());
     let first = name.clone();
     let form = cx.new(|cx| {
         for field in [&name, &suite, &file] {
@@ -517,9 +529,9 @@ pub fn open(
         let enter = act.clone();
         dialog
             .w(px(640. * zoom(cx)))
-            .title("New test")
+            .titled(t("New test"))
             .child(form.clone())
-            .footer(buttons("Create", act, cx))
+            .footer(buttons(t("Create"), act, cx))
             .on_ok(move |_, window, cx| enter(window, cx))
     });
     window.defer(cx, move |window, cx| {

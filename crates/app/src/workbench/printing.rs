@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use clover_cells::file::is_notebook;
 use clover_toolchain::language;
+use clover_words::t;
 use gpui_kit::*;
 
 use super::Workbench;
@@ -59,17 +60,17 @@ impl Workbench {
             }
         };
         if let Some(path) = active {
-            offer("This file", name_of(&path), vec![path]);
+            offer(t("This file"), name_of(&path), vec![path]);
         }
         let of_tabs = match project.as_str() {
-            "" => "Open files".to_owned(),
+            "" => t("Open files").to_owned(),
             project => project.to_owned(),
         };
-        offer("Open tabs", of_tabs, tabs);
-        offer("Code of the project", project.clone(), code);
-        offer("All files", project, own);
+        offer(t("Open tabs"), of_tabs, tabs);
+        offer(t("Code of the project"), project.clone(), code);
+        offer(t("All files"), project, own);
         if choices.is_empty() {
-            return tell("Open a file or a folder first.", window, cx);
+            return tell(t("Open a file or a folder first."), window, cx);
         }
         let around = Around {
             choices,

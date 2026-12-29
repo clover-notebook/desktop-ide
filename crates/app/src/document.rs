@@ -13,6 +13,7 @@ use clover_project::todos::Comments;
 use clover_settings::settings::AutoSave;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
+use clover_words::t;
 use clover_workspace::history::History;
 use clover_workspace::recovery::Recovery;
 use clover_workspace::save::{self, Stamp};
@@ -223,7 +224,7 @@ impl Document {
                 None if is_image(path) => this.content = Content::Image,
                 None => {
                     if read.is_too_large {
-                        let words = "This file is too large to edit. These are its bytes.";
+                        let words = t("This file is too large to edit. These are its bytes.");
                         this.notice = Some(words.into());
                     }
                     this.show(Shown::Bytes, None, window, cx);
@@ -285,7 +286,7 @@ impl Document {
             };
             match read {
                 Ok(notebook) => return self.set_up_notebook(notebook, window, cx),
-                Err(problem) => self.notice = Some(format!("{problem} It opens as text.")),
+                Err(problem) => self.notice = Some(t!("{problem} It opens as text.", problem)),
             }
         }
         self.language = language_name(&self.path, &source);

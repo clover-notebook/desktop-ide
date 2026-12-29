@@ -1,5 +1,6 @@
 //! The map as an SVG picture.
 
+use clover_words::t;
 use std::fmt::Write as _;
 
 use crate::layout::{Card, EdgeKind, HEAD, Layout, ROW, RowKind, WIDTH};
@@ -25,17 +26,17 @@ const TITLE: f32 = 64.;
 /// The short word above the name.
 pub fn label(kind: Kind) -> &'static str {
     match kind {
-        Kind::Function => "Function",
+        Kind::Function => t("Function"),
         Kind::Lambda => "Lambda",
-        Kind::Prototype => "Code not here",
-        Kind::Cell => "Cell",
-        Kind::Global => "Global variable",
-        Kind::Parameter => "Parameter",
-        Kind::Local => "Variable",
-        Kind::Macro => "Macro",
-        Kind::External => "Library",
-        Kind::Unclear => "Several have this name",
-        Kind::Pointer => "Through a pointer",
+        Kind::Prototype => t("Code not here"),
+        Kind::Cell => t("Cell"),
+        Kind::Global => t("Global variable"),
+        Kind::Parameter => t("Parameter"),
+        Kind::Local => t("Variable"),
+        Kind::Macro => t("Macro"),
+        Kind::External => t("Library"),
+        Kind::Unclear => t("Several have this name"),
+        Kind::Pointer => t("Through a pointer"),
     }
 }
 
@@ -149,9 +150,9 @@ pub fn svg(map: &Map, layout: &Layout, title: &str, colors: &Colors) -> String {
     svg.push_str("</g>\n");
     let _ = writeln!(
         svg,
-        "<text x=\"{MARGIN}\" y=\"{:.1}\" class=\"m\">Solid arrows are calls, dashed ones uses. \
-         Made with Clover Notebook</text>\n</svg>",
-        height - 28.
+        "<text x=\"{MARGIN}\" y=\"{:.1}\" class=\"m\">{}</text>\n</svg>",
+        height - 28.,
+        t("Solid arrows are calls, dashed ones uses. Made with Clover Notebook")
     );
     svg
 }

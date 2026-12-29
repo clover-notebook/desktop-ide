@@ -1,6 +1,7 @@
 //! The stops of the tour. They show where things are, not how to code.
 
 use clover_settings::commands::Command;
+use clover_words::{msg, t};
 
 /// A part of the window that a stop can light up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -65,79 +66,101 @@ const STEP: Step = Step {
 
 pub const STEPS: &[Step] = &[
     Step {
-        title: "Your files",
-        text: "This panel shows the folder you work in. Click a file to open it. You can also drop files and folders from your computer anywhere in this window.",
+        title: msg("Your files"),
+        text: msg(
+            "This panel shows the folder you work in. Click a file to open it. You can also drop files and folders from your computer anywhere in this window.",
+        ),
         show: &[&[Spot::FilesButton], &[Spot::SidePanel]],
         beside: true,
         opens: Some(Opens::Files),
         ..STEP
     },
     Step {
-        title: "Start something new",
-        text: "Create a program in C or C++, or a notebook, which keeps code, notes and results together. The File menu has the same.",
+        title: msg("Start something new"),
+        text: msg(
+            "Create a program in C or C++, or a notebook, which keeps code, notes and results together. The File menu has the same.",
+        ),
         show: &[&[Spot::NewFiles, Spot::Menus]],
         ..STEP
     },
     Step {
-        title: "Run your code",
-        text: "This button or {keys} builds and runs the open file, together with the other source files that it needs.",
-        without_keys: "This button builds and runs the open file, together with the other source files that it needs.",
+        title: msg("Run your code"),
+        text: msg(
+            "This button or {keys} builds and runs the open file, together with the other source files that it needs.",
+        ),
+        without_keys: msg(
+            "This button builds and runs the open file, together with the other source files that it needs.",
+        ),
         keys: Some(Command::Run),
         show: &[&[Spot::Run]],
         ..STEP
     },
     Step {
-        title: "Find a mistake",
-        text: "The shield runs your program with checks for its memory. The bug starts the debugger, which stops where you want and shows every value.",
+        title: msg("Find a mistake"),
+        text: msg(
+            "The shield runs your program with checks for its memory. The bug starts the debugger, which stops where you want and shows every value.",
+        ),
         show: &[&[Spot::Checks], &[Spot::Debug]],
         ..STEP
     },
     Step {
-        title: "See what happens",
-        text: "The terminal shows what your program prints, and you type its input there. Problems lists errors and warnings.",
+        title: msg("See what happens"),
+        text: msg(
+            "The terminal shows what your program prints, and you type its input there. Problems lists errors and warnings.",
+        ),
         show: &[&[Spot::LowerPanel, Spot::TerminalButton]],
         opens: Some(Opens::Terminal),
         ..STEP
     },
     Step {
-        title: "Add libraries",
-        text: "Games, windows, charts, sound, databases and more: one button adds a library to your project. Each one comes with an example.",
+        title: msg("Add libraries"),
+        text: msg(
+            "Games, windows, charts, sound, databases and more: one button adds a library to your project. Each one comes with an example.",
+        ),
         show: &[&[Spot::Libraries]],
         beside: true,
         ..STEP
     },
     Step {
-        title: "Work with Git and GitHub",
-        text: "Git keeps your commits and shows what you changed. GitHub opens your repositories, pull requests and issues. Both are optional.",
+        title: msg("Work with Git and GitHub"),
+        text: msg(
+            "Git keeps your commits and shows what you changed. GitHub opens your repositories, pull requests and issues. Both are optional.",
+        ),
         show: &[&[Spot::Git], &[Spot::GitHub]],
         beside: true,
         ..STEP
     },
     Step {
-        title: "Go back in time",
-        text: "Saving a file keeps its older versions here. Text that you didn’t save is still there when you open the app again.",
+        title: msg("Go back in time"),
+        text: msg(
+            "Saving a file keeps its older versions here. Text that you didn’t save is still there when you open the app again.",
+        ),
         show: &[&[Spot::History]],
         beside: true,
         ..STEP
     },
     Step {
-        title: "Find anything",
-        text: "Search for any file or command here, or press {keys}.",
-        without_keys: "Search for any file or command here.",
+        title: msg("Find anything"),
+        text: msg("Search for any file or command here, or press {keys}."),
+        without_keys: msg("Search for any file or command here."),
         keys: Some(Command::Palette),
         show: &[&[Spot::Search]],
         ..STEP
     },
     Step {
-        title: "Make it yours",
-        text: "Choose a theme with the palette. Settings has your own colors, fonts, shortcuts, Vim keys and the versions of C and C++.",
+        title: msg("Make it yours"),
+        text: msg(
+            "Choose a theme with the palette. Settings has your own colors, fonts, shortcuts, Vim keys and the versions of C and C++.",
+        ),
         show: &[&[Spot::Themes], &[Spot::Settings]],
         beside: true,
         ..STEP
     },
     Step {
-        title: "You’re ready",
-        text: "Start with your own code, or open a small example to run and change. This tour stays in the Help menu and on the start page.",
+        title: msg("You’re ready"),
+        text: msg(
+            "Start with your own code, or open a small example to run and change. This tour stays in the Help menu and on the start page.",
+        ),
         ..STEP
     },
 ];
@@ -146,9 +169,9 @@ impl Step {
     pub fn words(&self, keys: Option<String>) -> String {
         match keys {
             // Keys stay together on one line.
-            Some(keys) => self.text.replace("{keys}", &keys.replace(' ', "\u{a0}")),
-            None if self.keys.is_some() => self.without_keys.to_owned(),
-            None => self.text.to_owned(),
+            Some(keys) => t(self.text).replace("{keys}", &keys.replace(' ', "\u{a0}")),
+            None if self.keys.is_some() => t(self.without_keys).to_owned(),
+            None => t(self.text).to_owned(),
         }
     }
 }

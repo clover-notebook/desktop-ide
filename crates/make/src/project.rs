@@ -14,6 +14,7 @@ use clover_cmake::run::{Finished, run};
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::{self, Diagnostic};
 use clover_toolchain::process;
+use clover_words::t;
 
 use crate::goals::Goals;
 use crate::steps::{self, Folders};
@@ -180,7 +181,7 @@ impl Setup {
             let Ok(number) = number.parse() else { continue };
             let words = words.trim_end_matches("Stop.").trim_end();
             let words = if words.starts_with("missing separator") {
-                "Missing separator. The commands below a goal have to start with a tab, not with spaces."
+                t("Missing separator. The commands below a goal have to start with a tab, not with spaces.")
                     .to_owned()
             } else {
                 first_upper(words)

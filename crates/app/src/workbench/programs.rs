@@ -12,13 +12,14 @@ use clover_project::builds::{self, Repaired};
 use clover_project::includes::Move;
 use clover_project::{FILE_NAME, Program, Project, inside, within};
 use clover_settings::commands::Command;
+use clover_words::{all_of, plural, t};
 
 use clover_toolchain::language;
 use clover_workspace::files::new_path;
 use clover_workspace::text;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
@@ -28,6 +29,7 @@ use crate::ask::{failed, tell, warn};
 use crate::builder::System;
 use crate::look::{c, look, u};
 use crate::preferences::{Do, settings};
+use crate::widgets::menu_item;
 use crate::{program_form, project_settings};
 
 /// How many letters of a program's name fit beside Run.
@@ -59,9 +61,10 @@ impl Workbench {
         }
         let main = inside(&folder, &program.main);
         if !main.is_file() {
-            return Err(format!(
-                "“{name}” starts in {}, which doesn't exist. Change it in the menu beside Run.",
-                program.main
+            return Err(t!(
+                "“{name}” starts in {main}, which doesn't exist. Change it in the menu beside Run.",
+                name,
+                main = program.main
             ));
         }
         Ok(Some(Target {
@@ -122,14 +125,14 @@ impl Workbench {
             };
             // Without a project file that can be read, Run says what is wrong.
             let project = clover_project::load(&folder).unwrap_or_default();
-            let mut menu = menu.label("What Run starts").item(
-                PopupMenuItem::new("The open file")
+            let mut menu = menu.label(t("What Run starts")).item(
+                menu_item(t("The open file"))
                     .checked(is_file)
                     .on_click(choose(None)),
             );
             for program in project.programs.iter().flatten().cloned() {
                 menu = menu.item(
-                    PopupMenuItem::new(program.name.clone())
+                    menu_item(program.name.clone())
                         .checked(chosen.as_ref() == Some(&program.name))
                         .on_click(choose(Some(program.name))),
                 );
@@ -138,15 +141,15 @@ impl Workbench {
             let this = this.clone();
             menu.separator()
                 .item(
-                    PopupMenuItem::new(Command::ProgramOptions.label())
+                    menu_item(Command::ProgramOptions.label())
                         .action(Box::new(Do(Command::ProgramOptions))),
                 )
                 .item(
-                    PopupMenuItem::new(Command::ProjectSettings.label())
+                    menu_item(Command::ProjectSettings.label())
                         .action(Box::new(Do(Command::ProjectSettings))),
                 )
                 .item(
-                    PopupMenuItem::new("Add a program…").on_click(move |_, window, cx| {
+                    menu_item(t("Add a program…")).on_click(move |_, window, cx| {
                         this.update(cx, |this, cx| this.add_program(window, cx));
                     }),
                 )
@@ -172,11 +175,11 @@ impl Workbench {
             }
         };
         let Some(target) = target else {
-            return tell("Open the C or C++ file that has main first.", window, cx);
+            return tell(t("Open the C or C++ file that has main first."), window, cx);
         };
         if self.is_untitled(&target.main, cx) {
             return tell(
-                "Save the file first. Its options are kept beside it.",
+                t("Save the file first. Its options are kept beside it."),
                 window,
                 cx,
             );
@@ -221,7 +224,7 @@ impl Workbench {
     /// How everything in the project is built, whatever the settings of the user say.
     pub(super) fn project_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
-            return tell("Open the folder of your project first.", window, cx);
+            return tell(t("Open the folder of your project first."), window, cx);
         };
         let project = match clover_project::load(&folder) {
             Ok(project) => project,
@@ -313,7 +316,11 @@ impl Workbench {
         if project.moved(&folder, from, to)
             && let Err(error) = clover_project::save(&folder, &project)
         {
-            failed(format!("{FILE_NAME} can't be changed: {error}"), window, cx);
+            failed(
+                t!("{FILE_NAME} can't be changed: {error}", FILE_NAME, error),
+                window,
+                cx,
+            );
         }
     }
 
@@ -409,30 +416,32 @@ impl Workbench {
                 };
                 let failures = this.change_files(&files, new, window, cx);
                 if !failures.is_empty() {
-                    let words = "These files still name the old place:";
+                    let words = t("These files still name the old place:");
                     failed(format!("{words} {}", failures.join(", ")), window, cx);
                 }
                 let mut updated = Vec::new();
                 match count.get() {
                     0 => {}
-                    1 => updated.push("the #include lines of 1 file".to_owned()),
-                    count => updated.push(format!("the #include lines of {count} files")),
+                    count => updated.push(plural(
+                        count,
+                        "the #include lines of {count} file",
+                        "the #include lines of {count} files",
+                        &[],
+                    )),
                 }
                 updated.extend(builds.into_inner().iter().map(|path| this.short_path(path)));
-                if let Some(last) = updated.pop() {
-                    let words = match updated.as_slice() {
-                        [] => last,
-                        others => format!("{} and {last}", others.join(", ")),
-                    };
-                    tell(format!("Updated {words}."), window, cx);
+                if !updated.is_empty() {
+                    let words = all_of(&updated);
+                    tell(t!("Updated {words}.", words), window, cx);
                 }
                 let unclear = unclear.into_inner();
                 if !unclear.is_empty() {
                     let old = name.display();
                     let files: Vec<_> = unclear.iter().map(|path| this.short_path(path)).collect();
-                    let words = format!(
-                        "{} may still mean {old} by its old name. Look at it before you build.",
-                        files.join(", ")
+                    let words = t!(
+                        "{names} may still mean {old} by its old name. Look at it before you build.",
+                        names = files.join(", "),
+                        old
                     );
                     warn(words, window, cx);
                 }

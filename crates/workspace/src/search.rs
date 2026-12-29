@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 
+use clover_words::t;
 use regex::{Regex, RegexBuilder};
 
 /// Bigger files are data rather than something people wrote.
@@ -54,7 +55,7 @@ impl Query {
             .multi_line(true)
             .build()
             .map_err(|error| match error {
-                regex::Error::CompiledTooBig(_) => "This pattern is too large.".to_owned(),
+                regex::Error::CompiledTooBig(_) => t("This pattern is too large.").to_owned(),
                 // The last line of the message says what is wrong.
                 error => {
                     let message = error.to_string();

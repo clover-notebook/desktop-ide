@@ -10,6 +10,7 @@ use clover_run::keys::Modifiers as Pressed;
 use clover_run::screen::{self, CursorKind, Screen, Style};
 use clover_run::terminal::{Command, Event, Size as Cells, Terminal};
 use clover_settings::themes::Color;
+use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use crate::art::SceneKind;
@@ -17,6 +18,7 @@ use crate::art::view::ArtView;
 use crate::drawn_panel::{DrawnPanel, DrawnPanelEvent};
 use crate::look::{Look, c, look, u, zoom};
 use crate::preferences::settings;
+use crate::widgets::medium;
 use crate::widgets::{column, icon, icon_button, paragraph, row, text};
 
 /// The space between the text and the edge.
@@ -198,7 +200,7 @@ impl TerminalView {
                     note.has_problems = true;
                 }
                 None if note.good => {
-                    note.detail = Some("The checks found no mistake.".to_owned());
+                    note.detail = Some(t("The checks found no mistake.").to_owned());
                 }
                 None => {}
             }
@@ -222,7 +224,7 @@ impl TerminalView {
                 let took = took(self.started.elapsed());
                 self.note = Some(Note {
                     good: ending.is_success() || ending.stopped,
-                    title: format!("{} after {took}", ending.title()),
+                    title: t!("{title} after {took}", title = ending.title(), took),
                     detail: ending.reason().map(str::to_owned),
                     has_problems: false,
                 });
@@ -553,7 +555,7 @@ impl TerminalView {
                 column()
                     .flex_1()
                     .min_w_0()
-                    .child(text(note.title.clone(), 12.5, color).font_weight(FontWeight::MEDIUM))
+                    .child(text(note.title.clone(), 12.5, color).font_weight(medium()))
                     .children(
                         note.detail
                             .clone()
@@ -562,7 +564,7 @@ impl TerminalView {
             )
             .when(note.has_problems, |line| {
                 line.child(
-                    text("Show the problem", 12.5, look.accent)
+                    text(t("Show the problem"), 12.5, look.accent)
                         .id("problem")
                         .role(Role::Button)
                         .flex_none()
@@ -601,9 +603,19 @@ impl TerminalView {
 /// Such as "0.02 s" or "3 min 12 s".
 pub fn took(time: Duration) -> String {
     match time.as_secs() {
-        0..=9 => format!("{:.2} s", time.as_secs_f32()),
-        10..=59 => format!("{:.1} s", time.as_secs_f32()),
-        seconds => format!("{} min {} s", seconds / 60, seconds % 60),
+        0..=9 => t!(
+            "{seconds} s",
+            seconds = format!("{:.2}", time.as_secs_f32())
+        ),
+        10..=59 => t!(
+            "{seconds} s",
+            seconds = format!("{:.1}", time.as_secs_f32())
+        ),
+        seconds => t!(
+            "{minutes} min {seconds} s",
+            minutes = seconds / 60,
+            seconds = seconds % 60
+        ),
     }
 }
 
@@ -765,7 +777,7 @@ impl Render for TerminalView {
         let drawn = self.drawn.as_ref();
         let drawn = drawn.filter(|drawn| !drawn.panel.read(cx).is_empty());
         let hidden = drawn.filter(|drawn| drawn.is_hidden).map(|_| {
-            let words = "Show what the program draws";
+            let words = t("Show what the program draws");
             icon_button("show-drawn", "chart-line", words, cx)
                 .absolute()
                 .top(u(6.))

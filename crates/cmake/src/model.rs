@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clover_toolchain::paths::joined;
+use clover_words::t;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -170,7 +171,7 @@ pub fn read(source: &Path, place: &Path) -> io::Result<Model> {
         let name = answers.get(question)?.get("jsonFile")?.as_str()?;
         Some(folder.join(name))
     };
-    let missing = || io::Error::other("CMake didn't say what the project builds");
+    let missing = || io::Error::other(t("CMake didn't say what the project builds"));
     let code: CodeModel = load(&file(TARGETS).ok_or_else(missing)?)?;
     let files: Inputs = load(&file(FILES).ok_or_else(missing)?)?;
     let mut configurations = Vec::new();
@@ -212,7 +213,7 @@ fn newest_index(folder: &Path) -> io::Result<String> {
             newest = newest.max(Some(name));
         }
     }
-    newest.ok_or_else(|| io::Error::other("CMake gave no answer"))
+    newest.ok_or_else(|| io::Error::other(t("CMake gave no answer")))
 }
 
 fn load<T: DeserializeOwned>(path: &Path) -> io::Result<T> {

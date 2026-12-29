@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use clover_github::repositories::{Wish, allowed_name};
+use clover_words::t;
 use clover_workspace::files::free_name;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::checkbox::Checkbox;
@@ -13,6 +14,8 @@ use gpui_kit::{prelude::*, *};
 use crate::ask::no_file_window;
 use crate::github::GitHub;
 use crate::look::{c, look, u, zoom};
+use crate::sides::Sides;
+use crate::widgets::Titled;
 use crate::widgets::{column, main_button, paragraph, quiet_button, row, text};
 
 struct NewForm {
@@ -30,7 +33,7 @@ impl NewForm {
     fn wish(&mut self, cx: &mut Context<Self>) -> Option<Wish> {
         let name = allowed_name(&self.name.read(cx).value());
         if name.is_empty() {
-            self.problem = Some("Give it a name with letters or digits.");
+            self.problem = Some(t("Give it a name with letters or digits."));
             cx.notify();
             return None;
         }
@@ -54,8 +57,8 @@ pub fn new(
     cx: &mut App,
 ) {
     let title = match project {
-        Some(_) => "Put this project on GitHub",
-        None => "New repository",
+        Some(_) => t("Put this project on GitHub"),
+        None => t("New repository"),
     };
     let name = allowed_name(project.unwrap_or_default());
     github.update(cx, |github, cx| {
@@ -71,7 +74,8 @@ pub fn new(
                 .default_value(name)
                 .placeholder("my-project")
         }),
-        description: cx.new(|cx| InputState::new(window, cx).placeholder("What it is, in a line")),
+        description: cx
+            .new(|cx| InputState::new(window, cx).placeholder(t("What it is, in a line"))),
         is_private: true,
         has_readme: project.is_none(),
         problem: None,
@@ -98,9 +102,9 @@ pub fn new(
         let enter = act.clone();
         dialog
             .w(px(500. * zoom(cx)))
-            .title(title)
+            .titled(title)
             .child(form.clone())
-            .footer(buttons("Create", act, cx))
+            .footer(buttons(t("Create"), act, cx))
             .close_button(false)
             .on_ok(move |_, window, cx| enter(window, cx))
     });
@@ -115,11 +119,11 @@ pub fn buttons(
     cx: &App,
 ) -> Div {
     row()
-        .justify_end()
+        .at_end()
         .gap(u(8.))
         .pt(u(6.))
         .child(
-            quiet_button("cancel", "", "Cancel", cx)
+            quiet_button("cancel", "", t("Cancel"), cx)
                 .on_click(|_, window, cx| window.close_dialog(cx)),
         )
         .child(
@@ -172,11 +176,11 @@ impl Render for NewForm {
         let given = self.name.read(cx).value().trim().to_owned();
         let real = allowed_name(&given);
         let other = (real != given && !real.is_empty()).then(|| {
-            let words = format!("GitHub will call it {real}.");
+            let words = t!("GitHub will call it {real}.", real);
             paragraph(words, 12., look.muted)
         });
         let private = Checkbox::new("private")
-            .label("Private: only you, and people you invite, can see it")
+            .label(t("Private: only you, and people you invite, can see it"))
             .checked(self.is_private)
             .on_click(cx.listener(|this, on: &bool, _, cx| {
                 this.is_private = *on;
@@ -186,13 +190,13 @@ impl Render for NewForm {
             .gap(u(14.))
             .when(owners.len() > 1, |form| {
                 form.child(part(
-                    "Owner",
+                    t("Owner"),
                     row().flex_wrap().gap(u(6.)).children(owners),
                     cx,
                 ))
             })
-            .child(part("Name", Input::new(&self.name), cx).children(other))
-            .child(part("Description", Input::new(&self.description), cx))
+            .child(part(t("Name"), Input::new(&self.name), cx).children(other))
+            .child(part(t("Description"), Input::new(&self.description), cx))
             .child(private)
             .children(
                 self.problem
@@ -210,9 +214,9 @@ impl PlaceForm {
     fn place(&mut self, cx: &mut Context<Self>) -> Option<PathBuf> {
         let folder = PathBuf::from(self.folder.read(cx).value().trim());
         self.problem = if !folder.is_absolute() {
-            Some("Write the whole path of the folder.".into())
+            Some(t("Write the whole path of the folder.").into())
         } else if has_something(&folder) {
-            Some("There is already something in this folder. Choose another name.".into())
+            Some(t("There is already something in this folder. Choose another name.").into())
         } else {
             None
         };
@@ -317,12 +321,12 @@ pub fn place(
             row()
                 .gap(u(8.))
                 .child(div().flex_1().child(Input::new(&read.folder)))
-                .child(quiet_button("browse", "folder", "Choose…", cx).on_click(
+                .child(quiet_button("browse", "folder", t("Choose…"), cx).on_click(
                     move |_, window, cx| browse(&browsed, Some(name.clone()), window, cx),
                 ));
         dialog
             .w(px(560. * zoom(cx)))
-            .title(title.clone())
+            .titled(title.clone())
             .child(
                 column()
                     .gap(u(10.))
@@ -331,7 +335,7 @@ pub fn place(
                             .clone()
                             .map(|detail| paragraph(detail, 13., look.soft)),
                     )
-                    .child(part("Into this new folder", field, cx))
+                    .child(part(t("Into this new folder"), field, cx))
                     .children(problem.map(|problem| paragraph(problem, 12.5, look.bad))),
             )
             .footer(buttons(words, act, cx))

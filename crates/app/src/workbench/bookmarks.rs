@@ -2,6 +2,7 @@
 
 use clover_language::lsp_types::Position;
 use clover_settings::commands::Command;
+use clover_words::{msg, t};
 use gpui_kit::*;
 
 use super::{Panel, Workbench};
@@ -20,7 +21,7 @@ impl Workbench {
             Command::Bookmarks => self.show_panel(Panel::Bookmarks, cx),
             Command::ToggleBookmark => {
                 let Some((bookmark, is_new)) = self.bookmark_here(cx) else {
-                    return tell(NOWHERE, window, cx);
+                    return tell(t(NOWHERE), window, cx);
                 };
                 if is_new {
                     self.put_bookmark(bookmark, cx);
@@ -32,7 +33,7 @@ impl Workbench {
             }
             Command::NoteBookmark => match self.bookmark_here(cx) {
                 Some((bookmark, _)) => self.ask_note(bookmark, window, cx),
-                None => tell(NOWHERE, window, cx),
+                None => tell(t(NOWHERE), window, cx),
             },
             _ => {
                 let here = self.bookmark_here(cx).map(|(bookmark, _)| bookmark);
@@ -43,7 +44,7 @@ impl Workbench {
                     Some((file, line)) => {
                         self.show_place(&file, Position::new(line - 1, 0), window, cx);
                     }
-                    None => tell("There are no bookmarks yet.", window, cx),
+                    None => tell(t("There are no bookmarks yet."), window, cx),
                 }
             }
         }
@@ -84,10 +85,10 @@ impl Workbench {
     fn ask_note(&self, bookmark: Bookmark, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
         ask_words(
-            "Bookmark with a note",
-            "The note shows in the list of bookmarks.",
+            t("Bookmark with a note"),
+            t("The note shows in the list of bookmarks."),
             bookmark.note.clone(),
-            "Save",
+            t("Save"),
             move |note, _, cx| {
                 let bookmark = Bookmark {
                     note: note.trim().to_owned(),
@@ -166,4 +167,4 @@ impl Workbench {
     }
 }
 
-const NOWHERE: &str = "Put the cursor in a line of a saved file or of a cell with code first.";
+const NOWHERE: &str = msg("Put the cursor in a line of a saved file or of a cell with code first.");

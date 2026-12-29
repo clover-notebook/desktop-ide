@@ -1,5 +1,6 @@
 //! The person's own snippets in the settings.
 
+use clover_words::{plural, t};
 use gpui_kit::{prelude::*, *};
 
 use clover_snippets::Snippet;
@@ -22,7 +23,7 @@ fn names(languages: &[String]) -> String {
         other => other.to_owned(),
     };
     match languages {
-        [] => "Every file".into(),
+        [] => t("Every file").into(),
         languages => languages.iter().map(name).collect::<Vec<_>>().join(", "),
     }
 }
@@ -69,9 +70,17 @@ fn bring(window: &mut Window, cx: &mut App) {
                     }
                 }
                 match count {
-                    0 => tell("There were no new snippets.", window, cx),
-                    1 => tell("Added one snippet.", window, cx),
-                    _ => tell(format!("Added {count} snippets."), window, cx),
+                    0 => tell(t("There were no new snippets."), window, cx),
+                    _ => tell(
+                        plural(
+                            count,
+                            "Added {count} snippet.",
+                            "Added {count} snippets.",
+                            &[],
+                        ),
+                        window,
+                        cx,
+                    ),
                 }
             }
             Ok(Err(error)) => no_file_window(&error, window, cx),
@@ -90,11 +99,11 @@ impl SnippetSettings {
 
     fn remove(snippet: Snippet, window: &mut Window, cx: &mut App) {
         ask(
-            format!("Remove the snippet {}?", snippet.name),
+            t!("Remove the snippet {name}?", name = snippet.name),
             "",
             vec![
-                Answer::close("Cancel"),
-                Answer::new("Remove", move |window, cx| {
+                Answer::close(t("Cancel")),
+                Answer::new(t("Remove"), move |window, cx| {
                     let done = snippets::all(cx).update(cx, |all, cx| {
                         all.change(|own| own.retain(|own| *own != snippet), cx)
                     });
@@ -113,7 +122,7 @@ impl SnippetSettings {
         let look = look(cx).clone();
         let hover = c(look.hover);
         let words = match snippet.words.is_empty() {
-            true => "Only in the list".to_owned(),
+            true => t("Only in the list").to_owned(),
             false => snippet.words.join(", "),
         };
         let (edited, removed) = (snippet.clone(), snippet.clone());
@@ -144,7 +153,7 @@ impl SnippetSettings {
             )
             .child(text(names(&snippet.languages), 12., look.muted).flex_none())
             .child(
-                icon_button(("remove-snippet", index), "x", "Remove", cx)
+                icon_button(("remove-snippet", index), "x", t("Remove"), cx)
                     .size(u(24.))
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
@@ -169,30 +178,30 @@ impl Render for SnippetSettings {
             .map(|(index, snippet)| self.line(index, snippet, cx))
             .collect();
         let new =
-            quiet_button("new-snippet", "plus", "New snippet", cx).on_click(|_, window, cx| {
+            quiet_button("new-snippet", "plus", t("New snippet"), cx).on_click(|_, window, cx| {
                 let new = Snippet {
                     languages: vec!["c".into(), "cpp".into()],
                     ..Snippet::default()
                 };
                 snippet_form::open(new, None, window, cx);
             });
-        let bring = quiet_button("bring-snippets", "folder", "From VS Code…", cx)
+        let bring = quiet_button("bring-snippets", "folder", t("From VS Code…"), cx)
             .on_click(|_, window, cx| bring(window, cx));
-        let file = quiet_button("snippets-file", "file-braces", "Open the file", cx).on_click(
+        let file = quiet_button("snippets-file", "file-braces", t("Open the file"), cx).on_click(
             |_, window, cx| window.dispatch_action(Box::new(OpenPath(snippets::path())), cx),
         );
         column()
             .w_full()
             .gap(u(6.))
             .child(paragraph(
-                "Write the word of a snippet and press Tab to get its code. Clover Notebook has some for C and C++, such as for, main and struct. If one of yours has the same word, yours is used.",
+                t("Write the word of a snippet and press Tab to get its code. Clover Notebook has some for C and C++, such as for, main and struct. If one of yours has the same word, yours is used."),
                 12.5,
                 look.muted,
             ))
             .children(lines)
             .children(problem.map(|problem| {
                 paragraph(
-                    format!("Your file with snippets has a mistake, so they can't be used now. {problem}"),
+                    t!("Your file with snippets has a mistake, so they can't be used now. {problem}", problem),
                     12.5,
                     look.bad,
                 )

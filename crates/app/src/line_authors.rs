@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clover_git::authors::{Origin, Origins};
+use clover_words::t;
 use clover_workspace::compare;
 use gpui_kit::component::input::{EditorState, InputEvent, Rope, RopeExt};
 use gpui_kit::{prelude::*, *};
@@ -255,11 +256,11 @@ impl LineAuthors {
                 return place.child(
                     row()
                         .h(line)
-                        .child(words("Not committed", 11.5, look.muted).italic()),
+                        .child(words(t("Not committed"), 11.5, look.muted).italic()),
                 );
             };
             let name = if origin.is_mine {
-                "You".to_owned()
+                t("You").to_owned()
             } else {
                 origin.author.clone()
             };
@@ -315,7 +316,7 @@ fn same_lines(committed: &str, now: &str) -> Vec<Option<usize>> {
 
 fn sentence(origin: &Origin) -> String {
     let who = if origin.is_mine {
-        "You"
+        t("You")
     } else {
         &origin.author
     };

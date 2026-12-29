@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use clover_language::layout::{LINE, Layout, Line, Owner, Piece};
 use clover_language::lsp_types::Position;
 use clover_settings::themes::Color;
+use clover_words::{plural, t};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u};
@@ -139,7 +140,11 @@ impl TypeLayout {
             let name = name_of(owner, &shown.layout);
             let label = match is_same {
                 true if is_first => format!("{name}  ·  {}", amount(bits.end - bits.start)),
-                true => format!("{name}  ·  {} more", amount(bits.end - bits.start)),
+                true => t!(
+                    "{name}  ·  {amount} more",
+                    name,
+                    amount = amount(bits.end - bits.start)
+                ),
                 // There is no room for a letter.
                 false if bits.end - bits.start < 6 => String::new(),
                 false if is_first && owner != Owner::Nobody => name.clone(),
@@ -287,7 +292,7 @@ fn color_of(owner: Owner, look: &Look) -> Color {
 fn name_of(owner: Owner, layout: &Layout) -> String {
     match owner {
         Owner::Part(index) => layout.parts[index].name.clone(),
-        Owner::Parents => "from its parents".to_owned(),
+        Owner::Parents => t("from its parents").to_owned(),
         Owner::Nobody => "empty".to_owned(),
     }
 }
@@ -298,22 +303,20 @@ fn place_of(owner: Owner, bits: &Range<u64>, layout: &Layout) -> String {
         Owner::Part(index) => &layout.parts[index].bits,
         _ => bits,
     };
-    format!(
-        "{} from {}",
-        amount(bits.end - bits.start),
-        offset(bits.start)
+    t!(
+        "{amount} from {offset}",
+        amount = amount(bits.end - bits.start),
+        offset = offset(bits.start)
     )
 }
 
 fn amount(bits: u64) -> String {
-    let words = |number: u64, unit: &str| match number {
-        1 => format!("1 {unit}"),
-        _ => format!("{number} {unit}s"),
-    };
+    let bytes_of = |number: u64| plural(number as usize, "{count} byte", "{count} bytes", &[]);
+    let bits_of = |number: u64| plural(number as usize, "{count} bit", "{count} bits", &[]);
     match (bits / 8, bits % 8) {
-        (bytes, 0) => words(bytes, "byte"),
-        (0, bits) => words(bits, "bit"),
-        (bytes, bits) => format!("{} {}", words(bytes, "byte"), words(bits, "bit")),
+        (bytes, 0) => bytes_of(bytes),
+        (0, bits) => bits_of(bits),
+        (bytes, bits) => format!("{} {}", bytes_of(bytes), bits_of(bits)),
     }
 }
 
@@ -356,11 +359,11 @@ fn advice(layout: &Layout) -> Option<String> {
         .into_iter()
         .map(|index| layout.parts[index].name.as_str())
         .collect();
-    Some(format!(
-        "In another order it needs {} instead of {}: {}. Places that list the values without names, such as {{1, 2}}, would have to change too.",
-        size / 8,
-        amount(layout.size),
-        names.join(", ")
+    Some(t!(
+        "In another order it needs {size} instead of {amount}: {names}. Places that list the values without names, such as {1, 2}, would have to change too.",
+        size = size / 8,
+        amount = amount(layout.size),
+        names = names.join(", ")
     ))
 }
 
@@ -375,11 +378,14 @@ impl Render for TypeLayout {
         let empty = layout.empty();
         let mut facts = vec![amount(layout.size)];
         if let Some(alignment) = layout.alignment {
-            facts.push(format!("starts at a multiple of {}", alignment / 8));
+            facts.push(t!(
+                "starts at a multiple of {alignment}",
+                alignment = alignment / 8
+            ));
         }
         facts.push(match empty {
-            0 => "nothing stays empty".to_owned(),
-            _ => format!("{} empty", amount(empty)),
+            0 => t("nothing stays empty").to_owned(),
+            _ => t!("{amount} empty", amount = amount(empty)),
         });
         let title = row()
             .flex_none()
@@ -437,7 +443,7 @@ impl Render for TypeLayout {
         let problem = self
             .problem
             .as_ref()
-            .map(|why| format!("This is how it was before the last change. {why}"));
+            .map(|why| t!("This is how it was before the last change. {why}", why));
         let head = |words: &'static str, width: f32| {
             text(words, 11.5, look.hint)
                 .w(u(width))
@@ -479,8 +485,8 @@ impl Render for TypeLayout {
                         .px(u(10.))
                         .gap(u(8.))
                         .child(div().flex_1())
-                        .child(head("Starts at", 70.))
-                        .child(head("Size", 120.)),
+                        .child(head(t("Starts at"), 70.))
+                        .child(head(t("Size"), 120.)),
                 )
                 .child(
                     div()

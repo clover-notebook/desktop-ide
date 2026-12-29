@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use clover_language::advice::{FILE_NAME, Rules, Topic, own_file};
 use clover_toolchain::diagnostics::Severity;
 use clover_toolchain::language;
+use clover_words::{plural, t};
 use clover_workspace::save;
 use gpui_kit::{prelude::*, *};
 
@@ -14,25 +15,35 @@ use crate::ask::{failed, tell};
 
 /// Only a few words are worth reading when the list has the rest.
 fn summary(files: usize, counts: [usize; 3]) -> String {
-    let checked = match files {
-        1 => "1 file checked".to_owned(),
-        files => format!("{files} files checked"),
-    };
-    let words = [
-        ("mistake", "mistakes"),
-        ("warning", "warnings"),
-        ("piece of advice", "pieces of advice"),
-    ];
-    let found: Vec<String> = counts
-        .into_iter()
-        .zip(words)
-        .filter(|(count, _)| *count > 0)
-        .map(|(count, (one, many))| format!("{count} {}", if count == 1 { one } else { many }))
-        .collect();
+    let checked = plural(files, "{count} file checked", "{count} files checked", &[]);
+    let [mistakes, warnings, advice] = counts;
+    let found: Vec<String> = [
+        (
+            mistakes,
+            plural(mistakes, "{count} mistake", "{count} mistakes", &[]),
+        ),
+        (
+            warnings,
+            plural(warnings, "{count} warning", "{count} warnings", &[]),
+        ),
+        (advice, pieces_of_advice(advice)),
+    ]
+    .into_iter()
+    .filter_map(|(count, words)| (count > 0).then_some(words))
+    .collect();
     match found.is_empty() {
-        true => format!("{checked}, and nothing found."),
+        true => t!("{checked}, and nothing found.", checked),
         false => format!("{checked}: {}.", found.join(", ")),
     }
+}
+
+pub(super) fn pieces_of_advice(count: usize) -> String {
+    plural(
+        count,
+        "{count} piece of advice",
+        "{count} pieces of advice",
+        &[],
+    )
 }
 
 /// What a project chose. `None` when only a person can change its file.
@@ -77,14 +88,21 @@ impl Workbench {
         let file = match own_file(code) {
             // It can be for more than this project.
             Some(file) if !file.starts_with(&project) => {
-                let words = format!("The rules come from {}. Change them there.", file.display());
+                let words = t!(
+                    "The rules come from {file}. Change them there.",
+                    file = file.display()
+                );
                 return failed(words, window, cx);
             }
             Some(file) => file,
             None => project.join(FILE_NAME),
         };
         if self.change_rules(file, |rules| rules.turn_off(rule), window, cx) {
-            tell(format!("{rule} is off in {FILE_NAME}."), window, cx);
+            tell(
+                t!("{rule} is off in {FILE_NAME}.", rule, FILE_NAME),
+                window,
+                cx,
+            );
         }
     }
 
@@ -101,8 +119,9 @@ impl Workbench {
             None => std::fs::read_to_string(&file).unwrap_or_default(),
         };
         let Some(mut rules) = Rules::read(&text) else {
-            let words = format!(
-                "{FILE_NAME} has comments or a form that would get lost. Change it by hand."
+            let words = t!(
+                "{FILE_NAME} has comments or a form that would get lost. Change it by hand.",
+                FILE_NAME
             );
             failed(words, window, cx);
             return false;
@@ -127,7 +146,10 @@ impl Workbench {
                 .collect()
         };
         if !problems.is_empty() {
-            let words = format!("The rules can't be saved. {}", problems.join(", "));
+            let words = t!(
+                "The rules can't be saved. {names}",
+                names = problems.join(", ")
+            );
             failed(words, window, cx);
             return false;
         }
@@ -146,10 +168,10 @@ impl Workbench {
     pub(super) fn check_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.code.read(cx).survey().is_some() {
             self.code.update(cx, |code, cx| code.stop_checking(cx));
-            return tell("The check was stopped.", window, cx);
+            return tell(t("The check was stopped."), window, cx);
         }
         let Some(root) = self.folder.clone() else {
-            return tell("Open the folder of your project first.", window, cx);
+            return tell(t("Open the folder of your project first."), window, cx);
         };
         let is_code = |path: &&PathBuf| {
             let is_code = language::of_source(path).is_some() || language::is_header(path);
@@ -157,7 +179,7 @@ impl Workbench {
         };
         let files: Vec<_> = self.files.iter().filter(is_code).cloned().collect();
         if files.is_empty() {
-            return tell("There is no C or C++ in this folder.", window, cx);
+            return tell(t("There is no C or C++ in this folder."), window, cx);
         }
         if !self.code.update(cx, |code, cx| code.check(files, cx)) {
             self.explain_code(window, cx);

@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 alacritty_terminal.workspace = true
+clover-words.workspace = true
 portable-pty.workspace = true
 
 [target.'cfg(unix)'.dependencies]

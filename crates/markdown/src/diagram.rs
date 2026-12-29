@@ -1,5 +1,6 @@
 //! Mermaid diagrams, drawn with Merman.
 
+use clover_words::t;
 use merman::theme::{Appearance, ThemeCompiler, ThemeSelection};
 use merman::{OperationControl, RenderOutput, RenderRequest, Renderer, SvgRequest};
 use serde_json::json;
@@ -43,7 +44,7 @@ fn theme(ink: &Ink) -> Result<ThemeSelection, String> {
 
 pub fn draw_diagram(source: &str, ink: &Ink) -> Result<Drawing, String> {
     if source.len() > MOST_LETTERS {
-        return Err("This diagram is too long to draw.".to_owned());
+        return Err(t("This diagram is too long to draw.").to_owned());
     }
     guarded(|| {
         let look = SvgRequest::default().with_native_theme(theme(ink)?);
@@ -51,7 +52,7 @@ pub fn draw_diagram(source: &str, ink: &Ink) -> Result<Drawing, String> {
         let drawn = Renderer::new().render(request);
         let drawn = drawn.map_err(|error| reason(&error, "Diagram parse error"))?;
         let RenderOutput::Svg(Some(picture)) = drawn else {
-            return Err("The first line doesn't name a type of diagram.".to_owned());
+            return Err(t("The first line doesn't name a type of diagram.").to_owned());
         };
         let svg = picture.svg().to_owned();
         let length = |name: &str| {
@@ -59,7 +60,7 @@ pub fn draw_diagram(source: &str, ink: &Ink) -> Result<Drawing, String> {
             after.split_once('"')?.0.parse::<f64>().ok()
         };
         let (Some(width), Some(height)) = (length("width"), length("height")) else {
-            return Err("The size of this diagram is missing.".to_owned());
+            return Err(t("The size of this diagram is missing.").to_owned());
         };
         Ok(Drawing {
             svg,

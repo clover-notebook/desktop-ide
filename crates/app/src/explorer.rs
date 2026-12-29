@@ -4,16 +4,19 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use clover_settings::commands::Command;
+use clover_words::t;
 use clover_workspace::files::{self, Entry};
 use clover_workspace::{names, trash};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenu};
 use gpui_kit::{prelude::*, *};
 
 use crate::ask::{Answer, ask, failed};
 use crate::git::Git;
 use crate::git_panel::color_of;
 use crate::look::{c, look, u};
+use crate::sides::Sides;
+use crate::widgets::menu_item;
 use crate::widgets::{
     carried, column, command_button, file_icon, heading, icon, icon_button, paragraph, row, text,
 };
@@ -291,7 +294,7 @@ impl Explorer {
             Naming::Rename(from) => {
                 let to = from.with_file_name(name);
                 if parts.len() > 1 {
-                    return failed("A name can't have a slash.", window, cx);
+                    return failed(t("A name can't have a slash."), window, cx);
                 }
                 files::rename(from, &to).map(|()| {
                     self.selected = Some(to.clone());
@@ -311,7 +314,11 @@ impl Explorer {
                 window.focus(&self.focus, cx);
                 self.refresh(cx);
             }
-            Err(error) => failed(format!("“{name}” can't be used: {error}"), window, cx),
+            Err(error) => failed(
+                t!("“{name}” can't be used: {error}", name, error),
+                window,
+                cx,
+            ),
         }
     }
 
@@ -322,26 +329,26 @@ impl Explorer {
             .to_string_lossy()
             .into_owned();
         let what = if path.is_dir() {
-            "The folder and everything in it go to the trash, so you can get them back."
+            t("The folder and everything in it go to the trash, so you can get them back.")
         } else {
-            "It goes to the trash, so you can get it back."
+            t("It goes to the trash, so you can get it back.")
         };
         let this = cx.entity();
         let answers = vec![
-            Answer::close("Cancel"),
-            Answer::new("Move to trash", move |window, cx| {
+            Answer::close(t("Cancel")),
+            Answer::new(t("Move to trash"), move |window, cx| {
                 this.update(cx, |this, cx| match trash::move_to_trash(&path) {
                     Ok(()) => {
                         cx.emit(ExplorerEvent::Deleted(path.clone()));
                         this.selected = None;
                         this.refresh(cx);
                     }
-                    Err(error) => failed(format!("It can't be deleted: {error}"), window, cx),
+                    Err(error) => failed(t!("It can't be deleted: {error}", error), window, cx),
                 });
             })
             .main(),
         ];
-        ask(format!("Delete {name}?"), what, answers, window, cx);
+        ask(t!("Delete {name}?", name), what, answers, window, cx);
     }
 
     fn duplicate(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
@@ -351,7 +358,7 @@ impl Explorer {
                 self.selected = Some(to);
                 self.refresh(cx);
             }
-            Err(error) => failed(format!("It can't be copied: {error}"), window, cx),
+            Err(error) => failed(t!("It can't be copied: {error}", error), window, cx),
         }
     }
 
@@ -371,7 +378,11 @@ impl Explorer {
         }
         let to = folder.join(name);
         if let Err(error) = files::rename(from, &to) {
-            let message = format!("“{}” can't be moved: {error}", moving.name);
+            let message = t!(
+                "“{name}” can't be moved: {error}",
+                name = moving.name,
+                error
+            );
             return failed(message, window, cx);
         }
         // The folders inside a moved one stay open.
@@ -406,7 +417,7 @@ impl Explorer {
                 let to = files::free_name(&folder.join(name));
                 if let Err(error) = files::copy(&from, &to) {
                     let name = name.to_string_lossy();
-                    return Err(format!("“{name}” can't be copied: {error}"));
+                    return Err(t!("“{name}” can't be copied: {error}", name, error));
                 }
                 last = Some(to);
             }
@@ -448,18 +459,22 @@ impl Explorer {
         type Act = fn(&mut Explorer, PathBuf, &mut Window, &mut Context<Explorer>);
         let item = |words: &'static str, path: PathBuf, act: Act| {
             let this = this.clone();
-            PopupMenuItem::new(words).on_click(move |_, window, cx| {
+            menu_item(words).on_click(move |_, window, cx| {
                 this.update(cx, |this, cx| act(this, path.clone(), window, cx));
             })
         };
         let place = entry.map(|entry| entry.path.clone()).unwrap_or_default();
         let menu = menu
-            .item(item("New file", place.clone(), |this, path, window, cx| {
-                this.selected = Some(path).filter(|path| path.parent().is_some());
-                this.new_file(window, cx);
-            }))
             .item(item(
-                "New class or header…",
+                t("New file"),
+                place.clone(),
+                |this, path, window, cx| {
+                    this.selected = Some(path).filter(|path| path.parent().is_some());
+                    this.new_file(window, cx);
+                },
+            ))
+            .item(item(
+                t("New class or header…"),
                 place.clone(),
                 |this, path, _, cx| {
                     this.selected = Some(path).filter(|path| path.parent().is_some());
@@ -469,7 +484,7 @@ impl Explorer {
                 },
             ))
             .item(item(
-                "New folder",
+                t("New folder"),
                 place.clone(),
                 |this, path, window, cx| {
                     this.selected = Some(path).filter(|path| path.parent().is_some());
@@ -480,33 +495,41 @@ impl Explorer {
             return menu;
         };
         let shows = if cfg!(target_os = "macos") {
-            "Show in Finder"
+            t("Show in Finder")
         } else {
-            "Show in the file manager"
+            t("Show in the file manager")
         };
         let menu = menu.separator().when(!entry.is_folder, |menu| {
-            menu.item(item("Compare with…", place.clone(), |_, path, _, cx| {
-                cx.emit(ExplorerEvent::Compare(path));
-            }))
+            menu.item(item(
+                t("Compare with…"),
+                place.clone(),
+                |_, path, _, cx| {
+                    cx.emit(ExplorerEvent::Compare(path));
+                },
+            ))
         });
-        menu.item(item("Rename", place.clone(), |this, path, window, cx| {
-            this.name(Naming::Rename(path), window, cx);
-        }))
+        menu.item(item(
+            t("Rename"),
+            place.clone(),
+            |this, path, window, cx| {
+                this.name(Naming::Rename(path), window, cx);
+            },
+        ))
         .item(item(
-            "Duplicate",
+            t("Duplicate"),
             place.clone(),
             |this, path, window, cx| {
                 this.duplicate(&path, window, cx);
             },
         ))
-        .item(item("Delete", place.clone(), Self::delete))
+        .item(item(t("Delete"), place.clone(), Self::delete))
         .separator()
-        .item(item("Copy path", place.clone(), |_, path, _, cx| {
+        .item(item(t("Copy path"), place.clone(), |_, path, _, cx| {
             let path = path.to_string_lossy().into_owned();
             cx.write_to_clipboard(ClipboardItem::new_string(path));
         }))
         .when(!entry.is_folder, |menu| {
-            menu.item(item("Copy a link", place.clone(), |_, path, _, cx| {
+            menu.item(item(t("Copy a link"), place.clone(), |_, path, _, cx| {
                 cx.emit(ExplorerEvent::Link(path));
             }))
         })
@@ -576,8 +599,8 @@ impl Explorer {
         row()
             .w_full()
             .h(u(26.))
-            .pl(u(12. + depth as f32 * 14. + 18.))
-            .pr(u(10.))
+            .ps(u(12. + depth as f32 * 14. + 18.))
+            .pe(u(10.))
             .child(
                 row()
                     .flex_1()
@@ -618,7 +641,7 @@ impl Explorer {
                 .child(icon(arrow, 13., look.hint))
                 .child(icon(folder, 15., look.muted))
         } else {
-            row().pl(u(18.)).child(file_icon(&entry.name, 15., cx))
+            row().ps(u(18.)).child(file_icon(&entry.name, 15., cx))
         };
         let kind = self.git.read(cx).kind_of(&entry.path);
         let color = match kind {
@@ -643,8 +666,8 @@ impl Explorer {
         Self::receive(place, folder, c(look.accent), cx)
             .h(u(26.))
             .w_full()
-            .pl(u(12. + row_.depth as f32 * 14.))
-            .pr(u(10.))
+            .ps(u(12. + row_.depth as f32 * 14.))
+            .pe(u(10.))
             .gap(u(7.))
             .overflow_hidden()
             .role(Role::TreeItem)
@@ -687,9 +710,11 @@ impl Render for Explorer {
             .root
             .as_ref()
             .and_then(|root| root.file_name())
-            .map_or("Files".into(), |name| name.to_string_lossy().into_owned());
+            .map_or(t("Files").into(), |name| {
+                name.to_string_lossy().into_owned()
+            });
         let has_root = self.root.is_some();
-        let fold = icon_button("fold", "chevrons-down-up", "Close all folders", cx).on_click(
+        let fold = icon_button("fold", "chevrons-down-up", t("Close all folders"), cx).on_click(
             cx.listener(|this, _, _, cx| {
                 this.open.clear();
                 this.refresh(cx);
@@ -698,8 +723,8 @@ impl Render for Explorer {
         let head = row()
             .h(u(38.))
             .flex_none()
-            .pl(u(14.))
-            .pr(u(6.))
+            .ps(u(14.))
+            .pe(u(6.))
             .child(heading(&title, cx).flex_1().min_w_0().truncate())
             .when(has_root, |head| {
                 head.child(command_button("file-plus-corner", Command::NewFile, cx))
@@ -727,7 +752,7 @@ impl Render for Explorer {
             .key_context("Explorer")
             .track_focus(&self.focus)
             .role(Role::Tree)
-            .aria_label("Files")
+            .aria_label(t("Files"))
             .size_full()
             .on_key_down(cx.listener(Self::on_key))
             .child(head)
@@ -743,12 +768,12 @@ impl Render for Explorer {
                     .p(u(14.))
                     .gap(u(12.))
                     .child(paragraph(
-                        "Open a folder to see its files here. Programs find the other files they need in it.",
+                        t("Open a folder to see its files here. Programs find the other files they need in it."),
                         13.,
                         look.muted,
                     ))
                     .child(
-                        crate::widgets::main_button("open-folder", "folder-open", "Open folder", cx)
+                        crate::widgets::main_button("open-folder", "folder-open", t("Open folder"), cx)
                             .on_click(|_, window, cx| {
                                 let open = crate::preferences::Do(Command::OpenFolder);
                                 window.dispatch_action(Box::new(open), cx);

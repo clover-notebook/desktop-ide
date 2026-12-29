@@ -1,6 +1,7 @@
 //! Tables in text files, such as CSV. It follows RFC 4180 where it can, and shows
 //! the rest as it is.
 
+use clover_words::t;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -20,10 +21,10 @@ impl Separator {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Tab => "Tab",
-            Self::Semicolon => "Semicolon",
-            Self::Pipe => "Pipe",
-            Self::Comma => "Comma",
+            Self::Tab => t("Tab"),
+            Self::Semicolon => t("Semicolon"),
+            Self::Pipe => t("Pipe"),
+            Self::Comma => t("Comma"),
         }
     }
 

@@ -4,29 +4,31 @@ use std::path::{Path, PathBuf};
 
 use clover_project::tasks::{Around, Task, When};
 use clover_project::{FILE_NAME, inside};
+use clover_words::{msg, t};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u, zoom};
 use crate::repository_form::part;
+use crate::widgets::Titled;
 use crate::widgets::{column, main_button, paragraph, quiet_button, row, text};
 
 const CHOICES: &[(When, &str)] = &[
-    (When::Asked, "Only when I ask"),
-    (When::BeforeBuild, "Before each build"),
-    (When::AfterBuild, "After each build"),
+    (When::Asked, msg("Only when I ask")),
+    (When::BeforeBuild, msg("Before each build")),
+    (When::AfterBuild, msg("After each build")),
 ];
 
 fn explanation(when: When) -> &'static str {
     match when {
-        When::Asked => "Choose it with “Run a task…” in the Build menu.",
-        When::BeforeBuild => {
-            "For example, to write a source file. If it fails, nothing is built. For tests, it runs once before all of them. Cells of notebooks build without it."
-        }
-        When::AfterBuild => {
-            "For example, to copy or check the program, whose place is ${program}. If it fails, the program doesn't start. Tests and cells of notebooks run without it."
-        }
+        When::Asked => t("Choose it with “Run a task…” in the Build menu."),
+        When::BeforeBuild => t(
+            "For example, to write a source file. If it fails, nothing is built. For tests, it runs once before all of them. Cells of notebooks build without it.",
+        ),
+        When::AfterBuild => t(
+            "For example, to copy or check the program, whose place is ${program}. If it fails, the program doesn't start. Tests and cells of notebooks run without it.",
+        ),
     }
 }
 
@@ -44,13 +46,13 @@ struct TaskForm {
 /// What is wrong with it, before it is saved.
 fn check(task: &Task, folder: &Path) -> Result<(), String> {
     if task.name.is_empty() {
-        return Err("Write a name first.".into());
+        return Err(t("Write a name first.").into());
     }
     if task.command.is_empty() {
-        return Err("Write the command first.".into());
+        return Err(t("Write the command first.").into());
     }
     if !inside(folder, &task.folder).is_dir() {
-        return Err(format!("There is no folder {}.", task.folder));
+        return Err(t!("There is no folder {folder}.", folder = task.folder));
     }
     // Any file will do, to find a place that nobody knows.
     let around = Around {
@@ -72,7 +74,7 @@ impl TaskForm {
         let changed = clover_project::load(&self.folder).and_then(|mut project| {
             change(&mut project)?;
             clover_project::save(&self.folder, &project)
-                .map_err(|error| format!("{FILE_NAME} can't be saved: {error}"))
+                .map_err(|error| t!("{FILE_NAME} can't be saved: {error}", FILE_NAME, error))
         });
         self.problem = changed.err();
         cx.notify();
@@ -118,7 +120,7 @@ impl TaskForm {
             row()
                 .id(words)
                 .role(Role::RadioButton)
-                .aria_label(words)
+                .aria_label(t(words))
                 .aria_selected(is_on)
                 .tab_index(0)
                 .justify_center()
@@ -128,7 +130,7 @@ impl TaskForm {
                 .border_1()
                 .border_color(c(if is_on { look.accent } else { look.line }))
                 .when(is_on, |option| option.bg(c(look.accent).opacity(0.1)))
-                .child(text(words, 13., if is_on { look.fg } else { look.soft }))
+                .child(text(t(words), 13., if is_on { look.fg } else { look.soft }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.task.when = when;
                     this.problem = None;
@@ -148,25 +150,25 @@ impl Render for TaskForm {
         let code = look.code_font.family.clone();
         column()
             .gap(u(16.))
-            .child(part("Name", Input::new(&self.name), cx))
+            .child(part(t("Name"), Input::new(&self.name), cx))
             .child(
                 part(
-                    "Command, as in a terminal",
+                    t("Command, as in a terminal"),
                     Input::new(&self.command).font_family(code),
                     cx,
                 )
                 .child(paragraph(
-                    "${file} is the open file, ${fileDirname} its folder, ${fileBasenameNoExtension} its name without the ending and ${workspaceFolder} the folder of the project. The names are those of VS Code.",
+                    t("${file} is the open file, ${fileDirname} its folder, ${fileBasenameNoExtension} its name without the ending and ${workspaceFolder} the folder of the project. The names are those of VS Code."),
                     12.,
                     look.muted,
                 )),
             )
             .child(
-                part("When it runs", self.choices(cx), cx)
+                part(t("When it runs"), self.choices(cx), cx)
                     .child(paragraph(explanation(self.task.when), 12., look.muted)),
             )
-            .child(part("In this folder", Input::new(&self.place), cx))
-            .child(paragraph(format!("Kept in {FILE_NAME}."), 12., look.hint))
+            .child(part(t("In this folder"), Input::new(&self.place), cx))
+            .child(paragraph(t!("Kept in {FILE_NAME}.", FILE_NAME), 12., look.hint))
             .children(
                 self.problem
                     .clone()
@@ -193,9 +195,9 @@ pub fn open(
     };
     let is_new = before.is_none();
     let form = TaskForm {
-        name: field(&task.name, "Generate the tables"),
+        name: field(&task.name, t("Generate the tables")),
         command: field(&task.command, "python tools/tables.py > src/tables.h"),
-        place: field(&task.folder, "The folder of the project"),
+        place: field(&task.folder, t("The folder of the project")),
         folder,
         before,
         task,
@@ -207,16 +209,16 @@ pub fn open(
         let (save, enter, remove) = (form.clone(), form.clone(), form.clone());
         let mut buttons = row().w_full().gap(u(8.)).pt(u(6.));
         if !is_new {
-            let button = quiet_button("remove", "", "Remove", cx);
+            let button = quiet_button("remove", "", t("Remove"), cx);
             buttons = buttons.child(button.on_click(move |_, window, cx| {
                 if remove.update(cx, |form, cx| form.remove(cx)) {
                     window.close_dialog(cx);
                 }
             }));
         }
-        let cancel = quiet_button("cancel", "", "Cancel", cx)
+        let cancel = quiet_button("cancel", "", t("Cancel"), cx)
             .on_click(|_, window, cx| window.close_dialog(cx));
-        let words = if is_new { "Add" } else { "Save" };
+        let words = if is_new { t("Add") } else { t("Save") };
         let keep = main_button("keep", "", words, cx).on_click(move |_, window, cx| {
             if save.update(cx, |form, cx| form.save(cx)) {
                 window.close_dialog(cx);
@@ -224,10 +226,10 @@ pub fn open(
         });
         dialog
             .w(px(600. * zoom(cx)))
-            .title(if is_new {
-                "New task"
+            .titled(if is_new {
+                t("New task")
             } else {
-                "Change the task"
+                t("Change the task")
             })
             .child(form.clone())
             .footer(buttons.child(div().flex_1()).child(cancel).child(keep))

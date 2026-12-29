@@ -4,11 +4,13 @@ use std::path::Path;
 use std::sync::Arc;
 
 use clover_cells::alone::Event;
+use clover_words::t;
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
 use crate::notebook::{ChartView, PictureView, SoundView};
+use crate::sides::Sides;
 use crate::widgets::{column, icon_button, paragraph, row, text};
 
 pub struct DrawnPanel {
@@ -79,18 +81,18 @@ impl DrawnPanel {
 impl Render for DrawnPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
-        let hide = icon_button("hide-drawn", "x", "Hide what the program draws", cx)
+        let hide = icon_button("hide-drawn", "x", t("Hide what the program draws"), cx)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(DrawnPanelEvent::Hide)));
         let head = row()
             .flex_none()
             .h(u(36.))
-            .pl(u(14.))
-            .pr(u(6.))
-            .child(text("Drawn by the program", 12., look.muted).truncate())
+            .ps(u(14.))
+            .pe(u(6.))
+            .child(text(t("Drawn by the program"), 12., look.muted).truncate())
             .child(div().flex_1())
             .child(hide);
         let problem = self.problem.clone().map(|problem| {
-            let words = format!("{problem} Nothing after it is shown.");
+            let words = t!("{problem} Nothing after it is shown.", problem);
             paragraph(words, 12.5, look.bad)
         });
         let list = column()
@@ -104,7 +106,7 @@ impl Render for DrawnPanel {
             .children(self.sounds.clone());
         column()
             .size_full()
-            .border_l_1()
+            .border_start()
             .border_color(c(look.edge))
             .child(head)
             .child(
