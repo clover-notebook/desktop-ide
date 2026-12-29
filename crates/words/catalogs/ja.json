@@ -2152,6 +2152,7 @@
   "This flag isn't known: {unknown}": "このフラグは不明です: {unknown}",
   "This folder belongs to the downloads themselves. Choose one outside of it.": "このフォルダーはダウンロード先の中にあります。その外側のフォルダーを選んでください。",
   "This folder has a Git repository. A repository can make Git start other programs, so it is only read once you trust it.": "このフォルダーには Git リポジトリがあります。リポジトリは Git にほかのプログラムを起動させることができるため、信頼するまで読み込みません。",
+  "This folder has more files than fit. Only {MOST_FILES} are searched, those near its top first.": "このフォルダーにはファイルが多すぎます。上の階層から順に {MOST_FILES} 個だけを検索します。",
   "This folder has more than {MOST_FILES} files. That is too much to sync.": "このフォルダーには {MOST_FILES} 個を超えるファイルがあります。同期するには多すぎます。",
   "This folder is empty now. Nothing was deleted on your other computers.": "このフォルダーは空になっています。ほかのコンピューターでは何も削除していません。",
   "This folder isn't there now. Connect its disk, or choose another folder.": "このフォルダーは現在見つかりません。ディスクを接続するか、別のフォルダーを選択してください。",

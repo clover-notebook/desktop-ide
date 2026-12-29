@@ -2197,6 +2197,7 @@
   "This flag isn't known: {unknown}": "هذا الخيار غير معروف: {unknown}",
   "This folder belongs to the downloads themselves. Choose one outside of it.": "ينتمي هذا المجلد إلى التنزيلات نفسها. اختر مجلدًا خارجها.",
   "This folder has a Git repository. A repository can make Git start other programs, so it is only read once you trust it.": "في هذا المجلد مستودع Git. يمكن للمستودع أن يجعل Git يشغّل برامج أخرى، لذا لا يُقرأ إلا بعد أن تثق به.",
+  "This folder has more files than fit. Only {MOST_FILES} are searched, those near its top first.": "يحتوي هذا المجلد على ملفات أكثر مما يتسع. يُبحث في {MOST_FILES} ملف فقط، بدءًا بالأقرب إلى أعلاه.",
   "This folder has more than {MOST_FILES} files. That is too much to sync.": "في هذا المجلد أكثر من {MOST_FILES} ملف. هذا كثير جدًا للمزامنة.",
   "This folder is empty now. Nothing was deleted on your other computers.": "هذا المجلد فارغ الآن. لم يُحذف شيء على حواسيبك الأخرى.",
   "This folder isn't there now. Connect its disk, or choose another folder.": "هذا المجلد غير موجود الآن. وصّل قرصه أو اختر مجلدًا آخر.",

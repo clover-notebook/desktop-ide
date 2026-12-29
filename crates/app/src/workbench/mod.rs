@@ -139,7 +139,7 @@ pub struct OpenPath(pub PathBuf);
 /// Changes by other programs are collected for this long.
 const SETTLE: Duration = Duration::from_millis(250);
 /// More files than this are not a project but a whole disk.
-const MOST_FILES: usize = 50_000;
+pub const MOST_FILES: usize = 200_000;
 
 #[derive(Clone)]
 pub enum Tab {

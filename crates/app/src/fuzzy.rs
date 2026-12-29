@@ -1,5 +1,8 @@
 //! Finds names by a few of their letters, as in "wcpp" for `world.cpp`.
 
+/// More than any part of a name can get.
+const WHOLE: i32 = 1 << 20;
+
 /// How well `name` fits, or `None` if a letter is missing. More is better.
 pub fn score(query: &str, name: &str) -> Option<i32> {
     let letters: Vec<char> = name.chars().collect();
@@ -12,11 +15,21 @@ pub fn score(query: &str, name: &str) -> Option<i32> {
     if query.is_empty() {
         return Some(0);
     }
+    // Who writes a whole name means it, also if another one has its letters closer.
+    let whole = if query
+        .iter()
+        .eq(lower.iter().filter(|it| !it.is_whitespace()))
+    {
+        WHOLE
+    } else {
+        0
+    };
     // The best start is rarely the first one: "main" in "domain/main.c".
     let starts = (0..lower.len()).filter(|&at| lower[at] == query[0]);
     starts
         .filter_map(|start| from(start, &query, &letters, &lower))
         .max()
+        .map(|score| score + whole)
 }
 
 fn fold(letter: char) -> char {
@@ -86,6 +99,7 @@ mod tests {
         assert_eq!(best("ÉTÉ zoom"), Some("été/Zoom.h"));
         assert_eq!(best("src\\w"), Some("src/world.cpp"));
         assert_eq!(best("xyz"), None);
+        assert!(score("to do", "To do") > score("to do", "xcb/TODO_v1.md"));
         assert_eq!(sort("", names.iter(), |name| name).len(), names.len());
     }
 }

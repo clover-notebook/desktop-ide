@@ -15,7 +15,8 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, file_of, with_cells};
 use crate::sides::Sides;
-use crate::widgets::{column, file_icon, heading, hint, icon, quiet_button, row, text};
+use crate::widgets::{column, file_icon, heading, hint, icon, paragraph, quiet_button, row, text};
+use crate::workbench::MOST_FILES;
 
 /// More results help nobody, and drawing the count of them is honest.
 const MOST: usize = 5000;
@@ -352,6 +353,7 @@ impl Render for SearchPanel {
                 )
             }
         };
+        let is_cut = !self.query.text.is_empty() && self.files.len() >= MOST_FILES;
         let color = if self.problem.is_some() {
             look.bad
         } else {
@@ -398,7 +400,14 @@ impl Render for SearchPanel {
                             .child(field(&self.replacement).flex_1())
                             .when(total > 0, |line| line.child(replace)),
                     )
-                    .child(row().h(u(26.)).child(text(status, 12., color).truncate())),
+                    .child(row().h(u(26.)).child(text(status, 12., color).truncate()))
+                    .children(is_cut.then(|| {
+                        let words = t!(
+                            "This folder has more files than fit. Only {MOST_FILES} are searched, those near its top first.",
+                            MOST_FILES
+                        );
+                        paragraph(words, 12., look.warn).pb(u(8.))
+                    })),
             )
             .child(div().flex_1().min_h_0().child(list))
     }

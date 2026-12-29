@@ -2161,6 +2161,7 @@
   "This flag isn't known: {unknown}": "Esta opção não é conhecida: {unknown}",
   "This folder belongs to the downloads themselves. Choose one outside of it.": "Esta pasta faz parte dos próprios downloads. Escolha uma fora deles.",
   "This folder has a Git repository. A repository can make Git start other programs, so it is only read once you trust it.": "Esta pasta tem um repositório Git. Um repositório pode fazer o Git iniciar outros programas, então ele só é lido quando você confia nele.",
+  "This folder has more files than fit. Only {MOST_FILES} are searched, those near its top first.": "Esta pasta tem arquivos demais. A busca se limita a {MOST_FILES}, começando pelos de cima.",
   "This folder has more than {MOST_FILES} files. That is too much to sync.": "Esta pasta tem mais de {MOST_FILES} arquivos. É demais para sincronizar.",
   "This folder is empty now. Nothing was deleted on your other computers.": "Esta pasta está vazia agora. Nada foi excluído nos seus outros computadores.",
   "This folder isn't there now. Connect its disk, or choose another folder.": "Esta pasta não está disponível agora. Conecte o disco ou escolha outra pasta.",

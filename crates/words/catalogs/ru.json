@@ -2179,6 +2179,7 @@
   "This flag isn't known: {unknown}": "Неизвестный флаг: {unknown}",
   "This folder belongs to the downloads themselves. Choose one outside of it.": "Эта папка сама относится к загрузкам. Выберите папку вне её.",
   "This folder has a Git repository. A repository can make Git start other programs, so it is only read once you trust it.": "В этой папке есть репозиторий Git. Репозиторий может заставить Git запускать другие программы, поэтому он читается, только когда вы ему доверяете.",
+  "This folder has more files than fit. Only {MOST_FILES} are searched, those near its top first.": "В этой папке слишком много файлов. Поиск идёт только по {MOST_FILES}, начиная с верхних папок.",
   "This folder has more than {MOST_FILES} files. That is too much to sync.": "В этой папке больше {MOST_FILES} файлов. Это слишком много для синхронизации.",
   "This folder is empty now. Nothing was deleted on your other computers.": "Теперь эта папка пуста. На других ваших компьютерах ничего не удалено.",
   "This folder isn't there now. Connect its disk, or choose another folder.": "Этой папки сейчас нет. Подключите её диск или выберите другую папку.",

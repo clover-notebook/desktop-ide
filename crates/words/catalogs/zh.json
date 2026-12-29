@@ -2152,6 +2152,7 @@
   "This flag isn't known: {unknown}": "未知标志：{unknown}",
   "This folder belongs to the downloads themselves. Choose one outside of it.": "此文件夹属于下载内容本身。请选择其外部的文件夹。",
   "This folder has a Git repository. A repository can make Git start other programs, so it is only read once you trust it.": "此文件夹包含一个 Git 仓库。仓库可能会让 Git 启动其他程序，因此只有在您信任它之后才会读取。",
+  "This folder has more files than fit. Only {MOST_FILES} are searched, those near its top first.": "此文件夹中的文件过多。仅搜索 {MOST_FILES} 个文件，从最上层开始。",
   "This folder has more than {MOST_FILES} files. That is too much to sync.": "此文件夹有超过 {MOST_FILES} 个文件，数量过多，无法同步。",
   "This folder is empty now. Nothing was deleted on your other computers.": "此文件夹现在是空的。您的其他计算机上未删除任何内容。",
   "This folder isn't there now. Connect its disk, or choose another folder.": "此文件夹目前不存在。请连接其所在磁盘，或选择其他文件夹。",
