@@ -42,22 +42,25 @@ impl Workbench {
     }
 
     pub(super) fn restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The first argument can be a file or folder to open, or a link. Desktops of
-        // Linux may write a file as an address.
-        let asked = std::env::args_os().nth(1);
-        let words = asked.as_ref().and_then(|words| words.to_str());
-        let link = words.filter(|words| is_for_app(words)).map(str::to_owned);
-        let asked = match words.and_then(super::path_of) {
-            Some(path) => Some(path),
-            None => asked.filter(|_| link.is_none()).map(PathBuf::from),
-        };
-        let asked = asked.and_then(|path| std::path::absolute(path).ok());
+        // These can be a folder, files, or a link. Desktops of Linux may write a file as an
+        // address.
+        let mut link = None;
+        let mut asked = Vec::new();
+        for given in std::env::args_os().skip(1) {
+            let words = given.to_str();
+            if let Some(words) = words.filter(|words| is_for_app(words)) {
+                link = Some(words.to_owned());
+                continue;
+            }
+            let path = words.and_then(super::path_of);
+            asked.extend(std::path::absolute(path.unwrap_or_else(|| given.into())).ok());
+        }
+        let side = (!self.session.is_side_closed).then_some(self.session.side);
         let reopen = settings(cx).files.reopen;
-        let folder = match &asked {
-            Some(path) if path.is_dir() => Some(path.clone()),
-            Some(_) => None,
+        let folder = match asked.iter().find(|path| path.is_dir()) {
+            Some(folder) => Some(folder.clone()),
             // A link shows something else, so nothing of the last time comes before it.
-            None if link.is_some() => None,
+            None if link.is_some() || !asked.is_empty() => None,
             None => self
                 .session
                 .folder
@@ -66,9 +69,10 @@ impl Workbench {
         };
         match folder {
             Some(folder) => self.open_folder(&folder, window, cx),
-            None if asked.is_none() && link.is_none() && reopen => self.reopen_tabs(window, cx),
+            None if asked.is_empty() && link.is_none() && reopen => self.reopen_tabs(window, cx),
             None => {}
         }
+        self.side = side;
         // Text that was never saved comes back whatever the settings say.
         for unsaved in cx.global::<Stores>().recovery.all() {
             if unsaved.path.starts_with(Self::untitled_folder()) {
@@ -90,15 +94,13 @@ impl Workbench {
                 }
             }
         }
-        match asked {
-            Some(path) if path.is_file() => {
+        for path in asked.into_iter().filter(|path| !path.is_dir()) {
+            if path.is_file() {
                 self.open_file(&path, window, cx);
-            }
-            Some(path) if !path.is_dir() => {
+            } else {
                 let message = t!("There is no file or folder {path}.", path = path.display());
                 window.defer(cx, |window, cx| failed(message, window, cx));
             }
-            _ => {}
         }
         self.update_start_page(cx);
         if let Some(link) = link {

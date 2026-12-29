@@ -111,7 +111,7 @@ use crate::places;
 use crate::preferences::{Do, Preferences};
 use crate::profiler::Measured;
 use crate::search_panel::{SearchEvent, SearchPanel};
-use crate::session::Session;
+use crate::session::{Session, Side};
 use crate::settings_view::SettingsView;
 use crate::sides::{Sides, is_right_to_left};
 use crate::start_page::{StartEvent, StartPage};
@@ -180,19 +180,6 @@ pub struct Pane {
     tabs: Vec<Tab>,
     active: usize,
     scroll: ScrollHandle,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Side {
-    Files,
-    Search,
-    Git,
-    GitHub,
-    Outline,
-    Todo,
-    History,
-    Debug,
-    Tests,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -570,6 +557,11 @@ impl Workbench {
             active,
         };
         self.session.tabs.insert(key, open);
+        // The tour opens and closes it by itself.
+        if self.guided.is_none() {
+            self.session.is_side_closed = self.side.is_none();
+            self.session.side = self.side.unwrap_or(self.session.side);
+        }
         if let Err(error) = self.session.save(&Self::session_path()) {
             eprintln!("The open files can't be remembered: {error}");
         }
