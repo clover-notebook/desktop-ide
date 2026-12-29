@@ -176,9 +176,10 @@ impl Workbench {
         };
         let folders = exists(&self.session.recent_folders);
         let files = exists(&self.session.recent_files);
-        let has_folder = self.folder.is_some();
+        let newer = self.newer();
         self.start_page.update(cx, |page, cx| {
-            (page.folders, page.files, page.has_folder) = (folders, files, has_folder);
+            (page.folders, page.files) = (folders, files);
+            page.newer = newer;
             cx.notify();
         });
     }

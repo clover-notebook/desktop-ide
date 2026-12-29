@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "games",
   "summary": "Keeps thousands of game objects and their parts, and is very fast.",
+  "about": "EnTT keeps the things of a game as numbers with parts, such as a place, a speed or a picture. Loops over thousands of them stay fast, and new kinds of things need no new classes. Minecraft uses it.",
   "license": "MIT",
   "documentation": "https://skypjack.github.io/entt/",
   "headers": [

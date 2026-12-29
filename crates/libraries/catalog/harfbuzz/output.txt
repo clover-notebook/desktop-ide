@@ -1,0 +1,8 @@
+A        at    0.0
+V        at   19.8
+A        at   39.7
+T        at   59.1
+A        at   76.2
+R        at   98.0
+space    at  120.3
+eacute   at  130.5

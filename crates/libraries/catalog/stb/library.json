@@ -5,6 +5,7 @@
   "language": "c",
   "category": "everyday",
   "summary": "Small helpers: load, save and resize pictures, lists and tables.",
+  "about": "stb is a collection of small files, each for one job: loading pictures, saving them, changing their size, or lists that grow. Many small games start with it, because one #include is all it takes.",
   "license": "MIT or public domain",
   "documentation": "https://github.com/nothings/stb#stb",
   "headers": [

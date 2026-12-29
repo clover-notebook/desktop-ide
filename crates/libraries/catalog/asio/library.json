@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "internet",
   "summary": "Connections, timers and servers that wait without blocking.",
+  "about": "Asio lets a program wait for many things at once, such as connections, timers and signals. It is the base of many servers in C++ and also exists as a part of Boost.",
   "license": "BSL-1.0",
   "documentation": "https://think-async.com/Asio/asio-1.40.0/doc/",
   "headers": [

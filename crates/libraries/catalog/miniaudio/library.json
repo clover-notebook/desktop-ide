@@ -5,6 +5,7 @@
   "language": "c",
   "category": "sound",
   "summary": "Play, record, mix and load sounds.",
+  "about": "miniaudio plays and records sound on every system. It reads WAV, MP3 and FLAC files, mixes many sounds, and can place them around the listener. You can also compute every sample yourself.",
   "license": "Public domain or MIT-0",
   "documentation": "https://miniaud.io/docs/manual/",
   "headers": [

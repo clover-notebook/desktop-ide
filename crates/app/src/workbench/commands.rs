@@ -446,6 +446,7 @@ impl Workbench {
                     cx,
                 ),
             },
+            Command::News => crate::news::show(0, window, cx),
             Command::About => about(window, cx),
             Command::Complete => {
                 self.focus_editor(window, cx);

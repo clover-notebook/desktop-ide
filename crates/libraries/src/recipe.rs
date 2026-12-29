@@ -64,6 +64,8 @@ pub struct Recipe {
     pub language: Tongue,
     pub category: Category,
     pub summary: String,
+    /// What it is, who uses it and what it goes well with, for its page.
+    pub about: String,
     pub license: String,
     /// What the license asks for beyond keeping its notice, in one plain sentence.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1,0 +1,5 @@
+Thing 4 is at 50, 20
+Thing 3 is at 30, 0
+Thing 2 is at 30, 10
+Thing 1 is at 10, 0
+Thing 0 is at 10, 0

@@ -420,6 +420,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         Setup,
         Shortcuts,
         Line,
+        News,
         LookForUpdates,
         Licenses,
         About,

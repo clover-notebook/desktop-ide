@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "math",
   "summary": "Vectors and matrices for graphics, like in shaders.",
+  "about": "GLM has the vectors and matrices that 3D graphics need, with the same names as in the shaders of OpenGL. It turns, moves and projects points and works well together with GLFW.",
   "license": "MIT",
   "documentation": "https://github.com/g-truc/glm/blob/master/manual.md",
   "headers": [

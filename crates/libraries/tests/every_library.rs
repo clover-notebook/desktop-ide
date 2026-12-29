@@ -13,7 +13,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use clover_libraries::recipe::{Recipe, all};
+use clover_libraries::recipe::{Recipe, all, find, included};
 use clover_libraries::{Problem, Shelf, Watch};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
@@ -47,15 +47,28 @@ fn step<T>(name: &str, work: impl FnOnce(&AtomicBool) -> T) -> T {
     result
 }
 
-fn attempt(recipe: &Recipe, compiler: &Compiler, shelf: &Shelf) -> Result<(), String> {
+fn attempt(
+    recipe: &Recipe,
+    source: &str,
+    compiler: &Compiler,
+    shelf: &Shelf,
+) -> Result<(), String> {
+    // Some examples draw with another library.
+    let mut ids = vec![recipe.id.as_str()];
+    let others = included(source).into_iter().map(|it| it.id.as_str());
+    ids.extend(others.filter(|id| *id != recipe.id));
+    let opens_window = ids
+        .iter()
+        .filter_map(|id| find(id))
+        .any(|it| it.opens_window);
     let prepared = step("library", |_| {
-        shelf.prepare(&[&recipe.id], compiler, &Watch::default())
+        shelf.prepare(&ids, compiler, &Watch::default())
     });
     let ready = match prepared {
         Err(Problem::Boxed) if compiler.boxed => return Ok(()),
         result => result.map_err(|problem| problem.to_string())?,
     };
-    if shelf.ready(&[&recipe.id], compiler).as_ref() != Some(&ready) {
+    if shelf.ready(&ids, compiler).as_ref() != Some(&ready) {
         return Err("it isn't there afterwards".into());
     }
     let place = tempfile::Builder::new()
@@ -63,7 +76,7 @@ fn attempt(recipe: &Recipe, compiler: &Compiler, shelf: &Shelf) -> Result<(), St
         .tempdir()
         .map_err(|error| error.to_string())?;
     let main = place.path().join(recipe.example_name());
-    std::fs::write(&main, recipe.example).map_err(|error| error.to_string())?;
+    std::fs::write(&main, source).map_err(|error| error.to_string())?;
     let options = Options {
         ready,
         ..Options::default()
@@ -85,7 +98,7 @@ fn attempt(recipe: &Recipe, compiler: &Compiler, shelf: &Shelf) -> Result<(), St
         }) if warnings.is_empty() => program,
         other => return Err(format!("{other:#?}")),
     };
-    if recipe.opens_window {
+    if opens_window {
         return Ok(());
     }
     let (start, arguments) = compiler.launch(&program, &BTreeMap::new());
@@ -134,9 +147,13 @@ fn every_library_works() {
         for recipe in all().iter().filter(is_chosen) {
             let start = Instant::now();
             println!("== {} with {}", recipe.name, compiler.name());
-            if let Err(problem) = attempt(recipe, compiler, &shelf) {
-                println!("{problem}");
-                problems.push(format!("{} with {}", recipe.name, compiler.name()));
+            let shown = recipe.pictures().iter().map(|picture| picture.source);
+            let more = shown.filter(|source| *source != recipe.example);
+            for source in std::iter::once(recipe.example).chain(more) {
+                if let Err(problem) = attempt(recipe, source, compiler, &shelf) {
+                    println!("{problem}");
+                    problems.push(format!("{} with {}", recipe.name, compiler.name()));
+                }
             }
             println!("({:.1} s)", start.elapsed().as_secs_f32());
         }

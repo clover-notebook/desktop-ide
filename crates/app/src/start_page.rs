@@ -9,12 +9,17 @@ use gpui_kit::{prelude::*, *};
 
 use crate::art::SceneKind;
 use crate::art::view::ArtView;
-use crate::look::{c, look, u};
+use crate::look::{Look, c, look, u};
+use crate::news::{self, NEWS};
 use crate::places;
 use crate::preferences::{Do, shortcut};
 use crate::tour::{Spot, blue, mark};
-use crate::widgets::medium;
-use crate::widgets::{column, heading, icon, logo, paragraph, row, text};
+use crate::updates::Version;
+use crate::widgets::{column, heading, icon, logo, medium, paragraph, row, text};
+
+/// So much of both fits beside the other columns without scrolling.
+const RECENT: usize = 9;
+const COLUMN: f32 = 280.;
 
 pub enum StartEvent {
     NewProgram { cpp: bool },
@@ -25,7 +30,8 @@ pub enum StartEvent {
 pub struct StartPage {
     pub folders: Vec<PathBuf>,
     pub files: Vec<PathBuf>,
-    pub has_folder: bool,
+    /// A newer version of the app.
+    pub newer: Option<Version>,
     art: Entity<ArtView>,
 }
 
@@ -44,7 +50,7 @@ impl StartPage {
         Self {
             folders: Vec::new(),
             files: Vec::new(),
-            has_folder: false,
+            newer: None,
             art: cx.new(|_| ArtView::new(SceneKind::Hills)),
         }
     }
@@ -64,9 +70,9 @@ impl StartPage {
             .id(id)
             .role(Role::Button)
             .aria_label(title)
-            .gap(u(13.))
-            .h(u(58.))
-            .px(u(14.))
+            .gap(u(12.))
+            .h(u(54.))
+            .px(u(12.))
             .rounded(u(11.))
             .bg(c(look.panel))
             .border_1()
@@ -134,188 +140,294 @@ impl StartPage {
 /// Two cards beside each other.
 fn pair(one: Stateful<Div>, other: Stateful<Div>) -> Div {
     row()
-        .gap(u(9.))
+        .gap(u(8.))
         .child(one.flex_1().min_w_0())
         .child(other.flex_1().min_w_0())
+}
+
+/// One of the columns, which go below each other in a narrow window.
+fn part(words: &str, cx: &App) -> Div {
+    column()
+        .flex_1()
+        .min_w(u(COLUMN))
+        .gap(u(8.))
+        .child(heading(words, cx).pb(u(4.)))
+}
+
+fn does(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
+    move |_, window, cx| window.dispatch_action(Box::new(Do(command)), cx)
+}
+
+impl StartPage {
+    /// Everything that begins or opens something.
+    fn render_start(&self, look: &Look, cx: &mut Context<Self>) -> Div {
+        let color = look.accent;
+        let keys = |command| shortcut(command, cx).unwrap_or_default();
+        let new = |cpp| {
+            cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(StartEvent::NewProgram { cpp }))
+        };
+        let programs = pair(
+            self.card(
+                "new-c",
+                "file-plus-corner",
+                t("C program"),
+                t("One file"),
+                color,
+                cx,
+            )
+            .on_click(new(false)),
+            self.card(
+                "new-cpp",
+                "file-plus-corner",
+                t("C++ program"),
+                t("One file"),
+                color,
+                cx,
+            )
+            .on_click(new(true)),
+        );
+        let about = t("Code and text");
+        let notebooks = pair(
+            self.card(
+                "new-c-notebook",
+                "notebook-text",
+                t("C notebook"),
+                about,
+                color,
+                cx,
+            )
+            .on_click(does(Command::NewNotebook)),
+            self.card(
+                "new-cpp-notebook",
+                "notebook-text",
+                t("C++ notebook"),
+                about,
+                color,
+                cx,
+            )
+            .on_click(does(Command::NewCppNotebook)),
+        );
+        let project = self.card(
+            "new-project",
+            "folder-plus",
+            t("New project"),
+            t("Program, game, app or library"),
+            color,
+            cx,
+        );
+        let (folder, file) = (keys(Command::OpenFolder), keys(Command::OpenFile));
+        let open = pair(
+            self.card(
+                "open-folder",
+                "folder-open",
+                t("Open folder"),
+                folder,
+                color,
+                cx,
+            )
+            .on_click(does(Command::OpenFolder)),
+            self.card("open-file", "file", t("Open file"), file, color, cx)
+                .on_click(does(Command::OpenFile)),
+        );
+        let github = self.card(
+            "from-github",
+            "folder-git-2",
+            t("From GitHub"),
+            t("Your repositories, and everybody's"),
+            color,
+            cx,
+        );
+        part(t("Start"), cx)
+            .child(
+                column()
+                    .relative()
+                    .gap(u(8.))
+                    .child(programs)
+                    .child(notebooks)
+                    .children(mark(Spot::NewFiles, cx)),
+            )
+            .child(project.on_click(does(Command::NewProject)))
+            .child(open)
+            .child(github.on_click(does(Command::GitHubPanel)))
+    }
+
+    fn render_recent(&self, look: &Look, cx: &mut Context<Self>) -> Div {
+        // Many folders must not push out the files.
+        let files = self.files.len().min(RECENT / 2);
+        let folders: Vec<_> = self.folders.iter().take(RECENT - files).cloned().collect();
+        let files = self.files.iter().take(RECENT - folders.len());
+        let files: Vec<_> = files.cloned().collect();
+        let nothing = folders.is_empty() && files.is_empty();
+        // In a low window the drawing reaches up here.
+        let mut list = part(t("Recent"), cx)
+            .gap(u(2.))
+            .rounded(u(8.))
+            .bg(c(look.bg));
+        if nothing {
+            list = list.child(
+                column()
+                    .items_center()
+                    .justify_center()
+                    .gap(u(12.))
+                    .h(u(178.))
+                    .px(u(24.))
+                    .rounded(u(11.))
+                    .border_1()
+                    .border_dashed()
+                    .border_color(c(look.edge))
+                    .child(icon("clock", 22., look.hint))
+                    .child(
+                        paragraph(t("What you open shows up here."), 13., look.muted).text_center(),
+                    ),
+            );
+        }
+        for (index, path) in folders.iter().enumerate() {
+            list = list.child(self.recent(index, path, true, cx));
+        }
+        if !folders.is_empty() && !files.is_empty() {
+            list = list.child(div().h(u(1.)).my(u(6.)).mx(u(10.)).bg(c(look.line)));
+        }
+        for (index, path) in files.iter().enumerate() {
+            list = list.child(self.recent(index, path, false, cx));
+        }
+        list
+    }
+
+    /// How the app works, never how C does.
+    fn render_learn(&self, look: &Look, cx: &mut Context<Self>) -> Div {
+        let blue = blue(look);
+        let run = shortcut(Command::Run, cx).unwrap_or_default();
+        let first = self.card(
+            "tutorial",
+            "graduation-cap",
+            t("Source file tutorial"),
+            t!("A small program, run it with {run}", run),
+            blue,
+            cx,
+        );
+        let second = self.card(
+            "notebook-tutorial",
+            "graduation-cap",
+            t("Notebook tutorial"),
+            t("Notes, code and results on one page"),
+            blue,
+            cx,
+        );
+        let green = look.accent;
+        let tour = self.card(
+            "tour",
+            "map",
+            t("Guided tour"),
+            t("Where everything is, in a minute"),
+            green,
+            cx,
+        );
+        let shortcuts = self.card(
+            "shortcuts",
+            "keyboard",
+            t("Shortcuts"),
+            t("See them all and change any"),
+            green,
+            cx,
+        );
+        let settings = self.card(
+            "settings",
+            "settings",
+            t("Settings"),
+            t("Themes, fonts, compiler and more"),
+            green,
+            cx,
+        );
+        part(t("Learn"), cx)
+            .child(first.on_click(does(Command::Tutorial)))
+            .child(second.on_click(does(Command::NotebookTutorial)))
+            .child(tour.on_click(does(Command::Tour)))
+            .child(shortcuts.on_click(does(Command::Shortcuts)))
+            .child(settings.on_click(does(Command::Settings)))
+    }
+
+    fn render_news(&self, look: &Look, cx: &mut Context<Self>) -> Div {
+        let link = |id: &'static str, words: SharedString| {
+            div()
+                .id(id)
+                .role(Role::Link)
+                .aria_label(words.clone())
+                .cursor_pointer()
+                .child(text(words, 12.5, look.accent))
+        };
+        let newer = self.newer.map(|version| {
+            link("newer", t!("Version {version} is out", version).into())
+                .on_click(does(Command::LookForUpdates))
+        });
+        let all = link("all-news", t("See all").into());
+        let cards = NEWS.iter().take(3).enumerate().map(|(at, news)| {
+            let hover = c(look.hover);
+            column()
+                .id(("news", at))
+                .role(Role::Button)
+                .aria_label(news.title)
+                .flex_1()
+                .min_w(u(COLUMN))
+                .rounded(u(11.))
+                .overflow_hidden()
+                .bg(c(look.panel))
+                .border_1()
+                .border_color(c(look.edge))
+                .hover(move |style| style.bg(hover))
+                .child(news.banner(80., cx).rounded_t(u(10.)))
+                .child(
+                    column()
+                        .gap(u(4.))
+                        .px(u(14.))
+                        .pt(u(10.))
+                        .pb(u(13.))
+                        .child(
+                            row()
+                                .gap(u(8.))
+                                .child(
+                                    text(news.title, 13.5, look.fg)
+                                        .font_weight(medium())
+                                        .min_w_0()
+                                        .truncate(),
+                                )
+                                .child(text(news.version, 11., look.hint).flex_none()),
+                        )
+                        .child(paragraph(news.text, 12.5, look.muted)),
+                )
+                .on_click(move |_, window, cx| news::show(at, window, cx))
+        });
+        column()
+            .gap(u(12.))
+            .child(
+                row()
+                    .gap(u(16.))
+                    .child(heading(t("What's new"), cx))
+                    .children(newer)
+                    .child(div().flex_1())
+                    .child(all.on_click(|_, window, cx| news::show(0, window, cx))),
+            )
+            .child(div().flex().flex_wrap().gap(u(24.)).children(cards))
+    }
 }
 
 impl Render for StartPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
-        let run = shortcut(Command::Run, cx).unwrap_or_default();
-        let keys = |command| shortcut(command, cx).unwrap_or_default();
-        let blue = blue(&look);
-        let green = look.accent;
-        let command = |command: Command| {
-            move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                window.dispatch_action(Box::new(Do(command)), cx);
-            }
-        };
-        let new = |cpp| {
-            cx.listener(move |_, _: &ClickEvent, _, cx| cx.emit(StartEvent::NewProgram { cpp }))
-        };
-        let start = column()
-            .flex_1()
-            .min_w(u(280.))
-            .gap(u(9.))
-            .child(heading(t("Get started"), cx).pb(u(3.)))
-            .child(
-                self.card(
-                    "tutorial",
-                    "graduation-cap",
-                    t("Source file tutorial"),
-                    t!("A small program, run it with {run}", run),
-                    blue,
-                    cx,
-                )
-                .on_click(command(Command::Tutorial)),
-            )
-            .child(
-                self.card(
-                    "notebook-tutorial",
-                    "graduation-cap",
-                    t("Notebook tutorial"),
-                    t("Notes, code and results on one page"),
-                    blue,
-                    cx,
-                )
-                .on_click(command(Command::NotebookTutorial)),
-            )
-            .child(
-                self.card(
-                    "tour",
-                    "map",
-                    t("Guided tour"),
-                    t("Where everything is, in a minute"),
-                    green,
-                    cx,
-                )
-                .on_click(command(Command::Tour)),
-            )
-            .child(
-                column()
-                    .relative()
-                    .gap(u(9.))
-                    .child(pair(
-                        self.card(
-                            "new-c",
-                            "file-plus-corner",
-                            t("C program"),
-                            t("One file"),
-                            green,
-                            cx,
-                        )
-                        .on_click(new(false)),
-                        self.card(
-                            "new-cpp",
-                            "file-plus-corner",
-                            t("C++ program"),
-                            t("One file"),
-                            green,
-                            cx,
-                        )
-                        .on_click(new(true)),
-                    ))
-                    .child(pair(
-                        self.card(
-                            "new-c-notebook",
-                            "notebook-text",
-                            t("C notebook"),
-                            t("Code, text, results"),
-                            green,
-                            cx,
-                        )
-                        .on_click(command(Command::NewNotebook)),
-                        self.card(
-                            "new-cpp-notebook",
-                            "notebook-text",
-                            t("C++ notebook"),
-                            t("Code, text, results"),
-                            green,
-                            cx,
-                        )
-                        .on_click(command(Command::NewCppNotebook)),
-                    ))
-                    .children(mark(Spot::NewFiles, cx)),
-            )
-            .child(
-                self.card(
-                    "new-project",
-                    "folder-plus",
-                    t("New project"),
-                    t("Program, game, app with buttons, library or notebook"),
-                    green,
-                    cx,
-                )
-                .on_click(command(Command::NewProject)),
-            )
-            .child(pair(
-                self.card(
-                    "open-folder",
-                    "folder-open",
-                    t("Open folder"),
-                    keys(Command::OpenFolder),
-                    green,
-                    cx,
-                )
-                .on_click(command(Command::OpenFolder)),
-                self.card(
-                    "open-file",
-                    "file",
-                    t("Open file"),
-                    keys(Command::OpenFile),
-                    green,
-                    cx,
-                )
-                .on_click(command(Command::OpenFile)),
-            ))
-            .child(
-                self.card(
-                    "from-github",
-                    "folder-git-2",
-                    t("From GitHub"),
-                    t("Your repositories, and everybody's"),
-                    green,
-                    cx,
-                )
-                .on_click(command(Command::GitHubPanel)),
-            );
-        let nothing = self.folders.is_empty() && self.files.is_empty();
-        let folders: Vec<_> = self.folders.iter().take(5).cloned().collect();
-        let files: Vec<_> = self.files.iter().take(5).cloned().collect();
-        let recent = column()
-            .flex_1()
-            .min_w(u(260.))
-            .gap(u(3.))
-            // In a low window the drawing reaches up here.
-            .bg(c(look.bg))
-            .rounded(u(8.))
-            .child(heading(t("Recent"), cx).pb(u(9.)))
-            .when(nothing, |list| {
-                list.child(paragraph(
-                    t("What you open shows up here."),
-                    13.,
-                    look.muted,
-                ))
-            })
-            .children(
-                folders
-                    .iter()
-                    .enumerate()
-                    .map(|(index, path)| self.recent(index, path, true, cx)),
-            )
-            .children(
-                files
-                    .iter()
-                    .enumerate()
-                    .map(|(index, path)| self.recent(index, path, false, cx)),
-            );
-        let title = row().gap(u(16.)).child(logo(52., cx)).child(
+        let title = row().gap(u(16.)).child(logo(48., cx)).child(
             column()
                 .gap(u(3.))
-                .child(text("Clover Notebook", 27., look.fg).font_weight(FontWeight::BOLD))
+                .child(text("Clover Notebook", 25., look.fg).font_weight(FontWeight::BOLD))
                 .child(text(t("C and C++, ready when you are"), 14., look.muted)),
         );
+        let columns = div()
+            .flex()
+            .flex_wrap()
+            .items_start()
+            .gap_x(u(24.))
+            .gap_y(u(32.))
+            .child(self.render_start(&look, cx))
+            .child(self.render_recent(&look, cx))
+            .child(self.render_learn(&look, cx));
         div()
             .relative()
             .size_full()
@@ -342,21 +454,14 @@ impl Render for StartPage {
                         column()
                             .mx_auto()
                             .w_full()
-                            .max_w(u(920.))
+                            .max_w(u(1120.))
                             .px(u(32.))
-                            .pt(u(56.))
+                            .pt(u(44.))
                             .pb(u(40.))
-                            .gap(u(36.))
+                            .gap(u(32.))
                             .child(title)
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .items_start()
-                                    .gap(u(36.))
-                                    .child(start)
-                                    .child(recent),
-                            ),
+                            .child(columns)
+                            .child(self.render_news(&look, cx)),
                     ),
             )
     }

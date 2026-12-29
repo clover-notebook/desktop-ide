@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "windows",
   "summary": "Buttons, sliders, tables and windows for tools and games.",
+  "about": "Dear ImGui draws windows with buttons, sliders, tables and color pickers inside your own program. You describe them in every picture, so there is little to set up. It is mostly used for tools, for example editors and debug views of games.",
   "license": "MIT",
   "documentation": "https://github.com/ocornut/imgui/wiki",
   "headers": [

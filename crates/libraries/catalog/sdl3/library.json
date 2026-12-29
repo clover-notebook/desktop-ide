@@ -5,6 +5,7 @@
   "language": "c",
   "category": "games",
   "summary": "Windows, drawing on the graphics card, sound, gamepads and files for games and tools.",
+  "about": "SDL opens windows, draws, plays sound and reads keyboards, mice and gamepads in the same way on every system. Many well-known games and emulators are built on it. You decide how your game works, and it does the part that touches the computer.",
   "license": "zlib",
   "documentation": "https://wiki.libsdl.org/SDL3/CategoryAPI",
   "headers": ["SDL3/SDL.h", "SDL3/SDL_main.h"],

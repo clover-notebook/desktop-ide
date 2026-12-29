@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "everyday",
   "summary": "Messages of a program with time, level and color, also in files.",
+  "about": "spdlog writes what your program is doing, with the time and how important it is. The messages can go to the terminal in color and to files at once, and it is quick enough to stay in finished programs.",
   "license": "MIT",
   "documentation": "https://github.com/gabime/spdlog/wiki",
   "headers": [

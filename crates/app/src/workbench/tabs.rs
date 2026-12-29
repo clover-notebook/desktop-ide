@@ -68,6 +68,7 @@ impl Workbench {
             None => return self.start_page.clone().into_any_element(),
             Some(Tab::Settings(view)) => view.clone().into_any_element(),
             Some(Tab::Libraries(view)) => view.clone().into_any_element(),
+            Some(Tab::Library(view)) => view.clone().into_any_element(),
             Some(Tab::Comparison(view)) => view.clone().into_any_element(),
             Some(Tab::CodeMap(view)) => view.clone().into_any_element(),
             Some(Tab::Blocks(view)) => view.clone().into_any_element(),
@@ -111,6 +112,7 @@ impl Workbench {
                 Tab::Merge(page) => (page.read(cx).name(), false),
                 Tab::Blocks(page) => (page.read(cx).title(), false),
                 Tab::Libraries(_) => (t("Libraries").to_owned(), false),
+                Tab::Library(about) => (about.read(cx).name().to_owned(), false),
                 Tab::Settings(_) => (t("Settings").to_owned(), false),
             };
             self.render_tab(pane, index, name, dirty, cx)
@@ -260,6 +262,7 @@ impl Workbench {
             Tab::Merge(_) => icon("git-merge", 14., look.muted).into_any_element(),
             Tab::Blocks(_) => icon("blocks", 14., look.muted).into_any_element(),
             Tab::Libraries(_) => icon("boxes", 14., look.muted).into_any_element(),
+            Tab::Library(about) => about.read(cx).emblem(16., cx).into_any_element(),
             Tab::Settings(_) => icon("settings", 14., look.muted).into_any_element(),
             _ => file_icon(&name, 15., cx),
         };

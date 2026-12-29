@@ -1,0 +1,15 @@
+Ada has 12 points
+Alan has 9 points
+Grace has 15 points
+{
+  "name": "Clover",
+  "scores": {
+    "Ada": 12,
+    "Alan": 9,
+    "Grace": 15
+  },
+  "size": [
+    800,
+    450
+  ]
+}

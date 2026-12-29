@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "testing",
   "summary": "Tests with clear messages, and stand-ins for parts of a program.",
+  "about": "GoogleTest runs your tests and says exactly which value was wrong. It also has GoogleMock, with stand-ins for parts of a program that are hard to test. Many large C++ projects use it.",
   "license": "BSD-3-Clause",
   "documentation": "https://google.github.io/googletest/",
   "headers": [

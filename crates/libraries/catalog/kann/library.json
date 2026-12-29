@@ -5,6 +5,7 @@
   "language": "c",
   "category": "learning",
   "summary": "Small neural networks that learn on the processor.",
+  "about": "KANN builds and trains small neural networks in C, without a graphics card and without other libraries. Good for trying out how they learn.",
   "license": "MIT",
   "documentation": "https://github.com/attractivechaos/kann#readme",
   "headers": [

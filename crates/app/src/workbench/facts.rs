@@ -220,7 +220,7 @@ fn needs(command: Command) -> &'static [Fact] {
         | SaveAsSource | RestartNotebook => &[Notebook],
 
         Tutorial | NotebookTutorial | Tour | Setup | Shortcuts | LookForUpdates | Licenses
-        | About => &[],
+        | About | News => &[],
     }
 }
 

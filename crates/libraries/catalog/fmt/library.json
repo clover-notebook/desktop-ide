@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "everyday",
   "summary": "Fast and safe text formatting, like std::format, with colors.",
+  "about": "{fmt} puts values into text with a short pattern such as {:.2f}, and the compiler finds mistakes in it. The std::format of C++20 is based on it. It also prints in color and works in older versions of C++.",
   "license": "MIT",
   "documentation": "https://fmt.dev/latest/api/",
   "headers": [

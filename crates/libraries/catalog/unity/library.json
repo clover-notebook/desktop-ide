@@ -5,6 +5,7 @@
   "language": "c",
   "category": "testing",
   "summary": "Tests for C, small enough for every device.",
+  "about": "Unity is a test framework in plain C that fits on tiny devices too. Each check says what it expected and what it got. It has nothing to do with the game engine of the same name.",
   "license": "MIT",
   "documentation": "https://github.com/ThrowTheSwitch/Unity/blob/master/docs/UnityAssertionsReference.md",
   "headers": [

@@ -5,6 +5,7 @@
   "language": "c",
   "category": "data",
   "summary": "Makes data smaller without losing any, and reads .gz files.",
+  "about": "zlib makes data smaller without losing any, the way .zip, .gz and PNG files do. You can compress in memory or read and write .gz files like normal ones.",
   "license": "zlib",
   "documentation": "https://zlib.net/manual.html",
   "headers": [

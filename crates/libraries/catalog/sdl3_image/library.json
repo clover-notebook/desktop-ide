@@ -5,6 +5,7 @@
   "language": "c",
   "category": "games",
   "summary": "Pictures for SDL3: PNG, JPEG, GIF, SVG, QOI and more.",
+  "about": "SDL3_image loads PNG, JPEG, GIF, SVG and other pictures so that SDL3 can draw them. It also saves some of these formats.",
   "license": "zlib",
   "documentation": "https://wiki.libsdl.org/SDL3_image/CategoryAPI",
   "headers": ["SDL3_image/SDL_image.h"],

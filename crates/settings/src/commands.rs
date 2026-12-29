@@ -300,6 +300,7 @@ commands! {
     Shortcuts "help.shortcuts" Help "Shortcuts" ["", "", ""];
     LookForUpdates "help.updates" Help "Look for a new version" ["", "", ""];
     Licenses "help.licenses" Help "Licenses" ["", "", ""];
+    News "help.news" Help "What's new" ["", "", ""];
     About "help.about" Help "About Clover Notebook" ["", "", ""];
 }
 

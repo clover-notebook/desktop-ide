@@ -5,6 +5,7 @@
   "language": "c",
   "category": "data",
   "summary": "Read and write JSON in C.",
+  "about": "cJSON reads a text in JSON into a tree of values that you can walk through and change, and writes it back. It is small, plain C and easy to understand.",
   "license": "MIT",
   "documentation": "https://github.com/DaveGamble/cJSON#usage",
   "headers": [

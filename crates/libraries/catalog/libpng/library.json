@@ -5,6 +5,7 @@
   "language": "c",
   "category": "data",
   "summary": "Read and write PNG pictures, the official way.",
+  "about": "libpng is the original library for PNG pictures. It reads and writes all kinds of them, also with transparency and 16 bits for each color.",
   "license": "libpng-2.0",
   "documentation": "http://www.libpng.org/pub/png/libpng-manual.txt",
   "headers": [

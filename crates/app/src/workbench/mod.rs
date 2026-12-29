@@ -76,6 +76,7 @@ use clover_github::links::is_for_app;
 use clover_settings::commands::Command;
 use clover_words::t;
 use clover_workspace::watch::Watch;
+use gpui_kit::base::apply_system_reduce_motion;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input;
 use gpui_kit::{prelude::*, *};
@@ -106,6 +107,7 @@ use crate::hierarchy::Hierarchy;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
 use crate::libraries::{Arrived, Libraries, Moved, OwnChanged};
+use crate::library_about::LibraryAbout;
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
 use crate::look::{Look, c, look, u, zoom};
@@ -157,6 +159,7 @@ pub enum Tab {
     Commits(Entity<Commits>),
     Settings(Entity<SettingsView>),
     Libraries(Entity<LibraryPage>),
+    Library(Entity<LibraryAbout>),
     Topics(Entity<Topics>),
     Topic(Entity<TopicPage>),
     CodeMap(Entity<CodeMap>),
@@ -173,6 +176,7 @@ impl Tab {
             Self::Commits(it) => it.entity_id(),
             Self::Settings(it) => it.entity_id(),
             Self::Libraries(it) => it.entity_id(),
+            Self::Library(it) => it.entity_id(),
             Self::Topics(it) => it.entity_id(),
             Self::Topic(it) => it.entity_id(),
             Self::CodeMap(it) => it.entity_id(),
@@ -189,6 +193,7 @@ impl Tab {
             | Self::Commits(_)
             | Self::Settings(_)
             | Self::Libraries(_)
+            | Self::Library(_)
             | Self::Topics(_)
             | Self::CodeMap(_)
             | Self::Blocks(_)
@@ -486,6 +491,8 @@ impl Workbench {
             }),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
+                    // Someone may come back from the settings of the system.
+                    apply_system_reduce_motion(cx);
                     this.refresh_documents(window, cx);
                     this.git.update(cx, |git, cx| git.refresh(cx));
                     this.sync.update(cx, Sync::now);

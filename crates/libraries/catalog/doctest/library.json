@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "testing",
   "summary": "Tests beside the code that they check, quick to compile.",
+  "about": "doctest is a single header, and it hardly makes compiling slower. So you can write tests right beside the code that they check, even in the same file.",
   "license": "MIT",
   "documentation": "https://github.com/doctest/doctest/blob/master/doc/markdown/readme.md",
   "headers": [

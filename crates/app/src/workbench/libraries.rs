@@ -18,6 +18,7 @@ use super::{Tab, Workbench, cmake_libraries};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::builder::System;
 use crate::edits::Edit;
+use crate::library_about::LibraryAbout;
 use crate::library_page::{LibraryEvent, LibraryPage};
 
 pub(super) const NO_COMPILER: &str = msg(
@@ -82,10 +83,31 @@ impl Workbench {
         self.add_tab(Tab::Libraries(page), window, cx);
     }
 
+    /// The tab about one library.
+    fn open_library(
+        &mut self,
+        library: &'static Recipe,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for (pane, tabs) in self.panes.iter().enumerate() {
+            let found = tabs.tabs.iter().position(
+                |tab| matches!(tab, Tab::Library(about) if about.read(cx).is_about(library)),
+            );
+            if let Some(tab) = found {
+                return self.activate(pane, tab, window, cx);
+            }
+        }
+        let about = cx.new(|cx| LibraryAbout::new(library, self.library_page.clone(), cx));
+        self.add_tab(Tab::Library(about), window, cx);
+    }
+
     /// Tells the page about the project while someone looks at it.
     pub(super) fn follow_libraries(&mut self, cx: &mut Context<Self>) {
-        let is_shown =
-            |pane: &super::Pane| matches!(pane.tabs.get(pane.active), Some(Tab::Libraries(_)));
+        let is_shown = |pane: &super::Pane| {
+            let tab = pane.tabs.get(pane.active);
+            matches!(tab, Some(Tab::Libraries(_) | Tab::Library(_)))
+        };
         if !self.panes.iter().any(is_shown) {
             return;
         }
@@ -119,6 +141,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         match event {
+            LibraryEvent::Open(library) => self.open_library(library, window, cx),
             LibraryEvent::Add(library) if self.is_cmake_project(cx) => {
                 let library = cmake_libraries::Library::Known(library);
                 self.add_cmake_library(library, None, None, window, cx);

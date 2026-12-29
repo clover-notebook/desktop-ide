@@ -1,0 +1,6 @@
+example.c:30:test_reverses_a_word:PASS
+example.c:31:test_keeps_an_empty_text:PASS
+
+-----------------------
+2 Tests 0 Failures 0 Ignored 
+OK

@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "data",
   "summary": "Read, search and write XML.",
+  "about": "pugixml reads an XML file into a tree, finds parts of it with short paths (XPath) and writes it back. It is small and very fast.",
   "license": "MIT",
   "documentation": "https://pugixml.org/docs/manual.html",
   "headers": [

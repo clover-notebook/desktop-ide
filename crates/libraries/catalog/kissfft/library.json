@@ -5,6 +5,7 @@
   "language": "c",
   "category": "math",
   "summary": "Finds the frequencies in a signal, quickly.",
+  "about": "KISS FFT splits a signal into its frequencies, for example to see which notes are in a sound. The name stands for \"keep it simple\": it is small and quick enough for most programs.",
   "license": "BSD-3-Clause",
   "documentation": "https://github.com/mborgerding/kissfft#readme",
   "headers": [

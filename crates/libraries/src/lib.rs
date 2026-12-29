@@ -8,6 +8,7 @@ mod make;
 pub mod own;
 mod pattern;
 pub mod recipe;
+pub mod showcase;
 
 pub use make::{COMPILED_FOR_MAC, check};
 

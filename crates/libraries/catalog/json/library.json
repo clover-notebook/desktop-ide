@@ -5,6 +5,7 @@
   "language": "cpp",
   "category": "data",
   "summary": "Read and write JSON as easily as in Python.",
+  "about": "JSON is the usual form for settings files and answers from web services. This library makes it feel like a part of C++: you read and change values with [ ], and your own types can be turned into JSON and back.",
   "license": "MIT",
   "documentation": "https://json.nlohmann.me/",
   "headers": [
