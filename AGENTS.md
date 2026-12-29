@@ -48,7 +48,7 @@ For every pull request, GitHub runs all of these on Linux and checks that the co
 | `crates/run`       | Terminals, how programs end, who blocked one                                                                    |
 | `crates/cells`     | Notebooks: their file, one program made of the cells, running it and what it needs for that                     |
 | `crates/markdown`  | Formulas and diagrams of Markdown texts as SVG pictures, names of headings, notes and warnings                  |
-| `crates/formats`   | Reads JSON as a tree, CSV as a table, exactly as they are written, and any file as bytes                        |
+| `crates/formats`   | Reads JSON as a tree and tidies it, CSV as a table, exactly as they are written, and any file as bytes         |
 | `crates/pdf`       | Draws the pages of PDF files, and reads their text, links and chapters                                          |
 | `crates/page`      | Notebooks, Markdown and code as one web page with everything inside, also for printing                          |
 | `crates/print`     | Code on pages with a design: divides it into pages and makes a PDF or a web page of them                        |

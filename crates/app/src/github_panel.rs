@@ -224,10 +224,15 @@ impl GitHubPanel {
             .gap(u(12.))
             .child(paragraph(words, 13., look.soft));
         if self.github.read(cx).has_codes() {
-            let button = main_button("sign-in", "folder-git-2", t("Sign in to GitHub"), cx)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.github.update(cx, |github, cx| github.sign_in(cx));
-                }));
+            let (id, sign, words) = ("sign-in", "folder-git-2", t("Sign in to GitHub"));
+            // Without Git, the button that installs it comes first.
+            let button = match self.git.read(cx).lacks_program() {
+                true => quiet_button(id, sign, words, cx),
+                false => main_button(id, sign, words, cx),
+            };
+            let button = button.on_click(cx.listener(|this, _, _, cx| {
+                this.github.update(cx, |github, cx| github.sign_in(cx));
+            }));
             place.child(row().child(button)).child(
                 row().child(quiet_button("key", "", t("Use a key instead"), cx).on_click(key)),
             )
