@@ -3,9 +3,11 @@
 //! `notes.ccnb/cell-3.c`, as in the messages of the compiler.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use clover_cells::file::Notebook;
+use clover_cells::plan::Step;
 use clover_cells::reading::Reading;
 use clover_language::lsp_types::*;
 use clover_language::{clangd, convert};
@@ -23,6 +25,31 @@ pub struct Sheet {
 }
 
 impl Sheet {
+    /// A notebook that isn't open. The answer is `None` if it can't be read.
+    pub fn from_disk(notebook: &Path) -> Option<Self> {
+        let file = Notebook::read(&std::fs::read_to_string(notebook).ok()?).ok()?;
+        let is_cpp = file.is_cpp(notebook);
+        let steps = file.cells.into_iter().zip(0..).map(|(cell, number)| Step {
+            cell: number,
+            kind: cell.kind,
+            source: cell.source,
+        });
+        let steps: Vec<_> = steps.collect();
+        Some(Self {
+            notebook: notebook.to_owned(),
+            is_cpp,
+            reading: Arc::new(Reading::new(&steps, &[], file.execution_mode, is_cpp)),
+        })
+    }
+
+    /// The text of each cell with code, under its name.
+    pub fn texts(&self, count: usize) -> impl Iterator<Item = (PathBuf, String)> {
+        (0..count).filter_map(|cell| {
+            let lines: Vec<_> = self.reading.lines(cell)?.collect();
+            Some((self.path(cell), lines.join("\n")))
+        })
+    }
+
     fn path(&self, cell: usize) -> PathBuf {
         self.notebook.join(cell_name(cell, self.is_cpp))
     }

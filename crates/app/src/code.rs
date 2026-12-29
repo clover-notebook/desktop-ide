@@ -58,8 +58,7 @@ use crate::places;
 use crate::preferences::settings;
 use crate::snippets;
 use crate::spelling;
-use cells::Sheet;
-pub use cells::Sheets;
+pub use cells::{Sheet, Sheets};
 
 /// clangd reads the whole file again after a pause as long as this.
 const PAUSE: Duration = Duration::from_millis(120);
@@ -1204,7 +1203,7 @@ fn change(server: &Server, uri: &Uri, version: i32, changed: TextDocumentContent
 }
 
 /// The cells as clangd reads them. While someone writes in a cell, `now` has its text.
-fn sheet(path: &Path, view: &NotebookView, now: Option<(u64, &Rope)>, cx: &App) -> Sheet {
+pub fn sheet(path: &Path, view: &NotebookView, now: Option<(u64, &Rope)>, cx: &App) -> Sheet {
     Sheet {
         notebook: path.to_owned(),
         is_cpp: view.is_cpp(),

@@ -40,6 +40,7 @@ fn question(compiler: &Compiler, folder: &Path, name: &str, text: &str) -> Quest
         flags: vec!["-Wall".into(), "-Werror".into()],
         folder: folder.to_owned(),
         path,
+        text: None,
         place: folder.join("cache"),
     }
 }
@@ -118,5 +119,23 @@ fn says_nothing_about_good_code_and_code_that_does_not_compile() {
         assert_eq!(answer, Answer::Unreadable, "{}", compiler.name());
         let stopped = look(&broken, &AtomicBool::new(true)).unwrap();
         assert!(matches!(stopped, Answer::Stopped | Answer::Unreadable));
+    }
+}
+
+#[test]
+fn reads_a_program_that_is_in_no_file() {
+    for compiler in compilers() {
+        if problem_with(&compiler, Language::C).is_some() {
+            continue;
+        }
+        let folder = tempfile::tempdir().unwrap();
+        let mut question = question(&compiler, folder.path(), "old.c", "int main(void) {}\n");
+        question.path = question.place.join("cells.c");
+        question.text = Some(FREED.to_owned());
+        // Also when the program of an earlier question is still there.
+        for _ in 0..2 {
+            let found = found(&question);
+            assert!(found.iter().any(|it| it.line == 11), "{found:?}");
+        }
     }
 }

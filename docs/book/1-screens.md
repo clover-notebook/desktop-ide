@@ -335,7 +335,7 @@ Only few rules are on at the start. **Project settings** has more by topic: mist
 
 ### Deeper mistakes
 
-Some mistakes only happen on one way through a program: memory that is used after it was freed, but only without an argument, or a file that stays open after an error. **Build > Find mistakes > Look for deeper mistakes** has the compiler follow every way through each source file, without running anything. It takes seconds for each file, so it only starts when you ask, and you can work meanwhile.
+Some mistakes only happen on one way through a program: memory that is used after it was freed, but only without an argument, or a file that stays open after an error. **Build > Find mistakes > Look for deeper mistakes** has the compiler follow every way through each source file and notebook, without running anything. It takes seconds for each file, so it only starts when you ask, and you can work meanwhile.
 
 Each mistake comes with the steps that lead to it, in their order. A click on a step goes to its line. The mistakes stay at their code while you edit. Once a file with such a mistake is saved, it is looked at again, so a repaired one goes away by itself. A comment with `NOLINT` on the line accepts one that you know better.
 

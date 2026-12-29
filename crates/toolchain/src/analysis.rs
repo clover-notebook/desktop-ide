@@ -29,8 +29,11 @@ pub struct Question {
     pub flags: Vec<String>,
     /// Where the compiler starts.
     pub folder: PathBuf,
-    /// The file as it is on the disk.
+    /// The file as it is on the disk, or as `text` says.
     pub path: PathBuf,
+    /// For a program that isn't in any file yet, such as the cells of a notebook. It is
+    /// written to `path` first.
+    pub text: Option<String>,
     /// A folder for what the compiler writes.
     pub place: PathBuf,
 }
@@ -74,6 +77,15 @@ pub fn look(question: &Question, stop: &AtomicBool) -> Result<Answer, String> {
             error
         )
     })?;
+    if let Some(text) = &question.text {
+        fs::write(&question.path, text).map_err(|error| {
+            t!(
+                "{folder} can't be used: {error}",
+                folder = place.display(),
+                error
+            )
+        })?;
+    }
     let file = place.join("found.sarif");
     // The answer about another file must not count for this one.
     let _ = fs::remove_file(&file);

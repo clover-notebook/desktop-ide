@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use clover_cells::file::is_notebook;
 use clover_toolchain::analysis::{Answer as Found, look};
 use clover_toolchain::diagnostics::{Diagnostic, Severity, unique};
 use clover_toolchain::language;
@@ -20,6 +21,7 @@ use super::testing::is_of_others;
 use super::{Panel, Workbench};
 use crate::anchors::{Anchored, Anchors, Moved, Place};
 use crate::ask::{Answer, ask, failed, tell};
+use crate::code::{Sheet, sheet};
 use crate::document::Document;
 
 #[derive(Default)]
@@ -66,6 +68,33 @@ impl Anchored for Line {
             line: &mut self.now,
         }
     }
+}
+
+/// All mistakes in a cell move together.
+struct Name {
+    before: PathBuf,
+    now: PathBuf,
+    line: u32,
+}
+
+impl Anchored for Name {
+    fn place(&mut self) -> Place<'_> {
+        Place {
+            file: &mut self.now,
+            line: &mut self.line,
+        }
+    }
+}
+
+/// What the compiler was asked about a notebook.
+struct Asking {
+    sheet: Sheet,
+    /// The cells, if it was open.
+    cells: Option<Vec<(u64, String)>>,
+}
+
+fn can_be_read(path: &Path) -> bool {
+    language::of_source(path).is_some() || is_notebook(path)
 }
 
 impl Deeper {
@@ -118,6 +147,52 @@ impl Deeper {
                 (source, problems)
             })
             .collect();
+    }
+
+    /// Call it after every change of an open notebook, before `follow` for its cells. They
+    /// have other names once one of them moved.
+    fn follow_cells(&mut self, notebook: &Path, view: EntityId, cells: Vec<(u64, String)>) -> bool {
+        let all = self.found.values_mut().flatten();
+        let places = all.flat_map(|problem| std::iter::once(&*problem).chain(&problem.notes));
+        let names: HashSet<_> = places
+            .filter(|place| place.file.starts_with(notebook))
+            .map(|place| place.file.clone())
+            .collect();
+        let named = |file: PathBuf| Name {
+            before: file.clone(),
+            now: file,
+            line: 1,
+        };
+        let mut names: Vec<_> = names.into_iter().map(named).collect();
+        if !(self.anchors).follow_cells(&mut names, notebook, view, cells) {
+            return false;
+        }
+        let known: HashMap<PathBuf, PathBuf> = names
+            .into_iter()
+            .map(|name| (name.before, name.now))
+            .collect();
+        // A cell that is gone takes along what was said about it.
+        let follow = |place: &mut Diagnostic| {
+            if place.file.starts_with(notebook) {
+                let Some(now) = known.get(&place.file) else {
+                    return false;
+                };
+                place.file.clone_from(now);
+            }
+            true
+        };
+        for problems in self.found.values_mut() {
+            problems.retain_mut(|problem| {
+                problem.notes.retain_mut(follow);
+                follow(problem)
+            });
+        }
+        true
+    }
+
+    fn is_about(&self, notebook: &Path) -> bool {
+        self.problems()
+            .any(|problem| problem.file.starts_with(notebook))
     }
 
     pub fn deleted(&mut self, path: &Path) {
@@ -251,7 +326,7 @@ impl Workbench {
         let files: Vec<_> = match &root {
             Some(root) => {
                 let all = self.files.iter();
-                all.filter(|path| language::of_source(path).is_some() && !is_of_others(path, root))
+                all.filter(|path| can_be_read(path) && !is_of_others(path, root))
                     .cloned()
                     .collect()
             }
@@ -259,9 +334,7 @@ impl Workbench {
             None => {
                 let document = self.active_document();
                 let path = document.map(|document| document.read(cx).path.clone());
-                path.filter(|path| language::of_source(path).is_some())
-                    .into_iter()
-                    .collect()
+                path.filter(|path| can_be_read(path)).into_iter().collect()
             }
         };
         if files.is_empty() {
@@ -321,8 +394,25 @@ impl Workbench {
         {
             self.deeper.next += 1;
             let place = self.deeper.next % 100;
+            let asking = is_notebook(&path).then(|| self.ask_about_cells(&path, cx));
+            let asking = match asking {
+                Some(None) => {
+                    if let Some(asked) = &mut self.deeper.asked {
+                        asked.done += 1;
+                        asked.unread += 1;
+                    }
+                    continue;
+                }
+                Some(asking) => asking,
+                None => None,
+            };
+            let cells = asking.as_ref().map(|asking| &asking.sheet);
             let others = self.runner.compilers.as_deref().unwrap_or_default();
-            let question = match self.code.read(cx).deeper_question(&path, others, place) {
+            let question = match self
+                .code
+                .read(cx)
+                .deeper_question(&path, cells, others, place)
+            {
                 Ok(question) => question,
                 Err(problem) => {
                     if let Some(asked) = &mut self.deeper.asked {
@@ -343,7 +433,7 @@ impl Workbench {
             cx.spawn_in(window, async move |this, cx| {
                 let answer = work.await;
                 let _ = this.update_in(cx, |this, window, cx| {
-                    this.found_deeper(path, &handle, answer, window, cx);
+                    this.found_deeper(path, asking, &handle, answer, window, cx);
                 });
             })
             .detach();
@@ -369,9 +459,29 @@ impl Workbench {
         cx.notify();
     }
 
+    /// `None` if the notebook can't be read.
+    fn ask_about_cells(&self, path: &Path, cx: &App) -> Option<Asking> {
+        let document = self.document_at(path, cx);
+        let view = document.and_then(|document| document.read(cx).notebook().cloned());
+        Some(match view {
+            Some(view) => {
+                let view = view.read(cx);
+                Asking {
+                    sheet: sheet(path, view, None, cx),
+                    cells: Some(view.names()),
+                }
+            }
+            None => Asking {
+                sheet: Sheet::from_disk(path)?,
+                cells: None,
+            },
+        })
+    }
+
     fn found_deeper(
         &mut self,
         path: PathBuf,
+        asking: Option<Asking>,
         handle: &Arc<AtomicBool>,
         answer: Result<Found, String>,
         window: &mut Window,
@@ -383,6 +493,19 @@ impl Workbench {
             return;
         }
         self.deeper.active.remove(&path);
+        let view = self.document_at(&path, cx);
+        let view = view.and_then(|document| document.read(cx).notebook().cloned());
+        let cells = view.as_ref().map(|view| view.read(cx).names());
+        if let Some(Asking {
+            cells: Some(before),
+            ..
+        }) = &asking
+            && cells.as_ref().is_some_and(|now| now != before)
+        {
+            // Cells came, went or moved meanwhile, so nobody knows which one is meant.
+            self.deeper.waiting.push_back(path);
+            return self.go_deeper(window, cx);
+        }
         let found = match answer {
             Ok(Found::Found(found)) => Some(found),
             // While someone types, what was found before is still the best answer.
@@ -398,18 +521,34 @@ impl Workbench {
             asked.unread += usize::from(found.is_none());
         }
         if let Some(mut found) = found {
+            if let Some(Asking { sheet, .. }) = &asking {
+                found = found
+                    .into_iter()
+                    .filter_map(|it| sheet.problem(it))
+                    .collect();
+            }
             let root = self.folder.clone();
             // Nobody repairs the headers of the system or of a library.
             found.retain(|problem| match &root {
                 Some(root) => problem.file.starts_with(root) && !is_of_others(&problem.file, root),
-                None => problem.file.parent() == path.parent(),
+                None => problem.file.parent() == path.parent() || problem.file.starts_with(&path),
             });
             let texts = self.documents().into_iter().filter_map(|document| {
                 let read = document.read(cx);
                 let now = read.editor()?.read(cx).text().clone();
                 Some((read.path.clone(), [read.saved().clone(), now]))
             });
-            let texts: Vec<_> = texts.collect();
+            let mut texts: Vec<_> = texts.collect();
+            if let (Some(asking), Some(view), Some(cells)) = (asking, view, cells) {
+                let now: HashMap<_, _> = view.read(cx).texts(cx).into_iter().collect();
+                let read = asking.sheet.texts(cells.len());
+                texts.extend(read.filter_map(|(file, before)| {
+                    let now = now.get(file.file_name()?.to_str()?)?;
+                    Some((file, [Rope::from(before), Rope::from(now.as_str())]))
+                }));
+                // From this order on.
+                self.deeper.follow_cells(&path, view.entity_id(), cells);
+            }
             self.deeper.add(path, found, &texts);
             self.mark_open_files(cx);
         }
@@ -429,6 +568,23 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let read = document.read(cx);
+        if let Some(view) = read.notebook() {
+            let path = read.path.clone();
+            if !self.deeper.is_about(&path) {
+                return;
+            }
+            let id = view.entity_id();
+            let view = view.read(cx);
+            let mut any = self.deeper.follow_cells(&path, id, view.names());
+            for (name, text) in view.texts(cx) {
+                any |= self.deeper.follow(&path.join(name), &Rope::from(text));
+            }
+            if any {
+                self.mark_problems(&path, cx);
+                cx.notify();
+            }
+            return;
+        }
         let Some(editor) = read.editor() else {
             return;
         };
@@ -520,6 +676,46 @@ mod tests {
         assert!(deeper.sources_about(Path::new("b.h")).is_empty());
         deeper.deleted(Path::new("a.c"));
         assert_eq!(lines(&deeper), [(1, vec![])]);
+    }
+
+    #[test]
+    fn mistakes_follow_the_cells() {
+        let mut deeper = Deeper::default();
+        let notebook = Path::new("n.ccnb");
+        let ways = vec![
+            problem("n.ccnb/cell-1.c", 1, vec![]),
+            problem("b.h", 9, vec![]),
+        ];
+        let found = vec![problem("n.ccnb/cell-3.c", 4, ways)];
+        let view = EntityId::from(7);
+        let cells = |ids: &[u64]| {
+            let named = ids.iter().zip(1..);
+            named
+                .map(|(id, number)| (*id, format!("cell-{number}.c")))
+                .collect()
+        };
+        deeper.follow_cells(notebook, view, cells(&[10, 11, 12]));
+        deeper.add(notebook.into(), found, &[]);
+        assert!(deeper.is_about(notebook));
+        let files = |deeper: &Deeper| -> Vec<PathBuf> {
+            let places = |it: &Diagnostic| {
+                let notes = it.notes.iter().map(|note| note.file.clone());
+                std::iter::once(it.file.clone())
+                    .chain(notes)
+                    .collect::<Vec<_>>()
+            };
+            deeper.problems().flat_map(places).collect()
+        };
+        assert!(deeper.follow_cells(notebook, view, cells(&[12, 10])));
+        let now = ["n.ccnb/cell-1.c", "n.ccnb/cell-2.c", "b.h"];
+        assert_eq!(files(&deeper), now.map(PathBuf::from));
+        assert!(deeper.follow_cells(notebook, view, cells(&[12])));
+        assert_eq!(
+            files(&deeper),
+            ["n.ccnb/cell-1.c", "b.h"].map(PathBuf::from)
+        );
+        assert!(deeper.follow_cells(notebook, view, cells(&[])));
+        assert!(!deeper.is_about(notebook));
     }
 
     #[test]
