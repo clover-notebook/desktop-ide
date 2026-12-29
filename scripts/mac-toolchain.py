@@ -78,6 +78,39 @@ HEADERS = "ziglang/lib/libc/include/any-darwin-any/"
 # them. zlib is in the list of libraries of the app.
 LEFT_OUT = ("xpc/", "simd/", "objc/", "os/workgroup", "os/clock.h", "launch.h", "zlib.h", "zconf.h")
 
+# Apple publishes these too, but Zig leaves them out.
+KERNEL = "https://raw.githubusercontent.com/apple-oss-distributions/xnu/xnu-12377.61.12"
+KERNEL_FILES = {
+    "bsd/kern/syscalls.master": "7e866891439ad5b3464777d2cacc3b82fc2e7f439fb5a8686c3e6f160d5aeab5",
+    "bsd/sys/xattr.h": "13712c213662a486d337337bb38008e2c1b48b611123285d0d7cb7c22e4125ed",
+    "bsd/sys/ptrace.h": "fdbffcc0ca828b8762debf196df7441e4085d3916838a8ccdedda2ec3bd52ce8",
+    "bsd/sys/disk.h": "b6d73074aad02e3a5d909922d4bad8546b360e81f4955ccc3421b662fb0f9252",
+    "bsd/sys/sys_domain.h": "22de177d43a144f8c3e9cccf9de81e8086af1a9702ad531840d7bdbef55a8eee",
+    "bsd/netinet/ip_icmp.h": "c81eeb30242c814562d8d07d59f2dd249d9b7a5c59f65500563b3c86dc64a7c1",
+}
+# Apple's headers for OpenGL aren't free. These have the same functions and the MIT license.
+OPENGL = "https://raw.githubusercontent.com/NVIDIA/libglvnd/v1.7.0/include"
+OPENGL_FILES = {
+    "GL/gl.h": "1989b51365b6d7d0c48ff6e8b181ef75e2cdf71bfb1626b1cc4362e2f54854a3",
+    "GL/glext.h": "2dfb3addbdb679b5d87c58f30b4c09258775acd9f4c0fdc53889ad2e4fb6e412",
+    "GL/glcorearb.h": "20d5168d6ab35fc3bc43c42d1b104702d1f4b117392abdd6bb8f5767083cfdd2",
+    "KHR/khrplatform.h": "7b1e01aaa7ad8f6fc34b5c7bdf79ebf5189bb09e2c4d2e79fc5d350623d11e83",
+}
+FRAMEWORKS = "System/Library/Frameworks"
+# On a Mac, the functions of OpenGL are there without asking for each.
+OPENGL_START = """\
+#ifndef GL_GLEXT_PROTOTYPES
+#define GL_GLEXT_PROTOTYPES 1
+#endif
+"""
+# <dispatch/dispatch.h> includes it, but only needs this name.
+WORKGROUP = """\
+#ifndef CLOVER_OS_WORKGROUP_H
+#define CLOVER_OS_WORKGROUP_H
+typedef struct os_workgroup_s *os_workgroup_t;
+#endif
+"""
+
 PROGRAMS = ["clangd", "lld", "clang-scan-deps"]
 NUMBERED = [
     "clang", "llvm-ar", "llvm-ranlib", "llvm-nm", "llvm-strip", "llvm-objcopy", "llvm-objdump", "llvm-otool",
@@ -182,6 +215,36 @@ def get_headers(include, scratch):
             sys.exit(f"{header} is under a license of GNU, which must not come with the app")
 
 
+def get_more_headers(sdk):
+    include = sdk / "usr/include"
+    (include / "os/workgroup.h").write_text(WORKGROUP)
+    for name, fingerprint in KERNEL_FILES.items():
+        text = download(f"{KERNEL}/{name}", fingerprint).decode()
+        if not name.endswith(".master"):
+            (include / name.removeprefix("bsd/")).write_text(text)
+            continue
+        # Apple makes <sys/syscall.h> from this list in the same way.
+        numbers = {"0": "syscall"}
+        for number, name in re.findall(r"^(\d+)\s+\S+\s+\S+\s+\{[^(]*?(\w+)\s*\(", text, re.MULTILINE):
+            if name not in ("nosys", "enosys"):
+                numbers.setdefault(number, name.removeprefix("sys_"))
+        if len(numbers) < 400:
+            sys.exit(f"Only {len(numbers)} calls of the system were found")
+        lines = "".join(f"#define SYS_{name} {number}\n" for number, name in numbers.items())
+        guard = "CLOVER_SYS_SYSCALL_H"
+        (include / "sys/syscall.h").write_text(f"#ifndef {guard}\n#define {guard}\n{lines}#endif\n")
+
+    headers = sdk / FRAMEWORKS / "OpenGL.framework/Headers"
+    headers.mkdir(parents=True)
+    names = {"GL/gl.h": "gl.h", "GL/glcorearb.h": "gl3.h"}
+    for name, fingerprint in OPENGL_FILES.items():
+        text = download(f"{OPENGL}/{name}", fingerprint).decode()
+        text = re.sub(r"^#include <(?:GL|KHR)/(\w+\.h)>", r'#include "\1"', text, flags=re.MULTILINE)
+        start = OPENGL_START if name in names else ""
+        (headers / names.get(name, name.split("/")[1])).write_text(start + text)
+    (headers / "gl3ext.h").write_text("/* Everything is in gl3.h. */\n")
+
+
 def get_tools(processor, folder, scratch):
     whole = scratch / processor
     for package, fingerprint in PACKAGES[processor].items():
@@ -270,16 +333,17 @@ def declared_names(include, target, clang):
         return set().union(*pool.map(ask, headers))
 
 
-def exists_here(name):
+def exists_here(name, library=None):
     """Whether the macOS that runs this has it. Some headers name what only the kernel has."""
     try:
-        getattr(ctypes.CDLL(None), name.removeprefix("_"))
+        getattr(ctypes.CDLL(library), name.removeprefix("_"))
         return True
     except AttributeError:
         return False
 
 
 def write_library(place, library, names):
+    place.parent.mkdir(parents=True, exist_ok=True)
     targets = "[ x86_64-macos, arm64-macos ]"
     listed = ", ".join(f"'{name}'" for name in sorted(names))
     place.write_text(
@@ -335,6 +399,25 @@ def write_system(sdk, scratch, clang):
     write_library(libraries / "libc++abi.tbd", "/usr/lib/libc++abi.dylib", names)
 
 
+def opengl_names(sdk):
+    """Its functions, for programs that call them themselves."""
+    headers = sdk / FRAMEWORKS / "OpenGL.framework/Headers"
+    names = set()
+    for header in ["gl.h", "gl3.h"]:
+        names |= {f"_{name}" for name in re.findall(r"\b(gl[A-Z]\w+)\s*\(", (headers / header).read_text())}
+    names |= {f"_{name}" for name in re.findall(r"\bAPIENTRY (gl[A-Z]\w+)", (headers / "glext.h").read_text())}
+    return {name for name in names if exists_here(name, f"/{FRAMEWORKS}/OpenGL.framework/OpenGL")}
+
+
+def write_framework(sdk, library, place, names):
+    """The linker looks where macOS has it when another library stands for this one, and
+    beside its name otherwise."""
+    real = sdk / f"{place[1:]}.tbd"
+    write_library(real, place, names)
+    link = sdk / FRAMEWORKS / f"{library}.framework/{library}.tbd"
+    link.symlink_to(real.relative_to(link.parent))
+
+
 def write_frameworks(sdk, libraries, scratch):
     """Lists for the parts of the system that open windows and play sound, with the names
     that the libraries in `libraries` use. Apple's linker says where each of them is."""
@@ -360,33 +443,33 @@ def write_frameworks(sdk, libraries, scratch):
     print("Of the system for windows and sound:", {library: len(names) for (library, _), names in found.items()})
     if not any(library == "AppKit" for library, _ in found):
         sys.exit("The names in AppKit weren't found")
-    folder = sdk / "System/Library/Frameworks"
+    place = f"/{FRAMEWORKS}/OpenGL.framework/Versions/A/OpenGL"
+    opengl = opengl_names(sdk)
+    print("Functions of OpenGL:", len(opengl))
+    if len(opengl) < 500:
+        sys.exit("The functions of OpenGL weren't found")
+    found.setdefault(("OpenGL", place), set()).update(opengl)
     for (library, place), names in found.items():
         if library == "libobjc":
-            write_library(sdk / "usr/lib/libobjc.tbd", place, names)
-            continue
-        own = folder / f"{library}.framework"
-        own.mkdir(parents=True, exist_ok=True)
-        write_library(own / f"{library}.tbd", place, names)
+            write_library(sdk / "usr/lib/libobjc.A.tbd", place, names)
+            (sdk / "usr/lib/libobjc.tbd").symlink_to("libobjc.A.tbd")
+        else:
+            write_framework(sdk, library, place, names)
     # Cocoa has nothing itself. It stands for these, and every library asks for it.
     behind = ", ".join(
         f"'{place}'" for library, place in sorted(found)
         if library in ("AppKit", "Foundation", "CoreFoundation", "CoreGraphics", "libobjc")
     )
-    own = folder / "Cocoa.framework"
-    own.mkdir()
-    write_library(own / "Cocoa.tbd", "/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa", [])
-    text = (own / "Cocoa.tbd").read_text()
+    # Libraries name these too, also where they use nothing of them directly.
+    for name in ["Cocoa", "IOKit", "QuartzCore", "CoreAudio", "CoreVideo", "AudioToolbox", "CoreFoundation"]:
+        if not (sdk / FRAMEWORKS / f"{name}.framework").exists():
+            write_framework(sdk, name, f"/{FRAMEWORKS}/{name}.framework/Versions/A/{name}", [])
+    cocoa = sdk / FRAMEWORKS / "Cocoa.framework/Versions/A/Cocoa.tbd"
+    text = cocoa.read_text()
     targets = "[ x86_64-macos, arm64-macos ]"
-    (own / "Cocoa.tbd").write_text(text[: text.index("exports:")] + (
+    cocoa.write_text(text[: text.index("exports:")] + (
         f"reexported-libraries:\n  - targets: {targets}\n    libraries: [ {behind} ]\n...\n"
     ))
-    # Libraries name these too, also where they use nothing of them directly.
-    for name in ["Cocoa", "IOKit", "QuartzCore", "CoreAudio", "CoreVideo", "AudioToolbox", "OpenGL", "CoreFoundation"]:
-        own = folder / f"{name}.framework"
-        if not own.exists():
-            own.mkdir()
-            write_library(own / f"{name}.tbd", f"/System/Library/Frameworks/{name}.framework/Versions/A/{name}", [])
 
 
 def main():
@@ -398,6 +481,7 @@ def main():
         sdk = folder / "sdk"
         include = sdk / "usr/include"
         get_headers(include, scratch)
+        get_more_headers(sdk)
         with concurrent.futures.ThreadPoolExecutor() as pool:
             list(pool.map(lambda name: get_tools(name, folder / name, scratch), PROCESSORS))
         for processor in PROCESSORS:
@@ -434,6 +518,9 @@ def main():
         for links in folder.glob("*/libraries/*.links"):
             links.unlink()
     here = Path(__file__).parent.parent
+    opengl = (sdk / FRAMEWORKS / "OpenGL.framework/Headers/gl.h").read_text()
+    text = opengl[opengl.index("/*") : opengl.index("*/")]
+    (folder / "licenses/opengl.txt").write_text(re.sub(r"^(/\*| \*) ?", "", text, flags=re.MULTILINE).strip() + "\n")
     shutil.copy2(here / "packaging/macos/apple-public-source-license.txt", folder / "licenses/apple.txt")
 
 

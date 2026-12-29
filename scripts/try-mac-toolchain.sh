@@ -24,6 +24,7 @@ says() { # words, command
 cat > hello.c <<'C'
 #include <complex.h>
 #include <dirent.h>
+#include <dispatch/dispatch.h>
 #include <errno.h>
 #include <fts.h>
 #include <iconv.h>
@@ -39,6 +40,8 @@ cat > hello.c <<'C'
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/xattr.h>
 #include <termios.h>
 #include <time.h>
 #include <wchar.h>
@@ -107,6 +110,18 @@ try "it runs" env LLVM_PROFILE_FILE=counts.raw ./covered
 try "its counts" "$bin/llvm-profdata" merge counts.raw -o counts
 try "its lines" says "SF:" "$bin/llvm-cov" export -format=lcov covered -instr-profile counts
 try "a library" "$bin/clang" -dynamiclib -xc - -o libown.dylib <<< 'int own(void) { return 1; }'
+cat > opengl.c <<'C'
+#include <OpenGL/gl.h>
+#include <stdio.h>
+void objc_msgSend(void);
+int main(void) {
+    printf("%s", glBegin && glCreateProgram && objc_msgSend ? "all there" : "missing");
+    return 0;
+}
+C
+# Cocoa stands for other libraries, which the linker has to find.
+try "OpenGL and windows" "$bin/clang" opengl.c -o opengl -framework OpenGL -framework Cocoa
+try "it runs" says "all there" ./opengl
 try "clangd" says "clangd version" "$bin/clangd" --version
 otool=$bin/llvm-otool
 echo "The program uses:"; "$otool" -L hello-cpp | tail -n +2

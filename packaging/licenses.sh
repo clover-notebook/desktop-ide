@@ -30,6 +30,7 @@ assets=$root/crates/app/assets
     echo "<h2>The compiler</h2>"
     add "Clang, LLD, LLDB, clangd and libc++" "Apache License 2.0 with LLVM Exceptions" "$toolchain/licenses/llvm.txt"
     add "Headers of macOS, as Apple publishes them" "Apple Public Source License 2.0" "$toolchain/licenses/apple.txt"
+    add "Headers of OpenGL, by Mesa and Khronos" "MIT License" "$toolchain/licenses/opengl.txt"
     add "zlib" "zlib License" "$toolchain/licenses/zlib.txt"
     add "Zstandard" "BSD License" "$toolchain/licenses/zstd.txt"
     add "GLFW" "zlib License" "$toolchain/arm64/libraries/glfw-license.txt"
