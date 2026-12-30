@@ -281,6 +281,75 @@ catalog! {
     "microui" "example.c";
     "kissfft" "example.c";
     "kann" "example.c";
+    "lua" "example.c";
+    "ftxui" "example.cpp";
+    "chipmunk" "example.c";
+    "raygui" "example.c";
+    "flecs" "example.c";
+    "cglm" "example.c";
+    "zstd" "example.c";
+    "lz4" "example.c";
+    "yaml-cpp" "example.cpp";
+    "tomlplusplus" "example.cpp";
+    "yyjson" "example.c";
+    "xxhash" "example.c";
+    "pcre2" "example.c";
+    "utf8proc" "example.c";
+    "uthash" "example.c";
+    "magic_enum" "example.cpp";
+    "taskflow" "example.cpp";
+    "enet" "example.c";
+    "cgltf" "example.c";
+    "nanobench" "example.cpp";
+    "libuv" "example.c";
+    "benchmark" "example.cpp";
+    "libsodium" "example.c";
+    "tinyxml2" "example.cpp";
+    "cxxopts" "example.cpp";
+    "range-v3" "example.cpp";
+    "quickjs" "example.c";
+    "nuklear" "example.c";
+    "raylib-cpp" "example.cpp";
+    "clay" "example.c";
+    "imguizmo" "example.cpp";
+    "cereal" "example.cpp";
+    "concurrentqueue" "example.cpp";
+    "tabulate" "example.cpp";
+    "tinyobjloader" "example.cpp";
+    "dr_libs" "example.c";
+    "argparse" "example.cpp";
+    "ctre" "example.cpp";
+    "miniz" "example.c";
+    "inih" "example.c";
+    "monocypher" "example.c";
+    "nanosvg" "example.c";
+    "tinyexpr" "example.c";
+    "clipper2" "example.cpp";
+    "indicators" "example.cpp";
+    "rapidcsv" "example.cpp";
+    "crow" "example.cpp";
+    "stc" "example.c";
+    "unordered_dense" "example.cpp";
+    "imnodes" "example.cpp";
+    "rlimgui" "example.cpp";
+    "rapidjson" "example.cpp";
+    "sqlitecpp" "example.cpp";
+    "mimalloc" "example.c";
+    "qrcodegen" "example.c";
+    "fastnoiselite" "example.c";
+    "thread-pool" "example.cpp";
+    "wren" "example.c";
+    "isocline" "example.c";
+    "mpack" "example.c";
+    "cute_headers" "example.c";
+    "glad" "example.c";
+    "implot3d" "example.cpp";
+    "plutovg" "example.c";
+    "pocketpy" "example.c";
+    "handmademath" "example.c";
+    "civetweb" "example.c";
+    "peglib" "example.cpp";
+    "inja" "example.cpp";
 }
 
 static ALL: LazyLock<Vec<Recipe>> = LazyLock::new(|| {
@@ -410,6 +479,9 @@ mod tests {
             assert!(recipe.summary.ends_with('.'), "{id}");
             assert!(!recipe.license.contains("GPL"), "{id}");
             assert!(recipe.needs.iter().all(|id| find(id).is_some()), "{id}");
+            // CMake takes `**` for a single folder, so each depth has a line of its own.
+            let deep = |path: &String| path.contains("**");
+            assert!(!recipe.build.sources.iter().any(deep), "{id}");
             let main = &recipe.headers[0];
             assert!(recipe.include_line().contains(main), "{id}");
             assert_eq!(with_header(main).map(|recipe| &recipe.id), Some(id));
@@ -437,8 +509,11 @@ mod tests {
             let found = all().iter().filter(|recipe| recipe.matches(search));
             found.map(|recipe| recipe.id.as_str()).collect()
         };
-        assert_eq!(find("physics"), ["box2d", "jolt"]);
-        assert_eq!(find("  JSON c "), ["json", "cjson"]);
+        assert_eq!(find("physics"), ["box2d", "jolt", "chipmunk"]);
+        assert_eq!(
+            find("  JSON c "),
+            ["json", "cjson", "yyjson", "cereal", "rapidjson", "mpack"]
+        );
         assert_eq!(find("gtest.h"), ["googletest"]);
         assert_eq!(find("").len(), all().len());
     }

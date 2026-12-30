@@ -1,0 +1,57 @@
+{
+  "id": "miniz",
+  "name": "miniz",
+  "version": "3.1.2",
+  "language": "c",
+  "category": "data",
+  "summary": "Packs data, and reads and writes ZIP files.",
+  "about": "miniz makes data smaller like zlib, with the same functions, and also opens and writes ZIP files. It needs nothing else, so it is an easy way to keep the files of a game or a document in one package.",
+  "license": "MIT",
+  "documentation": "https://github.com/richgel999/miniz#readme",
+  "headers": [
+    "miniz.h"
+  ],
+  "words": [
+    "zip",
+    "compress",
+    "deflate",
+    "archive"
+  ],
+  "source": {
+    "repository": "richgel999/miniz",
+    "commit": "77d0dce8627735138c51770d1799a1ef48f2117d",
+    "keep": [
+      "LICENSE",
+      "miniz*.c",
+      "miniz*.h"
+    ],
+    "size": 290464,
+    "fingerprint": "a17874face34e89fd776773d55e68c4304e674f4b8badbe6be80a5de77e3c781"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "miniz*.c"
+    ],
+    "written": {
+      "miniz_export.h": "#pragma once\n"
+    },
+    "defines": [
+      "MINIZ_EXPORT="
+    ],
+    "flags": [
+      "-D_LARGEFILE64_SOURCE=1"
+    ],
+    "forwards": {
+      "stddef.h": [
+        "miniz_export.h"
+      ]
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

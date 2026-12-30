@@ -1,0 +1,44 @@
+{
+  "id": "thread-pool",
+  "name": "BS::thread_pool",
+  "version": "5.1.0",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Spreads work over all cores with one line.",
+  "about": "BS::thread_pool keeps a few threads ready and gives them your work. Split a loop into parts, or send single tasks and pick up their results later. It is one header, quick and well explained.",
+  "license": "MIT",
+  "documentation": "https://github.com/bshoshany/thread-pool#readme",
+  "headers": [
+    "BS_thread_pool.hpp"
+  ],
+  "words": [
+    "threads",
+    "parallel",
+    "cores",
+    "tasks",
+    "pool"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "bshoshany/thread-pool",
+    "commit": "bd4533f1f70c2b975cbd5769a60d8eaaea1d2233",
+    "keep": [
+      "LICENSE.txt",
+      "include/BS_thread_pool.hpp"
+    ],
+    "size": 161651,
+    "fingerprint": "16ef7d3d56b45a92ed5a0deb7197ff86b234eb24e087c525417c863600411e08"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    }
+  }
+}

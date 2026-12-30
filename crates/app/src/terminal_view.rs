@@ -1,18 +1,23 @@
 //! Draws one terminal and sends it keys, text and the mouse.
 
+mod finder;
+
 use std::ops::Range;
+use std::path::{Component, Path, PathBuf};
 use std::time::Instant;
 
 use clover_cells::alone::{Reading, VARIABLE};
 use clover_run::blocked::StartError;
 use clover_run::ending::{Ending, took};
 use clover_run::keys::Modifiers as Pressed;
-use clover_run::screen::{self, CursorKind, Screen, Style};
+use clover_run::links::{self, Target};
+use clover_run::screen::{self, CursorKind, Match, Screen, Style};
 use clover_run::terminal::{Command, Event, Size as Cells, Terminal};
 use clover_settings::themes::Color;
 use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
+use self::finder::Finder;
 use crate::art::SceneKind;
 use crate::art::view::ArtView;
 use crate::drawn_panel::{DrawnPanel, DrawnPanelEvent};
@@ -45,6 +50,8 @@ pub enum TerminalEvent {
     Ended,
     /// Someone wants to see the problems.
     Problems,
+    /// A file that the output names, with the line and the column.
+    Open(PathBuf, Option<u32>, Option<u32>),
 }
 
 impl EventEmitter<TerminalEvent> for TerminalView {}
@@ -66,6 +73,14 @@ pub struct TerminalView {
     /// Part of a line that the wheel moved so far.
     wheel: f32,
     selecting: bool,
+    /// Where names in the output start from.
+    folder: PathBuf,
+    pressed_at: Option<(usize, usize, bool)>,
+    /// What is under the mouse and can be opened.
+    link: Option<Under>,
+    /// The place that was looked at last, because looking asks the disk.
+    looked: Option<(usize, usize)>,
+    finder: Option<Finder>,
     art: Entity<ArtView>,
     /// Letters that an accent or an input method is still changing.
     marked: String,
@@ -82,12 +97,36 @@ struct Drawn {
     _changes: Subscription,
 }
 
+/// Something in the output that a click opens.
+#[derive(Clone)]
+struct Under {
+    place: Match,
+    target: Target,
+}
+
 /// The edge between the text and the drawings while it is moved.
 struct DrawnEdge;
 
 impl Render for DrawnEdge {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
+    }
+}
+
+/// `/a/./b/../c` as `/a/c`, so that a file has the same name as everywhere else.
+fn without_detours(path: &Path) -> PathBuf {
+    let mut short = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => drop(short.pop()),
+            part => short.push(part),
+        }
+    }
+    // Behind a link, the folder above can be another one.
+    match short.is_file() {
+        true => short,
+        false => path.to_owned(),
     }
 }
 
@@ -106,6 +145,11 @@ impl TerminalView {
             cells: Cells::default(),
             wheel: 0.,
             selecting: false,
+            folder: PathBuf::new(),
+            pressed_at: None,
+            link: None,
+            looked: None,
+            finder: None,
             art: cx.new(|_| ArtView::new(SceneKind::Clovers)),
             marked: String::new(),
             drawn: None,
@@ -121,6 +165,8 @@ impl TerminalView {
             let _ = sender.try_send(event);
         })?;
         self.terminal = Some(terminal);
+        self.folder.clone_from(&command.folder);
+        (self.link, self.looked) = (None, None);
         self.note = None;
         self.waiting = None;
         self.started = Instant::now();
@@ -133,6 +179,8 @@ impl TerminalView {
                     for event in events {
                         this.on_event(event, cx);
                     }
+                    this.find_words(cx);
+                    this.looked = None;
                     cx.notify();
                 });
                 if alive.is_err() {
@@ -263,6 +311,7 @@ impl TerminalView {
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.stop();
         self.terminal = None;
+        self.link = None;
         self.drawn = None;
         self.note = None;
         cx.notify();
@@ -284,8 +333,13 @@ impl TerminalView {
         }
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(terminal) = &self.terminal else {
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // What is written in the bar that finds words isn't for the program.
+        let Some(terminal) = self
+            .terminal
+            .as_ref()
+            .filter(|_| self.focus.is_focused(window))
+        else {
             return;
         };
         let key = &event.keystroke;
@@ -307,6 +361,7 @@ impl TerminalView {
             "v" if ours || held.control && !held.alt && !mac => self.paste_text(cx),
             "insert" if held.shift => self.paste_text(cx),
             "a" if ours => terminal.select_all(),
+            "f" if ours || held.control && !held.alt && !mac => self.open_finder(window, cx),
             "pageup" if held.shift => terminal.scroll(i32::from(self.cells.lines) - 1),
             "pagedown" if held.shift => terminal.scroll(1 - i32::from(self.cells.lines)),
             _ if held.platform => return,
@@ -353,6 +408,56 @@ impl TerminalView {
         if let Some(terminal) = &self.terminal {
             terminal.start_selection(line, column, after, event.click_count);
             self.selecting = true;
+            self.pressed_at = Some((line, column, after));
+            cx.notify();
+        }
+    }
+
+    /// Opens what is under the mouse, unless the click chose some text.
+    fn on_mouse_up(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let has_moved = self.pressed_at != Some(self.place(event.position));
+        let Some(link) = self
+            .link
+            .clone()
+            .filter(|_| !has_moved && event.click_count == 1)
+        else {
+            return;
+        };
+        if let Some(terminal) = &self.terminal {
+            terminal.clear_selection();
+        }
+        match link.target {
+            Target::Web(address) => cx.open_url(&address),
+            Target::File { path, line, column } => {
+                let path = without_detours(&self.folder.join(path));
+                cx.emit(TerminalEvent::Open(path, line, column));
+            }
+        }
+        cx.notify();
+    }
+
+    /// Finds out what is under the mouse.
+    fn look_for_link(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(terminal) = &self.terminal else {
+            return;
+        };
+        let (line, column, _) = self.place(position);
+        if self.looked.replace((line, column)) == Some((line, column)) {
+            return;
+        }
+        let row = terminal.line_at(line, column);
+        let screen = terminal.screen();
+        let line = (line + screen.history).saturating_sub(screen.scrolled);
+        let is_file = |name: &str| self.folder.join(name).is_file();
+        let link = row.offset(line, column).and_then(|at| {
+            let link = links::at(&row.text, at, is_file)?;
+            let place = row.place(link.range)?;
+            let target = link.target;
+            Some(Under { place, target })
+        });
+        let place = |link: &Option<Under>| link.as_ref().map(|link| link.place);
+        if place(&link) != place(&self.link) {
+            self.link = link;
             cx.notify();
         }
     }
@@ -364,6 +469,9 @@ impl TerminalView {
             terminal.extend_selection(line, column, after);
             cx.notify();
         }
+        if event.pressed_button.is_none() {
+            self.look_for_link(event.position, cx);
+        }
     }
 
     fn on_wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -372,6 +480,7 @@ impl TerminalView {
         self.wheel -= lines;
         if let (true, Some(terminal)) = (lines != 0., &self.terminal) {
             terminal.scroll(lines as i32);
+            (self.link, self.looked) = (None, None);
             cx.notify();
         }
     }
@@ -404,9 +513,17 @@ impl TerminalView {
         let look = look(cx).clone();
         let screen = terminal.screen();
         let running = terminal.is_running();
+        self.paint_matches(&screen, &look, window);
         for (line, runs) in screen.lines.iter().enumerate() {
             for run in runs {
                 self.paint_run(run, line, font_size, &look, window, cx);
+            }
+        }
+        if let Some(link) = &self.link {
+            for (corner, width) in self.on_screen(&link.place, &screen) {
+                let below = corner + point(px(0.), self.cell.height - px(2.));
+                let line = Bounds::new(below, size(width, px(1.)));
+                window.paint_quad(fill(line, c(look.accent)));
             }
         }
         if running && screen.scrolled == 0 {
@@ -421,6 +538,18 @@ impl TerminalView {
                 self.cell.width * column as f32,
                 self.cell.height * line as f32,
             )
+    }
+
+    /// The corners and widths of the parts of a place that are seen now.
+    fn on_screen(&self, place: &Match, screen: &Screen) -> Vec<(Point<Pixels>, Pixels)> {
+        let first = screen.history.saturating_sub(screen.scrolled);
+        let lines = 0..screen.lines.len();
+        let parts = lines.filter_map(|line| {
+            let columns = place.columns(first + line, screen.columns)?;
+            let width = self.cell.width * columns.len() as f32;
+            Some((self.corner(line, columns.start), width))
+        });
+        parts.collect()
     }
 
     fn paint_run(
@@ -821,13 +950,18 @@ impl Render for TerminalView {
                             .min_w_0()
                             .h_full()
                             .overflow_hidden()
-                            .cursor_text()
+                            .map(|text| match self.link {
+                                Some(_) => text.cursor_pointer(),
+                                None => text.cursor_text(),
+                            })
                             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
                             .on_mouse_move(cx.listener(Self::on_mouse_move))
                             .on_scroll(cx.listener(Self::on_wheel))
                             .children(art)
                             .child(picture.absolute().size_full())
-                            .children(hidden),
+                            .children(hidden)
+                            .children(self.render_finder(cx)),
                     )
                     .children(drawn),
             )

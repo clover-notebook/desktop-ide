@@ -1,9 +1,8 @@
 //! The settings, in groups with a search. Every change counts at once.
 
 use clover_settings::colors::CHOICES;
-use clover_settings::commands::Command;
 use clover_settings::settings::{ArgumentNames, AutoSave, Motion, Settings as Values, ZOOMS};
-use clover_settings::shortcuts::{ShortcutSet, display};
+use clover_settings::shortcuts::ShortcutSet;
 use clover_settings::themes;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::options::{CStandard, CppStandard, Optimization, Strictness};
@@ -23,9 +22,10 @@ use crate::fonts::{self, CODE_FONTS};
 use crate::libraries::Libraries;
 use crate::look::{c, look, u, zoom};
 use crate::preferences::{self, change, settings};
+use crate::shortcut_settings::ShortcutSettings;
 use crate::sides::in_lines;
 use crate::snippet_settings::SnippetSettings;
-use crate::widgets::{column, heading, paragraph, quiet_button, row, text};
+use crate::widgets::{column, paragraph, quiet_button, row, text};
 
 /// The pages, in the order of the list.
 #[derive(Clone, Copy)]
@@ -35,6 +35,17 @@ pub enum Page {
     Shortcuts = 6,
 }
 
+/// One setting, for the search over everything.
+#[derive(Clone)]
+pub struct Setting {
+    pub name: SharedString,
+    /// Empty when the app is in English.
+    pub english: &'static str,
+    /// The title of its page.
+    pub page: &'static str,
+    id: ElementId,
+}
+
 pub struct SettingsView {
     state: Entity<SettingsState>,
     colors: Entity<ColorSettings>,
@@ -42,6 +53,7 @@ pub struct SettingsView {
     compilers: Entity<CompilerSettings>,
     downloads: Entity<DownloadSettings>,
     snippets: Entity<SnippetSettings>,
+    shortcuts: Entity<ShortcutSettings>,
 }
 
 /// How many letters fit beside a field, in the smallest window.
@@ -263,7 +275,7 @@ fn appearance(colors: Entity<ColorSettings>, cx: &App) -> SettingPage {
         .fold(theme, |group, (with_system, item)| {
             when(group, with_system == follows, item)
         });
-    let names = CHOICES.iter().map(|&(_, name)| t(name));
+    let names = CHOICES.iter().map(|&(_, name)| t(name)).chain(["VS Code"]);
     let colors = SettingGroup::new()
         .title(t("Your own colors"))
         .item(SettingItem::render(move |_, _, _| colors.clone()).keywords(names));
@@ -446,6 +458,18 @@ fn editor(fonts: Entity<FontSettings>, cx: &App) -> SettingPage {
             |values| values.editor.indent_guides,
             |values, on| values.editor.indent_guides = on,
         ))
+        .item(choice(
+            t("Line after a column"),
+            t("Shows how long a line should be at most. If the project has an .editorconfig file with max_line_length, that counts."),
+            [0, 80, 100, 120, 140]
+                .map(|column: u16| match column {
+                    0 => (0, t("None||line").to_owned()),
+                    _ => (column, column.to_string()),
+                })
+                .to_vec(),
+            |values| values.editor.ruler,
+            |values, column| values.editor.ruler = column,
+        ))
         .item(switch(
             t("Show spaces and tabs"),
             "",
@@ -538,6 +562,12 @@ fn editor(fonts: Entity<FontSettings>, cx: &App) -> SettingPage {
             t("Places that change it are marked more strongly."),
             |values| values.editor.mark_uses,
             |values, on| values.editor.mark_uses = on,
+        ))
+        .item(switch(
+            t("Show colors that are written in code"),
+            t("The numbers of a color stand on that color. A right click changes it."),
+            |values| values.editor.show_colors,
+            |values, on| values.editor.show_colors = on,
         ))
         .item(switch(
             t("Color names by what they are"),
@@ -786,7 +816,7 @@ fn terminal() -> SettingPage {
     SettingPage::new(t("Terminal")).group(group)
 }
 
-fn shortcuts() -> SettingPage {
+fn shortcuts(own: Entity<ShortcutSettings>) -> SettingPage {
     let set = SettingGroup::new().item(choice(
         t("Shortcuts like in"),
         "",
@@ -796,42 +826,11 @@ fn shortcuts() -> SettingPage {
     ));
     let all = SettingGroup::new()
         .title(t("All shortcuts"))
-        .description(in_lines(t("To change one, write it under “shortcuts”, “custom” in the settings file, such as \"build.run\": [\"f9\"]."), DETAIL))
-        .item(SettingItem::render(|_, _, cx| {
-            let look = look(cx).clone();
-            let mac = cfg!(target_os = "macos");
-            let mut rows = column().w_full();
-            let mut group = None;
-            for &command in Command::ALL {
-                let keys = settings(cx).shortcuts.keys(command);
-                if keys.is_empty() {
-                    continue;
-                }
-                if group != Some(command.group()) {
-                    group = Some(command.group());
-                    rows = rows.child(heading(command.group().label(), cx).pt(u(12.)).pb(u(5.)));
-                }
-                let label = command.label().trim_end_matches('…');
-                let keys = keys.iter().map(|keys| {
-                    div()
-                        .px(u(7.))
-                        .py(u(2.))
-                        .rounded(u(5.))
-                        .bg(c(look.hover))
-                        .child(text(display(keys, mac), 12., look.soft))
-                });
-                rows = rows.child(
-                    row()
-                        .h(u(30.))
-                        .gap(u(6.))
-                        .border_b_1()
-                        .border_color(c(look.edge))
-                        .child(text(label, 13., look.fg).flex_1())
-                        .children(keys),
-                );
-            }
-            rows
-        }));
+        .description(in_lines(
+            t("Click a command and press the keys that you want for it."),
+            DETAIL,
+        ))
+        .item(SettingItem::render(move |_, _, _| own.clone()).keywords(["keys", "keyboard"]));
     SettingPage::new(t("Shortcuts")).groups([set, all])
 }
 
@@ -844,6 +843,7 @@ impl SettingsView {
             compilers: cx.new(|cx| CompilerSettings::new(window, cx)),
             downloads: cx.new(|cx| DownloadSettings::new(libraries, cx)),
             snippets: cx.new(SnippetSettings::new),
+            shortcuts: cx.new(|cx| ShortcutSettings::new(window, cx)),
         }
     }
 
@@ -852,6 +852,41 @@ impl SettingsView {
             list.found = found;
             cx.notify();
         });
+    }
+
+    fn pages(&self, cx: &App) -> [(&'static str, SettingPage); 7] {
+        [
+            (t("Appearance"), appearance(self.colors.clone(), cx)),
+            (t("Editor"), editor(self.fonts.clone(), cx)),
+            (t("Snippets"), snippets(self.snippets.clone())),
+            (t("Files"), files()),
+            (
+                t("Building||settings"),
+                build(self.compilers.clone(), self.downloads.clone()),
+            ),
+            (t("Terminal"), terminal()),
+            (t("Shortcuts"), shortcuts(self.shortcuts.clone())),
+        ]
+    }
+
+    /// Every setting that can be changed now.
+    pub fn all(&self, cx: &App) -> Vec<Setting> {
+        let pages = self.pages(cx).into_iter();
+        let all = pages.flat_map(|(title, mut page)| {
+            let items = page.name_items().into_iter();
+            items.map(move |(name, id)| Setting {
+                english: clover_words::english(&name).unwrap_or_default(),
+                name,
+                page: title,
+                id,
+            })
+        });
+        all.collect()
+    }
+
+    pub fn reveal(&mut self, setting: &Setting, cx: &mut Context<Self>) {
+        self.state
+            .update(cx, |state, cx| state.reveal_item(setting.id.clone(), cx));
     }
 
     pub fn show(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -882,6 +917,11 @@ impl Render for SettingsView {
                 cx,
             );
         });
+        let mut pages = self.pages(cx);
+        for (_, page) in &mut pages {
+            page.name_items();
+        }
+        let pages = pages.map(|(_, page)| page);
         column()
             .size_full()
             .bg(c(look.bg))
@@ -890,15 +930,7 @@ impl Render for SettingsView {
                     .state(&self.state)
                     .sidebar_width(px(210. * zoom(cx)))
                     .with_group_variant(GroupBoxVariant::Outline)
-                    .pages([
-                        appearance(self.colors.clone(), cx),
-                        editor(self.fonts.clone(), cx),
-                        snippets(self.snippets.clone()),
-                        files(),
-                        build(self.compilers.clone(), self.downloads.clone()),
-                        terminal(),
-                        shortcuts(),
-                    ]),
+                    .pages(pages),
             )
             .child(
                 row()

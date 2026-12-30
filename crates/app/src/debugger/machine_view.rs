@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use clover_assembly::explain;
 use clover_debug::machine::{Instruction, Line};
 use clover_settings::commands::Command;
 use clover_words::t;
@@ -9,7 +10,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::Debugger;
 use crate::look::{Look, c, look, u};
-use crate::widgets::{column, command_button, icon, paragraph, row, text};
+use crate::widgets::{column, command_button, hint, icon, paragraph, row, text};
 
 pub struct MachineView {
     debugger: Entity<Debugger>,
@@ -94,7 +95,13 @@ fn render_line(line: &Line, look: &Look) -> AnyElement {
         .child(div().w(u(13.)).flex_none().children(sign))
         .child(text(format!("{address:x}"), 12.5, look.hint).flex_none())
         .child(text(offset, 12.5, look.hint).w(u(48.)).flex_none())
-        .child(text(name.clone(), 12.5, look.accent).w(u(72.)).flex_none())
+        .child(
+            text(name.clone(), 12.5, look.accent)
+                .id(ElementId::from(format!("name-{address}")))
+                .w(u(72.))
+                .flex_none()
+                .when_some(explain(name), |name, words| name.tooltip(hint(words))),
+        )
         .child(text(parts.clone(), 12.5, look.fg).flex_none())
         .child(text(note.clone(), 12.5, look.muted).truncate())
         .into_any_element()

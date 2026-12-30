@@ -24,7 +24,7 @@ use clover_toolchain::options::Ready;
 use clover_web::Failure;
 use clover_words::t;
 
-pub use fetch::{download, fingerprint};
+pub use fetch::{Files, download, fingerprint, unpack};
 use make::Job;
 pub use make::Missing;
 use recipe::Recipe;
@@ -137,7 +137,7 @@ impl Watch {
         self.read.load(Ordering::Relaxed)
     }
 
-    fn stopping(&self) -> &AtomicBool {
+    pub fn stopping(&self) -> &AtomicBool {
         &self.stopped
     }
 
@@ -151,7 +151,8 @@ impl Watch {
         self.percent.load(Ordering::Relaxed)
     }
 
-    fn step(&self, id: &str, name: &str, is_building: bool) {
+    /// Says what is being done now.
+    pub fn step(&self, id: &str, name: &str, is_building: bool) {
         *self.library.lock().expect("no thread fails") = Some(Named {
             id: id.to_owned(),
             name: name.to_owned(),
@@ -160,14 +161,14 @@ impl Watch {
         self.is_building.store(is_building, Ordering::Relaxed);
     }
 
-    fn downloaded(&self, read: u64, size: u64) {
+    pub fn downloaded(&self, read: u64, size: u64) {
         self.read.store(read, Ordering::Relaxed);
         self.got(read, size);
     }
 
     /// The size is only about right, so this stops just before the end. Nobody knows it
     /// for some, and then this stays at the start.
-    fn got(&self, part: u64, size: u64) {
+    pub fn got(&self, part: u64, size: u64) {
         let percent = (part * 100).checked_div(size).unwrap_or(0).min(99);
         self.percent.store(percent as u8, Ordering::Relaxed);
     }
@@ -190,7 +191,7 @@ impl Shelf {
         }
     }
 
-    fn folder(&self) -> PathBuf {
+    pub fn folder(&self) -> PathBuf {
         self.folder.read().expect("no thread fails").clone()
     }
 
@@ -205,6 +206,11 @@ impl Shelf {
             };
             let folders = versions.flatten().filter(|entry| entry.path().is_dir());
             all.extend(folders.map(|entry| Path::new(&recipe.id).join(entry.file_name())));
+        }
+        // `crates/vcpkg` has everything of its own in one folder.
+        let vcpkg = Path::new("vcpkg");
+        if folder.join(vcpkg).is_dir() {
+            all.push(vcpkg.to_owned());
         }
         all
     }
@@ -228,6 +234,16 @@ impl Shelf {
     /// A new fingerprint gets a new folder, so that nothing old is mixed in.
     fn place(&self, recipe: &Recipe) -> PathBuf {
         self.folder().join(&recipe.id).join(recipe.mark())
+    }
+
+    /// The library of ours that a build got, if it is one.
+    pub fn of(&self, ready: &Ready) -> Option<&'static Recipe> {
+        let paths = || ready.include.iter().chain(&ready.archive);
+        let is_it = |recipe: &&Recipe| {
+            let place = self.place(recipe);
+            paths().any(|path| path.starts_with(&place))
+        };
+        recipe::all().iter().find(is_it)
     }
 
     /// The files of a library as they came.

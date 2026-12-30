@@ -1,0 +1,43 @@
+{
+  "id": "tabulate",
+  "name": "tabulate",
+  "version": "2.2",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Tables with lines and colors for the terminal.",
+  "about": "tabulate prints tables in the terminal: with borders, colors, bold headings and texts that break inside of a cell. You add rows and say how they should look. The same table can also be written as Markdown.",
+  "license": "MIT",
+  "documentation": "https://github.com/p-ranav/tabulate#readme",
+  "headers": [
+    "tabulate/tabulate.hpp"
+  ],
+  "words": [
+    "table",
+    "terminal",
+    "print",
+    "console"
+  ],
+  "source": {
+    "repository": "p-ranav/tabulate",
+    "commit": "1b73f395371b11ebdffadf7f5733da5b14a69c50",
+    "keep": [
+      "LICENSE*",
+      "single_include/tabulate/tabulate.hpp"
+    ],
+    "size": 2591484,
+    "fingerprint": "e1306edd6ba3830dc38e0c8223eeaed62e3ab8d4f685d8a3af008a34b439795e"
+  },
+  "build": {
+    "include": [
+      "single_include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {
+      "defines": [
+        "__unix"
+      ]
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "id": "sqlitecpp",
+  "name": "SQLiteC++",
+  "version": "3.4.0",
+  "language": "cpp",
+  "category": "data",
+  "summary": "A database in a file, for C++: with exceptions and without cleaning up.",
+  "about": "SQLiteC++ puts classes around SQLite, the database that is a single file. Databases, questions and transactions close by themselves, mistakes are exceptions, and values arrive in the type that you ask for. SQLite itself comes along.",
+  "license": "MIT",
+  "documentation": "https://srombauts.github.io/SQLiteCpp/",
+  "headers": [
+    "SQLiteCpp/SQLiteCpp.h"
+  ],
+  "words": [
+    "sqlite",
+    "sql",
+    "database"
+  ],
+  "needs": [
+    "sqlite"
+  ],
+  "source": {
+    "repository": "SRombauts/SQLiteCpp",
+    "commit": "df0a28ca9733f687ab7ce77f070c0df84368a45e",
+    "keep": [
+      "LICENSE.txt",
+      "include/SQLiteCpp/*.h",
+      "src/*.cpp",
+      "src/*.h"
+    ],
+    "size": 2863345,
+    "fingerprint": "7d244812607d55bd1bde040bd2a1423402158c5d4f3c251da0b3d072ee64f987"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "src/*.cpp"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

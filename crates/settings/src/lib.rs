@@ -6,5 +6,6 @@ pub mod settings;
 pub mod shortcuts;
 pub mod store;
 pub mod themes;
+pub mod vscode;
 
 pub use settings::Settings;

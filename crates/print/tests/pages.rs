@@ -8,7 +8,7 @@ use clover_settings::settings::{Design, Inks, Paper, Print};
 const REGULAR: &[u8] = include_bytes!("../../app/assets/fonts/JetBrainsMono-Regular.ttf");
 const BOLD: &[u8] = include_bytes!("../../app/assets/fonts/JetBrainsMono-Bold.ttf");
 const ITALIC: &[u8] = include_bytes!("../../app/assets/fonts/JetBrainsMono-Italic.ttf");
-const CODE: &str = include_str!("../../profile/src/sampler.c");
+const CODE: &str = include_str!("../../profile/src/stacks.c");
 const DESIGNS: [Design; 4] = [
     Design::Clover,
     Design::Simple,
@@ -60,7 +60,7 @@ fn titles() -> Titles {
         title: "A program with a <long> name for its title page".into(),
         subtitle: "Everything about it".into(),
         date: "28 December 2026".into(),
-        source: "Printed from Clover Notebook, desktop version 0.1.0".into(),
+        source: "Printed from Clover Notebook, desktop version 0.2.0".into(),
     }
 }
 
@@ -152,7 +152,7 @@ fn its_text_can_be_searched_and_copied() {
             "→",
             "Cell 1",
             "[Chart: Waves]",
-            "Printed from Clover Notebook, desktop version 0.1.0",
+            "Printed from Clover Notebook, desktop version 0.2.0",
         ] {
             assert!(all.contains(words), "{words}");
         }

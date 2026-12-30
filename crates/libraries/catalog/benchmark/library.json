@@ -1,0 +1,70 @@
+{
+  "id": "benchmark",
+  "name": "Google Benchmark",
+  "version": "1.10.0",
+  "language": "cpp",
+  "category": "testing",
+  "summary": "Measures how fast small parts of a program are.",
+  "about": "Google Benchmark runs a piece of code again and again until the time it measures is reliable. It compares sizes and ways to do the same thing, and shows a clear table. Many well-known C++ libraries measure themselves with it.",
+  "license": "Apache-2.0",
+  "documentation": "https://github.com/google/benchmark/blob/main/docs/user_guide.md",
+  "headers": [
+    "benchmark/benchmark.h"
+  ],
+  "words": [
+    "speed",
+    "performance",
+    "measure"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "google/benchmark",
+    "commit": "a6b4a9f00b36c19af9997d68a1cf6e0b5b3d032c",
+    "keep": [
+      "LICENSE",
+      "include/**/*.h",
+      "src/*.h",
+      "src/*.cc"
+    ],
+    "leave_out": [
+      "src/benchmark_main.cc"
+    ],
+    "size": 281469,
+    "fingerprint": "669a8ef21d861a76715ed754e4fb1f8e9fd43813bbb6a53c753f3abedf5a89cc"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "inside": [
+      "src"
+    ],
+    "sources": [
+      "src/*.cc"
+    ],
+    "defines": [
+      "BENCHMARK_STATIC_DEFINE"
+    ],
+    "flags": [
+      "-DHAVE_STD_REGEX",
+      "-DHAVE_STEADY_CLOCK",
+      "-DBENCHMARK_VERSION=\"v1.10.0\""
+    ],
+    "windows": {
+      "links": [
+        "-lshlwapi"
+      ]
+    },
+    "macos": {},
+    "linux": {
+      "flags": [
+        "-DHAVE_PTHREAD_AFFINITY"
+      ],
+      "links": [
+        "-lpthread",
+        "-lrt"
+      ]
+    },
+    "boxed": {}
+  }
+}

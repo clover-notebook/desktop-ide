@@ -15,11 +15,12 @@ use clover_cmake::project::{self, Choice, Outcome};
 use clover_cmake::tools::{self, Tools};
 use clover_ides::Ide;
 use clover_make::list;
-use clover_profile::Profiler;
+use clover_profile::{Profiler, What};
 use clover_toolchain::build::Turns;
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::options::Options;
+use clover_vcpkg::Vcpkg;
 use clover_words::msg;
 use serde::{Deserialize, Serialize};
 
@@ -274,12 +275,16 @@ impl Wanted {
         if let Choice::Kind(kind) = &mut wanted.choice {
             // In optimized code, lines run in another order and variables are gone.
             let is_optimized = !matches!(kind.as_str(), "Debug" | "RelWithDebInfo");
-            if extra == Extra::Profiler {
+            if extra == Extra::Shared {
+                if matches!(kind.as_str(), "Debug" | "RelWithDebInfo") {
+                    *kind = "Release".to_owned();
+                }
+            } else if extra == Extra::Profiler {
                 // Where slow code spends its time says little about the fast one.
                 if kind == "Debug" {
                     *kind = "RelWithDebInfo".to_owned();
                 }
-            } else if extra != Extra::Nothing && is_optimized {
+            } else if !matches!(extra, Extra::Nothing | Extra::Memory) && is_optimized {
                 *kind = "Debug".to_owned();
             }
         }
@@ -312,7 +317,11 @@ pub enum Extra {
     Checks,
     Coverage,
     Profiler,
+    /// The same for its memory.
+    Memory,
     Races,
+    /// For other people: fast and small.
+    Shared,
 }
 
 /// Of a preset, nobody knows it before CMake has read the project.
@@ -357,6 +366,8 @@ fn setup(wanted: &Wanted, tools: Tools, extra: Extra) -> project::Setup {
         choice: wanted.choice.clone(),
         compile_flags,
         link_flags,
+        packages: Vcpkg::new(&places::downloads().join(places::LIBRARIES))
+            .for_cmake(&wanted.compiler),
     }
 }
 
@@ -372,9 +383,14 @@ fn flags(wanted: &Wanted, extra: Extra, place: &Path) -> (Vec<String>, Vec<Strin
             (compile_flags, link_flags) = Options::flags_of_coverage(&wanted.compiler);
         }
         Extra::Profiler => {
-            let object = Profiler::object_in(place);
+            let object = Profiler::object_in(place, What::Time);
             (compile_flags, link_flags) = Options::flags_of_profiler(&object);
         }
+        Extra::Memory => {
+            let object = Profiler::object_in(place, What::Memory);
+            (compile_flags, link_flags) = Options::flags_of_memory(&wanted.compiler, &object);
+        }
+        Extra::Shared => link_flags = Options::flags_of_shared(&wanted.compiler),
         Extra::Nothing | Extra::Debugger => {}
     }
     if wanted.compiler.family == Family::Clang && kind_of(&wanted.choice) == "Debug" {

@@ -1,0 +1,19 @@
+[package]
+name = "clover-assembly"
+description = "Shows the machine code that the compiler makes of a file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clover-profile.workspace = true
+clover-toolchain.workspace = true
+clover-words.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

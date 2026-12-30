@@ -1,0 +1,11 @@
+Lyon: 21.25 degrees on average
+{
+    "city": "Lyon",
+    "degrees": [
+        18.5,
+        21,
+        24.25
+    ],
+    "rain": false,
+    "country": "France"
+}

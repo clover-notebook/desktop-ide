@@ -151,6 +151,7 @@ impl Reader {
             time: None,
             failures,
             output,
+            printed: None,
         }));
     }
 
@@ -171,6 +172,7 @@ impl Reader {
             time: None,
             failures: Vec::new(),
             output: String::new(),
+            printed: None,
         });
         self.events.push(Event::Started(name.to_owned()));
     }

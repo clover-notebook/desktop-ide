@@ -1,0 +1,4 @@
+Dot product: 32
+Cross product: -3, 6, -3
+The corner is 3.0 above the middle now
+It is 5.0 in front of the camera

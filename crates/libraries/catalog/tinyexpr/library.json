@@ -1,0 +1,47 @@
+{
+  "id": "tinyexpr",
+  "name": "TinyExpr",
+  "version": "1.1.1",
+  "language": "c",
+  "category": "math",
+  "summary": "Works out formulas that people type.",
+  "about": "TinyExpr reads a formula such as sqrt(a^2 + b^2) from a text and works it out. The formula can use variables and functions of your program, and is read only once for many values. Good for calculators, charts and settings.",
+  "license": "zlib",
+  "documentation": "https://github.com/codeplea/tinyexpr#readme",
+  "headers": [
+    "tinyexpr.h"
+  ],
+  "words": [
+    "formula",
+    "calculator",
+    "expression",
+    "parser"
+  ],
+  "source": {
+    "repository": "codeplea/tinyexpr",
+    "commit": "6d2233ce14dca063994708a91b3b98e24e8aa0c3",
+    "keep": [
+      "LICENSE",
+      "tinyexpr.c",
+      "tinyexpr.h"
+    ],
+    "size": 43757,
+    "fingerprint": "9605c5ccdbc69442450a00dd9f7df2fc5739a2c5b63799aa819fcd7669623adc"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "tinyexpr.c"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

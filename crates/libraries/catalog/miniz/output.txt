@@ -1,0 +1,3 @@
+song.txt         1000 bytes, packed  43
+notes/note.txt     15 bytes, packed  20
+The note says: Bring the oars.

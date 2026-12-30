@@ -1,0 +1,17 @@
+Ada has 2 kinds of things, in 60 bytes.
+{
+    "player": {
+        "name": "Ada",
+        "health": 87.5,
+        "bag": [
+            {
+                "name": "Rope",
+                "count": 1
+            },
+            {
+                "name": "Apple",
+                "count": 4
+            }
+        ]
+    }
+}

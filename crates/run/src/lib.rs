@@ -5,5 +5,8 @@ pub mod blocked;
 pub mod ending;
 mod input;
 pub mod keys;
+#[cfg(windows)]
+mod letters;
+pub mod links;
 pub mod screen;
 pub mod terminal;

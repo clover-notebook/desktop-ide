@@ -107,23 +107,25 @@ Build steps such as `./configure` never run. Libraries that need one often work 
 
 **The popular ones, chosen and tried by us.** A test builds each on the three systems and runs its example:
 
-| For                  | Libraries now                                                                   | Later         |
-| -------------------- | ------------------------------------------------------------------------------- | ------------- |
-| Games and graphics   | raylib, SDL3 with its pictures, text and sound, GLFW, Box2D, Jolt Physics, EnTT | SFML          |
-| Windows with buttons | Dear ImGui, ImPlot, microui                                                     |               |
-| Math and science     | Eigen, GLM, KISS FFT                                                            | OpenBLAS      |
-| Data and files       | SQLite, nlohmann/json, cJSON, zlib, libpng, stb, pugixml                        |               |
-| Internet             | cpp-httplib, Asio                                                               | curl, OpenSSL |
-| Every day            | fmt, spdlog, CLI11                                                              | Boost         |
-| Neural networks      | KANN                                                                            | ONNX Runtime  |
-| Text                 | FreeType, HarfBuzz                                                              |               |
-| Sound                | miniaudio                                                                       | TinySoundFont |
-| Tests                | GoogleTest, Catch2, doctest, Unity                                              |               |
-| Ours                 | plot, picture, sound, stats                                                     | soundfont     |
+| For                  | Libraries now                                                                                                                                                                                                                                                                   | Later         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Games and graphics   | raylib, SDL3 with its pictures, text and sound, GLFW, Box2D, Chipmunk, Jolt Physics, EnTT, Flecs, cgltf, raylib-cpp, tinyobjloader, glad for OpenGL, NanoSVG, PlutoVG, FastNoise Lite, cute headers                                                                             | SFML          |
+| Windows with buttons | Dear ImGui, ImPlot, microui, raygui, Nuklear, Clay, ImGuizmo, ImNodes, rlImGui for raylib, ImPlot3D, FTXUI and Isocline for the terminal                                                                                                                                        |               |
+| Math and science     | Eigen, GLM, cglm, HandmadeMath, KISS FFT, Clipper2, TinyExpr                                                                                                                                                                                                                    | OpenBLAS      |
+| Data and files       | SQLite, nlohmann/json, cJSON, yyjson, yaml-cpp, toml++, zlib, Zstandard, LZ4, xxHash, libpng, stb, pugixml, TinyXML-2, cereal, miniz, inih, rapidcsv, RapidJSON, MPack, SQLiteC++, cpp-peglib, Inja                                                                             |               |
+| Internet             | cpp-httplib, Asio, ENet, libuv, Crow, CivetWeb                                                                                                                                                                                                                                  | curl, OpenSSL |
+| Every day            | fmt, spdlog, CLI11, Lua, PCRE2, Taskflow, Magic Enum, uthash, utf8proc, QuickJS, cxxopts, range-v3, ConcurrentQueue, tabulate, argparse, CTRE, indicators, unordered_dense, STC, Wren, mimalloc, thread-pool, QR Code generator, pocketpy, libsodium and Monocypher for secrets | Boost         |
+| Neural networks      | KANN                                                                                                                                                                                                                                                                            | ONNX Runtime  |
+| Text                 | FreeType, HarfBuzz                                                                                                                                                                                                                                                              |               |
+| Sound                | miniaudio, dr_libs for its files                                                                                                                                                                                                                                                | TinySoundFont |
+| Tests                | GoogleTest, Catch2, doctest, Unity, nanobench and Google Benchmark for speed                                                                                                                                                                                                    |               |
+| Ours                 | plot, picture, sound, stats                                                                                                                                                                                                                                                     | soundfont     |
 
 **The rest, through [vcpkg](https://vcpkg.io)**, Microsoft's open source collection of [more than 2,800 libraries](https://devblogs.microsoft.com/cppblog/whats-new-in-vcpkg-oct-2026/). These are compiled on your computer the first time, which can take minutes.
 
-Not all of them will work with our Windows compiler, because vcpkg supports that kind (MinGW) [only through its community](https://learn.microsoft.com/en-us/vcpkg/users/platforms/mingw). We test which ones do and mark the others before you press the button.
+The app gets their list, about 14 MB, once you ask for it. Everything of vcpkg stays in the folder for downloads, so nothing has to be set up and nothing else on your computer changes. A program that includes a header of an installed one is linked with it and with everything that it needs. CMake projects find it with `find_package`, and the card shows the lines for that.
+
+Not all of them work with our Windows compiler, because vcpkg supports that kind (MinGW) [only through its community](https://learn.microsoft.com/en-us/vcpkg/users/platforms/mingw). Those that say themselves that they don't fit your system aren't shown. When another one can't be built, its card tells the first mistake.
 
 ### Licenses of libraries
 

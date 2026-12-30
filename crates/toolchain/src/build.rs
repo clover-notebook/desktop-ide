@@ -373,6 +373,14 @@ fn compile(request: &Request, source: &Path) -> io::Result<Option<Compiled>> {
         ]),
         Family::Gcc => arguments.push("-fno-diagnostics-show-caret".into()),
     }
+    if request.compiler.for_windows
+        && request.compiler.family == Family::Gcc
+        && language == Language::Cpp
+    {
+        // Without it, a compiled file for Windows can't have more than about 32,000 sections,
+        // which long headers with templates need.
+        arguments.push("-Wa,-mbig-obj".into());
+    }
     arguments.push("-fdiagnostics-color=never".into());
     arguments.extend(["-MMD".into(), "-MF".into(), dependencies.clone().into()]);
     arguments.extend(["-c".into(), source.into(), "-o".into(), path.clone().into()]);
@@ -493,7 +501,7 @@ fn stamp(facts: &fs::Metadata) -> io::Result<String> {
 }
 
 /// Reads the list that compilers write for Make: "main.o: main.c my\ list.h \".
-fn read_dependencies(text: &str) -> Vec<String> {
+pub(crate) fn read_dependencies(text: &str) -> Vec<String> {
     let text = text.replace("\\\r\n", " ").replace("\\\n", " ");
     // The object's own path can contain ": " only escaped, and "C:\" has no space.
     let Some((_, list)) = text.split_once(": ") else {

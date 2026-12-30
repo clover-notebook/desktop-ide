@@ -1,0 +1,5 @@
+2 * (3 + 4) = 14
+x = 0: sqrt(x^2 + 9) + celsius(212) = 103
+x = 4: sqrt(x^2 + 9) + celsius(212) = 105
+x = 8: sqrt(x^2 + 9) + celsius(212) = 108.544
+2 * (3 + has a mistake at letter 8

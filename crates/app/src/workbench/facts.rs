@@ -8,6 +8,7 @@ use gpui_kit::*;
 
 use super::{Side, Workbench};
 use crate::ask::tell;
+use crate::code_colors;
 use crate::debugger::State;
 use crate::document::Document;
 use crate::github;
@@ -29,6 +30,8 @@ pub enum Fact {
     Text,
     /// C or C++, also in a cell.
     Code,
+    /// The cursor is on a color.
+    Color,
     /// Its spaces and lines can be put in order.
     Layout,
     /// The same as code, without notebooks.
@@ -64,6 +67,8 @@ pub enum Fact {
     Back,
     Forward,
     Repository,
+    /// Commits that no server has.
+    OwnCommits,
     Changes,
     /// The file in front isn't as in the last commit.
     ChangedFile,
@@ -122,7 +127,7 @@ fn needs(command: Command) -> &'static [Fact] {
     match command {
         NewFile | NewNotebook | NewCppNotebook | NewProject | OpenFile | OpenFolder | OpenLink
         | OpenZip | Settings | Quit => &[],
-        NewCode | NewFolder | CloseFolder | SaveZip => &[Folder],
+        NewCode | NewFolder | CloseFolder | SaveZip | CompareFolders => &[Folder],
         Save | SaveAll | SaveAs => &[File],
         CloseTab | CloseAllTabs | PinTab | NextTab | PreviousTab => &[Tab],
         ReopenTab => &[ClosedTab],
@@ -139,10 +144,14 @@ fn needs(command: Command) -> &'static [Fact] {
         Complete | Explain => &[Text],
         Format => &[Layout],
         ShowParameters | ShowFixes | Rename | ExtractFunction | ExtractVariable
-        | InlineVariable | CreateFunction | ChangeParameters | DocumentFunction => &[Code],
-        MoveCode => &[Source],
+        | InlineVariable | CreateFunction | ChangeParameters | WriteMembers | DocumentFunction => {
+            &[Code]
+        }
+        ChangeColor => &[Color],
+        MoveCode | TidyIncludes => &[Source],
         ToggleSpelling | ToggleVim => &[],
 
+        FinishLine => &[Code],
         GrowSelection | ShrinkSelection | SelectNext | SelectEverywhere | MatchingBracket
         | DuplicateLine | MoveLineUp | MoveLineDown | DeleteLine | JoinLines | SortLines
         | ChangeCase | ToggleComment | BlockComment => &[Text],
@@ -164,7 +173,7 @@ fn needs(command: Command) -> &'static [Fact] {
         History => &[SavedFile],
         Outline | FoldAll | UnfoldAll => &[Text],
         Todo => &[Folder],
-        Tests | NewTest | RunTests | RunTestsCovered => &[Testable],
+        Tests | NewTest | NewInput | RunTests | RunTestsCovered => &[Testable],
         Command::Bookmarks | NextBookmark | PreviousBookmark => &[Fact::Bookmarks],
         Command::Coverage | ClearCoverage => &[Fact::Coverage],
         Profiler | ClearProfile => &[Profile],
@@ -176,19 +185,22 @@ fn needs(command: Command) -> &'static [Fact] {
         GoToFile | GoToNameInProject => &[Folder],
         GoToLine | GoToName => &[Text],
         GoToDefinition | PeekDefinition | GoToType | GoToImplementations | FindReferences
-        | CallHierarchy | TypeHierarchy | CodeMap | Blocks | TypeLayout | ExplainMacro => &[Code],
+        | CallHierarchy | TypeHierarchy | CodeMap | Blocks | Assembly | TypeLayout
+        | ExplainMacro => &[Code],
         IncludeHierarchy | SwitchHeader => &[Source],
         Command::Back => &[Fact::Back],
         Command::Forward => &[Fact::Forward],
         ToggleBookmark | NoteBookmark => &[Text, SavedFile],
         NextProblem | PreviousProblem => &[Fact::Problems],
 
-        Run | RunChecked | RunRaces | RunCovered | RunProfiled | BuildOnly | CleanBuild
-        | ProgramOptions => &[Program],
+        Run | RunChecked | RunRaces | RunCovered | RunProfiled | RunMemory | BuildOnly | Share
+        | CleanBuild | ProgramOptions => &[Program],
+        RunOnSave => &[Program],
         RunBoxed => &[Program, OwnBuild, SafeBox],
         Stop => &[Busy],
         BuildAll | ReadCMake => &[BuildTool],
-        CheckProject | LookDeeper | RunTask | ChangeTask | ProjectSettings => &[Folder],
+        CheckProject | LookDeeper | FindUnused | ProjectNumbers | RunTask | ChangeTask
+        | ProjectSettings => &[Folder],
         RepeatTask => &[Folder, LastTask],
         RunFailedTests => &[FailedTests],
         RunTestHere | DebugTestHere => &[TestsHere],
@@ -212,6 +224,7 @@ fn needs(command: Command) -> &'static [Fact] {
         Pull | Push | Fetch | Commits | Branches | NewBranch | NewBranchBeside | AddSubmodule => {
             &[Repository]
         }
+        TidyCommits => &[Repository, OwnCommits],
         FileCommits | LineAuthors => &[Repository, SavedFile],
         CompareCommitted | UndoFile | NextChange | PreviousChange | ChooseChange | UndoChange => {
             &[Repository, ChangedFile]
@@ -260,6 +273,9 @@ impl Workbench {
             let has_layout = is_source || is_notebook || file.language == "json";
             note(Fact::Layout, has_layout);
             note(Fact::Notebook, is_notebook);
+            let editor = file.editor_in_use(cx);
+            let is_color = editor.is_some_and(|it| code_colors::is_at_cursor(&it, cx));
+            note(Fact::Color, is_color);
             note(Fact::Page, file.kind_of_page().is_some());
             note(Fact::ChangedFile, self.is_changed(file, cx));
         }
@@ -309,6 +325,8 @@ impl Workbench {
         let is_on_github = own_repository(&self.git, &self.github, cx).is_some();
         let status = &git.picture().status;
         note(Fact::Repository, git.is_ready());
+        let is_own = status.commit.is_some() && status.branch.is_some() && !status.is_sent();
+        note(Fact::OwnCommits, is_own && status.doing.is_none());
         note(Fact::Changes, !status.changes.is_empty());
         note(Fact::Conflicts, status.has_conflicts());
         note(

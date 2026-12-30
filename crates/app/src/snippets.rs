@@ -10,7 +10,7 @@ use clover_language::lsp_types::{
 };
 use clover_snippets::body::{Context as Around, Expansion, expand};
 use clover_snippets::session::Session;
-use clover_snippets::{Snippet, builtin, file};
+use clover_snippets::{Snippet, after, builtin, file};
 use clover_words::t;
 use clover_workspace::{save, text};
 use gpui_kit::component::input::{
@@ -139,13 +139,17 @@ fn word_before(line: &str) -> &str {
 /// Whether code can start after this part of a line: not in a text, not in a comment
 /// and not after `ship.`.
 fn is_free(before: &str) -> bool {
-    let quotes = before.matches('"').count() - before.matches("\\\"").count();
-    quotes.is_multiple_of(2)
-        && !before.contains("//")
+    is_code(before)
         && before
             .chars()
             .next_back()
             .is_none_or(|last| !".:>\"'".contains(last))
+}
+
+/// Whether this part of a line doesn't end in a text or a comment.
+fn is_code(before: &str) -> bool {
+    let quotes = before.matches('"').count() - before.matches("\\\"").count();
+    quotes.is_multiple_of(2) && !before.contains("//")
 }
 
 /// Whether a new statement can start after this part of a line.
@@ -196,6 +200,34 @@ fn typed_at(source: &Rope, at: usize, language: &str) -> Option<(String, bool)> 
         return None;
     }
     Some((typed.to_owned(), is_start(start)))
+}
+
+/// The snippets for a word behind a value, what is written of the word, and where the
+/// value starts.
+fn after_at(
+    document: &Document,
+    source: &Rope,
+    at: usize,
+    is_old: bool,
+    cx: &App,
+) -> Option<(Vec<Snippet>, String, usize)> {
+    let language = language_of(document, cx);
+    if !matches!(language, "c" | "cpp") {
+        return None;
+    }
+    let row = source.offset_to_position(at).line as usize;
+    let start = source.line_start_offset(row);
+    let before = source.slice(start..at).to_string();
+    let written = after::read(&before)?;
+    if before.trim_start().starts_with('#')
+        || !is_code(&before)
+        || is_in_comment(&source.slice(0..at).to_string())
+    {
+        return None;
+    }
+    let year = if is_old { 1990 } else { 2023 };
+    let found = after::all(&written, language == "cpp", year);
+    Some((found, written.word.to_owned(), start + written.start))
 }
 
 /// What one step of the indentation is.
@@ -414,7 +446,7 @@ impl Snippets {
         self.offered.clear();
         let language = language_of(document, cx);
         let Some((typed, is_start)) = typed_at(source, at, language) else {
-            return Vec::new();
+            return self.suggest_after(document, source, at, is_old, cx);
         };
         let fits = |snippet: &Snippet| {
             (is_start || !snippet.is_statement)
@@ -432,6 +464,34 @@ impl Snippets {
         );
         let mut items = Vec::new();
         for snippet in fitting {
+            for word in snippet.words.iter().filter(|word| word.starts_with(&typed)) {
+                let new = expand(&snippet.body, &context);
+                items.push(item(&snippet, word, range, &new));
+                self.offered.push(new);
+            }
+        }
+        items
+    }
+
+    /// The words that can follow a value, such as `list.for`.
+    fn suggest_after(
+        &mut self,
+        document: &Document,
+        source: &Rope,
+        at: usize,
+        is_old: bool,
+        cx: &App,
+    ) -> Vec<CompletionItem> {
+        let Some((found, typed, start)) = after_at(document, source, at, is_old, cx) else {
+            return Vec::new();
+        };
+        let context = around(document, source, at, false, cx);
+        let range = lsp_types::Range::new(
+            source.offset_to_position(start),
+            source.offset_to_position(at),
+        );
+        let mut items = Vec::new();
+        for snippet in found {
             for word in snippet.words.iter().filter(|word| word.starts_with(&typed)) {
                 let new = expand(&snippet.body, &context);
                 items.push(item(&snippet, word, range, &new));
@@ -641,7 +701,14 @@ impl Snippets {
             return None;
         }
         let language = language_of(document, cx);
-        let (typed, is_start) = typed_at(editor.text(), cursor, language)?;
+        let Some((typed, is_start)) = typed_at(editor.text(), cursor, language) else {
+            let (found, typed, start) = after_at(document, editor.text(), cursor, is_old, cx)?;
+            // Anything else could be a part of the value.
+            let is_known = ["if", "while", "for", "switch", "return", "not", "sizeof"];
+            let mut fits = found.into_iter().filter(|it| it.words.contains(&typed));
+            let snippet = fits.next().filter(|_| is_known.contains(&&*typed));
+            return snippet.map(|snippet| (snippet, start));
+        };
         let mut all = self.for_language(language, is_old).into_iter();
         let found = all
             .find(|snippet| (is_start || !snippet.is_statement) && snippet.words.contains(&typed));

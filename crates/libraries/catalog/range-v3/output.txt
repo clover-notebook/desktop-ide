@@ -1,0 +1,10 @@
+[16,36,196,256,576,676,1156,1296,1936,2116]
+[clover,fern,ivy,moss,reed]
+1. clover
+2. fern
+3. ivy
+4. moss
+5. reed
+[1,2,3] makes 6
+[4,5,6] makes 15
+[7,8,9] makes 24

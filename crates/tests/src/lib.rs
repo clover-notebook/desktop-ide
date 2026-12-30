@@ -7,6 +7,7 @@ use std::time::Duration;
 mod boost;
 mod ctest;
 pub mod find;
+pub mod inputs;
 mod meson;
 pub mod place;
 pub mod read;
@@ -26,6 +27,8 @@ pub enum Framework {
     CTest,
     /// Whatever a project of Meson lists. Meson starts the programs.
     Meson,
+    /// Inputs for a program, and what it has to print for each.
+    Inputs,
     /// A program that ends with 0 if everything was as expected.
     Plain,
 }
@@ -40,6 +43,7 @@ impl Framework {
             Self::Unity => "Unity",
             Self::CTest => "CTest",
             Self::Meson => "Meson",
+            Self::Inputs => t("Inputs"),
             Self::Plain => t("Program"),
         }
     }
@@ -77,7 +81,7 @@ impl Framework {
             Self::Meson => ["test", "--no-rebuild", "--verbose", "--num-processes", "1"]
                 .map(String::from)
                 .into(),
-            Self::Unity | Self::Plain => return Vec::new(),
+            Self::Unity | Self::Inputs | Self::Plain => return Vec::new(),
         };
         if self == Self::Meson {
             let names = chosen.iter().flat_map(|chosen| chosen.iter());
@@ -106,7 +110,7 @@ impl Framework {
             Self::Doctest => format!("-tc={}", names.join(",")),
             Self::Boost => format!("--run_test={}", names.join(":")),
             Self::CTest => format!("^({})$", names.join("|")),
-            Self::Meson | Self::Unity | Self::Plain => return None,
+            Self::Meson | Self::Unity | Self::Inputs | Self::Plain => return None,
         };
         // Windows takes at most 32,767 letters. Then all of them run.
         (filter.len() < 30_000).then_some(filter)
@@ -248,4 +252,6 @@ pub struct Report {
     pub failures: Vec<Failure>,
     /// What the code itself wrote meanwhile.
     pub output: String,
+    /// What a program printed for an input, if it could become the expected output.
+    pub printed: Option<String>,
 }

@@ -1,0 +1,3 @@
+Slime loses 25.0
+Knight loses 10.0
+Together: 35

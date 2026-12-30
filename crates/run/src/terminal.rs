@@ -25,7 +25,9 @@ use crate::blocked::StartError;
 use crate::ending::Ending;
 use crate::input;
 use crate::keys::{self, Modifiers};
-use crate::screen::{self, Screen};
+#[cfg(windows)]
+use crate::letters;
+use crate::screen::{self, Match, Row, Screen};
 
 /// How long the rest of the output may take to arrive after a program ended.
 const LAST_OUTPUT: Duration = Duration::from_millis(500);
@@ -222,6 +224,10 @@ fn send(writer: &Writer, bytes: Vec<u8>) {
     }
 }
 
+fn history(term: &Term<Listener>) -> i32 {
+    -term.topmost_line().0
+}
+
 impl Terminal {
     /// `on_event` is called from other threads.
     pub fn start(
@@ -236,13 +242,6 @@ impl Terminal {
         let pair = native_pty_system()
             .openpty(size.for_program())
             .map_err(|error| failed(&format!("{error:#}")))?;
-        let mut child = pair
-            .slave
-            .spawn_command(prepare(command))
-            .map_err(|error| failed(&format!("{error:#}")))?;
-        // As long as we hold this end, reading would never come to an end.
-        drop(pair.slave);
-        let process = child.process_id();
         let reader = pair
             .master
             .try_clone_reader()
@@ -262,12 +261,12 @@ impl Terminal {
             ..Config::default()
         };
         let term = Arc::new(Mutex::new(Term::new(config, &*lock(&size), listener)));
-        let terminal = Self {
+        let mut terminal = Self {
             term: term.clone(),
             writer: writer.clone(),
             size,
             master: Arc::new(Mutex::new(Some(pair.master))),
-            process,
+            process: None,
             stopped: Arc::default(),
             ended: Arc::default(),
         };
@@ -278,6 +277,17 @@ impl Terminal {
             show_output(&read_in_background(reader), &term, &*changed);
             let _ = finished.send(());
         });
+        // Windows only lets a program start once somebody reads the output.
+        #[cfg(windows)]
+        letters::use_utf8(&*pair.slave);
+        let mut child = pair
+            .slave
+            .spawn_command(prepare(command))
+            .map_err(|error| failed(&format!("{error:#}")))?;
+        // As long as we hold this end, reading would never come to an end.
+        drop(pair.slave);
+        let process = child.process_id();
+        terminal.process = process;
         let (master, stopped, ended) = (
             terminal.master.clone(),
             terminal.stopped.clone(),
@@ -424,6 +434,38 @@ impl Terminal {
         let start = Point::new(term.topmost_line(), Column(0));
         let end = Point::new(term.bottommost_line(), term.last_column());
         term.bounds_to_string(start, end).trim_end().to_owned()
+    }
+
+    /// The whole line of output around a place on the screen, also where it was too long
+    /// for the window, and where each of its characters is.
+    pub fn line_at(&self, line: usize, column: usize) -> Row {
+        let term = lock(&self.term);
+        let point = point_at(&term, line, column);
+        let above = history(&term);
+        screen::rows(&term, Some(point.line))
+            .into_iter()
+            .find(|row| row.contains((point.line.0 + above) as usize))
+            .unwrap_or_default()
+    }
+
+    /// Where these words are, from the first line that it still knows.
+    pub fn find(&self, words: &str, match_case: bool) -> Vec<Match> {
+        let rows = screen::rows(&lock(&self.term), None);
+        rows.iter()
+            .flat_map(|row| row.find(words, match_case))
+            .collect()
+    }
+
+    /// Scrolls to a line, counted from the first one that it still knows.
+    pub fn show_line(&self, line: usize) {
+        let mut term = lock(&self.term);
+        let lines = term.screen_lines() as i32;
+        let (history, scrolled) = (history(&term), term.grid().display_offset() as i32);
+        let shown = line as i32 - history + scrolled;
+        if !(0..lines).contains(&shown) {
+            // In the middle, so that what is around it shows too.
+            term.scroll_display(Scroll::Delta(lines / 2 - shown));
+        }
     }
 
     /// Ends the program and everything it started.

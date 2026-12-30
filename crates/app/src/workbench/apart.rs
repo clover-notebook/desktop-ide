@@ -46,10 +46,12 @@ fn stays(command: Command) -> bool {
             | RunRaces
             | RunCovered
             | RunProfiled
+            | RunMemory
             | RunBoxed
             | BuildOnly
             | CleanBuild
             | BuildAll
+            | Share
             | Stop
             | NewTerminal
             | ToggleTerminal

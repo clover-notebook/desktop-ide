@@ -16,7 +16,7 @@ use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
 use clover_cmake::listed::Listed;
 use clover_coverage::Recorder;
-use clover_profile::Profiler;
+use clover_profile::{Profiler, What};
 use clover_project::Program;
 use clover_run::blocked::StartError;
 use clover_run::ending::took;
@@ -34,6 +34,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::checks::Checking;
 use super::coverage::Recording;
+use super::parcel::{self, NO_NOTEBOOK, Notices, make_shareable};
 use super::profiler::Measuring;
 use super::{Panel, Tab, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
@@ -70,6 +71,8 @@ pub enum Goal {
     RunCovered,
     /// To see where it spends its time.
     RunProfiled,
+    /// To see who asks for memory.
+    RunMemory,
     /// Where no protection of the computer can block it.
     RunBoxed,
     /// Step by step.
@@ -77,6 +80,19 @@ pub enum Goal {
     /// Its tests, without a terminal.
     Test,
     Build,
+    /// Fast and small, to give it to others.
+    Share,
+}
+
+impl Goal {
+    /// What someone wants to know, if the program is measured.
+    pub(super) fn measures(self) -> Option<What> {
+        match self {
+            Self::RunProfiled => Some(What::Time),
+            Self::RunMemory => Some(What::Memory),
+            _ => None,
+        }
+    }
 }
 
 pub(super) const NOT_BOXED: &str = msg(
@@ -200,6 +216,10 @@ pub(super) struct Plan {
     pub reporter: Option<Reporter>,
     /// The program can show charts, pictures and sound.
     pub draws: bool,
+    /// For a program that goes to others.
+    pub notices: Notices,
+    /// Where a tool of the project built it.
+    pub tool_place: Option<PathBuf>,
     /// What the project lists, of this build.
     pub listed: Option<ListedTests>,
     /// When all files were saved for this build.
@@ -229,6 +249,8 @@ impl Plan {
             profiler: None,
             reporter: None,
             draws: false,
+            notices: Notices::default(),
+            tool_place: None,
             listed: None,
             saved: SystemTime::now(),
         };
@@ -314,12 +336,21 @@ pub(super) fn profiler_for(
     main: &Path,
     options: &mut Options,
     compiler: &Compiler,
+    what: What,
 ) -> Result<Profiler, String> {
+    let object = match what {
+        What::Time => &mut options.profiler,
+        What::Memory => &mut options.memory,
+    };
     // Its place depends only on there being one.
-    options.profiler = Some(PathBuf::new());
+    *object = Some(PathBuf::new());
     let output = output_folder(main, options, compiler.boxed);
-    let profiler = Profiler::new(compiler, &output)?;
-    options.profiler = Some(profiler.object.clone());
+    let profiler = Profiler::new(compiler, &output, what)?;
+    let object = match what {
+        What::Time => &mut options.profiler,
+        What::Memory => &mut options.memory,
+    };
+    *object = Some(profiler.object.clone());
     Ok(profiler)
 }
 
@@ -369,6 +400,8 @@ impl Workbench {
         });
         self.runner.compilers = Some(found);
         self.set_up_code(cx);
+        // Also when there is only the safe box.
+        self.assembly_changed(cx);
         cx.notify();
     }
 
@@ -487,6 +520,9 @@ impl Workbench {
             return;
         }
         if is_notebook(&target.main) {
+            if goal == Goal::Share {
+                return tell(t(NO_NOTEBOOK), window, cx);
+            }
             if let Some(document) = self.open_file(&target.main, window, cx)
                 && document.read(cx).notebook().is_some()
             {
@@ -553,7 +589,7 @@ impl Workbench {
             vec![
                 Answer::close(t("Cancel")),
                 Answer::new(
-                    if goal == Goal::Build {
+                    if matches!(goal, Goal::Build | Goal::Share) {
                         t("Trust and build")
                     } else {
                         t("Trust and run")
@@ -595,6 +631,9 @@ impl Workbench {
         if goal == Goal::Debug && compiler.boxed {
             return failed(t(NOT_BOXED), window, cx);
         }
+        if goal == Goal::Share && compiler.boxed {
+            return failed(t(parcel::NOT_BOXED), window, cx);
+        }
         let mut plan = match self.plan(target, compiler.clone()) {
             Ok(plan) => plan,
             Err(problem) => return failed(problem, window, cx),
@@ -617,8 +656,9 @@ impl Workbench {
             note_memory(&plan.target.main, &mut options, &compiler);
         }
         options.coverage = self.counts_lines(goal);
-        if goal == Goal::RunProfiled {
-            match profiler_for(&plan.target.main, &mut options, &compiler) {
+        options.shared = goal == Goal::Share;
+        if let Some(what) = goal.measures() {
+            match profiler_for(&plan.target.main, &mut options, &compiler, what) {
                 Ok(profiler) => plan.profiler = Some(profiler),
                 Err(why) => return failed(why, window, cx),
             }
@@ -680,11 +720,23 @@ impl Workbench {
                 return failed(problem, window, cx);
             }
         };
+        let sharing = (goal == Goal::Share).then(|| {
+            (
+                self.libraries.read(cx).shelf().clone(),
+                plan.notices.clone(),
+            )
+        });
         let work = cx.background_executor().spawn(async move {
-            match libraries.await {
-                Ok(ready) => options.ready.splice(0..0, ready),
+            let ready = match libraries.await {
+                Ok(ready) => ready,
                 Err(outcome) => return Ok(outcome),
             };
+            if let Some((shelf, notices)) = sharing {
+                let main = fs::read_to_string(&built_main).unwrap_or_default();
+                *notices.lock().expect("no thread fails") =
+                    make_shareable(&mut options, &ready, &main, &folder, &shelf);
+            }
+            options.ready.splice(0..0, ready);
             // New files belong to nothing else. Other files outside the open
             // folder can use what is beside them.
             let files = if is_untitled {
@@ -828,6 +880,7 @@ impl Workbench {
     ) {
         match goal {
             Goal::Build => {}
+            Goal::Share => self.pack_program(program, plan, window, cx),
             Goal::Debug => {
                 self.take_debugged_test(&mut plan);
                 self.start_debugging(program, plan, window, cx);
@@ -989,7 +1042,14 @@ impl Workbench {
         if let Some(checking) = checking {
             self.check(self.terminals[self.terminal].entity_id(), checking);
         }
-        self.reveal_terminal(window, cx);
+        if std::mem::take(&mut self.rerun.is_starting) {
+            // Whoever saves goes on writing.
+            if !self.is_apart() {
+                self.show_panel(Panel::Terminal, cx);
+            }
+        } else {
+            self.reveal_terminal(window, cx);
+        }
     }
 
     /// Why a program can't start, and what can be done about it.
@@ -1053,11 +1113,46 @@ impl Workbench {
         })
     }
 
+    /// Its window can be another one, while files are always in the main one.
+    fn open_from_terminal(
+        &mut self,
+        path: PathBuf,
+        line: Option<u32>,
+        column: Option<u32>,
+        cx: &mut Context<Self>,
+    ) {
+        let (main, this) = (self.window, cx.weak_entity());
+        cx.defer(move |cx| {
+            let _ = main.update(cx, |_, window, cx| {
+                window.activate_window();
+                let _ = this.update(cx, |this, cx| {
+                    let (line, column) = (line.unwrap_or(1), column.unwrap_or(1));
+                    this.go_to_place(&path, line, column, window, cx);
+                });
+            });
+        });
+    }
+
+    /// Whether the keyboard is in a terminal, whose output Find is about then.
+    pub(super) fn find_in_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let terminal = self.terminals.get(self.terminal).cloned();
+        let terminal = terminal.filter(|it| it.read(cx).has_keys(window, cx));
+        let Some(terminal) = terminal else {
+            return false;
+        };
+        terminal.update(cx, |terminal, cx| terminal.open_finder(window, cx));
+        true
+    }
+
     fn add_terminal(&mut self, title: String, is_program: bool, cx: &mut Context<Self>) {
         let terminal = cx.new(|cx| TerminalView::new(title, is_program, cx));
         cx.subscribe(&terminal, |this, terminal, event, cx| {
-            if matches!(event, TerminalEvent::Problems) {
-                return this.show_panel(Panel::Problems, cx);
+            match event {
+                TerminalEvent::Problems => return this.show_panel(Panel::Problems, cx),
+                TerminalEvent::Open(path, line, column) => {
+                    return this.open_from_terminal(path.clone(), *line, *column, cx);
+                }
+                TerminalEvent::Ended => {}
             }
             this.read_recording(terminal.entity_id(), cx);
             this.read_measured(terminal.entity_id(), cx);

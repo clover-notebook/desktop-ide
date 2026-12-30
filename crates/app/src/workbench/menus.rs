@@ -137,9 +137,12 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
                 ExtractVariable,
                 InlineVariable,
                 CreateFunction,
+                WriteMembers,
                 ChangeParameters,
+                ChangeColor,
                 MoveCode,
                 Line,
+                TidyIncludes,
                 DocumentFunction,
             ]
         ),
@@ -177,6 +180,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         more(
             msg("Lines"),
             entries![
+                FinishLine,
                 DuplicateLine,
                 MoveLineUp,
                 MoveLineDown,
@@ -214,14 +218,15 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
             ]
         ),
         CodeMap,
+        ProjectNumbers,
         Line,
         more(
             msg("Show this file as"),
-            entries![ShowPage, ShowBoth, Blocks, ShowBytes]
+            entries![ShowPage, ShowBoth, Blocks, Assembly, ShowBytes]
         ),
         more(
             msg("Compare"),
-            entries![CompareFile, CompareClipboard, CompareSaved]
+            entries![CompareFile, CompareClipboard, CompareSaved, CompareFolders]
         ),
         SplitEditor,
         FocusMode,
@@ -271,13 +276,26 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         Run,
         more(
             msg("Other ways to run"),
-            entries![RunChecked, RunRaces, RunCovered, RunProfiled, RunBoxed]
+            entries![
+                RunChecked,
+                RunRaces,
+                RunCovered,
+                RunProfiled,
+                RunMemory,
+                RunBoxed,
+                Line,
+                RunOnSave
+            ]
         ),
         Stop,
         Line,
         BuildOnly,
         BuildAll,
-        more(msg("Find mistakes"), entries![CheckProject, LookDeeper]),
+        Share,
+        more(
+            msg("Find mistakes"),
+            entries![CheckProject, LookDeeper, FindUnused]
+        ),
         Line,
         more(
             msg("Tests"),
@@ -287,7 +305,8 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
                 RunFailedTests,
                 RunTestsCovered,
                 Line,
-                NewTest
+                NewTest,
+                NewInput
             ]
         ),
         more(msg("Tasks"), entries![RunTask, RepeatTask, ChangeTask]),
@@ -367,7 +386,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         ),
         more(
             msg("More"),
-            entries![PutAside, SolveConflicts, AddSubmodule]
+            entries![TidyCommits, PutAside, SolveConflicts, AddSubmodule]
         ),
         Line,
     ];

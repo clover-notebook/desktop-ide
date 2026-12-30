@@ -56,6 +56,9 @@ impl Workbench {
         if self.explain_missing_panel(command, window, cx) {
             return;
         }
+        if command == Command::Find && self.find_in_terminal(window, cx) {
+            return;
+        }
         if self.run_apart(command, window, cx) {
             cx.notify();
             return;
@@ -75,8 +78,14 @@ impl Workbench {
             Command::NewFile => self.new_program(false, window, cx),
             Command::NewCode => self.new_code(None, window, cx),
             Command::NewTest => self.new_test(window, cx),
+            Command::NewInput => self.new_input(window, cx),
             Command::NewNotebook => self.new_untitled("ccnb", "", window, cx),
             Command::NewCppNotebook => self.new_untitled("cppcnb", "", window, cx),
+            Command::CompareFolders => {
+                if let Some(folder) = self.folder.clone() {
+                    self.choose_other_folder(folder, window, cx);
+                }
+            }
             Command::CompareFile | Command::CompareClipboard | Command::CompareSaved => {
                 self.run_compare_command(command, window, cx);
             }
@@ -192,6 +201,7 @@ impl Workbench {
             | Command::SelectEverywhere
             | Command::MatchingBracket
             | Command::DeleteLine
+            | Command::FinishLine
             | Command::JoinLines
             | Command::SortLines
             | Command::ChangeCase
@@ -348,17 +358,24 @@ impl Workbench {
             Command::PinTab => self.pin_tab(self.pane, self.panes[self.pane].active, cx),
             Command::PasteEarlier => self.paste_earlier(window, cx),
 
-            Command::Run => self.run(Goal::Run, window, cx),
+            Command::Run => {
+                self.rerun.is_starting = false;
+                self.run(Goal::Run, window, cx)
+            }
+            Command::RunOnSave => self.toggle_rerun(window, cx),
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
             Command::RunRaces => self.run(Goal::RunRaces, window, cx),
             Command::RunCovered => self.run(Goal::RunCovered, window, cx),
+            Command::RunMemory => self.run(Goal::RunMemory, window, cx),
             Command::RunProfiled => self.run(Goal::RunProfiled, window, cx),
             Command::RunBoxed => self.run(Goal::RunBoxed, window, cx),
             Command::BuildOnly => self.run(Goal::Build, window, cx),
             Command::Stop => self.stop(cx),
             Command::CleanBuild => self.clean_build(window, cx),
+            Command::Share => self.run(Goal::Share, window, cx),
             Command::BuildAll => self.build_all(window, cx),
             Command::CheckProject => self.check_project(window, cx),
+            Command::FindUnused => self.find_unused(window, cx),
             Command::LookDeeper => self.look_deeper(window, cx),
             Command::ReadCMake => self.read_project(window, cx),
             Command::ProgramOptions => self.program_options(window, cx),
@@ -408,6 +425,7 @@ impl Workbench {
             | Command::CompareCommitted
             | Command::UndoFile
             | Command::Commits
+            | Command::TidyCommits
             | Command::FileCommits
             | Command::LineAuthors
             | Command::NextChange
@@ -461,7 +479,10 @@ impl Workbench {
             Command::ExtractVariable => self.refactor(Change::Variable, window, cx),
             Command::InlineVariable => self.refactor(Change::Inline, window, cx),
             Command::ChangeParameters => self.change_parameters(window, cx),
+            Command::ChangeColor => self.change_color(window, cx),
+            Command::WriteMembers => self.write_members(window, cx),
             Command::MoveCode => self.move_code(window, cx),
+            Command::TidyIncludes => self.tidy_includes(window, cx),
             Command::CreateFunction => self.refactor(Change::Create, window, cx),
             Command::GoToDefinition => self.go_to_definition(Origin::Definition, window, cx),
             Command::GoToType => self.go_to_definition(Origin::Type, window, cx),
@@ -472,7 +493,9 @@ impl Workbench {
             Command::FindReferences => self.find_uses(window, cx),
             Command::CallHierarchy => self.show_calls(window, cx),
             Command::TypeHierarchy => self.show_types(window, cx),
+            Command::ProjectNumbers => self.show_numbers(window, cx),
             Command::CodeMap => self.show_code_map(window, cx),
+            Command::Assembly => self.show_assembly(window, cx),
             Command::Blocks => self.show_blocks(window, cx),
             Command::ExplainMacro => self.explain_macro(window, cx),
             Command::TypeLayout => self.show_layout(window, cx),
@@ -541,6 +564,11 @@ impl Workbench {
     ) {
         self.settings_view
             .update(cx, |view, cx| view.show(page, cx));
+        self.show_settings(window, cx);
+    }
+
+    /// Opens the settings where they were.
+    pub(super) fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for (pane, tabs) in self.panes.iter().enumerate() {
             let found = tabs
                 .tabs

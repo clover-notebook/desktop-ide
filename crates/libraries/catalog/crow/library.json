@@ -1,0 +1,45 @@
+{
+  "id": "crow",
+  "name": "Crow",
+  "version": "1.3.5",
+  "language": "cpp",
+  "category": "internet",
+  "summary": "Websites and web services from your program.",
+  "about": "Crow makes your program answer in a browser. You write which function belongs to which address, and it brings JSON, templates for pages, cookies and WebSockets. If you know Flask in Python, it looks familiar.",
+  "license": "BSD 3-Clause",
+  "documentation": "https://crowcpp.org/master/",
+  "headers": [
+    "crow.h"
+  ],
+  "words": [
+    "web",
+    "server",
+    "http",
+    "rest",
+    "websocket"
+  ],
+  "needs": [
+    "asio"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "CrowCpp/Crow",
+    "commit": "fcf0c360b15fc245d884c71340b08ac20403ba36",
+    "keep": [
+      "LICENSE",
+      "include/**/*.h",
+      "include/**/*.hpp"
+    ],
+    "size": 1016777,
+    "fingerprint": "0f379b51ca554e82166e80a29378fd9d5de1df5609bed441b8060530550fc5b3"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

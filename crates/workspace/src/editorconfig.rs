@@ -13,6 +13,8 @@ pub struct Wishes {
     pub width: Option<usize>,
     pub trim_spaces: Option<bool>,
     pub final_line: Option<bool>,
+    /// How long a line should be at most, or 0 if any length is fine.
+    pub longest_line: Option<u16>,
 }
 
 /// More than this isn't a file that someone wrote.
@@ -68,6 +70,11 @@ pub fn wishes(path: &Path) -> Wishes {
         width,
         trim_spaces: is_on("trim_trailing_whitespace"),
         final_line: is_on("insert_final_newline"),
+        longest_line: match value("max_line_length") {
+            Some("off") => Some(0),
+            Some(number) => number.parse().ok(),
+            None => None,
+        },
     }
 }
 
@@ -271,7 +278,7 @@ mod tests {
         let project = place.path().join("été");
         write(
             &project,
-            "; ours\nRoot = TRUE\n\n[*]\nindent_style = space\nindent_size = 2\ntrim_trailing_whitespace = true\ninsert_final_newline=false\n[Makefile]\nindent_style = tab\ntab_width = 8\n[*.md]\ntrim_trailing_whitespace = false\n",
+            "; ours\nRoot = TRUE\n\n[*]\nindent_style = space\nindent_size = 2\ntrim_trailing_whitespace = true\ninsert_final_newline=false\nmax_line_length = 100\n[Makefile]\nindent_style = tab\ntab_width = 8\n[*.md]\ntrim_trailing_whitespace = false\n",
         );
         write(
             &inner,
@@ -282,6 +289,7 @@ mod tests {
             width: Some(3),
             trim_spaces: None,
             final_line: Some(false),
+            longest_line: Some(100),
         };
         assert_eq!(wishes(&inner.join("a.c")), expected);
         let make = wishes(&project.join("Makefile"));

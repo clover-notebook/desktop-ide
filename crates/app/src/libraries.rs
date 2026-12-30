@@ -1,6 +1,8 @@
 //! The libraries that programs can use: which are on this computer, and those that
 //! are being downloaded or built now.
 
+mod more;
+
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -57,6 +59,7 @@ pub struct Libraries {
     broken: HashMap<String, Vec<Diagnostic>>,
     /// How far the downloads are on their way to another folder, in percent.
     moving: Option<Arc<AtomicU8>>,
+    more: more::More,
 }
 
 impl Job {
@@ -96,6 +99,7 @@ impl Libraries {
             own: Vec::new(),
             broken: HashMap::new(),
             moving: None,
+            more: more::More::default(),
         };
         libraries.look();
         libraries.look_at_own(cx);
@@ -109,6 +113,10 @@ impl Libraries {
 
     pub fn find_own(&self, name: &str) -> Option<&Own> {
         self.own.iter().find(|own| own.entry.name == name)
+    }
+
+    pub fn shelf(&self) -> &Shelf {
+        &self.shelf
     }
 
     pub fn own_shelf(&self) -> &OwnShelf {
@@ -250,7 +258,9 @@ impl Libraries {
         let usable = |id: &&str| self.shelf.ready(&[id], compiler).is_some();
         let ids: Vec<&str> = self.here.iter().copied().filter(usable).collect();
         let others = self.shelf.ready(&ids, compiler).unwrap_or_default();
-        own.chain(others).collect()
+        own.chain(others)
+            .chain(self.vcpkg().for_editor(compiler))
+            .collect()
     }
 
     /// Downloads and builds what is missing of these libraries, and builds the others on
@@ -272,7 +282,10 @@ impl Libraries {
         }
         let known: Vec<&str> = ids.iter().map(String::as_str).collect();
         let ready = self.shelf.ready(&known, compiler);
-        let program = program.filter(|_| !self.own.is_empty() || !self.here.is_empty());
+        let has_any = !self.own.is_empty()
+            || !self.here.is_empty()
+            || self.vcpkg().for_editor(compiler).is_some();
+        let program = program.filter(|_| has_any);
         if let (Some(ready), None) = (&ready, &program) {
             return Task::ready(Ok(ready.clone()));
         }
@@ -427,6 +440,7 @@ impl Libraries {
                 let _ = this.update(cx, |this, cx| {
                     this.moving = None;
                     this.look();
+                    this.look_at_more(None, cx);
                     if result.is_ok() {
                         cx.emit(Moved);
                     }
@@ -501,7 +515,7 @@ impl Libraries {
 
     /// A library of the person that is being added.
     pub fn coming(&self) -> Option<(String, Progress)> {
-        let is_own = |id: &&String| recipe::find(id).is_none();
+        let is_own = |id: &&String| recipe::find(id).is_none() && !more::is_of_vcpkg(id);
         let mut own = self.jobs.iter().filter_map(|job| {
             let id = job.ids.iter().find(is_own)?;
             Some((id.clone(), job.progress(id)))

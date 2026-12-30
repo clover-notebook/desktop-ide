@@ -1,0 +1,47 @@
+{
+  "id": "nanosvg",
+  "name": "NanoSVG",
+  "version": "2026-07-10",
+  "language": "c",
+  "category": "games",
+  "summary": "Reads SVG pictures and turns them into pixels.",
+  "about": "NanoSVG reads SVG drawings as shapes made of curves, and can also turn them into pixels at any size. Good for icons that stay sharp on every screen. It knows shapes, colors and gradients, but no text.",
+  "license": "zlib",
+  "documentation": "https://github.com/memononen/nanosvg#readme",
+  "headers": [
+    "nanosvg.h",
+    "nanosvgrast.h"
+  ],
+  "words": [
+    "svg",
+    "vector",
+    "icon",
+    "picture"
+  ],
+  "source": {
+    "repository": "memononen/nanosvg",
+    "commit": "239e102ec2c691f2902e20ace2ed36ee4a35cfe6",
+    "keep": [
+      "LICENSE.txt",
+      "src/*.h"
+    ],
+    "size": 300514,
+    "fingerprint": "77414b07ce4e648413d9f58a16463bacfc8ce562b70a2dacd91b93445eec9644"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "written": {
+      "nanosvg.c": "#include <stdio.h>\n#include <string.h>\n#include <math.h>\n#define NANOSVG_IMPLEMENTATION\n#include \"nanosvg.h\"\n#define NANOSVGRAST_IMPLEMENTATION\n#include \"nanosvgrast.h\"\n"
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

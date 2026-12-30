@@ -42,6 +42,11 @@ pub fn start(cx: &mut App) -> Vec<String> {
     // Menus show the last shortcut of an action, which would be Shift Insert.
     if !cfg!(target_os = "macos") {
         toolkit.push(KeyBinding::new("ctrl-v", input::Paste, Some("Input")));
+        // Many people know Redo by this one. First, so that menus show the other.
+        toolkit.insert(
+            0,
+            KeyBinding::new("ctrl-shift-z", input::Redo, Some("Input")),
+        );
     }
     cx.set_global(Preferences {
         settings: loaded.settings,

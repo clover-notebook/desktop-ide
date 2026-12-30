@@ -1,0 +1,47 @@
+{
+  "id": "inja",
+  "name": "Inja",
+  "version": "3.5.0",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Fills templates with values, for pages, mails and code.",
+  "about": "Inja takes a text with places such as {{ name }} and fills them with values from JSON. It repeats lines for every item of a list and leaves parts out by a condition. Good for web pages, letters and programs that write code.",
+  "license": "MIT",
+  "documentation": "https://pantor.github.io/inja/",
+  "headers": [
+    "inja/inja.hpp"
+  ],
+  "words": [
+    "template",
+    "jinja",
+    "html",
+    "text"
+  ],
+  "needs": [
+    "json"
+  ],
+  "source": {
+    "repository": "pantor/inja",
+    "commit": "7d1b4600b68595085a949743331c2e5673f511ea",
+    "keep": [
+      "LICENSE",
+      "single_include/inja/inja.hpp"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "single_include/inja/inja.hpp"
+    ],
+    "size": 98160,
+    "fingerprint": "65378bb89de3b7c0a45fcd57b717232fa1605fdfaa948b42e356c5bc70466995"
+  },
+  "build": {
+    "include": [
+      "single_include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

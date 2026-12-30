@@ -1,0 +1,47 @@
+{
+  "id": "concurrentqueue",
+  "name": "ConcurrentQueue",
+  "version": "1.0.5",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "A queue that many threads use at once, without locks.",
+  "about": "ConcurrentQueue passes things from some threads to others, without one of them waiting for a lock. Any number of threads can put things in and take them out. A second header has a queue that sleeps until something arrives.",
+  "license": "BSD-2-Clause or BSL-1.0",
+  "documentation": "https://github.com/cameron314/concurrentqueue#readme",
+  "headers": [
+    "concurrentqueue.h",
+    "blockingconcurrentqueue.h"
+  ],
+  "words": [
+    "threads",
+    "queue",
+    "lock-free",
+    "moodycamel"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "cameron314/concurrentqueue",
+    "commit": "9afb99746f0f5fc94ac8aef737053ae0481ba8d1",
+    "keep": [
+      "LICENSE.md",
+      "concurrentqueue.h",
+      "blockingconcurrentqueue.h",
+      "lightweightsemaphore.h"
+    ],
+    "size": 1566438,
+    "fingerprint": "6d8ac50213a9f0b81ccd530173e378d88216fb60898687fdd0bff05015d5b4e2"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {}
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "id": "uthash",
+  "name": "uthash",
+  "version": "2.4.0",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Hash tables, lists and growing arrays for C.",
+  "about": "uthash makes a hash table of your own structures: add one field, and you find each of them by its name or number at once. Its sister headers bring lists, stacks, growing arrays and texts. Everything is macros, so there is nothing to link.",
+  "license": "BSD-1-Clause",
+  "documentation": "https://troydhanson.github.io/uthash/",
+  "headers": [
+    "uthash.h",
+    "utlist.h",
+    "utarray.h",
+    "utstack.h",
+    "utstring.h",
+    "utringbuffer.h"
+  ],
+  "words": [
+    "hash",
+    "table",
+    "list",
+    "dictionary",
+    "map"
+  ],
+  "source": {
+    "repository": "troydhanson/uthash",
+    "commit": "a49bed0b4abb7dff16c73906dcdc8a9718d582d2",
+    "keep": [
+      "LICENSE",
+      "src/*.h"
+    ],
+    "size": 196107,
+    "fingerprint": "b75b0520901905556f67a68a174874eb60f5dff3f914d249afb0c26ee736cd34"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

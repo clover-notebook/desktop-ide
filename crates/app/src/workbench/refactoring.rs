@@ -11,6 +11,7 @@ use clover_language::refactor::{
 };
 use clover_language::{clangd, convert, hierarchy};
 use clover_toolchain::language;
+use clover_values::colors::About;
 use clover_words::{msg, t};
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::*;
@@ -18,6 +19,7 @@ use gpui_kit::*;
 use super::Workbench;
 use crate::ask::{ask_words, failed, tell};
 use crate::code::{Asked, ask_changes};
+use crate::code_colors;
 use crate::macro_form;
 
 /// No program has it, so it tells whether a change is possible before anyone thinks
@@ -102,6 +104,24 @@ fn in_program(
 
 impl Workbench {
     /// Shows what the macro at the cursor becomes, or everything that is selected.
+    pub(super) fn change_color(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let found = self.active_document().and_then(|document| {
+            let document = document.read(cx);
+            let editor = document.editor_in_use(cx)?;
+            let about = match document.notebook() {
+                Some(view) => view.read(cx).about_colors(cx),
+                None => About {
+                    has_raylib: editor.read(cx).text().to_string().contains("raylib.h"),
+                    is_cpp: document.language == "cpp",
+                },
+            };
+            Some((editor, about))
+        });
+        if let Some((editor, about)) = found {
+            code_colors::change(&editor, about, window, cx);
+        }
+    }
+
     pub(super) fn explain_macro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = self.active_document() else {
             return;

@@ -4,6 +4,7 @@
 mod advice;
 mod apart;
 mod archive;
+mod assembly;
 mod bars;
 mod blocks;
 mod bookmarks;
@@ -31,23 +32,30 @@ mod git_places;
 mod github;
 mod hierarchy;
 mod history;
+mod includes;
 mod libraries;
 mod links;
 pub mod macros;
+mod members;
 mod menus;
+mod more_libraries;
 mod moving;
 mod new_code;
+mod new_input;
 mod new_project;
 mod new_test;
 mod notebook;
+mod numbers;
 mod outline;
 mod own_libraries;
 mod page;
+mod parcel;
 mod printing;
 mod problems;
 mod profiler;
 mod programs;
 mod refactoring;
+mod rerun;
 mod run;
 mod second_view;
 mod selecting;
@@ -63,6 +71,7 @@ mod topics;
 mod tour;
 mod type_layout;
 mod updates;
+mod uses;
 mod vim;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -81,6 +90,7 @@ use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input;
 use gpui_kit::{prelude::*, *};
 
+use crate::assembly_page::AssemblyPage;
 use crate::blocks::BlocksPage;
 use crate::bookmarks::Bookmarks;
 use crate::builder::Builder;
@@ -99,6 +109,7 @@ use crate::debugger::memory_view::MemoryView;
 use crate::document::Document;
 use crate::drawing_page::DrawingPage;
 use crate::explorer::{Explorer, ExplorerEvent};
+use crate::folders_page::FoldersPage;
 use crate::git::Git;
 use crate::git_panel::GitPanel;
 use crate::github::GitHub;
@@ -156,12 +167,14 @@ pub const MOST_FILES: usize = 200_000;
 pub enum Tab {
     Document(Entity<Document>),
     Comparison(Entity<Comparison>),
+    Folders(Entity<FoldersPage>),
     Commits(Entity<Commits>),
     Settings(Entity<SettingsView>),
     Libraries(Entity<LibraryPage>),
     Library(Entity<LibraryAbout>),
     Topics(Entity<Topics>),
     Topic(Entity<TopicPage>),
+    Assembly(Entity<AssemblyPage>),
     CodeMap(Entity<CodeMap>),
     Blocks(Entity<BlocksPage>),
     Drawing(Entity<DrawingPage>),
@@ -173,12 +186,14 @@ impl Tab {
         match self {
             Self::Document(it) => it.entity_id(),
             Self::Comparison(it) => it.entity_id(),
+            Self::Folders(it) => it.entity_id(),
             Self::Commits(it) => it.entity_id(),
             Self::Settings(it) => it.entity_id(),
             Self::Libraries(it) => it.entity_id(),
             Self::Library(it) => it.entity_id(),
             Self::Topics(it) => it.entity_id(),
             Self::Topic(it) => it.entity_id(),
+            Self::Assembly(it) => it.entity_id(),
             Self::CodeMap(it) => it.entity_id(),
             Self::Blocks(it) => it.entity_id(),
             Self::Drawing(it) => it.entity_id(),
@@ -190,11 +205,13 @@ impl Tab {
         match self {
             Self::Document(document) => Some(document),
             Self::Comparison(_)
+            | Self::Folders(_)
             | Self::Commits(_)
             | Self::Settings(_)
             | Self::Libraries(_)
             | Self::Library(_)
             | Self::Topics(_)
+            | Self::Assembly(_)
             | Self::CodeMap(_)
             | Self::Blocks(_)
             | Self::Drawing(_)
@@ -259,6 +276,7 @@ pub struct Workbench {
     side: Option<Side>,
     panel: Option<Panel>,
     focus_mode: bool,
+    rerun: rerun::Rerun,
     explorer: Entity<Explorer>,
     search: Entity<SearchPanel>,
     is_searching: bool,
@@ -269,6 +287,7 @@ pub struct Workbench {
     deeper: deeper::Deeper,
     grown: selecting::Grown,
     mapped: code_map::Mapped,
+    assembly: assembly::Shown,
     shown_as_blocks: Option<blocks::Shown>,
     history: Entity<HistoryPanel>,
     tests: Entity<TestsPanel>,
@@ -339,7 +358,9 @@ pub struct Workbench {
     test_signs: HashMap<EntityId, Entity<TestSigns>>,
     sticky: HashMap<EntityId, Entity<Sticky>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
-    uses: Option<code::Uses>,
+    uses: Option<uses::Uses>,
+    /// So many problems the panel shows.
+    most_problems: usize,
     hierarchy: Entity<Hierarchy>,
     type_layout: Entity<TypeLayout>,
     asking_layout: Option<Task<()>>,
@@ -397,6 +418,10 @@ impl Workbench {
         let hints = cx.new(|_| Hints::new(code.clone()));
         let vim = VimKeys::new(cx);
         let subscriptions = vec![
+            cx.on_app_quit(|this, cx| {
+                this.code.update(cx, |code, _| code.end());
+                async {}
+            }),
             macros::listen(cx),
             snippets::listen(cx),
             vim::listen(cx),
@@ -436,6 +461,7 @@ impl Workbench {
                 this.follow_outline(cx);
                 this.follow_todos(cx);
                 this.follow_code_map(cx);
+                this.follow_assembly(cx);
                 this.follow_drawing(cx);
                 this.mark_blocks(cx);
                 this.follow_libraries(cx);
@@ -523,6 +549,7 @@ impl Workbench {
             side: Some(Side::Files),
             panel: None,
             focus_mode: false,
+            rerun: rerun::Rerun::default(),
             explorer,
             search,
             is_searching: false,
@@ -532,6 +559,7 @@ impl Workbench {
             deeper: Default::default(),
             grown: Default::default(),
             mapped: Default::default(),
+            assembly: Default::default(),
             shown_as_blocks: None,
             hierarchy,
             type_layout,
@@ -592,6 +620,7 @@ impl Workbench {
             sticky: HashMap::new(),
             authors: HashMap::new(),
             uses: None,
+            most_problems: problems::SHOWN,
             closed: Vec::new(),
             back: Vec::new(),
             forward: Vec::new(),
@@ -651,6 +680,7 @@ impl Workbench {
             beside,
             other: other.and_then(named),
             pinned: self.pinned.iter().cloned().collect(),
+            shows_assembly: self.is_assembly_seen(),
         };
         self.session.tabs.insert(key, open);
         // The tour opens and closes it by itself.
@@ -718,6 +748,9 @@ impl Workbench {
         let editor = document.and_then(|document| document.read(cx).editor().cloned());
         if let Some(Tab::Commits(commits)) = self.active_tab() {
             return window.focus(&commits.focus_handle(cx), cx);
+        }
+        if let Some(Tab::Folders(page)) = self.active_tab() {
+            return window.focus(&page.focus_handle(cx), cx);
         }
         if let Some(Tab::Topics(topics)) = self.active_tab() {
             return window.focus(&topics.focus_handle(cx), cx);
@@ -815,7 +848,12 @@ impl Workbench {
         let facts = self.facts(cx);
         let commands = Command::ALL.iter().copied();
         let commands = commands.filter(|&command| facts.allows(command)).collect();
-        let palette = cx.new(|cx| Palette::new(mode, files, commands, finder, window, cx));
+        let settings = match mode {
+            Mode::Everything => self.settings_view.read(cx).all(cx),
+            _ => Vec::new(),
+        };
+        let palette =
+            cx.new(|cx| Palette::new(mode, files, commands, settings, finder, window, cx));
         let events = cx.subscribe_in(&palette, window, |this, _, event, window, cx| {
             // The event may open another search, so this one goes first.
             if let Some((palette, _)) = this.palette.take() {
@@ -842,6 +880,12 @@ impl Workbench {
                     this.use_task(which, *is_change, window, cx);
                 }
                 PaletteEvent::Join(program) => this.join_program(program, window, cx),
+                PaletteEvent::Library(library) => this.open_library(library, window, cx),
+                PaletteEvent::Setting(setting) => {
+                    let view = this.settings_view.clone();
+                    view.update(cx, |view, cx| view.reveal(setting, cx));
+                    this.show_settings(window, cx);
+                }
                 PaletteEvent::Paste(words) => this.paste(words.clone(), window, cx),
                 PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {
@@ -875,7 +919,13 @@ impl Workbench {
                 window.focus(&self.explorer.focus_handle(cx), cx);
             }
             ExplorerEvent::NewCode(folder) => self.new_code(Some(folder.clone()), window, cx),
+            ExplorerEvent::Compare(path) if path.is_dir() => {
+                self.choose_other_folder(path.clone(), window, cx);
+            }
             ExplorerEvent::Compare(path) => self.choose_other(path.clone(), window, cx),
+            ExplorerEvent::CompareBoth(one, other) if one.is_dir() => {
+                self.compare_folders(one, other, window, cx);
+            }
             ExplorerEvent::CompareBoth(one, other) => self.compare_files(one, other, window, cx),
             ExplorerEvent::Link(path) => self.copy_link(path.clone(), window, cx),
             ExplorerEvent::Moved { from, to } => self.moved(from, to, window, cx),
@@ -1355,6 +1405,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::ShowBoth => this.shows(Shown::Both, cx),
         Command::ShowBytes => this.shows(Shown::Bytes, cx),
         Command::FocusMode => this.focus_mode,
+        Command::RunOnSave => this.rerun.is_on,
         _ => false,
     }
 }

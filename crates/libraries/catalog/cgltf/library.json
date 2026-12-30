@@ -1,0 +1,48 @@
+{
+  "id": "cgltf",
+  "name": "cgltf",
+  "version": "1.15",
+  "language": "c",
+  "category": "games",
+  "summary": "Reads 3D models in glTF files.",
+  "about": "cgltf reads .gltf and .glb files, the format in which most programs for 3D save their models. It gives you shapes, materials, bones and movements, and a second header writes such files. Drawing them is up to you, for example with GLFW.",
+  "license": "MIT",
+  "documentation": "https://github.com/jkuhlmann/cgltf",
+  "headers": [
+    "cgltf.h",
+    "cgltf_write.h"
+  ],
+  "words": [
+    "3d",
+    "model",
+    "gltf",
+    "glb"
+  ],
+  "source": {
+    "repository": "jkuhlmann/cgltf",
+    "commit": "360db1a95480fe102ae9c69b27c5d101167ff5ba",
+    "keep": [
+      "LICENSE",
+      "*.h"
+    ],
+    "size": 47424,
+    "fingerprint": "49062838eb3bccee0f6d1ffd356db48c0fed709343e734a213c8c9229499a882"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "written": {
+      "cgltf.c": "#define CGLTF_IMPLEMENTATION\n#include \"cgltf.h\"\n",
+      "cgltf_write.c": "#define CGLTF_WRITE_IMPLEMENTATION\n#include \"cgltf_write.h\"\n"
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

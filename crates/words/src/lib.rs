@@ -97,6 +97,13 @@ pub fn t(english: &'static str) -> &'static str {
     translation.map_or_else(|| shown(english), String::as_str)
 }
 
+/// The English text behind a translation, by which people find it in every language.
+pub fn english(translation: &str) -> Option<&'static str> {
+    let mut texts = catalog().texts.iter();
+    let found = texts.find(|(_, text)| *text == translation);
+    found.map(|(english, _)| shown(english))
+}
+
 /// Marks a text in a constant or a table. It is translated by [`t`] where it is
 /// shown, because the language can change later.
 pub const fn msg(english: &'static str) -> &'static str {

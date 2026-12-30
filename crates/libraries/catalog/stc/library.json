@@ -1,0 +1,82 @@
+{
+  "id": "stc",
+  "name": "STC",
+  "version": "5.0",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Lists, maps and strings for C, made for each type.",
+  "about": "STC brings to C what other languages have built in: lists that grow, maps, sets, strings, smart pointers and patterns for text. The compiler knows the type of everything inside, and the code is as fast as what C++ offers.",
+  "license": "MIT",
+  "documentation": "https://github.com/stclib/STC#readme",
+  "headers": [
+    "stc/vec.h",
+    "stc/hmap.h",
+    "stc/smap.h",
+    "stc/hset.h",
+    "stc/sset.h",
+    "stc/cstr.h",
+    "stc/csview.h",
+    "stc/deque.h",
+    "stc/list.h",
+    "stc/stack.h",
+    "stc/queue.h",
+    "stc/pqueue.h",
+    "stc/cregex.h",
+    "stc/cspan.h",
+    "stc/arc.h",
+    "stc/box.h",
+    "stc/cbits.h",
+    "stc/coroutine.h",
+    "stc/coption.h",
+    "stc/random.h",
+    "stc/algorithm.h",
+    "stc/sort.h",
+    "stc/utf8.h",
+    "stc/zsview.h",
+    "stc/types.h",
+    "stc/common.h"
+  ],
+  "words": [
+    "containers",
+    "vector",
+    "map",
+    "string",
+    "generic"
+  ],
+  "source": {
+    "repository": "stclib/STC",
+    "commit": "0ccf9c3d6e114d99fc698a0200b7ecec995d5ad2",
+    "keep": [
+      "LICENSE",
+      "include/**/*.h",
+      "include/**/*.c",
+      "src/*.c"
+    ],
+    "size": 972595,
+    "fingerprint": "38eb002c58ca18e80486609d1523bd6fad5971ba5c05e3bf890178b19e1c5e4b"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "src/cregex.c",
+      "src/cspan.c",
+      "src/cstr_core.c",
+      "src/cstr_io.c",
+      "src/cstr_utf8.c",
+      "src/csview.c",
+      "src/fmt.c",
+      "src/random.c",
+      "src/stc_core.c"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

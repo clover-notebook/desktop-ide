@@ -76,6 +76,7 @@ commands! {
     CompareFile "file.compare" File "Compare with another file…" ["", "", ""];
     CompareClipboard "file.compare-clipboard" File "Compare with what you copied" ["", "", ""];
     CompareSaved "file.compare-saved" File "Compare with the saved file" ["", "", ""];
+    CompareFolders "file.compare-folders" File "Compare the folder with another one…" ["", "", ""];
     CopyLink "file.copy-link" File "Copy a link to this file" ["", "", ""];
     SaveZip "file.save-zip" File "Save the project as a ZIP file…" ["", "", ""];
     ExportPage "file.export-page" File "Export as a web page…" ["", "", ""];
@@ -120,8 +121,11 @@ commands! {
     ExtractVariable "edit.extract-variable" Edit "Extract a variable…" ["", "", "mod-alt-v"];
     InlineVariable "edit.inline-variable" Edit "Inline the variable" ["", "", "mod-alt-n"];
     CreateFunction "edit.create-function" Edit "Create the missing function" ["", "", ""];
+    ChangeColor "edit.color" Edit "Change the color…" ["", "", ""];
+    WriteMembers "edit.write-members" Edit "Write functions for the type…" ["", "", "alt-insert"];
     ChangeParameters "edit.change-parameters" Edit "Change the parameters…" ["", "", "mod-f6"];
     MoveCode "edit.move-code" Edit "Move to another file…" ["", "", "f6"];
+    TidyIncludes "edit.tidy-includes" Edit "Tidy up the includes" ["alt-shift-o", "alt-shift-o", "mod-alt-o"];
     DocumentFunction "edit.document" Edit "Describe the function" ["", "", ""];
     ToggleSpelling "edit.spelling" Edit "Check spelling" ["", "", ""];
     ToggleVim "edit.vim" Edit "Vim keys" ["", "", ""];
@@ -135,6 +139,7 @@ commands! {
     MoveLineUp "edit.move-up" Selection "Move line up" ["alt-up", "alt-up", "alt-shift-up"];
     MoveLineDown "edit.move-down" Selection "Move line down" ["alt-down", "alt-down", "alt-shift-down"];
     DeleteLine "selection.delete-line" Selection "Delete line" ["mod-shift-k", "mod-shift-k", "mod-y"];
+    FinishLine "selection.finish-line" Selection "Finish the line" ["alt-shift-enter", "alt-shift-enter", "mod-shift-enter"];
     JoinLines "selection.join" Selection "Join lines" ["mod-shift-j", "", "mod-shift-j"];
     SortLines "selection.sort" Selection "Sort lines" ["", "", ""];
     ChangeCase "selection.case" Selection "Large or small letters" ["", "", "mod-shift-u"];
@@ -183,7 +188,9 @@ commands! {
     FindReferences "go.references" Go "Find references" ["shift-f12", "shift-f12", "alt-f7"];
     CallHierarchy "go.calls" Go "Call hierarchy" ["ctrl-alt-h", "shift-alt-h", "ctrl-alt-h"];
     TypeHierarchy "go.types" Go "Type hierarchy" ["", "", "ctrl-h"];
+    ProjectNumbers "go.numbers" Go "Numbers of the project" ["", "", ""];
     CodeMap "go.map" Go "Code map" ["", "", ""];
+    Assembly "go.assembly" Go "Machine code of the file" ["", "", ""];
     Blocks "go.blocks" Go "Code as blocks" ["", "", ""];
     TypeLayout "go.layout" Go "Type layout" ["", "", ""];
     ExplainMacro "go.macro" Go "What a macro becomes" ["", "", ""];
@@ -205,15 +212,20 @@ commands! {
     RunRaces "build.run-races" Build "Run with checks for threads" ["", "", ""];
     RunCovered "build.run-covered" Build "Run with coverage" ["", "", ""];
     RunProfiled "build.run-profiled" Build "Run with the profiler" ["", "", ""];
+    RunMemory "build.run-memory" Build "Run and measure its memory" ["", "", ""];
     RunBoxed "build.run-boxed" Build "Run in the safe box" ["", "", ""];
+    RunOnSave "build.run-on-save" Build "Run again after each save" ["", "", ""];
     BuildOnly "build.build" Build "Build" ["f7", "mod-shift-b", "mod-f9"];
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
     BuildAll "build.all" Build "Build the whole project" ["", "", ""];
+    Share "build.share" Build "Pack the program for others…" ["", "", ""];
     ReadCMake "build.cmake" Build "Read the project again" ["", "", ""];
     CheckProject "build.check-project" Build "Check the whole project" ["", "", ""];
+    FindUnused "build.find-unused" Build "Find functions that nothing uses" ["", "", ""];
     LookDeeper "build.look-deeper" Build "Look for deeper mistakes" ["", "", ""];
     NewTest "tests.new" Build "New test…" ["", "", ""];
+    NewInput "tests.new-input" Build "New input for a program…" ["", "", ""];
     RunTests "tests.run-all" Build "Run all tests" ["", "", ""];
     RunTestsCovered "tests.run-covered" Build "Run all tests with coverage" ["", "", ""];
     RunFailedTests "tests.run-failed" Build "Run the failed tests again" ["", "", ""];
@@ -263,6 +275,7 @@ commands! {
     Push "git.push" Git "Push" ["", "", "mod-shift-k"];
     Fetch "git.fetch" Git "Look for new commits" ["", "", ""];
     Commits "git.commits" Git "Commits" ["", "", "alt-9"];
+    TidyCommits "git.tidy" Git "Tidy up your commits…" ["", "", ""];
     Branches "git.branches" Git "Branches" ["", "", "ctrl-shift-`"];
     NewBranch "git.new-branch" Git "New branch…" ["", "", ""];
     NewBranchBeside "git.new-branch-beside" Git "New branch in a folder of its own…" ["", "", ""];

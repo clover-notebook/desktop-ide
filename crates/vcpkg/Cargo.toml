@@ -1,0 +1,25 @@
+[package]
+name = "clover-vcpkg"
+description = "Libraries from vcpkg: finding, building and using them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clover-cmake.workspace = true
+clover-libraries.workspace = true
+clover-toolchain.workspace = true
+clover-web.workspace = true
+clover-words.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+clover-git.workspace = true

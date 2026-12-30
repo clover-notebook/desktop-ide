@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use crate::make::{COMPILED_FOR_MAC, c_linkage, forward, is_header};
-use crate::pattern::fits;
+use crate::pattern::{fits, may_share};
 use crate::recipe::{Build, Recipe, Site, Source, with_needs};
 
 /// A library with fewer files is downloaded file by file, because its repository has a
@@ -144,6 +144,15 @@ pub(crate) fn write_part(part: &Part) -> String {
         let _ = writeln!(text, "target_compile_options({id} PRIVATE -w)");
     }
     text += &options(id, visible, &build.defines, &build.flags, "");
+    if is_only_headers {
+        // GCC for Windows stops at about 32,000 parts in a compiled file, which programs with
+        // long headers reach. The app does the same when it builds by itself.
+        let _ = writeln!(
+            text,
+            "if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL \"GNU\")\n    \
+             target_compile_options({id} INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-Wa,-mbig-obj>)\nendif()"
+        );
+    }
     if !needs.is_empty() {
         let _ = writeln!(
             text,
@@ -435,10 +444,17 @@ fn sources(part: &Part, patterns: &[String], indent: &str) -> String {
     };
     let mut text = format!("{indent}file(GLOB {id}_files{between}{places}\n{indent})\n");
     for unwanted in &source.leave_out {
-        if !unwanted.contains('*') && kept.iter().any(|kept| fits(kept, unwanted)) {
-            let unwanted = inside(id, unwanted);
-            let _ = writeln!(text, "{indent}list(REMOVE_ITEM {id}_files {unwanted})");
+        if !kept.iter().any(|kept| may_share(kept, unwanted)) {
+            continue;
         }
+        let place = inside(id, unwanted);
+        let unwanted = if unwanted.contains('*') {
+            let _ = writeln!(text, "{indent}file(GLOB {id}_unwanted {place})");
+            format!("${{{id}_unwanted}}")
+        } else {
+            place
+        };
+        let _ = writeln!(text, "{indent}list(REMOVE_ITEM {id}_files {unwanted})");
     }
     let _ = writeln!(text, "{indent}target_sources({id} PRIVATE ${{{id}_files}})");
     text
@@ -536,12 +552,20 @@ fn download(recipe: &Recipe) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::recipe::{all, find};
 
     fn text(id: &str) -> String {
         file(find(id).unwrap())
     }
 
+    #[test]
+    fn unwanted_files_stay_out_of_every_pattern() {
+        let text = text("pcre2");
+        for name in ["pcre2test*", "pcre2posix*", "pcre2demo.c"] {
+            assert!(text.contains(&format!("/src/{name}")), "{text}");
+        }
+    }
     #[test]
     fn builds_only_what_the_recipe_keeps() {
         let imgui = text("imgui");
@@ -558,6 +582,11 @@ mod tests {
             text("libpng")
                 .contains("list(REMOVE_ITEM libpng_files ${libpng_SOURCE_DIR}/pngtest.c)")
         );
+        let ftxui = text("ftxui");
+        assert!(
+            ftxui.contains("file(GLOB ftxui_unwanted ${ftxui_SOURCE_DIR}/src/ftxui/*/*_test.cpp)")
+        );
+        assert!(ftxui.contains("list(REMOVE_ITEM ftxui_files ${ftxui_unwanted})"));
     }
 
     #[test]

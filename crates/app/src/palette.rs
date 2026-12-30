@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use clover_debug::running::Running;
 use clover_language::lsp_types::Position;
+use clover_libraries::recipe::{self, Recipe};
 use clover_settings::commands::Command;
 use clover_settings::themes;
 use clover_snippets::Snippet;
@@ -15,9 +16,11 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::fuzzy;
+use crate::library_page;
 use crate::look::{c, look, u};
 use crate::outline::{self, Symbol};
 use crate::preferences::{self, shortcut};
+use crate::settings_view::Setting;
 use crate::widgets::{column, file_icon, icon, row, text};
 use crate::workbench::tasks::{Entry, Which};
 
@@ -66,6 +69,8 @@ enum Item {
     Task(Entry),
     Program(Running),
     Copy(String),
+    Library(&'static Recipe),
+    Setting(Setting),
     /// A file that isn't in the list.
     Elsewhere,
 }
@@ -87,6 +92,8 @@ pub enum PaletteEvent {
     /// The debugger should look into it.
     Join(Running),
     Paste(String),
+    Library(&'static Recipe),
+    Setting(Setting),
 }
 
 pub struct Palette {
@@ -95,6 +102,7 @@ pub struct Palette {
     files: Arc<Vec<(PathBuf, String)>>,
     /// Those that can be used now.
     commands: Vec<Command>,
+    settings: Vec<Setting>,
     finder: Finder,
     /// The names in the open file, once someone wants one of them.
     here: Option<Vec<Symbol>>,
@@ -127,6 +135,7 @@ impl Item {
             (Item::File(path, _), Item::File(other, _)) => path == other,
             (Item::Command(command), Item::Command(other)) => command == other,
             (Item::Name(symbol), Item::Name(other)) => symbol == other,
+            (Item::Library(library), Item::Library(other)) => library.id == other.id,
             _ => false,
         }
     }
@@ -136,6 +145,8 @@ impl Item {
             Item::File(_, name) => fuzzy::score(query, name),
             Item::Command(command) => command_score(query, *command),
             Item::Name(symbol) => fuzzy::score(query, &symbol.name),
+            Item::Library(library) => library_score(query, library),
+            Item::Setting(setting) => setting_score(query, &setting.name, setting.english),
             _ => None,
         }
     }
@@ -147,9 +158,45 @@ fn command_score(query: &str, command: Command) -> Option<i32> {
     fuzzy::score(query, command.label()).max(fuzzy::score(query, command.english()))
 }
 
+/// Someone may know its name, its header or only what it is about, such as "physics". A
+/// part of a word would find libraries that nobody thought of.
+fn library_score(query: &str, library: &Recipe) -> Option<i32> {
+    let wanted = query.trim().to_lowercase();
+    if wanted.chars().count() < 2 {
+        return None;
+    }
+    let headers = library.headers.iter().map(String::as_str);
+    let words = headers.chain(library.words.iter().map(String::as_str));
+    let is_about = words
+        .chain([library.id.as_str()])
+        .any(|word| word.to_lowercase().starts_with(&wanted));
+    let is_named = library.name.to_lowercase().contains(&wanted);
+    let name = fuzzy::score(query, &library.name).filter(|_| is_named);
+    name.or_else(|| is_about.then_some(0))
+}
+
+/// Settings have long names in which any letters can be found, so whole parts of words
+/// count here.
+fn setting_score(query: &str, name: &str, english: &str) -> Option<i32> {
+    let query = query.to_lowercase();
+    let score = |name: &str| {
+        let lower = name.to_lowercase();
+        let words = || query.split_whitespace();
+        if !words().all(|word| lower.contains(word)) {
+            return None;
+        }
+        // The words may come in any order.
+        fuzzy::score(&query, name).or_else(|| {
+            let scores = words().filter_map(|word| fuzzy::score(word, name));
+            scores.min()
+        })
+    };
+    score(name).max(score(english))
+}
+
 /// Starts with the group whose first item fits best. Groups stay together, so that
 /// people see at once what they can choose.
-fn best_first(query: &str, mut groups: [Vec<Item>; 3]) -> Vec<Item> {
+fn best_first(query: &str, mut groups: [Vec<Item>; 5]) -> Vec<Item> {
     groups.sort_by_cached_key(|group| {
         std::cmp::Reverse(group.first().and_then(|item| item.score(query)))
     });
@@ -162,6 +209,7 @@ impl Palette {
         mode: Mode,
         files: Arc<Vec<(PathBuf, String)>>,
         commands: Vec<Command>,
+        settings: Vec<Setting>,
         finder: Finder,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -198,6 +246,7 @@ impl Palette {
             input,
             files,
             commands,
+            settings,
             finder,
             here: None,
             looking_here: None,
@@ -357,7 +406,15 @@ impl Palette {
                     let files = files(&query, SHOWN).collect();
                     let commands = commands(&query).collect();
                     let names = in_project(query.trim(), SHOWN).collect();
-                    best_first(&query, [files, commands, names])
+                    let settings = fuzzy::sort_by(self.settings.iter(), |setting| {
+                        setting_score(&query, &setting.name, setting.english)
+                    });
+                    let settings = settings.into_iter().cloned().map(Item::Setting).collect();
+                    let libraries = recipe::all().iter();
+                    let libraries =
+                        fuzzy::sort_by(libraries, |library| library_score(&query, library));
+                    let libraries = libraries.into_iter().map(Item::Library).collect();
+                    best_first(&query, [files, commands, names, settings, libraries])
                 }
             },
         };
@@ -394,6 +451,8 @@ impl Palette {
             }
             Item::Program(program) => cx.emit(PaletteEvent::Join(program)),
             Item::Copy(words) => cx.emit(PaletteEvent::Paste(words)),
+            Item::Library(library) => cx.emit(PaletteEvent::Library(library)),
+            Item::Setting(setting) => cx.emit(PaletteEvent::Setting(setting)),
             Item::Theme(theme) => {
                 preferences::choose_theme(theme, cx);
                 cx.emit(PaletteEvent::Close);
@@ -499,6 +558,16 @@ impl Palette {
                     (count > 1).then(|| plural(count, "{count} line", "{count} lines", &[])),
                 )
             }
+            Item::Setting(setting) => (
+                icon("settings", 14., look.muted).into_any_element(),
+                setting.name.to_string(),
+                Some(format!("{} · {}", t("Settings"), setting.page)),
+            ),
+            Item::Library(library) => (
+                library_page::emblem(library, 18., cx).into_any_element(),
+                library.name.clone(),
+                Some(t("Library").to_owned()),
+            ),
             Item::Theme(theme) => {
                 let p = &theme.palette;
                 let colors = [p.bg, p.accent, p.keyword, p.string]
@@ -634,6 +703,17 @@ mod tests {
     }
 
     #[test]
+    fn finds_settings_by_whole_words() {
+        let score = |query| setting_score(query, "Retours à la ligne", "Wrap long lines");
+        assert!(score("wrap").is_some());
+        assert!(score("long wrap").is_some());
+        assert!(score("LIGNE").is_some());
+        // Letters that are only somewhere in it.
+        assert!(score("wpl").is_none());
+        assert!(score("wrap cells").is_none());
+    }
+
+    #[test]
     fn puts_what_fits_best_first() {
         let file = Item::File("/a/src/buoy.cpp".into(), "src/buoy.cpp".to_owned());
         let name = Item::Name(Symbol {
@@ -651,11 +731,29 @@ mod tests {
                 vec![file.clone()],
                 vec![command.clone()],
                 vec![name.clone()],
+                Vec::new(),
+                Vec::new(),
             ]
         };
         let first = |query: &str| best_first(query, groups()).remove(0);
         assert!(first("boat").is_same(&name));
         assert!(first("buoy").is_same(&file));
         assert!(first("breakpoint").is_same(&command));
+    }
+
+    #[test]
+    fn finds_libraries_by_what_people_know_of_them() {
+        let find = |query: &str| {
+            let all = recipe::all().iter();
+            let found = fuzzy::sort_by(all, |library| library_score(query, library));
+            let ids: Vec<_> = found.iter().map(|library| library.id.as_str()).collect();
+            ids.join(" ")
+        };
+        // The one with exactly this name comes first.
+        assert_eq!(find("raylib"), "raylib raylib-cpp rlimgui");
+        assert_eq!(find("lua.h"), "lua");
+        assert_eq!(find("yaml"), "yaml-cpp");
+        assert_eq!(find("physics"), "jolt box2d chipmunk");
+        assert_eq!((find("a"), find("main")), (String::new(), String::new()));
     }
 }

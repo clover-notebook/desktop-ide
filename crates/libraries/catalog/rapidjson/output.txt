@@ -1,0 +1,11 @@
+Aurora is 12.5 knots fast
+{
+    "ship": "Aurora",
+    "crew": [
+        "Ada",
+        "Linus",
+        "Grace"
+    ],
+    "speed": 12.5,
+    "home": "Brest"
+}

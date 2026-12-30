@@ -20,6 +20,7 @@ use crate::convert::Lines;
 use crate::outline::{Kind, Name};
 use layout::{Layout, UNNAMED};
 pub use read::{Files, Signs};
+pub(crate) use read::{first, header, words};
 
 /// One thing at the outermost level of a file, or directly in a namespace.
 #[derive(Clone, Debug, PartialEq, Eq)]

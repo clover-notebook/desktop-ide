@@ -150,6 +150,10 @@ impl Repository {
         Ok(text.split('\u{1e}').filter_map(read_commit).collect())
     }
 
+    pub fn message_of(&self, commit: &str) -> Result<String, Problem> {
+        self.text(&["log", "-1", "--format=%B", commit])
+    }
+
     pub fn details(&self, commit: &str) -> Result<Details, Problem> {
         let text = self.text(&["log", "-1", "--format=%ae%x1f%B", commit])?;
         let (email, message) = text.split_once('\u{1f}').unwrap_or_default();

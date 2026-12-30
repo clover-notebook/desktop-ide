@@ -1,0 +1,54 @@
+{
+  "id": "zstd",
+  "name": "Zstandard",
+  "version": "1.6.0",
+  "language": "c",
+  "category": "data",
+  "summary": "Makes data much smaller, and is still fast.",
+  "about": "Zstandard makes data about as small as the best older methods, in a fraction of the time. You choose between fast and very small. Facebook made it, and Linux, browsers and many games use it for their files.",
+  "license": "BSD-3-Clause",
+  "documentation": "https://facebook.github.io/zstd/zstd_manual.html",
+  "headers": [
+    "zstd.h",
+    "zdict.h",
+    "zstd_errors.h"
+  ],
+  "words": [
+    "compress",
+    "compression",
+    "zst"
+  ],
+  "source": {
+    "repository": "facebook/zstd",
+    "commit": "916e8e70b33317d469a41ee837e47317807815c8",
+    "keep": [
+      "LICENSE",
+      "lib/*.h",
+      "lib/common/*",
+      "lib/compress/*",
+      "lib/decompress/*.c",
+      "lib/decompress/*.h",
+      "lib/dictBuilder/*"
+    ],
+    "size": 2584920,
+    "fingerprint": "1b410eaf2e793b3dff893e197283f73a536f05859e3407ebcfb6c57a249ccfae"
+  },
+  "build": {
+    "include": [
+      "lib"
+    ],
+    "sources": [
+      "lib/common/*.c",
+      "lib/compress/*.c",
+      "lib/decompress/*.c",
+      "lib/dictBuilder/*.c"
+    ],
+    "flags": [
+      "-DZSTD_DISABLE_ASM"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "id": "yaml-cpp",
+  "name": "yaml-cpp",
+  "version": "0.9.0",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Reads and writes YAML files.",
+  "about": "yaml-cpp reads and writes YAML, the format of many settings, for example of GitHub Actions and Docker. You use the data like maps and lists of C++, and turn your own types into YAML with a few lines.",
+  "license": "MIT",
+  "documentation": "https://github.com/jbeder/yaml-cpp/wiki/Tutorial",
+  "headers": [
+    "yaml-cpp/yaml.h"
+  ],
+  "words": [
+    "yaml",
+    "yml",
+    "settings",
+    "configuration"
+  ],
+  "source": {
+    "repository": "jbeder/yaml-cpp",
+    "commit": "56e3bb550c91fd7005566f19c079cb7a503223cf",
+    "keep": [
+      "LICENSE",
+      "include/**/*.h",
+      "src/*.cpp",
+      "src/*.h",
+      "src/contrib/*"
+    ],
+    "size": 1057032,
+    "fingerprint": "1643f304dfc5ead810b8822044d3605b3a33167868ef4bf65a265bac8b995504"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "inside": [
+      "src"
+    ],
+    "sources": [
+      "src/*.cpp",
+      "src/contrib/*.cpp"
+    ],
+    "defines": [
+      "YAML_CPP_STATIC_DEFINE"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

@@ -1,0 +1,5 @@
+2026-03-14 is day 14 of month 3
+2026-03-15 is day 15 of month 3
+2026-12-24 is day 24 of month 12
+clover@example.org looks like a mail address
+not an address isn't a mail address

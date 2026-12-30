@@ -1,0 +1,60 @@
+{
+  "id": "wren",
+  "name": "Wren",
+  "version": "0.4.0",
+  "language": "c",
+  "category": "everyday",
+  "summary": "A small language with classes for scripts in your program.",
+  "about": "Wren is a language to put into your own program, for example for the rules of a game that others can change. It has classes, lists, maps and fibers, reads like a modern language and is quick. The whole of it is smaller than many single libraries.",
+  "license": "MIT",
+  "documentation": "https://wren.io",
+  "headers": [
+    "wren.h"
+  ],
+  "words": [
+    "script",
+    "language",
+    "embedded",
+    "scripting"
+  ],
+  "source": {
+    "repository": "wren-lang/wren",
+    "commit": "4a18fc489f9ea3d253b20dd40f4cdad0d6bb40eb",
+    "keep": [
+      "LICENSE",
+      "src/include/*.h",
+      "src/vm/*.c",
+      "src/vm/*.h",
+      "src/vm/*.inc",
+      "src/optional/*.c",
+      "src/optional/*.h",
+      "src/optional/*.inc"
+    ],
+    "size": 1810731,
+    "fingerprint": "c14cf069c0017e00b188f7b1597ddd3461f97e46ad8ff0b5b05e17ab98f6cd40"
+  },
+  "build": {
+    "include": [
+      "src/include"
+    ],
+    "inside": [
+      "src/vm",
+      "src/optional"
+    ],
+    "sources": [
+      "src/vm/*.c",
+      "src/optional/*.c"
+    ],
+    "c_linkage": [
+      "wren.h"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

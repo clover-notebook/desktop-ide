@@ -29,6 +29,7 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | Settings for each project: standard, warnings, speed, folders, macros and options                                                      | W C   | done  |
 | A real terminal with your own shell, in tabs                                                                                           | V C   | done  |
 | The terminal in its own window                                                                                                         | V C   | done  |
+| Find words in the output of a program, and open the files and pages that it names                                                      | V C   | done  |
 | Errors in the code after a build, with a plain explanation of who blocked a program                                                    | W N   | done  |
 | Mistakes shown while you type, what a name means under the pointer, corrections with one click                                         | W V C | done  |
 | Code that an `#if` leaves out is paler, with the options of now                                                                        | V C   | done  |
@@ -41,6 +42,7 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | Search and replace in all files, and search everything with Ctrl K                                                                     | W V C | done  |
 | The 13 themes, animation speed, plants and scenes                                                                                      | W     | done  |
 | Your own colors, 9 code fonts, ligatures, liquid glass with the transparency you like                                                  | W     | done  |
+| The colors of any VS Code theme, found on the computer or from a file                                                                  | V     | done  |
 | Automatic saving, recovery after a crash                                                                                               | W C   | done  |
 | Local history of every file, with a view to compare and go back                                                                        | W C   | done  |
 | Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets                                       | V C   | done  |
@@ -60,15 +62,15 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | **Popular libraries with one button**, with an example and documentation for each                                                      | N     | done  |
 | Your own libraries, from a folder, a ZIP file or GitHub                                                                                | W     | done  |
 | Several libraries at once, ready for every project                                                                                     | N     | done  |
+| Thousands more through vcpkg, from the same search                                                                                     | V N   | done  |
 | Libraries and downloaded tools in a folder of your choice, on any disk                                                                 | N     | done  |
 
 ## 0.2 Projects and libraries
 
-| Feature                                            | From |
-| -------------------------------------------------- | ---- |
-| Thousands more through vcpkg, from the same search | V N  |
-| Open work from the web IDE                         | N    |
-| The compiler of Visual Studio, and the one in WSL  | V C  |
+| Feature                                                               | From | State |
+| --------------------------------------------------------------------- | ---- | ----- |
+| Open work from the web IDE, through your private repository on GitHub | N    | done  |
+| The compiler of Visual Studio, and the one in WSL                     | V C  | later |
 
 ## 0.3 Debugger
 
@@ -89,7 +91,7 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 
 ## 0.4 Git and GitHub
 
-The app uses the Git of the computer, as VS Code and CLion do. Later it offers to download one on Windows.
+The app uses the Git of the computer, as VS Code and CLion do. Without one, it downloads one with a click.
 
 | Feature                                                                          | From  | State |
 | -------------------------------------------------------------------------------- | ----- | ----- |
@@ -105,6 +107,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Who wrote a line                                                                 | W V C | done  |
 | The history as a graph, and what each commit changed                             | W V C | done  |
 | New branch from a commit, bring its change here, undo it, take back the last one | V C   | done  |
+| Tidy up commits before pushing: order, two in one, message, leave one out        | V C   | done  |
 | Conflicts: take one side, or edit the file                                       | V C   | done  |
 | Conflicts solved with three versions in view                                     | V C   | done  |
 | Colors in the files panel for what is new or changed                             | V C   | done  |
@@ -133,26 +136,36 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 
 ## 0.6 Tests and quality
 
-| Feature                                                                            | From  | State |
-| ---------------------------------------------------------------------------------- | ----- | ----- |
-| Tests panel: GoogleTest, Catch2, doctest, Boost.Test, Unity and programs           | W V C | done  |
-| A button beside each test in the code, which then says how it went                 | V C   | done  |
-| Tests that a CMake or Meson project lists itself                                   | V C   | done  |
-| New test, for the code in front, in the framework that the project uses            | C     | done  |
-| Coverage in the editor, for programs, tests and notebooks                          | W V C | done  |
-| Profiler, with flame graph                                                         | W C   | done  |
-| Memory mistakes, races and undefined behavior, shown at the right line             | C     | done  |
-| Clang-Tidy checks with quick fixes, and a check of the whole project               | V C   | done  |
-| The slow Clang-Tidy checks, which follow every way through a program               | V C   | done  |
-| Extract a function or a variable, inline one, create missing functions             | V C   | done  |
-| Change the parameters of a function everywhere it is used                          | V C   | done  |
-| Move code between files                                                            | V C   | done  |
-| Outline of a file, going to any name in it or in the project                       | W V C | done  |
-| Call and type hierarchies, includes of a file                                      | W V C | done  |
-| To do panel: comments with TODO, FIXME and BUG                                     | W C   | done  |
-| Code map: a drawing of what calls and uses what, for files, notebooks and projects | W C   | done  |
-| Visual editor: C and C++ as blocks, which change the text at once                  | W C   | done  |
-| Result of macros and `constexpr`, step by step                                     | C     | done  |
+| Feature                                                                                       | From  | State |
+| --------------------------------------------------------------------------------------------- | ----- | ----- |
+| Tests panel: GoogleTest, Catch2, doctest, Boost.Test, Unity and programs                      | W V C | done  |
+| A button beside each test in the code, which then says how it went                            | V C   | done  |
+| Tests that a CMake or Meson project lists itself                                              | V C   | done  |
+| New test, for the code in front, in the framework that the project uses                       | C     | done  |
+| Inputs for a program, with what it has to print                                               | new   | done  |
+| Coverage in the editor, for programs, tests and notebooks                                     | W V C | done  |
+| Profiler, with flame graph                                                                    | W C   | done  |
+| Profiler for memory: who asks for it, the peak, leaks, and a curve over time                  | V C   | done  |
+| Memory mistakes, races and undefined behavior, shown at the right line                        | C     | done  |
+| Clang-Tidy checks with quick fixes, and a check of the whole project                          | V C   | done  |
+| The slow Clang-Tidy checks, which follow every way through a program                          | V C   | done  |
+| Extract a function or a variable, inline one, create missing functions                        | V C   | done  |
+| Constructor, getters, setters, comparisons and printing for a class or structure              | C     | done  |
+| Change the parameters of a function everywhere it is used                                     | V C   | done  |
+| Move code between files                                                                       | V C   | done  |
+| Tidy up the includes of a file                                                                | V C   | done  |
+| Outline of a file, going to any name in it or in the project                                  | W V C | done  |
+| Call and type hierarchies, includes of a file                                                 | W V C | done  |
+| To do panel: comments with TODO, FIXME and BUG                                                | W C   | done  |
+| Colors in the code are shown, and changed in a window with sliders                            | V C   | done  |
+| Numbers in other forms, and the bytes of a text, under the mouse                              | V     | done  |
+| What the usual functions of C do and what to watch out for, under the mouse, in your language |       | done  |
+| Words behind a value, such as `list.for`                                                      | C     | done  |
+| Machine code of a file beside its text, at every speed, without running it                    | N     | done  |
+| Functions that nothing uses                                                                   | C     | done  |
+| Code map: a drawing of what calls and uses what, for files, notebooks and projects            | W C   | done  |
+| Visual editor: C and C++ as blocks, which change the text at once                             | W C   | done  |
+| Result of macros and `constexpr`, step by step                                                | C     | done  |
 
 ## 0.7 Every file and every language
 
@@ -161,15 +174,18 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Viewers for PDF, pictures, Markdown, JSON, CSV and bytes. Done             | W V  |
 | Designs for printed code, with borders, titles and a first page. Done      | W    |
 | Projects as one ZIP file, links that open code: done                       | W    |
+| A program packed for others, with its files and libraries. Done            | N    |
 | The interface in the 11 languages of the web IDE, also right to left. Done | W    |
 | Spelling in comments, Doxygen comments and preview. Done                   | V C  |
 | Bookmarks with notes. Done                                                 | V C  |
-| Compare any two files, or a file with what you copied. Done                | V C  |
+| Compare any two files or folders, or a file with what you copied. Done     | V C  |
 | Snippets, also your own and those of VS Code. Done                         | V C  |
 | Find next without the bar, the cursor stays at the match. Done             | V C  |
 | Macros of keys. Done                                                       | V C  |
 | Tasks you define, before or after a build. Done                            | V C  |
 | Selection menu: grow it, select what is alike, sort, join, comments. Done  | V C  |
+| Finish the line: its brackets, semicolon or braces with one key. Done      | C    |
+| Numbers of a project: lines of code, comments, the largest files. Done     | N    |
 | The same file twice side by side, with one Undo for both. Done             | V C  |
 | First lines of functions, classes and loops stay at the top. Done          | V C  |
 | Pinned tabs, and folders in tabs with the same name. Done                  | V C  |
@@ -177,6 +193,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | What you copied earlier, to paste again. Done                              | C    |
 | `clover` in a terminal: builds, runs and tests without the window. Done    | N    |
 | `.editorconfig` files. Done                                                | V C  |
+| A line after the column where lines should end. Done                       | V C  |
 
 ## 0.8 and 0.9 Make it solid
 

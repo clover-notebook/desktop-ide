@@ -1,0 +1,43 @@
+{
+  "id": "cereal",
+  "name": "cereal",
+  "version": "1.3.2",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Saves your own types to a file and brings them back.",
+  "about": "cereal turns the objects of your program into bytes, JSON or XML, and back again. You add one short function to a type, and lists, maps and smart pointers inside it work by themselves. Use it for saved games, settings and messages.",
+  "license": "BSD-3-Clause",
+  "documentation": "https://uscilab.github.io/cereal/",
+  "headers": [
+    "cereal/archives/json.hpp",
+    "cereal/cereal.hpp",
+    "cereal/archives/binary.hpp",
+    "cereal/archives/xml.hpp"
+  ],
+  "words": [
+    "serialization",
+    "save",
+    "json",
+    "binary"
+  ],
+  "source": {
+    "repository": "USCiLab/cereal",
+    "commit": "ebef1e929807629befafbb2918ea1a08c7194554",
+    "keep": [
+      "LICENSE",
+      "include/**/*.hpp",
+      "include/**/*.h"
+    ],
+    "size": 386292,
+    "fingerprint": "e9fe7355fb8f857264483dbc2686bc76fa7eb2d9d7cd3a123924fe6a59df37ac"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

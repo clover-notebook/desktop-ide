@@ -293,7 +293,7 @@ fn name_of(owner: Owner, layout: &Layout) -> String {
     match owner {
         Owner::Part(index) => layout.parts[index].name.clone(),
         Owner::Parents => t("from its parents").to_owned(),
-        Owner::Nobody => "empty".to_owned(),
+        Owner::Nobody => t("Empty").to_owned(),
     }
 }
 

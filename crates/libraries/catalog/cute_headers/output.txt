@@ -1,0 +1,3 @@
+After 8 steps it hits the ramp at 14.0, 9.6
+It is 0.33 deep. Push it along 0.21, -0.98
+The laser reaches the wall after 30

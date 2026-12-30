@@ -1,0 +1,4 @@
+Text             Ça va, Zoë? Straße
+Without accents  Ca va, Zoe? Straße
+To compare       ça va, zoë? strasse
+18 letters in 21 bytes

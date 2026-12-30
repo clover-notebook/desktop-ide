@@ -3,6 +3,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -13,6 +14,7 @@ use clover_project::todos::Comments;
 use clover_settings::settings::AutoSave;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
+use clover_values::colors::About;
 use clover_words::t;
 use clover_workspace::editorconfig;
 use clover_workspace::history::History;
@@ -24,6 +26,7 @@ use gpui_kit::component::input::{EditorState, InputEvent, Position, Rope, RopeEx
 use gpui_kit::{prelude::*, *};
 
 use crate::bytes_page::Behind;
+use crate::code_colors;
 use crate::edits::{self, Edit, Indentation};
 use crate::markdown::Folders;
 use crate::notebook::{NotebookEvent, NotebookView};
@@ -118,6 +121,10 @@ pub struct Document {
     pub problems: Vec<Diagnostic>,
     /// Why it isn't shown as someone would expect.
     pub notice: Option<String>,
+    /// It belongs to a compiler or a library, so nobody should change it by accident.
+    is_locked: bool,
+    /// How long the project wants a line to be at most.
+    longest_line: Option<u16>,
     shown: Shown,
     /// Only while it is seen.
     page: Option<Page>,
@@ -301,11 +308,41 @@ impl Document {
         self.tabs = first.tabs;
         self.saved = first.saved.clone();
         self.notice.clone_from(&first.notice);
-        let is_dirty = first.dirty;
+        let (is_dirty, is_locked) = (first.dirty, first.is_locked);
+        if self.is_locked != is_locked {
+            self.set_locked(is_locked, cx);
+        }
         if self.dirty != is_dirty {
             self.dirty = is_dirty;
             cx.notify();
         }
+    }
+
+    /// The column of the line that shows how long one should be, or 0 for none.
+    pub fn ruler(&self, cx: &App) -> u16 {
+        self.longest_line.unwrap_or(settings(cx).editor.ruler)
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.is_locked
+    }
+
+    /// Keeps the text as it is, or lets people change it from now on. Unsaved changes are
+    /// never locked in.
+    pub fn lock(&mut self, on: bool, cx: &mut Context<Self>) {
+        if let Some(first) = self.first() {
+            // This view follows it.
+            return first.update(cx, |first, cx| first.lock(on, cx));
+        }
+        self.set_locked(on && !self.dirty, cx);
+    }
+
+    fn set_locked(&mut self, is_locked: bool, cx: &mut Context<Self>) {
+        self.is_locked = is_locked && self.editor().is_some();
+        if let Some(editor) = self.editor().cloned() {
+            editor.update(cx, |editor, cx| editor.set_readonly(is_locked, cx));
+        }
+        cx.notify();
     }
 
     /// Every editor that shows its text.
@@ -331,6 +368,7 @@ impl Document {
     }
 
     fn empty(path: PathBuf, disk: OnDisk) -> Self {
+        let longest_line = editorconfig::wishes(&path).longest_line;
         Self {
             path,
             untitled: false,
@@ -341,6 +379,8 @@ impl Document {
             tabs: TabSize::default(),
             problems: Vec::new(),
             notice: None,
+            is_locked: false,
+            longest_line,
             shown: Shown::Text,
             page: None,
             saved: Rope::default(),
@@ -397,6 +437,17 @@ impl Document {
         // The position of the cursor is shown elsewhere in the window.
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         crate::workbench::finding::follow(&state, cx).detach();
+        if matches!(self.language, "c" | "cpp") {
+            let (weak, is_cpp) = (state.downgrade(), self.language == "cpp");
+            let ask = move |cx: &App| {
+                let text = weak.read_with(cx, |editor, _| editor.text().to_string());
+                About {
+                    has_raylib: text.is_ok_and(|text| text.contains("raylib.h")),
+                    is_cpp,
+                }
+            };
+            code_colors::follow(&state, Rc::new(ask), cx);
+        }
         if let Some(comments) = Comments::of(&self.path) {
             color_tags(&state, comments, cx);
             spelling::follow(&state, Words::Comments(comments), cx);
@@ -744,7 +795,7 @@ impl Document {
             cx.emit(DocumentEvent::SaveFailed(SaveError::Untitled));
             return Task::ready(false);
         }
-        if !self.has_text() || (!self.dirty && !over) {
+        if !self.has_text() || self.is_locked || (!self.dirty && !over) {
             return Task::ready(true);
         }
         let text = match &self.content {
@@ -813,6 +864,7 @@ impl Document {
         }
         let _ = cx.global::<Stores>().recovery.forget(&self.path);
         self.untitled = false;
+        self.lock(false, cx);
         self.moved(path, window, cx);
         self.dirty = true;
         self.save(true, cx)
@@ -821,6 +873,7 @@ impl Document {
     /// The file has another name now.
     pub fn moved(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.path = path;
+        self.longest_line = editorconfig::wishes(&self.path).longest_line;
         if let Some(view) = self.notebook().filter(|_| is_notebook(&self.path)) {
             let path = self.path.clone();
             view.clone().update(cx, |view, cx| view.moved(&path, cx));
@@ -901,11 +954,16 @@ impl Document {
 
     /// Puts in another text as an edit that can be undone.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.put(text, same_place, window, cx);
+        if !self.is_locked {
+            self.put(text, same_place, window, cx);
+        }
     }
 
     /// The same for text that only has other spaces and lines.
     pub fn set_layout(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_locked {
+            return;
+        }
         self.put(text, same_letter, window, cx);
         let tabs = tabs(&self.source(cx), &self.path, cx);
         self.tabs = tabs;
@@ -969,7 +1027,7 @@ impl Document {
         cx: &mut Context<Self>,
         make: impl FnOnce(&str, std::ops::Range<usize>) -> Option<Edit>,
     ) {
-        let Some(editor) = self.editor_in_use(cx) else {
+        let Some(editor) = self.editor_in_use(cx).filter(|_| !self.is_locked) else {
             return;
         };
         let source = editor.read(cx).text().to_string();

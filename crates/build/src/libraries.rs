@@ -12,6 +12,7 @@ use clover_toolchain::build::Outcome;
 use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::options::{Options, Ready};
+use clover_vcpkg::Vcpkg;
 use clover_words::t;
 use clover_workspace::files;
 
@@ -91,7 +92,17 @@ pub fn collect(
         files: &files,
         folders: &folders,
     };
-    let made = own.prepare(&program, &ids, shelf, compiler, watch)?;
+    let mut made = own.prepare(&program, &ids, shelf, compiler, watch)?;
+    let vcpkg = Vcpkg::new(&shelf.folder());
+    if vcpkg.is_here() && !compiler.boxed {
+        let mut names = own.outside(&program)?;
+        let folders: Vec<_> = made.ready.iter().flat_map(|it| &it.include).collect();
+        names.retain(|name| !folders.iter().any(|folder| folder.join(name).is_file()));
+        let names = names.iter().map(String::as_str);
+        let system = clover_vcpkg::system(compiler);
+        made.ready
+            .extend(vcpkg.installed(compiler).ready_for(names, system));
+    }
     Ok((made.ready, Some((made.failures, own.all()?))))
 }
 

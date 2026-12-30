@@ -1,0 +1,54 @@
+{
+  "id": "utf8proc",
+  "name": "utf8proc",
+  "version": "2.12.0",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Letters of all languages: compare, change and count.",
+  "about": "utf8proc knows the letters of all languages. It changes capitals, takes accents away, brings the same words into the same form and tells how wide a letter is in a terminal. The Julia language uses it.",
+  "license": "MIT",
+  "documentation": "https://juliastrings.github.io/utf8proc/doc/",
+  "headers": [
+    "utf8proc.h"
+  ],
+  "words": [
+    "unicode",
+    "utf-8",
+    "text",
+    "accents"
+  ],
+  "source": {
+    "repository": "JuliaStrings/utf8proc",
+    "commit": "79cdd5ab40c79afa559f689ffc13b76812dee1ac",
+    "keep": [
+      "LICENSE.md",
+      "utf8proc.c",
+      "utf8proc.h",
+      "utf8proc_data.c"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE.md",
+      "utf8proc.c",
+      "utf8proc.h",
+      "utf8proc_data.c"
+    ],
+    "size": 2482802,
+    "fingerprint": "31347992b1792af2d25931cc39715a8eb66e8bb67b8ede891b3c5ae048e55074"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "utf8proc.c"
+    ],
+    "defines": [
+      "UTF8PROC_STATIC"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

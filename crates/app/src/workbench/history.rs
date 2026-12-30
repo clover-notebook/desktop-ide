@@ -43,10 +43,12 @@ impl Workbench {
             }
             Some(
                 Tab::Settings(_)
+                | Tab::Folders(_)
                 | Tab::Commits(_)
                 | Tab::Libraries(_)
                 | Tab::Library(_)
                 | Tab::Topics(_)
+                | Tab::Assembly(_)
                 | Tab::CodeMap(_)
                 | Tab::Blocks(_)
                 | Tab::Drawing(_)
@@ -158,7 +160,8 @@ impl Workbench {
                     | (Before::Commit { .. }, Before::Commit { .. }) => true,
                     (Before::Version(_), Before::Version(_))
                     | (Before::Clipboard { .. }, Before::Clipboard { .. })
-                    | (Before::Saved, Before::Saved) => other.file == file,
+                    | (Before::Saved, Before::Saved)
+                    | (Before::Printed(_), Before::Printed(_)) => other.file == file,
                     (Before::Other(one), Before::Other(new)) => other.file == file && one == new,
                     _ => false,
                 };

@@ -1,0 +1,54 @@
+{
+  "id": "imguizmo",
+  "name": "ImGuizmo",
+  "version": "1.10",
+  "language": "cpp",
+  "category": "windows",
+  "summary": "Handles to move, turn and scale 3D things with the mouse.",
+  "about": "ImGuizmo adds the colored arrows and circles that you know from 3D programs. People drag them to move, turn or scale something in your scene. It works inside a window with Dear ImGui, for example in a level editor.",
+  "license": "MIT",
+  "documentation": "https://github.com/CedricGuillemet/ImGuizmo#readme",
+  "headers": [
+    "ImGuizmo.h"
+  ],
+  "words": [
+    "gizmo",
+    "3d",
+    "editor",
+    "transform"
+  ],
+  "needs": [
+    "imgui"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "CedricGuillemet/ImGuizmo",
+    "commit": "b796ac3b861afc6e91ca74e4611effd9c9527367",
+    "keep": [
+      "LICENSE",
+      "src/ImGuizmo.h",
+      "src/ImGuizmo.cpp"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "src/ImGuizmo.cpp",
+      "src/ImGuizmo.h"
+    ],
+    "size": 144050,
+    "fingerprint": "93a1e9671641b1387715a4553407693052f6917ea6b57557a0862b9966be8db5"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "sources": [
+      "src/ImGuizmo.cpp"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

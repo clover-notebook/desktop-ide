@@ -364,7 +364,7 @@ impl Workbench {
         // Taken at once, so that nothing else starts before the first one does.
         self.runner.building = Some((Arc::default(), Task::ready(())));
         let lost = match goal {
-            Goal::Build => msg("“{name}” failed, so the build isn't complete"),
+            Goal::Build | Goal::Share => msg("“{name}” failed, so the build isn't complete"),
             _ => msg("“{name}” failed, so the program didn't start"),
         };
         cx.spawn_in(window, async move |this, cx| {

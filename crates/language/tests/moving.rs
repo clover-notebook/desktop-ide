@@ -15,11 +15,12 @@ use clover_language::lsp_types::notification::DidOpenTextDocument;
 use clover_language::lsp_types::*;
 use clover_language::refactor::moving::{self, Files, Moving, Signs};
 use clover_language::server::{Event, Server};
-use clover_language::{clangd, database, outline};
+use clover_language::{clangd, database, origins::origins, outline};
 use clover_project::includes::Graph;
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{self, Compiler};
-use clover_toolchain::language::is_header;
+use clover_toolchain::includes;
+use clover_toolchain::language::{Language, is_header};
 use clover_toolchain::options::Options;
 
 /// Files that belong together, with a name and a text for each.
@@ -158,16 +159,7 @@ impl Project {
                 .insert(piece.unwrap_or_else(|| panic!("{name} in {known:#?}")));
         }
         moving.add_twins();
-        {
-            let mut read = pin!(moving.read(&self.server, &self.signs, &uri, self));
-            loop {
-                let mut context = Context::from_waker(Waker::noop());
-                if let Poll::Ready(done) = read.as_mut().poll(&mut context) {
-                    break done?;
-                }
-                std::thread::sleep(Duration::from_millis(2));
-            }
-        }
+        wait(moving.read(&self.server, &self.signs, &uri, self))?;
         let header = Path::new(to).with_extension("h");
         let header = self.file(header.to_str().unwrap());
         let header = self.texts.contains_key(&header.path).then_some(&header);
@@ -487,4 +479,116 @@ fn keeps_the_names_of_cpp_open() {
         "{source}"
     );
     project.keeps("main.cpp", &["plain"], "say.cpp", &[]);
+}
+
+fn wait<T>(work: impl Future<Output = T>) -> T {
+    let mut work = pin!(work);
+    let mut context = Context::from_waker(Waker::noop());
+    loop {
+        if let Poll::Ready(done) = work.as_mut().poll(&mut context) {
+            return done;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// Which headers go, and what is left above the code.
+fn tidied(project: &Project, name: &str) -> (Vec<String>, String) {
+    let file = project.file(name);
+    let uri = clangd::uri(&file.path).unwrap();
+    let found = wait(origins(&project.server, &project.signs, &uri, &file.text)).unwrap();
+    let names: Vec<_> = found
+        .into_iter()
+        .map(|it| includes::Name {
+            word: it.word,
+            header: it.header,
+            places: it.places,
+        })
+        .collect();
+    let language = if file.is_cpp {
+        Language::Cpp
+    } else {
+        Language::C
+    };
+    let answer = includes::tidy(
+        &includes::Question {
+            compiler: project.compiler.clone(),
+            language,
+            flags: Options::default().compile_flags(&project.compiler, language),
+            folder: project.folder.clone(),
+            path: file.path,
+            text: file.text,
+            place: project._place.path().join("includes"),
+        },
+        &names,
+    );
+    let answer = answer.unwrap();
+    let above = answer.text.split("\n\n").next().unwrap().to_owned();
+    (answer.removed, above)
+}
+
+#[test]
+fn finds_headers_that_nothing_needs() {
+    let Some(project) = Project::new(&[
+        (
+            "shape.h",
+            "#pragma once\n#include <math.h>\nstruct Shape { double side; };\ndouble area(struct Shape shape);\n",
+        ),
+        ("old.h", "#pragma once\nint old(void);\n"),
+        ("limits_of_us.h", "#pragma once\n#define MOST 12\n"),
+        ("changes.h", "#pragma once\n#pragma pack(1)\n"),
+        (
+            "system.c",
+            "#include <string.h>\n#include <time.h>\n\n#ifdef NOWHERE\nint how_long(void) { return (int)strlen(\"a\"); }\n#endif\nint one;\n",
+        ),
+        (
+            "shape.c",
+            "#include \"shape.h\"\n#include \"old.h\"\n\ndouble area(struct Shape shape) { return shape.side * shape.side; }\n",
+        ),
+        (
+            "main.c",
+            "#include <string.h>\n#include <stdlib.h>\n#include <stdio.h>\n#include <time.h>\n#include <stdio.h>\n#include \"shape.h\"\n#include \"old.h\"\n#include \"limits_of_us.h\"\n#include \"changes.h\"\n\nstruct Pair { char one; double two; };\n\nint main(void) {\n    struct Shape all[MOST] = {{2}};\n    size_t count = sizeof all / sizeof *all;\n    if (sizeof(struct Pair) != 9) return EXIT_FAILURE;\n    printf(\"%f %zu\\n\", area(all[0]), count);\n    return EXIT_SUCCESS;\n}\n",
+        ),
+    ]) else {
+        return;
+    };
+    let (removed, above) = tidied(&project, "main.c");
+    assert_eq!(
+        removed,
+        ["<string.h>", "<time.h>", "<stdio.h>", "\"old.h\""]
+    );
+    assert_eq!(
+        above,
+        "#include <stdio.h>\n#include <stdlib.h>\n#include \"shape.h\"\n#include \"limits_of_us.h\"\n#include \"changes.h\""
+    );
+    assert_eq!(tidied(&project, "shape.c").0, ["\"old.h\""]);
+    // Code for another system may need what nothing needs here.
+    assert_eq!(tidied(&project, "system.c").0, ["<time.h>"]);
+}
+
+#[test]
+fn finds_headers_that_nothing_needs_in_cpp() {
+    let Some(project) = Project::new(&[
+        (
+            "point.hpp",
+            "#pragma once\n#include <iostream>\nstruct Point { int x; };\ninline std::ostream& operator<<(std::ostream& to, Point it) { return to << it.x; }\n",
+        ),
+        (
+            "main.cpp",
+            "#include <vector>\n#include <string>\n#include <iostream>\n#include <map>\n#include <algorithm>\n#include <iomanip>\n#include <functional>\n#include <memory>\n#include \"point.hpp\"\n\nint main() {\n    std::vector<std::string> names{\"b\", \"a\"};\n    std::sort(names.begin(), names.end());\n    auto one = std::make_unique<Point>(Point{3});\n    std::cout << std::setw(4) << names[0] << *one << \"\\n\";\n}\n",
+        ),
+        (
+            "list.cpp",
+            "#include <list>\n#include <set>\n#include <iostream>\n\nstd::size_t count(const std::list<int>& all) { return all.size(); }\n",
+        ),
+    ]) else {
+        return;
+    };
+    let (removed, above) = tidied(&project, "main.cpp");
+    assert_eq!(removed, ["<map>", "<functional>"]);
+    assert_eq!(
+        above,
+        "#include <algorithm>\n#include <iomanip>\n#include <iostream>\n#include <memory>\n#include <string>\n#include <vector>\n#include \"point.hpp\""
+    );
+    assert_eq!(tidied(&project, "list.cpp").0, ["<set>", "<iostream>"]);
 }

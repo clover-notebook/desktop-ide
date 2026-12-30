@@ -189,7 +189,9 @@ fn around(
 ) -> Around {
     let tests: Vec<TestFile> = found
         .into_iter()
-        .filter(|(_, found)| !found.framework.is_listed())
+        .filter(|(_, found)| {
+            !found.framework.is_listed() && found.framework != clover_tests::Framework::Inputs
+        })
         .map(|(path, found)| TestFile {
             start: read(&path).and_then(|text| write::start_of(&text)),
             found,

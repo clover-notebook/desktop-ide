@@ -69,6 +69,39 @@ pub fn is_ours(path: &Path) -> bool {
     path.starts_with(cache()) || ours.iter().any(|folder| path.starts_with(folder))
 }
 
+/// Whether a file belongs to a compiler, to the system or to a library, such as `stdio.h`.
+/// A letter typed there by accident breaks every program.
+pub fn is_of_tools(path: &Path) -> bool {
+    const SYSTEM: [&str; 6] = [
+        "/usr",
+        "/nix",
+        "/opt/homebrew",
+        "/Library/Developer",
+        "/System",
+        "/Applications",
+    ];
+    let ours = [toolchain(), safe_box(), build_tools()];
+    let mut ours = ours.iter().filter(|folder| folder.is_absolute());
+    is_ours(path)
+        || ours.any(|folder| path.starts_with(folder))
+        || (cfg!(unix) && SYSTEM.iter().any(|folder| path.starts_with(folder)))
+        || path.ancestors().any(is_beside_a_compiler)
+}
+
+/// Compilers have their headers in `include` or `lib` beside the folder `bin`.
+fn is_beside_a_compiler(folder: &Path) -> bool {
+    let name = folder.file_name().and_then(|name| name.to_str());
+    let Some(root) = folder
+        .parent()
+        .filter(|_| matches!(name, Some("include" | "lib")))
+    else {
+        return false;
+    };
+    let ending = std::env::consts::EXE_SUFFIX;
+    let mut names = ["gcc", "clang"].iter();
+    names.any(|name| root.join("bin").join(format!("{name}{ending}")).is_file())
+}
+
 pub fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_else(std::env::temp_dir)
 }
@@ -135,4 +168,26 @@ fn installed() -> Option<PathBuf> {
         .then(|| program.canonicalize().ok())
         .flatten();
     Some(real.unwrap_or(program).parent()?.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_the_files_of_tools() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("compiler é");
+        let header = root.join("include/c++/vector");
+        let project = folder.path().join("project/include/list.h");
+        assert!(!is_of_tools(&header) && !is_of_tools(&project));
+        std::fs::create_dir_all(root.join("bin")).unwrap();
+        let name = format!("clang{}", std::env::consts::EXE_SUFFIX);
+        std::fs::write(root.join("bin").join(name), "").unwrap();
+        assert!(is_of_tools(&header));
+        assert!(!is_of_tools(&project));
+        assert!(!is_of_tools(&root.join("readme.txt")));
+        assert!(is_of_tools(&cache().join("libraries/raylib.h")));
+        assert_eq!(is_of_tools(Path::new("/usr/include/stdio.h")), cfg!(unix));
+    }
 }

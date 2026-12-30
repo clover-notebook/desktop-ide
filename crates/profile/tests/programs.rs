@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
-use clover_profile::{Node, Profile, Profiler};
+use clover_profile::{Memory, Node, Profile, Profiler, Read, What};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::options::Options;
@@ -18,6 +18,13 @@ struct Built {
 
 impl Built {
     fn run(&self, arguments: &[&str]) -> Option<Profile> {
+        match self.read(arguments)? {
+            Read::Time(profile) => Some(profile),
+            Read::Memory(_) => panic!("nobody asked for its memory"),
+        }
+    }
+
+    fn read(&self, arguments: &[&str]) -> Option<Read> {
         let variables = self.profiler.start().unwrap();
         let mut command = Command::new(&self.program);
         command.args(arguments).envs(variables).status().unwrap();
@@ -27,6 +34,10 @@ impl Built {
 }
 
 fn with_every_compiler(files: &[(&str, &str)], check: impl Fn(&Compiler, &Built)) {
+    measured(What::Time, files, check);
+}
+
+fn measured(what: What, files: &[(&str, &str)], check: impl Fn(&Compiler, &Built)) {
     let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
     let mut tried = 0;
     for compiler in find_all(Path::new(&included), Path::new("")) {
@@ -46,9 +57,10 @@ fn with_every_compiler(files: &[(&str, &str)], check: impl Fn(&Compiler, &Built)
             code.join(name)
         });
         let paths: Vec<_> = paths.collect();
-        let profiler = Profiler::new(&compiler, &output).unwrap();
+        let profiler = Profiler::new(&compiler, &output, what).unwrap();
         let options = Options {
-            profiler: Some(profiler.object.clone()),
+            profiler: (what == What::Time).then(|| profiler.object.clone()),
+            memory: (what == What::Memory).then(|| profiler.object.clone()),
             ..Options::default()
         };
         let outcome = build(&Request {
@@ -60,8 +72,9 @@ fn with_every_compiler(files: &[(&str, &str)], check: impl Fn(&Compiler, &Built)
             output: &output,
             stop: &AtomicBool::new(false),
         });
-        let Outcome::Built { program, .. } = outcome.unwrap() else {
-            panic!("{} can't build it", compiler.name());
+        let program = match outcome.unwrap() {
+            Outcome::Built { program, .. } => program,
+            other => panic!("{} can't build it: {other:#?}", compiler.name()),
         };
         tried += 1;
         let built = Built {
@@ -257,5 +270,141 @@ fn names_what_a_library_keeps_secret() {
         let all = shares(&profile);
         let pow = profile.functions.iter().find(|it| it.name == "pow");
         assert!(profile.share(pow.expect(&all).own) > 0.5, "{all}");
+    });
+}
+
+const ASKS: &str = r#"#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef struct { char *pixels; } Image;
+__attribute__((noinline)) Image load(size_t size) {
+    Image image = {malloc(size)};
+    memset(image.pixels, 1, size);
+    return image;
+}
+__attribute__((noinline)) static char *forgotten(void) {
+    char *text = strdup("nobody gives this back");
+    return text;
+}
+__attribute__((noinline)) static char *grown(void) {
+    char *all = NULL;
+    for (size_t size = 1; size <= 1000000; size *= 10)
+        all = realloc(all, size);
+    return all;
+}
+static void *many(void *kept) {
+    void *volatile block;
+    for (int i = 0; i < 50000; i++) {
+        block = malloc(10 + i % 50);
+        free(block);
+    }
+    return kept;
+}
+int main(int count, char **words) {
+    Image first = load(3000000), second = load(2000000);
+    free(first.pixels);
+    free(second.pixels);
+    char *all = grown();
+    all[5] = 0;
+    free(all);
+    pthread_t threads[4];
+    for (int i = 0; i < 4; i++)
+        pthread_create(&threads[i], NULL, many, NULL);
+    for (int i = 0; i < 4; i++)
+        pthread_join(threads[i], NULL);
+    char *text = forgotten();
+    if (count > 1)
+        abort();
+    return text[0] == 'x';
+}
+"#;
+
+fn memory(built: &Built, arguments: &[&str]) -> Memory {
+    match built.read(arguments) {
+        Some(Read::Memory(memory)) => *memory,
+        _ => panic!("it asked for no memory"),
+    }
+}
+
+fn bytes(profile: &Profile, name: &str) -> (u64, u64) {
+    let found = profile.functions.iter().find(|it| it.name == name);
+    found.map_or((0, 0), |it| (it.own, it.total))
+}
+
+#[test]
+fn finds_who_asks_for_memory() {
+    let files = [("main.c", ASKS)];
+    measured(What::Memory, &files, |compiler, built| {
+        for arguments in [&[][..], &["crash"]] {
+            let found = memory(built, arguments);
+            let peak = found.peak.profile.as_ref().unwrap();
+            let all = found.all.profile.as_ref().unwrap();
+            let left = found.left.profile.as_ref().unwrap();
+            let often = found.often.as_ref().unwrap();
+            let shown = format!("{} {}\n{found:#?}", compiler.name(), shares(peak));
+            assert!(
+                (5_000_000..5_100_000).contains(&found.peak.bytes),
+                "{shown}"
+            );
+            assert_eq!(bytes(peak, "load"), (5_000_000, 5_000_000), "{shown}");
+            assert_eq!(bytes(peak, "grown"), (0, 0), "{shown}");
+            assert_eq!(bytes(all, "grown"), (1_111_111, 1_111_111), "{shown}");
+            assert_eq!(bytes(left, "load"), (0, 0), "{shown}");
+            assert_eq!(bytes(left, "forgotten").1, 23, "{shown}");
+            assert_eq!(bytes(often, "many"), (200_000, 200_000), "{shown}");
+            assert_eq!(bytes(often, "load"), (2, 2), "{shown}");
+            assert_eq!(found.curve.iter().max(), Some(&found.peak.bytes), "{shown}");
+            assert!(!found.is_full, "{shown}");
+            let (path, line) = peak.functions[0].place.clone().unwrap();
+            assert_eq!((path, line), (built.code.join("main.c"), 7), "{shown}");
+        }
+    });
+}
+
+#[test]
+fn finds_memory_of_the_cpp_library() {
+    let main = r#"#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+struct Big { alignas(64) char bytes[6400]; };
+__attribute__((noinline)) std::vector<std::string> lines(int count) {
+    std::vector<std::string> all;
+    for (int i = 0; i < count; i++)
+        all.push_back(std::string(1000, 'x'));
+    return all;
+}
+__attribute__((noinline)) std::map<int, int> tree(int count) {
+    std::map<int, int> all;
+    for (int i = 0; i < count; i++)
+        all[i] = i;
+    return all;
+}
+int main() {
+    auto all = lines(1000);
+    auto numbers = tree(5000);
+    auto big = std::make_unique<Big>();
+    return all[5].size() + numbers.size() + big->bytes[3] == 7;
+}
+"#;
+    measured(What::Memory, &[("main.cpp", main)], |compiler, built| {
+        let found = memory(built, &[]);
+        let peak = found.peak.profile.as_ref().unwrap();
+        let shown = format!("{} {}", compiler.name(), shares(peak));
+        println!("{shown}");
+        let (_, lines) = bytes(peak, "lines");
+        assert!((1_000_000..1_100_000).contains(&lines), "{shown}");
+        let (_, tree) = bytes(peak, "tree");
+        assert!((150_000..400_000).contains(&tree), "{shown}");
+        // Everything was given back, except what the library keeps for itself.
+        let left = found.left.profile.as_ref();
+        let of_main = left.map_or(0, |left| bytes(left, "main").1);
+        assert_eq!(
+            of_main,
+            0,
+            "{shown}\n{}",
+            left.map_or(String::new(), shares)
+        );
     });
 }

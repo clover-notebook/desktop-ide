@@ -22,6 +22,7 @@ clover-project.workspace = true
 clover-run.workspace = true
 clover-tests.workspace = true
 clover-toolchain.workspace = true
+clover-vcpkg.workspace = true
 clover-words.workspace = true
 clover-workspace.workspace = true
 serde.workspace = true

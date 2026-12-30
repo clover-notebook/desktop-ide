@@ -13,6 +13,7 @@ use clover_language::outline::{self, Kind};
 use clover_language::server::{Event, Failure, Server};
 use clover_language::{clangd, convert, database};
 use clover_toolchain::compiler;
+use clover_toolchain::language::Language;
 use clover_toolchain::options::Options;
 use lsp_types::notification::{DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument};
 use lsp_types::*;
@@ -315,6 +316,24 @@ fn says_when_a_program_is_no_server() {
 }
 
 #[test]
+fn ends_at_once_when_it_is_busy() {
+    let Some(project) = open() else { return };
+    // Reading this takes seconds.
+    let text = "#include <iostream>\n#include <regex>\n#include <map>\nint x;\n";
+    project.show("busy.cpp", "cpp", text);
+    let started = std::time::Instant::now();
+    project.server.end();
+    assert!(started.elapsed() < Duration::from_secs(2));
+    loop {
+        match project.events.recv_timeout(Duration::from_secs(5)) {
+            Ok(Event::Ended) => break,
+            Ok(_) => {}
+            Err(_) => panic!("clangd goes on"),
+        }
+    }
+}
+
+#[test]
 fn explains_the_parameters_of_a_call() {
     let Some(project) = open() else { return };
     let text = MAIN.replace("int main() {", "int main() {\n    area(1, ");
@@ -431,6 +450,36 @@ fn reads_a_program_that_is_only_told() {
         assert!(started.elapsed() < Duration::from_secs(60), "{names:?}");
         std::thread::sleep(Duration::from_millis(200));
     }
+}
+
+/// A header that no source file is like.
+#[test]
+fn reads_a_header_with_the_options_it_was_told() {
+    let Some(project) = open() else { return };
+    assert_eq!(project.mistakes(1), []);
+    let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
+    let compilers = compiler::find_all(Path::new(&included), Path::new(""));
+    let options = Options {
+        defines: vec!["WIDTH=7".into()],
+        ..Options::default()
+    };
+    let file = project.folder.join("alone.h");
+    let (server, folder) = (&project.server, &project.folder);
+    database::tell_as(
+        server,
+        &compilers[0],
+        &options,
+        folder,
+        &file,
+        Language::Cpp,
+    );
+    let text = "#pragma once\n#include <compare> // IWYU pragma: keep\nstruct A {\n    int x = WIDTH;\n    auto operator<=>(const A &) const = default;\n};\n";
+    let shown = TextDocumentItem::new(project.uri("alone.h"), "cpp".into(), 5, text.into());
+    let open = DidOpenTextDocumentParams {
+        text_document: shown,
+    };
+    server.notify::<DidOpenTextDocument>(open);
+    assert_eq!(project.mistakes(5), []);
 }
 
 #[test]

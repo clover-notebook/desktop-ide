@@ -116,7 +116,7 @@ impl NotebookView {
             .child(line())
             .when(!is_busy && self.has_session(), |bar| bar.child(restart))
             .when(!is_busy, |bar| bar.child(clear))
-            .when(!self.removed.is_empty(), |bar| bar.child(restore))
+            .when(self.steps.has_removed(), |bar| bar.child(restore))
             .child(div().flex_1())
             .child(self.render_mode(cx))
             .into_any_element()
@@ -903,6 +903,8 @@ impl Render for NotebookView {
             .track_focus(&self.focus)
             .size_full()
             .bg(c(look.bg))
+            .capture_action(cx.listener(Self::on_undo))
+            .capture_action(cx.listener(Self::on_redo))
             .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
                 this.on_arrow(false, window, cx);
             }))

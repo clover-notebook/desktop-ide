@@ -1,5 +1,7 @@
 //! The page of libraries: one button adds one to the project.
 
+mod more;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -17,6 +19,8 @@ use crate::widgets::{
     ProgressLine, column, heading, hint, icon, icon_button, logo, main_button, paragraph,
     quiet_button, row, text,
 };
+
+pub use more::MoreAct;
 
 /// Below this width, in units, the groups are between the title and the cards.
 const ROOM_FOR_GROUPS: f32 = 760.;
@@ -40,6 +44,7 @@ pub enum LibraryEvent {
         lacks: Option<String>,
     },
     Own(OwnAct),
+    More(MoreAct),
 }
 
 /// What to do with a library that the person added, by its name.
@@ -65,6 +70,8 @@ enum Group {
     Added,
     About(Category),
     Own,
+    /// Those of vcpkg.
+    More,
 }
 
 impl Group {
@@ -76,6 +83,7 @@ impl Group {
             Self::Added => t("Your libraries"),
             Self::About(category) => category.label(),
             Self::Own => "Clover Notebook",
+            Self::More => t("More from vcpkg"),
         }
     }
 
@@ -87,6 +95,7 @@ impl Group {
             Self::Added => "folder-open",
             Self::About(category) => sign(category),
             Self::Own => "chart-line",
+            Self::More => "cloud-download",
         }
     }
 }
@@ -250,6 +259,11 @@ impl LibraryPage {
         cx.notify();
     }
 
+    pub fn focus_search(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search
+            .update(cx, |search, cx| search.focus(window, cx));
+    }
+
     fn pick(&mut self, recipe: &'static Recipe, is_on: bool, cx: &mut Context<Self>) {
         match is_on {
             true => self.picked.insert(&recipe.id),
@@ -374,7 +388,7 @@ impl LibraryPage {
             Group::InProject => self.chosen.contains_key(&recipe.id),
             Group::Here => self.libraries.read(cx).has(&recipe.id),
             Group::About(category) => recipe.category == category,
-            Group::Own | Group::Added => false,
+            Group::Own | Group::Added | Group::More => false,
         }
     }
 
@@ -391,8 +405,12 @@ impl LibraryPage {
         groups.extend([Group::Here, Group::Added]);
         groups.extend(Category::ALL.map(Group::About));
         groups.push(Group::Own);
+        if self.libraries.read(cx).can_have_more() {
+            groups.push(Group::More);
+        }
         let count = |group| match group {
             Group::Own => OWN.len(),
+            Group::More => self.libraries.read(cx).ports().len(),
             Group::Added => self.libraries.read(cx).own().len(),
             group => {
                 let fitting = recipe::all().iter().filter(|it| self.fits(it, group, cx));
@@ -431,7 +449,10 @@ impl LibraryPage {
                     .min_w_0()
                     .truncate(),
             )
-            .child(text(count.to_string(), 11.5, look.hint))
+            // Nobody knows how many there are before the list is here.
+            .when(group != Group::More || count > 0, |line| {
+                line.child(text(count.to_string(), 11.5, look.hint))
+            })
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.group = group;
                 this.scroll.scroll_to_item(0);
@@ -1004,6 +1025,9 @@ impl Render for LibraryPage {
             _ if self.group == Group::Added => {
                 t("Programs use them as soon as they include one of their headers.").to_owned()
             }
+            _ if self.group == Group::More => {
+                t("A program can include each one that is installed, and CMake finds it with find_package.").to_owned()
+            }
             _ if self.has_cmake => {
                 t("CMake builds this project. One button adds a library to its CMake files, for the program that you are working on.").to_owned()
             }
@@ -1022,12 +1046,14 @@ impl Render for LibraryPage {
                 .child(self.add_button("add-own", cx)),
         );
         let cards = self.cards(cx);
-        let content = if cards.is_empty() {
-            self.render_nothing(cx)
-        } else {
+        let more = self.render_more(columns, cx);
+        let content = if !cards.is_empty() {
             let cards = from_the_start(cards, columns as usize);
-            div().grid().grid_cols(columns).gap(u(GAP)).children(cards)
+            Some(div().grid().grid_cols(columns).gap(u(GAP)).children(cards))
+        } else {
+            more.is_none().then(|| self.render_nothing(cx))
         };
+        let has_more = more.is_some();
         let note = row()
             .gap(u(10.))
             .child(icon("shield-check", 15., look.accent))
@@ -1035,6 +1061,8 @@ impl Render for LibraryPage {
                 paragraph(
                     if self.group == Group::Added {
                         t("Only add code that you wrote or trust. It runs as a part of your programs.")
+                    } else if has_more {
+                        t("Those of vcpkg come from their official places and were tried by its makers, but not for Clover Notebook. Some can't be built with every compiler. Look at their licenses before you publish a program.")
                     } else {
                         t("All files come from the official places, in versions that were tried for Clover Notebook. They are kept on this computer, so they also work offline.")
                     },
@@ -1055,7 +1083,8 @@ impl Render for LibraryPage {
             .gap(u(20.))
             .child(head)
             .children((!is_wide).then(|| self.render_list(false, cx)))
-            .child(content)
+            .children(content)
+            .children(more)
             .child(note);
         let this = cx.entity().downgrade();
         let measure = canvas(

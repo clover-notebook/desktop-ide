@@ -1,0 +1,47 @@
+{
+  "id": "glad",
+  "name": "glad",
+  "version": "3.3",
+  "language": "c",
+  "category": "games",
+  "summary": "The functions of OpenGL 3.3, ready to call.",
+  "about": "A window from GLFW or SDL can draw with OpenGL, but the functions for shaders and buffers have to be fetched from the graphics driver first. glad does that with one call. Include it before the header of the window.",
+  "license": "MIT",
+  "documentation": "https://github.com/Dav1dde/glad#readme",
+  "headers": [
+    "glad/gl.h"
+  ],
+  "words": [
+    "opengl",
+    "shader",
+    "loader",
+    "graphics card"
+  ],
+  "source": {
+    "repository": "glfw/glfw",
+    "commit": "d9d6f0f1f967807ffade6598ea9a631ebaf37a56",
+    "keep": [
+      "LICENSE.md",
+      "deps/glad/gl.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE.md",
+      "deps/glad/gl.h"
+    ],
+    "size": 327341,
+    "fingerprint": "b0a0866bac6ac4609aa1121389973fe9fd2fc03e61328bf7d784e23e77a97719"
+  },
+  "build": {
+    "include": [
+      "deps"
+    ],
+    "written": {
+      "glad.c": "#define GLAD_GL_IMPLEMENTATION\n#include \"glad/gl.h\"\n"
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

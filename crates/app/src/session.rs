@@ -86,6 +86,8 @@ pub struct Session {
     pub looked_for_updates: u64,
     /// The newest version that it heard of.
     pub newest: Option<Version>,
+    /// The address of its installer for this system.
+    pub newest_file: Option<String>,
     /// Who is signed in to GitHub. The key is in the safe of the system.
     pub github: Option<Account>,
     /// Folders on this computer, by the full name of their repository on GitHub.
@@ -120,6 +122,8 @@ pub struct OpenTabs {
     /// Whether the code map is in front, if it is open.
     pub code_map: Option<bool>,
     pub is_map_beside: bool,
+    /// Whether the machine code of a file was seen.
+    pub shows_assembly: bool,
 }
 
 impl Session {

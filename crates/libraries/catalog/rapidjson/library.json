@@ -1,0 +1,44 @@
+{
+  "id": "rapidjson",
+  "name": "RapidJSON",
+  "version": "2026-11-03",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Reads and writes JSON very fast.",
+  "about": "RapidJSON reads JSON from a text or a file and writes it again, with little memory and great speed. You can walk through the values like through a tree, or get them one after the other while it reads, for files of any size. It is only headers and needs nothing else.",
+  "license": "MIT",
+  "documentation": "https://rapidjson.org",
+  "headers": [
+    "rapidjson/document.h",
+    "rapidjson/writer.h",
+    "rapidjson/prettywriter.h",
+    "rapidjson/stringbuffer.h",
+    "rapidjson/reader.h",
+    "rapidjson/filereadstream.h"
+  ],
+  "words": [
+    "json",
+    "parser",
+    "data",
+    "fast"
+  ],
+  "source": {
+    "repository": "Tencent/rapidjson",
+    "commit": "297637bc0a0f00dc504dbc1a47ebdaa577f8ae19",
+    "keep": [
+      "license.txt",
+      "include/**/*.h"
+    ],
+    "size": 1116683,
+    "fingerprint": "e5e4ce1f954c43cf0b4e900d0b179fef1ee4f3a5becc0ab0a84f6e38275ff9cb"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

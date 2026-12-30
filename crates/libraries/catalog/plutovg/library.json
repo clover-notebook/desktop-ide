@@ -1,0 +1,58 @@
+{
+  "id": "plutovg",
+  "name": "PlutoVG",
+  "version": "1.3.3",
+  "language": "c",
+  "category": "games",
+  "summary": "Draws shapes, curves, gradients and text into a picture.",
+  "about": "PlutoVG draws smooth shapes into the memory, like the drawing area of a web page: lines, curves, gradients, transparent colors and text from font files. The picture can be saved as PNG or JPG or shown in a window of another library.",
+  "license": "MIT",
+  "documentation": "https://github.com/sammycage/plutovg#readme",
+  "headers": [
+    "plutovg.h"
+  ],
+  "words": [
+    "vector",
+    "2d",
+    "canvas",
+    "drawing",
+    "png",
+    "cairo"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "sammycage/plutovg",
+    "commit": "bbd91f0d06a71491691b36330f29dffa4af87ccf",
+    "keep": [
+      "LICENSE",
+      "include/*.h",
+      "source/*.c",
+      "source/*.h",
+      "source/FTL.TXT"
+    ],
+    "size": 237466,
+    "fingerprint": "488cc7f8198b1d94010a15d5c8756a611d8ecc902c1dc925430e7c3d7018ab02"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "source/*.c"
+    ],
+    "defines": [
+      "PLUTOVG_BUILD_STATIC"
+    ],
+    "flags": [
+      "-DPLUTOVG_BUILD"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

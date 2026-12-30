@@ -1,0 +1,43 @@
+{
+  "id": "qrcodegen",
+  "name": "QR Code generator",
+  "version": "1.8.0",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Makes QR codes from any text or link.",
+  "about": "This library turns a text, a link or any bytes into a QR code that every phone can read. You ask for each square whether it is dark, and draw it wherever you like: in the terminal, in a picture or in a game. It is one small file and asks for no memory itself.",
+  "license": "MIT",
+  "documentation": "https://www.nayuki.io/page/qr-code-generator-library",
+  "headers": [
+    "qrcodegen.h"
+  ],
+  "words": [
+    "qr",
+    "qr code",
+    "barcode",
+    "link"
+  ],
+  "source": {
+    "repository": "nayuki/QR-Code-generator",
+    "commit": "720f62bddb7226106071d4728c292cb1df519ceb",
+    "keep": [
+      "Readme.markdown",
+      "c/qrcodegen.c",
+      "c/qrcodegen.h"
+    ],
+    "size": 193400,
+    "fingerprint": "6f398974cfddf06fe55b1c028d938aba8c455fa81fc57630125d19c0170549b6"
+  },
+  "build": {
+    "include": [
+      "c"
+    ],
+    "sources": [
+      "c/qrcodegen.c"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

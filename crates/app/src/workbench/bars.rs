@@ -461,6 +461,7 @@ impl Workbench {
             .children(state.map(|words| text(words, 12., color)))
             .children(reading)
             .children(self.render_macro(cx))
+            .children(self.render_rerun(cx))
             .child(div().flex_1())
             .children(self.render_update(cx))
             .child(file)

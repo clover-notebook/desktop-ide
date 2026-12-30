@@ -1,8 +1,12 @@
 //! Finds out where a program spends its time. `sampler.c` is linked into the program
 //! (`Options::profiler`) and looks again and again at which functions are running, so the
 //! program runs as fast as always. This finds their names and lines afterwards.
+//!
+//! The same for memory: `memory.c` (`Options::memory`) notes who asks for it. There, what
+//! counts in a `Profile` are bytes instead of looks.
 
-mod names;
+mod memory;
+pub mod names;
 mod places;
 mod profiler;
 mod read;
@@ -11,7 +15,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-pub use profiler::Profiler;
+pub use memory::{Memory, Sum};
+pub use profiler::{Profiler, Read, What};
 
 /// A function as a program ran it. A copy of a template counts as the same.
 #[derive(Clone, Debug, PartialEq, Eq)]

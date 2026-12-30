@@ -9,6 +9,7 @@ pub mod format;
 pub mod hierarchy;
 pub mod layout;
 pub mod meaning;
+pub mod origins;
 pub mod outline;
 pub mod refactor;
 pub mod server;

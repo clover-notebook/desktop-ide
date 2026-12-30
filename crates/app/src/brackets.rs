@@ -19,7 +19,7 @@ struct Read {
     quoted: Vec<Range<usize>>,
 }
 
-fn closing(open: u8) -> u8 {
+pub fn closing(open: u8) -> u8 {
     match open {
         b'(' => b')',
         b'[' => b']',
@@ -27,13 +27,13 @@ fn closing(open: u8) -> u8 {
     }
 }
 
-fn is_word(byte: u8) -> bool {
+pub fn is_word(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
 /// The end of what starts at `at`, if this is a text in quotes or a comment. `sign`
 /// starts a comment in this language.
-fn end_of_quoted(source: &str, at: usize, sign: &str) -> Option<usize> {
+pub fn end_of_quoted(source: &str, at: usize, sign: &str) -> Option<usize> {
     let bytes = source.as_bytes();
     let rest = &source[at..];
     let line = || rest.find('\n').map_or(source.len(), |end| at + end);

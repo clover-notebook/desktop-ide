@@ -1,0 +1,98 @@
+{
+  "id": "libsodium",
+  "name": "libsodium",
+  "version": "1.0.23",
+  "language": "c",
+  "category": "internet",
+  "summary": "Encrypts, signs and keeps passwords safe.",
+  "about": "libsodium encrypts messages and files, signs them and stores passwords so that nobody can read them back. Its functions are made to be hard to use wrongly, and it picks good methods for you. Many apps rely on it for private messages.",
+  "license": "ISC",
+  "documentation": "https://doc.libsodium.org/",
+  "headers": [
+    "sodium.h"
+  ],
+  "words": [
+    "crypto",
+    "encryption",
+    "password",
+    "hash",
+    "security"
+  ],
+  "source": {
+    "repository": "jedisct1/libsodium",
+    "commit": "b31e16007ab367999aa20228e6e47bb069dd0693",
+    "keep": [
+      "LICENSE",
+      "src/libsodium/**/*.c",
+      "src/libsodium/**/*.h",
+      "builds/msvc/version.h"
+    ],
+    "copies": {
+      "src/libsodium/include/sodium/version.h": "builds/msvc/version.h"
+    },
+    "size": 2341050,
+    "fingerprint": "3d0232f933148e3ce678c132538aac6e64ee53c4770022092302728015837ca7"
+  },
+  "build": {
+    "include": [
+      "src/libsodium/include"
+    ],
+    "inside": [
+      "src/libsodium/include/sodium"
+    ],
+    "sources": [
+      "src/libsodium/*/*.c",
+      "src/libsodium/*/*/*.c",
+      "src/libsodium/*/*/*/*.c"
+
+    ],
+    "written": {
+      "clover-sodium.h": "#if defined(__x86_64__)\n#define HAVE_CPUID 1\n#define HAVE_MMINTRIN_H 1\n#define HAVE_EMMINTRIN_H 1\n#define HAVE_PMMINTRIN_H 1\n#define HAVE_TMMINTRIN_H 1\n#define HAVE_SMMINTRIN_H 1\n#define HAVE_AVXINTRIN_H 1\n#define HAVE_AVX2INTRIN_H 1\n#define HAVE_AVX512FINTRIN_H 1\n#define HAVE_WMMINTRIN_H 1\n#define HAVE_RDRAND 1\n#define HAVE_XGETBV_ASM 1\n#elif defined(__aarch64__)\n#define HAVE_ARMCRYPTO 1\n#endif\n#if defined(__SIZEOF_INT128__)\n#define HAVE_TI_MODE 1\n#endif\n#if !defined(__wasm__)\n#define HAVE_INLINE_ASM 1\n#endif\n#define CONFIGURED 1\n#define DEV_MODE 0\n#define NATIVE_LITTLE_ENDIAN 1\n#define HAVE_STDINT_H 1\n#define HAVE_INTTYPES_H 1\n#define HAVE_STDLIB_H 1\n#define HAVE_STRING_H 1\n#define HAVE_C_VARARRAYS 1\n#define HAVE_C11_MEMORY_FENCES 1\n#define HAVE_GCC_MEMORY_FENCES 1\n#define HAVE_ATOMIC_OPS 1\n#if defined(__linux__) || defined(__APPLE__)\n#define TLS _Thread_local\n#define HAVE_CATCHABLE_ABRT 1\n#define HAVE_CATCHABLE_SEGV 1\n#define HAVE_CLOCK_GETTIME 1\n#define HAVE_GETENTROPY 1\n#define HAVE_GETPID 1\n#define HAVE_MADVISE 1\n#define HAVE_MLOCK 1\n#define HAVE_MMAP 1\n#define HAVE_MPROTECT 1\n#define HAVE_NANOSLEEP 1\n#define HAVE_POSIX_MEMALIGN 1\n#define HAVE_PTHREAD 1\n#define HAVE_PTHREAD_PRIO_INHERIT 1\n#define HAVE_RAISE 1\n#define HAVE_SYSCONF 1\n#define HAVE_SYS_MMAN_H 1\n#define HAVE_SYS_PARAM_H 1\n#define HAVE_SYS_RANDOM_H 1\n#define HAVE_WEAK_SYMBOLS 1\n#endif\n#if defined(__APPLE__)\n#define HAVE_ARC4RANDOM 1\n#define HAVE_ARC4RANDOM_BUF 1\n#define HAVE_MEMSET_S 1\n#elif defined(__linux__)\n#define HAVE_GETRANDOM 1\n#define HAVE_GETAUXVAL 1\n#define HAVE_SYS_AUXV_H 1\n#elif defined(_WIN32)\n#define HAVE_RAISE 1\n#define HAVE_SYS_PARAM_H 1\n#endif\n"
+    },
+    "defines": [
+      "SODIUM_STATIC"
+    ],
+    "flags": [
+      "-fno-strict-aliasing",
+      "-fwrapv",
+      "-flax-vector-conversions"
+    ],
+    "windows": {
+      "flags": [
+        "-include",
+        "clover-sodium.h"
+      ],
+      "links": [
+        "-lbcrypt",
+        "-ladvapi32"
+      ]
+    },
+    "macos": {
+      "flags": [
+        "-include",
+        "clover-sodium.h"
+      ]
+    },
+    "linux": {
+      "flags": [
+        "-include",
+        "clover-sodium.h"
+      ],
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {
+      "flags": [
+        "-DCONFIGURED=1",
+        "-DDEV_MODE=0",
+        "-DNATIVE_LITTLE_ENDIAN=1",
+        "-DHAVE_STDINT_H=1",
+        "-DHAVE_INTTYPES_H=1",
+        "-DHAVE_C_VARARRAYS=1",
+        "-DHAVE_GETENTROPY=1",
+        "-DHAVE_POSIX_MEMALIGN=1"
+      ]
+    }
+  }
+}

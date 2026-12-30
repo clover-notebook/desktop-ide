@@ -7,11 +7,13 @@ mod map;
 mod media_view;
 mod render;
 mod running;
+mod steps;
 mod texts;
 
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use clover_cells::chapters;
 use clover_cells::file::{self, Kind, MOST_CELLS, Mode, Notebook, Output};
@@ -21,12 +23,14 @@ use clover_cells::session::Session;
 use clover_page::Part;
 use clover_project::todos::Comments;
 use clover_toolchain::diagnostics::Diagnostic;
+use clover_values::colors::About;
 use clover_words::{msg, t};
 use gpui_kit::component::input::{
     EditorState, InputEvent, InputState, RangeDecorationCollection, Rope,
 };
 use gpui_kit::{prelude::*, *};
 
+use crate::code_colors;
 use crate::document;
 use crate::preferences::settings;
 use crate::spelling::{self, Words};
@@ -36,6 +40,7 @@ use finding::Finder;
 pub use media_view::{PictureView, SoundView};
 use running::Run;
 pub use running::{cell_name, cell_number, cell_of};
+use steps::{Change, Steps};
 pub use texts::{change, file_of, place_name, text_name, with_cells};
 
 /// What is drawn beyond the visible part, so that scrolling is smooth.
@@ -159,7 +164,8 @@ pub struct NotebookView {
     next: u64,
     /// The cell that commands work on.
     active: u64,
-    removed: Vec<(usize, Cell)>,
+    /// How to take back what happened to the cells.
+    steps: Steps,
     /// What the cells ran so far, for Free mode.
     session: Session,
     /// What the last run of the other mode consisted of.
@@ -209,7 +215,7 @@ impl NotebookView {
             cells: Vec::new(),
             next: 1,
             active: 0,
-            removed: Vec::new(),
+            steps: Steps::default(),
             session: Session::default(),
             last_run: Vec::new(),
             run: None,
@@ -313,8 +319,23 @@ impl NotebookView {
         cells.any(|cell| cell.kind != Kind::Markdown && cell.editor.as_ref() == Some(editor))
     }
 
+    /// Whether the code of this cell is inside of `main`.
+    pub fn is_in_main(&self, editor: &Entity<EditorState>) -> bool {
+        let mut cells = self.cells.iter();
+        cells.any(|cell| cell.kind == Kind::Code && cell.editor.as_ref() == Some(editor))
+    }
+
     pub fn is_cpp(&self) -> bool {
         self.is_cpp
+    }
+
+    /// Any cell can include raylib for all others.
+    pub fn about_colors(&self, cx: &App) -> About {
+        let mut cells = self.cells.iter();
+        About {
+            has_raylib: cells.any(|cell| cell.source(cx).contains("raylib.h")),
+            is_cpp: self.is_cpp,
+        }
     }
 
     /// The file has another name, which can make it a notebook of the other language.
@@ -415,6 +436,12 @@ impl NotebookView {
             spelling::follow(&editor, Words::Markdown, cx);
         } else {
             color_tags(&editor, Comments::C, cx);
+            let view = cx.weak_entity();
+            let ask = move |cx: &App| {
+                view.read_with(cx, |view, cx| view.about_colors(cx))
+                    .unwrap_or_default()
+            };
+            code_colors::follow(&editor, Rc::new(ask), cx);
             spelling::follow(&editor, Words::Comments(Comments::C), cx);
         }
         let changes = cx.subscribe_in(&editor, window, move |this, _, event, _, cx| match event {
@@ -802,6 +829,7 @@ impl NotebookView {
         let Some(index) = self.index_of(id) else {
             return;
         };
+        self.steps.typed();
         if let Some(run) = &mut self.run {
             run.is_busy_elsewhere = true;
         }
@@ -859,13 +887,15 @@ impl NotebookView {
         self.next += 1;
         let mut cell = Cell::new(self.next, file::Cell::new(kind, source), cx);
         cell.is_edited = kind == Kind::Markdown;
-        let at = at.min(self.cells.len());
-        self.cells.insert(at, cell);
-        if kind.runs() {
-            self.outdate_order(at + 1);
-        }
-        self.go_to(at, cx);
-        self.changed(cx);
+        let cell = Box::new(cell);
+        self.change(
+            Change::PutBack {
+                at,
+                cell,
+                stand_in: None,
+            },
+            cx,
+        );
     }
 
     /// Adds a cell below the chosen one.
@@ -895,66 +925,34 @@ impl NotebookView {
         if to >= self.cells.len() || from >= self.cells.len() {
             return;
         }
-        self.cells.swap(from, to);
-        self.outdate_order(from.min(to));
-        self.go_to(to, cx);
-        self.changed(cx);
+        let id = self.active;
+        self.change(Change::Move { id, to }, cx);
     }
 
     pub fn remove(&mut self, cx: &mut Context<Self>) {
-        let at = self.at();
-        if at >= self.cells.len() {
-            return;
-        }
-        let cell = self.cells.remove(at);
-        let runs = cell.kind.runs();
-        self.removed.push((at, cell));
-        if self.cells.is_empty() {
-            self.next += 1;
-            let empty = file::Cell::new(Kind::Code, "");
-            self.cells.push(Cell::new(self.next, empty, cx));
-        }
-        if runs {
-            self.outdate_order(at);
-        }
-        self.go_to(at.min(self.cells.len() - 1), cx);
-        self.changed(cx);
-    }
-
-    /// Brings the cell back that was removed last.
-    pub fn restore(&mut self, cx: &mut Context<Self>) {
-        let Some((at, cell)) = self.removed.pop() else {
-            return;
-        };
-        let runs = cell.kind.runs();
-        let at = at.min(self.cells.len());
-        self.cells.insert(at, cell);
-        if runs {
-            self.outdate_order(at + 1);
-        }
-        self.go_to(at, cx);
-        self.changed(cx);
+        self.change(Change::TakeAway(self.active), cx);
     }
 
     fn convert(&mut self, kind: Kind, cx: &mut Context<Self>) {
         let at = self.at();
-        let Some(cell) = self.cells.get_mut(at) else {
-            return;
-        };
-        if cell.kind == kind {
-            return;
+        if self.cells.get(at).is_some_and(|cell| cell.kind != kind) {
+            self.change(Change::Convert(self.cells[at].id, kind), cx);
         }
-        cell.text = cell.source(cx);
-        cell.editor = None;
-        cell.kind = kind;
-        cell.set_output(None);
-        cell.problems.clear();
-        cell.is_folded = false;
-        cell.is_closed = false;
-        cell.is_edited = kind == Kind::Markdown;
-        self.outdate_order(at + 1);
-        self.go_to(at, cx);
-        self.changed(cx);
+    }
+
+    /// Changes the cells in a way that Undo takes back.
+    fn change(&mut self, change: Change, cx: &mut Context<Self>) {
+        if let Some(inverse) = self.apply(change, cx) {
+            self.steps.note(inverse);
+        }
+    }
+
+    /// A notebook is never without a cell.
+    fn push_empty(&mut self, cx: &App) -> u64 {
+        self.next += 1;
+        let empty = file::Cell::new(Kind::Code, "");
+        self.cells.push(Cell::new(self.next, empty, cx));
+        self.next
     }
 
     /// Shows a Markdown cell as a page, or its text.

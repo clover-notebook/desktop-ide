@@ -1,0 +1,105 @@
+{
+  "id": "taskflow",
+  "name": "Taskflow",
+  "version": "4.1.0",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Work that runs on all cores, in the right order.",
+  "about": "Taskflow lets a program use all cores of the processor. You write what has to be done and what must come before what, and it finds out what can run at the same time. It also has loops, sorting and sums that run on several cores.",
+  "license": "MIT",
+  "documentation": "https://taskflow.github.io/taskflow/",
+  "headers": [
+    "taskflow/taskflow.hpp",
+    "taskflow/algorithm/for_each.hpp",
+    "taskflow/algorithm/reduce.hpp",
+    "taskflow/algorithm/sort.hpp",
+    "taskflow/algorithm/transform.hpp",
+    "taskflow/algorithm/pipeline.hpp"
+  ],
+  "words": [
+    "threads",
+    "parallel",
+    "tasks"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "taskflow/taskflow",
+    "commit": "45366fe5bc4f2f8ec9aa590b40c504e296886865",
+    "keep": [
+      "LICENSE",
+      "taskflow/taskflow.hpp",
+      "taskflow/algorithm/*.hpp",
+      "taskflow/core/**/*.hpp",
+      "taskflow/observer/*.hpp",
+      "taskflow/utility/*.hpp"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "taskflow/algorithm/algorithm.hpp",
+      "taskflow/algorithm/data_pipeline.hpp",
+      "taskflow/algorithm/fill.hpp",
+      "taskflow/algorithm/find.hpp",
+      "taskflow/algorithm/for_each.hpp",
+      "taskflow/algorithm/generate.hpp",
+      "taskflow/algorithm/merge.hpp",
+      "taskflow/algorithm/module.hpp",
+      "taskflow/algorithm/partitioner.hpp",
+      "taskflow/algorithm/pipeline.hpp",
+      "taskflow/algorithm/reduce.hpp",
+      "taskflow/algorithm/scan.hpp",
+      "taskflow/algorithm/sort.hpp",
+      "taskflow/algorithm/transform.hpp",
+      "taskflow/core/async.hpp",
+      "taskflow/core/async_task.hpp",
+      "taskflow/core/atomic_notifier.hpp",
+      "taskflow/core/declarations.hpp",
+      "taskflow/core/environment.hpp",
+      "taskflow/core/error.hpp",
+      "taskflow/core/executor.hpp",
+      "taskflow/core/flow_builder.hpp",
+      "taskflow/core/graph.hpp",
+      "taskflow/core/nonblocking_notifier.hpp",
+      "taskflow/core/runtime.hpp",
+      "taskflow/core/semaphore.hpp",
+      "taskflow/core/task.hpp",
+      "taskflow/core/task_group.hpp",
+      "taskflow/core/taskflow.hpp",
+      "taskflow/core/topology.hpp",
+      "taskflow/core/worker.hpp",
+      "taskflow/core/wsq.hpp",
+      "taskflow/observer/chrome.hpp",
+      "taskflow/observer/interface.hpp",
+      "taskflow/observer/tfprof.hpp",
+      "taskflow/taskflow.hpp",
+      "taskflow/utility/iterator.hpp",
+      "taskflow/utility/lazy_string.hpp",
+      "taskflow/utility/macros.hpp",
+      "taskflow/utility/math.hpp",
+      "taskflow/utility/mpmc.hpp",
+      "taskflow/utility/object_pool.hpp",
+      "taskflow/utility/os.hpp",
+      "taskflow/utility/serializer.hpp",
+      "taskflow/utility/small_vector.hpp",
+      "taskflow/utility/spsc.hpp",
+      "taskflow/utility/stream.hpp",
+      "taskflow/utility/traits.hpp",
+      "taskflow/utility/uuid.hpp"
+    ],
+    "size": 799551,
+    "fingerprint": "19ba05a03322e546d6c4914ee6277051f0fa44dca808140d63001f3ae74235b3"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {}
+  }
+}

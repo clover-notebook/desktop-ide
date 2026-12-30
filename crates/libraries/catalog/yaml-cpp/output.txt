@@ -1,0 +1,13 @@
+Pancakes in 20 minutes
+- flour
+- milk
+- eggs
+
+The changed file:
+name: Pancakes
+minutes: 25
+needs:
+  - flour
+  - milk
+  - eggs
+  - sugar

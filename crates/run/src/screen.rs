@@ -3,6 +3,7 @@
 use alacritty_terminal::Term;
 use alacritty_terminal::event::EventListener;
 use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::TermMode;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{Color as AnsiColor, CursorShape, NamedColor};
@@ -63,6 +64,131 @@ pub struct Screen {
     /// How many lines are above the screen, and how far up it shows.
     pub history: usize,
     pub scrolled: usize,
+}
+
+/// A line of output, which can take several lines of the screen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Row {
+    pub text: String,
+    /// The line and column of each character. Lines count from the first one that the
+    /// terminal still knows.
+    places: Vec<(usize, usize)>,
+}
+
+/// The lines and columns where something was found, with its last character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Match {
+    pub from: (usize, usize),
+    pub to: (usize, usize),
+}
+
+impl Match {
+    /// The columns that it takes in a line.
+    pub fn columns(&self, line: usize, columns: usize) -> Option<std::ops::Range<usize>> {
+        if !(self.from.0..=self.to.0).contains(&line) {
+            return None;
+        }
+        let start = if line == self.from.0 { self.from.1 } else { 0 };
+        let end = if line == self.to.0 {
+            self.to.1 + 1
+        } else {
+            columns
+        };
+        Some(start..end)
+    }
+}
+
+impl Row {
+    pub(crate) fn contains(&self, line: usize) -> bool {
+        let lines = self.places.first().zip(self.places.last());
+        lines.is_some_and(|(first, last)| (first.0..=last.0).contains(&line))
+    }
+
+    /// The byte of the text that is at this place, or nothing behind its end.
+    pub fn offset(&self, line: usize, column: usize) -> Option<usize> {
+        let at = self
+            .places
+            .partition_point(|place| *place <= (line, column));
+        let place = self.places.get(at.checked_sub(1)?)?;
+        let is_there = place.0 == line && column - place.1 < 2;
+        let (offset, _) = self.text.char_indices().nth(at - 1)?;
+        is_there.then_some(offset)
+    }
+
+    /// Where bytes of the text are on the screen.
+    pub fn place(&self, range: std::ops::Range<usize>) -> Option<Match> {
+        let first = self.text.get(..range.start)?.chars().count();
+        let length = self.text.get(range)?.chars().count();
+        Some(Match {
+            from: *self.places.get(first)?,
+            to: *self.places.get((first + length).checked_sub(1)?)?,
+        })
+    }
+
+    pub(crate) fn find(&self, words: &str, match_case: bool) -> Vec<Match> {
+        let simple = |sign: char| match match_case {
+            true => sign,
+            false => sign.to_lowercase().next().unwrap_or(sign),
+        };
+        let wanted: Vec<char> = words.chars().map(simple).collect();
+        let text: Vec<char> = self.text.chars().map(simple).collect();
+        let (mut found, mut at) = (Vec::new(), 0);
+        while !wanted.is_empty() && at + wanted.len() <= text.len() {
+            if text[at..].starts_with(&wanted) {
+                let (from, to) = (self.places[at], self.places[at + wanted.len() - 1]);
+                found.push(Match { from, to });
+                at += wanted.len();
+            } else {
+                at += 1;
+            }
+        }
+        found
+    }
+}
+
+/// All lines of output, or only the one that has this line of the screen.
+pub(crate) fn rows<T: EventListener>(term: &Term<T>, around: Option<Line>) -> Vec<Row> {
+    let grid = term.grid();
+    let (first, last) = (term.topmost_line(), term.bottommost_line());
+    let goes_on = |line: Line| {
+        grid[line][term.last_column()]
+            .flags
+            .contains(Flags::WRAPLINE)
+    };
+    let mut line = around.unwrap_or(first);
+    while line > first && goes_on(line - 1) {
+        line -= 1;
+    }
+    let (mut rows, mut row) = (Vec::new(), Row::default());
+    while line <= last {
+        for column in 0..term.columns() {
+            let cell = &grid[line][Column(column)];
+            let is_half = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
+            if cell.flags.intersects(is_half) {
+                continue;
+            }
+            row.text.push(match cell.c {
+                '\t' | '\0' => ' ',
+                sign => sign,
+            });
+            row.places.push(((line - first.0).0 as usize, column));
+        }
+        if !goes_on(line) {
+            let length = row.text.trim_end().chars().count();
+            row.text.truncate(row.text.trim_end().len());
+            // An empty line still has a place of its own.
+            row.places.truncate(length.max(1));
+            rows.push(std::mem::take(&mut row));
+            if around.is_some() {
+                return rows;
+            }
+        }
+        line += 1;
+    }
+    if !row.places.is_empty() {
+        rows.push(row);
+    }
+    rows
 }
 
 pub(crate) fn read<T: EventListener>(term: &Term<T>) -> Screen {

@@ -15,7 +15,7 @@ use crate::Framework;
 use crate::read::{Event, Reader};
 
 /// A program can leave others behind that keep its output open.
-const LAST_OUTPUT: Duration = Duration::from_millis(500);
+pub(crate) const LAST_OUTPUT: Duration = Duration::from_millis(500);
 
 pub struct Launch {
     pub program: PathBuf,
@@ -35,7 +35,7 @@ pub enum Told {
 
 /// A running program. It stops when nobody has this anymore.
 pub struct Running {
-    stop: Arc<AtomicBool>,
+    pub(crate) stop: Arc<AtomicBool>,
 }
 
 impl Drop for Running {
@@ -45,6 +45,12 @@ impl Drop for Running {
 }
 
 impl Running {
+    pub(crate) fn new() -> Self {
+        Self {
+            stop: Arc::default(),
+        }
+    }
+
     /// `tell` is called from another thread.
     pub fn start(
         framework: Framework,
@@ -52,35 +58,17 @@ impl Running {
         tell: impl Fn(Told) + Send + 'static,
     ) -> io::Result<Self> {
         let (reader, writer) = io::pipe()?;
-        let mut command = Command::new(&launch.program);
+        let mut command = prepared(&launch);
         command
-            .args(&launch.arguments)
-            .current_dir(&launch.folder)
-            .envs(launch.environment)
             .stdin(Stdio::null())
             // In one pipe, so that the order stays.
             .stdout(writer.try_clone()?)
             .stderr(writer);
-        if !launch.search.is_empty() {
-            let usual = std::env::var_os("PATH").unwrap_or_default();
-            let folders = launch.search.into_iter();
-            if let Ok(path) = std::env::join_paths(folders.chain(std::env::split_paths(&usual))) {
-                command.env("PATH", path);
-            }
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(NO_WINDOW);
-        }
         let mut child = command.spawn()?;
         // It holds the other end of the pipe.
         drop(command);
         let parts = read_in_background(reader);
-        let running = Self {
-            stop: Arc::default(),
-        };
+        let running = Self::new();
         let stop = running.stop.clone();
         thread::spawn(move || {
             let mut lines = Lines {
@@ -120,6 +108,29 @@ impl Running {
         });
         Ok(running)
     }
+}
+
+/// Without its input and output.
+pub(crate) fn prepared(launch: &Launch) -> Command {
+    let mut command = Command::new(&launch.program);
+    command
+        .args(&launch.arguments)
+        .current_dir(&launch.folder)
+        .envs(launch.environment.iter().map(|(name, value)| (name, value)));
+    if !launch.search.is_empty() {
+        let usual = std::env::var_os("PATH").unwrap_or_default();
+        let folders = launch.search.iter().cloned();
+        if let Ok(path) = std::env::join_paths(folders.chain(std::env::split_paths(&usual))) {
+            command.env("PATH", path);
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(NO_WINDOW);
+    }
+    command
 }
 
 struct Lines<F> {
@@ -173,11 +184,11 @@ fn read_in_background(mut pipe: impl Read + Send + 'static) -> mpsc::Receiver<Ve
 }
 
 #[cfg(unix)]
-fn signal(status: ExitStatus) -> Option<i32> {
+pub(crate) fn signal(status: ExitStatus) -> Option<i32> {
     std::os::unix::process::ExitStatusExt::signal(&status)
 }
 
 #[cfg(not(unix))]
-fn signal(_: ExitStatus) -> Option<i32> {
+pub(crate) fn signal(_: ExitStatus) -> Option<i32> {
     None
 }

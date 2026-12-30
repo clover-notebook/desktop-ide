@@ -85,6 +85,35 @@ pub fn changed_lines(text: &str, edits: &[TextEdit]) -> (String, Vec<lsp_types::
     (new, found)
 }
 
+/// Puts an empty line below a new function that ends right above another one, which
+/// clangd leaves out. Takes and gives what [`changed_lines`] says.
+pub fn apart(text: String, ranges: Vec<lsp_types::Range>) -> (String, Vec<lsp_types::Range>) {
+    let mut lines: Vec<&str> = text.split('\n').collect();
+    let mut added = 0;
+    let ranges = ranges.into_iter().map(|mut range| {
+        range.start.line += added;
+        range.end.line += added;
+        let mut at = range.start.line as usize + 1;
+        // The next function can be a part of the same change.
+        while at <= range.end.line as usize && at + 1 < lines.len() {
+            let below = lines[at + 1].chars().next();
+            if lines[at].trim_end() == "}"
+                && below.is_some_and(|letter| letter.is_alphabetic() || letter == '_')
+            {
+                lines.insert(at + 1, "");
+                added += 1;
+                if at < range.end.line as usize {
+                    range.end.line += 1;
+                }
+            }
+            at += 1;
+        }
+        range
+    });
+    let ranges = ranges.collect();
+    (lines.join("\n"), ranges)
+}
+
 /// The one change that turns the first text into the second.
 pub fn difference(before: &str, after: &str) -> TextEdit {
     let same = |(a, b): &(char, char)| a == b;
@@ -160,6 +189,26 @@ mod tests {
         assert_eq!(same_letter(before, after, place("  1") + 1), there(" 1"));
         assert_eq!(same_letter(before, after, before.len()), there("\n}") + 2);
         assert_eq!(same_letter("a b", "", 3), 0);
+    }
+
+    #[test]
+    fn keeps_a_new_function_apart_from_the_next() {
+        let new = "void A::a() {\n    b();\n}\nvoid A::c() {\n    d();\n}\n";
+        let at = |line| Position::new(line, 0);
+        let ranges = vec![
+            lsp_types::Range::new(at(0), at(2)),
+            lsp_types::Range::new(at(4), at(4)),
+        ];
+        let (text, moved) = apart(new.to_owned(), ranges.clone());
+        assert_eq!(text, new.replacen("}\n", "}\n\n", 1));
+        assert_eq!(moved[1], lsp_types::Range::new(at(5), at(5)));
+        let whole = vec![lsp_types::Range::new(at(0), at(3))];
+        assert_eq!(
+            apart(new.to_owned(), whole),
+            (text.clone(), vec![lsp_types::Range::new(at(0), at(4))])
+        );
+        // Once is enough.
+        assert_eq!(apart(text.clone(), ranges).0, text);
     }
 
     #[test]

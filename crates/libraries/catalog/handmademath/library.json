@@ -1,0 +1,49 @@
+{
+  "id": "handmademath",
+  "name": "HandmadeMath",
+  "version": "2.0.0",
+  "language": "c",
+  "category": "math",
+  "summary": "Vectors, matrices and rotations for games, in one header.",
+  "about": "HandmadeMath has the vectors, matrices and quaternions of 2D and 3D graphics as short C functions. In C++ they also work with + and *. It is one header without anything to build, and small enough to read.",
+  "license": "CC0",
+  "documentation": "https://github.com/HandmadeMath/HandmadeMath#readme",
+  "headers": [
+    "HandmadeMath.h"
+  ],
+  "words": [
+    "vector",
+    "matrix",
+    "quaternion",
+    "linear algebra",
+    "graphics"
+  ],
+  "source": {
+    "repository": "HandmadeMath/HandmadeMath",
+    "commit": "661fef0893bccfe30342049e848b8d54e7430234",
+    "keep": [
+      "LICENSE",
+      "HandmadeMath.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "HandmadeMath.h",
+      "LICENSE"
+    ],
+    "size": 112410,
+    "fingerprint": "eb0e0b8c7cbedc9aba38317dffe96c477baa37089e1a7858e5d14317b8a71767"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

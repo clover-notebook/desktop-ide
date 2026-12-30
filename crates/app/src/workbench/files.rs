@@ -169,6 +169,9 @@ impl Workbench {
                 self.open_file(&path, window, cx);
             }
         }
+        if open.shows_assembly {
+            self.show_assembly(window, cx);
+        }
         if open.code_map == Some(true) {
             self.show_code_map(window, cx);
         }
@@ -433,6 +436,11 @@ impl Workbench {
         }
         match Document::open(path, window, cx) {
             Ok(document) => {
+                let folder = self.folder.as_ref();
+                let is_own = folder.is_some_and(|folder| path.starts_with(folder));
+                if !is_own && places::is_of_tools(path) {
+                    document.update(cx, |document, cx| document.lock(true, cx));
+                }
                 self.session.opened_file(path);
                 self.add_document(document.clone(), window, cx);
                 Some(document)
@@ -550,6 +558,7 @@ impl Workbench {
                 self.code_map_changed(cx);
                 self.refresh_blocks(None, window, cx);
                 self.layout_changed(cx);
+                self.assembly_changed(cx);
                 self.move_breakpoints(document, cx);
             }
             DocumentEvent::Run(which) => {
@@ -729,6 +738,7 @@ impl Workbench {
                 document.tidy(window, cx);
                 document.save(false, cx).detach();
             });
+            self.run_after_save(document, window, cx);
         }
     }
 

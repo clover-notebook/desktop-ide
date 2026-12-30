@@ -9,6 +9,10 @@ use super::Workbench;
 use crate::look::{c, look, u};
 use crate::widgets::{column, icon, paragraph, row, text};
 
+/// So many are shown at once. Each can have several lines, and more would make the window
+/// slow.
+pub(super) const SHOWN: usize = 300;
+
 impl Workbench {
     pub(super) fn render_problems(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
@@ -35,8 +39,23 @@ impl Workbench {
             let words = t("The code changed since this build. Build again to check it.");
             list = list.child(text(words, 12., look.muted).px(u(16.)).py(u(4.)));
         }
-        for (index, problem) in problems.iter().enumerate() {
+        for (index, problem) in problems.iter().take(self.most_problems).enumerate() {
             list = list.child(self.render_problem(index, problem, cx));
+        }
+        if problems.len() > self.most_problems {
+            let more = t!("The first {most}. Show more", most = self.most_problems);
+            list = list.child(
+                row()
+                    .id("more-problems")
+                    .role(Role::Button)
+                    .px(u(40.))
+                    .py(u(8.))
+                    .child(text(more, 12.5, look.accent))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.most_problems += SHOWN;
+                        cx.notify();
+                    })),
+            );
         }
         if !details.is_empty() {
             list = list.child(

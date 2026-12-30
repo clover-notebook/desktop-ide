@@ -33,6 +33,8 @@ pub trait Files {
 pub struct Signs {
     is_name: Vec<bool>,
     outer: u32,
+    /// The same, and members of classes too.
+    seen: u32,
 }
 
 impl Signs {
@@ -47,20 +49,23 @@ impl Signs {
         };
         let is_name = |kind: &str| !matches!(kind, "namespace" | "typeParameter" | "comment");
         let kinds = &options.legend.token_types;
-        let modifiers = options.legend.token_modifiers.iter().zip(0..);
-        let outer =
-            modifiers.filter(|(name, _)| matches!(name.as_str(), "fileScope" | "globalScope"));
+        let bits = |wanted: &[&str]| {
+            let modifiers = options.legend.token_modifiers.iter().zip(0..);
+            let found = modifiers.filter(|(name, _)| wanted.contains(&name.as_str()));
+            found.fold(0, |all, (_, bit)| all | 1 << bit)
+        };
         Self {
             is_name: kinds.iter().map(|kind| is_name(kind.as_str())).collect(),
-            outer: outer.fold(0, |all, (_, bit)| all | 1 << bit),
+            outer: bits(&["fileScope", "globalScope"]),
+            seen: bits(&["fileScope", "globalScope", "classScope"]),
         }
     }
 }
 
 /// A name in the file from which code is moved.
-struct Word {
-    place: Position,
-    bytes: Range<usize>,
+pub(crate) struct Word {
+    pub place: Position,
+    pub bytes: Range<usize>,
 }
 
 impl Moving {
@@ -73,7 +78,7 @@ impl Moving {
         uri: &Uri,
         files: &impl Files,
     ) -> Result<(), String> {
-        let words = self.words(server, signs, uri).await?;
+        let words = words(server, signs, (uri, &self.from.text), false).await?;
         loop {
             let new = self.chosen.iter().copied();
             let new: Vec<_> = new
@@ -92,39 +97,6 @@ impl Moving {
                 return Ok(());
             }
         }
-    }
-
-    async fn words(&self, server: &Server, signs: &Signs, uri: &Uri) -> Result<Vec<Word>, String> {
-        if signs.outer == 0 {
-            return Err(t("This clangd is too old for this.").into());
-        }
-        let answer = server.request::<SemanticTokensFullRequest>(SemanticTokensParams {
-            text_document: TextDocumentIdentifier::new(uri.clone()),
-            work_done_progress_params: Default::default(),
-            partial_result_params: Default::default(),
-        });
-        let answer = answer.get().await.map_err(|error| error.to_string())?;
-        let Some(SemanticTokensResult::Tokens(tokens)) = answer else {
-            return Err(t("clangd didn't explain this file.").into());
-        };
-        let lines = Lines::new(&self.from.text);
-        let mut at = Position::default();
-        let mut words = Vec::new();
-        for token in tokens.data {
-            if token.delta_line > 0 {
-                at = Position::new(at.line + token.delta_line, 0);
-            }
-            at.character += token.delta_start;
-            let is_name = signs.is_name.get(token.token_type as usize) == Some(&true);
-            if is_name && token.token_modifiers_bitset & signs.outer != 0 {
-                let end = Position::new(at.line, at.character + token.length);
-                words.push(Word {
-                    place: at,
-                    bytes: lines.offset(at)..lines.offset(end),
-                });
-            }
-        }
-        Ok(words)
     }
 
     async fn read_needs(
@@ -242,7 +214,48 @@ impl Moving {
     }
 }
 
-fn first(answer: Option<GotoDefinitionResponse>) -> Option<Location> {
+/// The names in a file that are known outside of a function. `members` adds those that
+/// belong to a class.
+pub(crate) async fn words(
+    server: &Server,
+    signs: &Signs,
+    (uri, text): (&Uri, &str),
+    members: bool,
+) -> Result<Vec<Word>, String> {
+    let wanted = if members { signs.seen } else { signs.outer };
+    if signs.outer == 0 {
+        return Err(t("This clangd is too old for this.").into());
+    }
+    let answer = server.request::<SemanticTokensFullRequest>(SemanticTokensParams {
+        text_document: TextDocumentIdentifier::new(uri.clone()),
+        work_done_progress_params: Default::default(),
+        partial_result_params: Default::default(),
+    });
+    let answer = answer.get().await.map_err(|error| error.to_string())?;
+    let Some(SemanticTokensResult::Tokens(tokens)) = answer else {
+        return Err(t("clangd didn't explain this file.").into());
+    };
+    let lines = Lines::new(text);
+    let mut at = Position::default();
+    let mut words = Vec::new();
+    for token in tokens.data {
+        if token.delta_line > 0 {
+            at = Position::new(at.line + token.delta_line, 0);
+        }
+        at.character += token.delta_start;
+        let is_name = signs.is_name.get(token.token_type as usize) == Some(&true);
+        if is_name && token.token_modifiers_bitset & wanted != 0 {
+            let end = Position::new(at.line, at.character + token.length);
+            words.push(Word {
+                place: at,
+                bytes: lines.offset(at)..lines.offset(end),
+            });
+        }
+    }
+    Ok(words)
+}
+
+pub(crate) fn first(answer: Option<GotoDefinitionResponse>) -> Option<Location> {
     match answer? {
         GotoDefinitionResponse::Scalar(place) => Some(place),
         GotoDefinitionResponse::Array(places) => places.into_iter().next(),
@@ -254,7 +267,7 @@ fn first(answer: Option<GotoDefinitionResponse>) -> Option<Location> {
 }
 
 /// The header that has a name, as clangd shows it.
-fn header(hover: lsp_types::Hover) -> Option<String> {
+pub(crate) fn header(hover: lsp_types::Hover) -> Option<String> {
     let HoverContents::Markup(text) = hover.contents else {
         return None;
     };

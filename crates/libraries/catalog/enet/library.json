@@ -1,0 +1,85 @@
+{
+  "id": "enet",
+  "name": "ENet",
+  "version": "1.3.18",
+  "language": "c",
+  "category": "internet",
+  "summary": "Fast messages between the players of a game.",
+  "about": "ENet sends messages between computers without the waiting that web connections have. You choose for each message whether it must arrive and in which order. Many games with several players use it.",
+  "license": "MIT",
+  "documentation": "http://enet.bespin.org/",
+  "headers": [
+    "enet/enet.h"
+  ],
+  "words": [
+    "network",
+    "udp",
+    "multiplayer"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "lsalzman/enet",
+    "commit": "2662c0de09e36f2a2030ccc2c528a3e4c9e8138a",
+    "keep": [
+      "LICENSE",
+      "*.c",
+      "include/enet/*.h"
+    ],
+    "size": 83041,
+    "fingerprint": "1f06854636b58f6f0be62e07bbee229643c167307ce097d13a5facc3c1cc78f5"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "callbacks.c",
+      "compress.c",
+      "host.c",
+      "list.c",
+      "packet.c",
+      "peer.c",
+      "protocol.c"
+    ],
+    "windows": {
+      "sources": [
+        "win32.c"
+      ],
+      "links": [
+        "-lws2_32",
+        "-lwinmm"
+      ]
+    },
+    "macos": {
+      "sources": [
+        "unix.c"
+      ],
+      "flags": [
+        "-DHAS_FCNTL=1",
+        "-DHAS_POLL=1",
+        "-DHAS_GETNAMEINFO=1",
+        "-DHAS_GETADDRINFO=1",
+        "-DHAS_INET_PTON=1",
+        "-DHAS_INET_NTOP=1",
+        "-DHAS_MSGHDR_FLAGS=1",
+        "-DHAS_SOCKLEN_T=1"
+      ]
+    },
+    "linux": {
+      "sources": [
+        "unix.c"
+      ],
+      "flags": [
+        "-DHAS_FCNTL=1",
+        "-DHAS_POLL=1",
+        "-DHAS_GETNAMEINFO=1",
+        "-DHAS_GETADDRINFO=1",
+        "-DHAS_INET_PTON=1",
+        "-DHAS_INET_NTOP=1",
+        "-DHAS_MSGHDR_FLAGS=1",
+        "-DHAS_SOCKLEN_T=1"
+      ]
+    },
+    "boxed": {}
+  }
+}

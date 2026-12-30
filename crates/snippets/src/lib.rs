@@ -4,6 +4,7 @@
 // Places in a text are lists of ranges here, often with only one of them.
 #![allow(clippy::single_range_in_vec_init)]
 
+pub mod after;
 pub mod body;
 pub mod builtin;
 pub mod file;

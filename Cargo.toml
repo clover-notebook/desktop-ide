@@ -4,17 +4,19 @@ members = ["crates/*"]
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/clover-notebook/desktop-ide"
 publish = false
 
 [workspace.dependencies]
+clover-assembly = { path = "crates/assembly" }
 clover-build = { path = "crates/build" }
 clover-cells = { path = "crates/cells" }
 clover-cmake = { path = "crates/cmake" }
 clover-coverage = { path = "crates/coverage" }
+clover-parcel = { path = "crates/parcel" }
 clover-profile = { path = "crates/profile" }
 clover-debug = { path = "crates/debug" }
 clover-formats = { path = "crates/formats" }
@@ -25,6 +27,8 @@ clover-language = { path = "crates/language" }
 clover-libraries = { path = "crates/libraries" }
 clover-make = { path = "crates/make" }
 clover-map = { path = "crates/map" }
+clover-members = { path = "crates/members" }
+clover-values = { path = "crates/values" }
 clover-comments = { path = "crates/comments" }
 clover-blocks = { path = "crates/blocks" }
 clover-meson = { path = "crates/meson" }
@@ -39,6 +43,7 @@ clover-snippets = { path = "crates/snippets" }
 clover-templates = { path = "crates/templates" }
 clover-toolchain = { path = "crates/toolchain" }
 clover-tests = { path = "crates/tests" }
+clover-vcpkg = { path = "crates/vcpkg" }
 clover-vim = { path = "crates/vim" }
 clover-wire = { path = "crates/wire" }
 clover-sync = { path = "crates/sync" }

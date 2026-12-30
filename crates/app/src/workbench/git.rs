@@ -446,6 +446,7 @@ impl Workbench {
             Command::Fetch => self.fetch(window, cx),
             Command::Branches => self.show_branches(window, cx),
             Command::Commits => self.show_commits(None, window, cx),
+            Command::TidyCommits => self.tidy_commits(window, cx),
             Command::NewBranch => self.new_branch(window, cx),
             Command::NewBranchBeside => self.new_branch_beside(window, cx),
             Command::AddSubmodule => self.add_submodule(window, cx),

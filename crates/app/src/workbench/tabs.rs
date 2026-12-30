@@ -23,12 +23,13 @@ use crate::minimap::minimap;
 use crate::movement::{fade_in, grow};
 use crate::preferences::{Do, settings};
 use crate::profiler;
+use crate::ruler;
 use crate::sides::{Sides, is_right_to_left};
 use crate::sticky;
 use crate::test_signs;
 use crate::topics;
 use crate::vim;
-use crate::widgets::{ProgressLine, menu_item};
+use crate::widgets::{ProgressLine, menu_item, quiet_button};
 use crate::widgets::{
     carried, column, command_button, file_icon, hint, icon, icon_button, row, text,
 };
@@ -70,12 +71,14 @@ impl Workbench {
             Some(Tab::Libraries(view)) => view.clone().into_any_element(),
             Some(Tab::Library(view)) => view.clone().into_any_element(),
             Some(Tab::Comparison(view)) => view.clone().into_any_element(),
+            Some(Tab::Assembly(view)) => view.clone().into_any_element(),
             Some(Tab::CodeMap(view)) => view.clone().into_any_element(),
             Some(Tab::Blocks(view)) => view.clone().into_any_element(),
             Some(Tab::Drawing(view)) => view.clone().into_any_element(),
             Some(Tab::Merge(view)) => view.clone().into_any_element(),
             Some(Tab::Topics(view)) => view.clone().into_any_element(),
             Some(Tab::Topic(view)) => view.clone().into_any_element(),
+            Some(Tab::Folders(view)) => view.clone().into_any_element(),
             Some(Tab::Commits(view)) => view.clone().into_any_element(),
             Some(Tab::Document(document)) => self.render_document(pane, document, cx),
         };
@@ -104,9 +107,11 @@ impl Workbench {
                     (self.name_of_tab(&document.path, cx), document.dirty)
                 }
                 Tab::Comparison(comparison) => (comparison.read(cx).name(), false),
+                Tab::Folders(page) => (page.read(cx).name(), false),
                 Tab::Commits(commits) => (commits.read(cx).name(), false),
                 Tab::Topics(topics) => (topics.read(cx).name().to_owned(), false),
                 Tab::Topic(page) => (page.read(cx).name(), page.read(cx).has_words(cx)),
+                Tab::Assembly(page) => (Self::name_of_assembly(page.read(cx)), false),
                 Tab::CodeMap(_) => (t("Code map").to_owned(), false),
                 Tab::Drawing(_) => (t("Memory").to_owned(), false),
                 Tab::Merge(page) => (page.read(cx).name(), false),
@@ -251,12 +256,14 @@ impl Workbench {
                 };
                 icon(sign, 14., look.muted).into_any_element()
             }
+            Tab::Folders(_) => icon("arrow-left-right", 14., look.muted).into_any_element(),
             Tab::Commits(_) => icon("git-graph", 14., look.muted).into_any_element(),
             Tab::Topics(topics) => icon(topics.read(cx).icon(), 14., look.muted).into_any_element(),
             Tab::Topic(page) => {
                 let page = page.read(cx);
                 topics::sign(page.kind, page.state(), 14., &look).into_any_element()
             }
+            Tab::Assembly(_) => icon("cpu", 14., look.muted).into_any_element(),
             Tab::CodeMap(_) => icon("workflow", 14., look.muted).into_any_element(),
             Tab::Drawing(_) => icon("waypoints", 14., look.muted).into_any_element(),
             Tab::Merge(_) => icon("git-merge", 14., look.muted).into_any_element(),
@@ -470,6 +477,7 @@ impl Workbench {
             Content::Text(editor) => {
                 let view = Editor::new(editor)
                     .appearance(false)
+                    .readonly(read.is_locked())
                     .bordered(false)
                     .font(look.code_font.clone())
                     .h_full()
@@ -492,6 +500,7 @@ impl Workbench {
                 let view = coverage::around(view, editor, path.clone(), is_debugged, cx);
                 let view = profiler::around(view, editor, path, is_debugged, cx);
                 let view = vim::around(view, editor, cx);
+                let view = ruler::around(view, editor, read.ruler(cx));
                 let view = match self.changes.get(&document.entity_id()) {
                     Some(marks) => change_marks::around(view, marks),
                     None => view,
@@ -604,7 +613,14 @@ impl Workbench {
                     .child(icon("triangle-alert", 14., look.warn))
                     .child(text(words, 12.5, look.fg))
             }))
-            .children(self.render_waiting(pane, read, cx))
+            .children(
+                read.is_locked()
+                    .then(|| render_lock(pane, document.clone(), cx)),
+            )
+            .children(match self.render_waiting(pane, read, cx) {
+                Some(waiting) => Some(waiting),
+                None => self.render_lacked(pane, read, cx),
+            })
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element()
     }
@@ -937,12 +953,17 @@ pub fn editor_menu(
                 Command::TypeLayout,
                 Command::ExplainMacro,
                 Command::CodeMap,
+                Command::Assembly,
                 Command::Blocks,
             ];
             let menu = menu
                 .submenu(t("More about this name"), ours(NativeMenu::new(), &more))
                 .separator();
             let change = [Command::Rename, Command::ShowFixes, Command::Format];
+            let menu = match crate::code_colors::is_at_cursor(editor, cx) {
+                true => ours(menu, &[Command::ChangeColor]),
+                false => menu,
+            };
             ours(menu, &change).separator()
         }
         Err(menu) => menu,
@@ -951,4 +972,24 @@ pub fn editor_menu(
         .menu(t("Copy"), Box::new(input::Copy))
         .menu(t("Paste"), Box::new(input::Paste))
         .menu(t("Select all"), Box::new(input::SelectAll))
+}
+
+/// Above a file of a compiler or a library.
+fn render_lock(pane: usize, document: Entity<Document>, cx: &App) -> Div {
+    let look = look(cx);
+    let words = t(
+        "This file belongs to a compiler or a library. It is locked, so that nothing breaks by accident.",
+    );
+    let open = quiet_button(("unlock", pane), "", t("Change it anyway"), cx)
+        .h(u(26.))
+        .on_click(move |_, _, cx| document.update(cx, |document, cx| document.lock(false, cx)));
+    row()
+        .flex_none()
+        .px(u(16.))
+        .py(u(6.))
+        .gap(u(10.))
+        .bg(c(look.hover))
+        .child(icon("lock", 14., look.muted))
+        .child(text(words, 12.5, look.fg).flex_1().min_w_0().truncate())
+        .child(open)
 }

@@ -1,0 +1,54 @@
+{
+  "id": "clipper2",
+  "name": "Clipper2",
+  "version": "2.0.1",
+  "language": "cpp",
+  "category": "math",
+  "summary": "Joins, cuts and grows shapes with corners.",
+  "about": "Clipper2 takes shapes made of corners and joins them, cuts one out of another, or finds where they overlap. It can also make a shape larger or smaller, for example for a border. Maps, 3D printing and games use it.",
+  "license": "Boost Software License",
+  "documentation": "https://www.angusj.com/clipper2/Docs/Overview.htm",
+  "headers": [
+    "clipper2/clipper.h"
+  ],
+  "words": [
+    "polygon",
+    "geometry",
+    "shapes",
+    "boolean"
+  ],
+  "source": {
+    "repository": "AngusJohnson/Clipper2",
+    "commit": "21ebba05db8894f0c7217ad35ea518080f324946",
+    "keep": [
+      "LICENSE",
+      "CPP/Clipper2Lib/include/clipper2/*.h",
+      "CPP/Clipper2Lib/src/*.cpp"
+    ],
+    "size": 715892,
+    "fingerprint": "1a5bc644610610603a301937da35efd118ed9be1614928448c7da4dfc4362969"
+  },
+  "build": {
+    "include": [
+      "CPP/Clipper2Lib/include"
+    ],
+    "inside": [
+      "CPP/Clipper2Lib/src"
+    ],
+    "written": {
+      "engine.cpp": "#include <iterator>\n#include \"clipper.engine.cpp\"\n",
+      "offset.cpp": "#include <iterator>\n#include \"clipper.offset.cpp\"\n",
+      "rectclip.cpp": "#include <iterator>\n#include \"clipper.rectclip.cpp\"\n",
+      "triangulation.cpp": "#include <iterator>\n#include \"clipper.triangulation.cpp\"\n"
+    },
+    "forwards": {
+      "iterator": [
+        "clipper2/clipper.version.h"
+      ]
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

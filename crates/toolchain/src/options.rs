@@ -1,6 +1,7 @@
 //! What people choose about a build, in our words, and the compiler options
 //! that they stand for.
 
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use clover_words::t;
@@ -136,6 +137,16 @@ pub struct Options {
     /// links into the program for it.
     #[serde(skip)]
     pub profiler: Option<PathBuf>,
+    /// The same for who asks for memory and who gives it back.
+    #[serde(skip)]
+    pub memory: Option<PathBuf>,
+    /// It is for other people: fast, and without the names and lines of the debugger, which
+    /// make it large and name the folders of this computer.
+    #[serde(skip)]
+    pub shared: bool,
+    /// It opens a window of its own. Windows would show a terminal behind it.
+    #[serde(skip)]
+    pub windowed: bool,
     /// Note which memory the program asks for, also for one run. This is what
     /// `crates/debug` links into the program for it.
     #[serde(skip)]
@@ -168,7 +179,8 @@ pub struct Ready {
     pub version: String,
 }
 
-/// The functions for memory that `heap.c` in `crates/debug` has its own version of.
+/// The functions for memory that `heap.c` in `crates/debug` has its own version of, and on
+/// Windows also `memory.c` in `crates/profile`.
 const WATCHED: [&str; 5] = ["malloc", "calloc", "realloc", "free", "strdup"];
 /// On Windows these are missing, or a part of the program.
 const WATCHED_ELSEWHERE: [&str; 8] = [
@@ -182,6 +194,15 @@ const WATCHED_ELSEWHERE: [&str; 8] = [
     "_ZdaPvm",
 ];
 
+/// On Windows, only the linker can put something in front of the functions of the system.
+fn linked_for_memory(compiler: &Compiler, memory: &Path) -> Vec<String> {
+    let names = WATCHED.iter().filter(|_| compiler.for_windows);
+    let names = names.map(|name| format!("-Wl,--wrap={name}"));
+    iter::once(memory.display().to_string())
+        .chain(names)
+        .collect()
+}
+
 impl Options {
     /// The options for one source file, without its name.
     pub fn compile_flags(&self, compiler: &Compiler, language: Language) -> Vec<String> {
@@ -192,7 +213,9 @@ impl Options {
         // In optimized code, lines run in another order and variables are gone.
         let optimization = if self.debugged || self.coverage {
             Optimization::None
-        } else if self.profiler.is_some() && self.optimization == Optimization::None {
+        } else if (self.shared || self.profiler.is_some())
+            && self.optimization == Optimization::None
+        {
             // Where slow code spends its time says little about the fast one.
             Optimization::Fast
         } else {
@@ -201,9 +224,11 @@ impl Options {
         let mut flags = vec![
             format!("-std={}", known_standard(compiler, standard)),
             format!("-O{}", optimization.id()),
-            // Names and lines for the debugger and for the reports of checks.
-            "-g".to_owned(),
         ];
+        if !self.shared {
+            // Names and lines for the debugger and for the reports of checks.
+            flags.push("-g".to_owned());
+        }
         if self.debugged && compiler.family == Family::Clang {
             // Without it, Clang leaves out what it expects in the C++ library's
             // own debug information, and a std::string can't be shown.
@@ -216,7 +241,7 @@ impl Options {
                 .iter()
                 .map(|&it| it.to_owned()),
         );
-        if self.profiler.is_some() {
+        if self.is_measured() {
             flags.extend(FOR_PROFILER.iter().map(|&flag| flag.to_owned()));
         }
         if self.is_checked() {
@@ -274,6 +299,15 @@ impl Options {
             let names = headers.join(headers::NAMES);
             flags.push(names.display().to_string());
         }
+        if let Some(memory) = &self.memory {
+            flags.extend(linked_for_memory(compiler, memory));
+        }
+        if self.shared {
+            flags.push(without_names(compiler).to_owned());
+        }
+        if self.windowed && compiler.for_windows {
+            flags.push("-mwindows".to_owned());
+        }
         if let Some(heap) = &self.heap {
             flags.push(heap.display().to_string());
             // The linker of a Mac doesn't know this and doesn't need it.
@@ -304,7 +338,16 @@ impl Options {
             flags.push("-lm".to_owned());
         }
         flags.extend(self.libraries.iter().map(|library| format!("-l{library}")));
+        // Threads are a library of their own on Windows and older Linux systems, and
+        // nobody should have to know that. A program without threads takes nothing of it.
+        if !compiler.boxed && (compiler.for_windows || cfg!(target_os = "linux")) {
+            flags.push("-lpthread".to_owned());
+        }
         flags
+    }
+
+    fn is_measured(&self) -> bool {
+        self.profiler.is_some() || self.memory.is_some()
     }
 
     fn is_checked(&self) -> bool {
@@ -366,6 +409,25 @@ impl Options {
         (compile, vec![profiler.display().to_string()])
     }
 
+    /// The same for one whose memory is measured, see `Options::memory`.
+    pub fn flags_of_memory(compiler: &Compiler, memory: &Path) -> (Vec<String>, Vec<String>) {
+        let (compile, _) = Self::flags_of_profiler(memory);
+        (compile, linked_for_memory(compiler, memory))
+    }
+
+    /// The options for the linker of a build that is for other people. The libraries of the
+    /// project are beside the program then.
+    pub fn flags_of_shared(compiler: &Compiler) -> Vec<String> {
+        let mut flags = vec![without_names(compiler).to_owned()];
+        if cfg!(target_os = "macos") {
+            flags.push("-Wl,-rpath,@executable_path".to_owned());
+        } else if !compiler.for_windows {
+            // These options go through a shell, which would look for a variable.
+            flags.push(r"-Wl,-rpath,\$ORIGIN".to_owned());
+        }
+        flags
+    }
+
     /// Variables that a program built with these options runs with.
     pub fn environment(&self, compiler: &Compiler) -> Vec<(&'static str, &'static str)> {
         if self.checks && needs_pdb(compiler) {
@@ -412,6 +474,14 @@ impl Options {
                 "-fno-common",
             ],
         }
+    }
+}
+
+/// Leaves out the names of functions, which only a debugger needs.
+fn without_names(compiler: &Compiler) -> &'static str {
+    match cfg!(target_os = "macos") && !compiler.for_windows {
+        true => "-Wl,-S",
+        false => "-Wl,-s",
     }
 }
 

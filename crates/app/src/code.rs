@@ -2,13 +2,16 @@
 //! with the editors and passes their questions on.
 
 mod argument_names;
+pub mod assembly;
 pub mod build_files;
+mod c_library;
 mod cells;
 mod comments;
 mod deeper;
 mod difference;
 mod drawn;
 pub mod hierarchy;
+mod includes;
 pub mod layout;
 mod left_out;
 mod macros;
@@ -18,6 +21,7 @@ mod own_names;
 pub mod signature;
 mod survey;
 mod uses;
+mod values;
 
 pub use difference::changed_bytes;
 use std::cell::Cell;
@@ -259,6 +263,13 @@ impl Code {
             crashes: Vec::new(),
             starting: None,
             listening: None,
+        }
+    }
+
+    /// The app closes.
+    pub fn end(&mut self) {
+        if let Some(server) = self.server.take() {
+            server.end();
         }
     }
 
@@ -847,6 +858,16 @@ impl Code {
                 clover_build::notebook::set_options(&mut options, path, &folder);
                 let compiler = &setup.compiler;
                 database::tell(&server, compiler, &options, &folder, &open.place);
+            } else if language::is_header(path)
+                && let Some(setup) = &self.setup
+            {
+                let language = if cpp { Language::Cpp } else { Language::C };
+                let is_like = |file: &PathBuf| language::of_source(file) == Some(language);
+                if setup.commands.is_empty() && !self.files.iter().any(is_like) {
+                    let folder = setup.folder.clone().unwrap_or_else(places::home);
+                    let (compiler, options) = (&setup.compiler, &setup.options);
+                    database::tell_as(&server, compiler, options, &folder, path, language);
+                }
             }
             server.notify::<notification::DidOpenTextDocument>(DidOpenTextDocumentParams {
                 text_document: TextDocumentItem::new(
@@ -1125,6 +1146,7 @@ impl Code {
                     tabs: tabs.hard_tabs,
                 };
                 let (new, lines) = format::changed_lines(&text, &edits);
+                let (new, lines) = format::apart(new, lines);
                 let is_cpp = crate::document::language_name(&path, &text) == "cpp";
                 let file = format::stand_in(&places::cache(), style, is_cpp).ok()?;
                 let language = if is_cpp { "cpp" } else { "c" };
@@ -1310,6 +1332,29 @@ fn leave_out_cpp(items: &mut Vec<CompletionItem>) {
     items.retain(|item| !item.label.contains("::"));
 }
 
+/// Whether someone just thinks of a name for a new variable, as in `for (int i`. What
+/// exists already would only be in the way, and Enter would take it. Outside of a function
+/// this can also be one that a header declares, so there the suggestions stay.
+fn is_naming(before: &str) -> bool {
+    const TYPES: [&str; 6] = ["int", "double", "float", "char", "bool", "auto"];
+    const KINDS: [&str; 3] = ["struct", "enum", "union"];
+    if !before.starts_with([' ', '\t']) && !before.contains('(') {
+        return false;
+    }
+    let is_name = |char: char| char.is_alphanumeric() || char == '_';
+    let words = before.trim_end_matches(is_name);
+    let start = words.trim_end_matches([' ', '\t', '*', '&']);
+    if start.len() == words.len() {
+        return false;
+    }
+    let mut words = start.rsplit(|char: char| !is_name(char));
+    let word = words.next().unwrap_or_default();
+    let is_single = start[..start.len() - word.len()].ends_with(' ');
+    TYPES.contains(&word)
+        || (word.len() > 2 && word.ends_with("_t"))
+        || (is_single && words.next().is_some_and(|kind| KINDS.contains(&kind)))
+}
+
 /// Whether completion can help after what was just typed.
 fn is_worth_completing(before: &str) -> bool {
     let Some(last) = before.chars().next_back() else {
@@ -1320,9 +1365,8 @@ fn is_worth_completing(before: &str) -> bool {
         let word = before
             .rsplit(|char: char| !char.is_alphanumeric() && char != '_')
             .next();
-        return word
-            .and_then(|word| word.chars().next())
-            .is_some_and(|first| !first.is_numeric());
+        let first = word.and_then(|word| word.chars().next());
+        return first.is_some_and(|first| !first.is_numeric()) && !is_naming(before);
     }
     let line = before.trim_start();
     match last {
@@ -1480,6 +1524,9 @@ impl HoverProvider for Helper {
         if let Some(comment) = comments::shown(text, offset).filter(|_| may_explain(cx)) {
             return Task::ready(Ok(Some(comment)));
         }
+        if let Some(value) = values::explained(text, offset).filter(|_| may_explain(cx)) {
+            return Task::ready(Ok(value));
+        }
         let value = self.value_at(text, offset, cx);
         let explained = self.explain(text, offset, cx);
         cx.background_executor().spawn(async move {
@@ -1590,8 +1637,14 @@ fn short_explanation(words: &str) -> String {
             comment.push('\n');
         }
     }
+    // Some systems say little about their functions in these headers, others nothing.
+    let name = rest.lines().next().and_then(|line| line.split('`').nth(1));
+    let from = header.trim_start_matches("provided by ").trim_matches('`');
+    let comment = match name.and_then(|name| c_library::explained(name, from)) {
+        Some(known) => known.to_owned(),
+        None => doxygen::to_markdown(&comment),
+    };
     let header = header.replacen("provided by", t("From||a header"), 1);
-    let comment = doxygen::to_markdown(&comment);
     [code.trim(), comment.trim(), &header]
         .into_iter()
         .filter(|part| !part.is_empty())
@@ -1780,7 +1833,11 @@ pub fn ask_changes(
 
 /// Our own changes that make sense here. Whether they are possible takes longer to
 /// find out, so that comes when someone chooses one.
-fn own_changes(range: lsp_types::Range, problems: &[lsp_types::Diagnostic]) -> Vec<CodeAction> {
+fn own_changes(
+    line: &str,
+    range: lsp_types::Range,
+    problems: &[lsp_types::Diagnostic],
+) -> Vec<CodeAction> {
     let mut found = Vec::new();
     let mut offer = |command: Command, title: String| {
         found.push(CodeAction {
@@ -1793,6 +1850,12 @@ fn own_changes(range: lsp_types::Range, problems: &[lsp_types::Diagnostic]) -> V
         for command in [Command::ExtractFunction, Command::ExtractVariable] {
             offer(command, command.label().to_owned());
         }
+    }
+    let line = line.trim();
+    let mut starts = ["struct ", "class ", "typedef struct"].into_iter();
+    if starts.any(|start| line.starts_with(start)) && !line.ends_with(';') {
+        let command = Command::WriteMembers;
+        offer(command, command.label().to_owned());
     }
     let here = |problem: &&lsp_types::Diagnostic| {
         problem.range.start <= range.start && range.start <= problem.range.end
@@ -1856,6 +1919,8 @@ impl CodeActionProvider for Helper {
         let Some(end) = asked.elsewhere(text.offset_to_position(range.end)) else {
             return Task::ready(Ok(Vec::new()));
         };
+        let row = text.offset_to_position(range.start).line as usize;
+        let line = text.slice_line(row).to_string();
         if let Ok(texts) = self.code.update(cx, |code, _| code.texts) {
             self.corrected.set(texts);
         }
@@ -1881,7 +1946,7 @@ impl CodeActionProvider for Helper {
             })
             .unwrap_or_default();
         let more = self.about_advice(&asked, &diagnostics, cx);
-        let own = own_changes(range, &diagnostics);
+        let own = own_changes(&line, range, &diagnostics);
         let whole = diagnostics.iter().fold(range, |range, problem| {
             lsp_types::Range::new(
                 range.start.min(problem.range.start),
@@ -2030,11 +2095,22 @@ mod tests {
             "```cpp\n// In World\npublic: void update(float dt)\n```\n\nMoves every particle.\n- One\n\nFrom `\"world.hpp\"`"
         );
         assert_eq!(short_explanation("### `x`\n\nText"), "### `x`\n\nText");
+        // What we say about functions of C comes before the words of the system.
+        let words = "### function `puts`  \n\n---\nprovided by `<stdio.h>`  \n\n---\n→ `int`  \nParameters:  \n- `const char *s`\n\nWrite a string.\n\n---\n```cpp\nextern int puts(const char *s)\n```";
+        assert_eq!(
+            short_explanation(words),
+            "```cpp\nextern int puts(const char *s)\n```\n\nWrites a text and a new line to the terminal.\n\nFrom `<stdio.h>`"
+        );
     }
 
     #[test]
     fn completes_names_and_not_numbers() {
         for text in [
+            "int ma",
+            "  return (int) va",
+            "  unsigned in",
+            "  int a = b",
+            "  struct Bo",
             "pri",
             "a.",
             "p->",
@@ -2047,7 +2123,22 @@ mod tests {
             assert!(is_worth_completing(text), "{text}");
         }
         for text in [
-            "", "12", "0xff", "1.", "a >", "a ? b :", "a <", "\"", "a /", "..", "a ",
+            "    int a",
+            "for (int i",
+            "void f(char *te",
+            "  struct Boat b",
+            "\tuint8_t re",
+            "",
+            "12",
+            "0xff",
+            "1.",
+            "a >",
+            "a ? b :",
+            "a <",
+            "\"",
+            "a /",
+            "..",
+            "a ",
         ] {
             assert!(!is_worth_completing(text), "{text}");
         }

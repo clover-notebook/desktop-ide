@@ -1,4 +1,5 @@
-//! Runs programs that are measured, and shows where they spent their time.
+//! Runs programs that are measured, and shows where they spent their time or who asked for
+//! their memory.
 
 use std::fs;
 use std::io;
@@ -6,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use clover_cells::plan::Plan as Cells;
-use clover_profile::{Profile, Profiler};
+use clover_profile::{Profile, Profiler, Read, What};
 use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::component::input::Rope;
@@ -16,7 +17,7 @@ use super::testing::is_of_others;
 use super::{Panel, Workbench};
 use crate::ask::failed;
 use crate::places;
-use crate::profiler::{Measured, MeasuredEvent, Source};
+use crate::profiler::{Found, Measured, MeasuredEvent, Run, Source, View};
 
 /// One program that is measured.
 pub(super) struct Measuring {
@@ -67,24 +68,55 @@ impl Measuring {
     }
 
     /// Finds the names and lines of everything that ran, which takes a moment.
-    fn read(&self) -> io::Result<Option<(Profile, Vec<Source>)>> {
+    fn read(&self) -> io::Result<Run> {
         // A compiler can know the project by another name, such as /private/tmp on a Mac.
         let real = self.root.canonicalize().unwrap_or(self.root.clone());
-        let place = |path: &Path| {
-            let inside = path.strip_prefix(&self.root).or(path.strip_prefix(&real));
-            Some(self.root.join(inside.ok()?))
-        };
         let is_own = |path: &Path| {
             let is_ours =
                 |path: PathBuf| !is_of_others(&path, &self.root) && !places::is_ours(&path);
-            self.step_named(path).is_some() || place(path).is_some_and(is_ours)
+            self.step_named(path).is_some() || self.place(path, &real).is_some_and(is_ours)
         };
-        let Some(mut profile) = self.profiler.read(&is_own)? else {
-            return Ok(None);
+        let mut run = Run {
+            is_of_memory: self.profiler.what == What::Memory,
+            ..Run::default()
         };
+        let found = |view, total, profile: Option<Profile>| Found {
+            view,
+            total,
+            profile: profile.map(|profile| self.with_sources(profile, &real)),
+        };
+        match self.profiler.read(&is_own)? {
+            Some(Read::Time(profile)) => {
+                run.is_full = profile.is_full;
+                run.answers = vec![found(View::Time, profile.root.total, Some(profile))];
+            }
+            Some(Read::Memory(memory)) => {
+                run.answers = vec![
+                    found(View::Peak, memory.peak.bytes, memory.peak.profile),
+                    found(View::Left, memory.left.bytes, memory.left.profile),
+                    found(View::All, memory.all.bytes, memory.all.profile),
+                    found(View::Often, memory.all.blocks, memory.often),
+                ];
+                (run.curve, run.lasted) = (memory.curve, memory.lasted);
+                run.is_full = memory.is_full;
+            }
+            None => {}
+        }
+        Ok(run)
+    }
+
+    /// Where a file of the project is, by the name that people know. `real` is the folder
+    /// of the project without links.
+    fn place(&self, path: &Path, real: &Path) -> Option<PathBuf> {
+        let inside = path.strip_prefix(&self.root).or(path.strip_prefix(real));
+        Some(self.root.join(inside.ok()?))
+    }
+
+    /// Takes the lines out of it, and adds the texts that they are from.
+    fn with_sources(&self, mut profile: Profile, real: &Path) -> (Profile, Vec<Source>) {
         let known = |path: &Path| match (&self.cells, self.step_named(path)) {
             (Some(cells), Some(step)) => cells.paths[step].clone(),
-            _ => place(path).unwrap_or(path.to_owned()),
+            _ => self.place(path, real).unwrap_or(path.to_owned()),
         };
         for function in &mut profile.functions {
             if let Some((path, _)) = &mut function.place {
@@ -109,7 +141,7 @@ impl Measuring {
             }
         });
         let sources = sources.collect();
-        Ok(Some((profile, sources)))
+        (profile, sources)
     }
 
     /// Nothing if someone changed it since the program was built.

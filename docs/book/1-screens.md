@@ -15,7 +15,7 @@ What you can't use right now isn't there, so nothing leads nowhere: the debugger
 
 ## Editor
 
-The menus at the top are short: what you need often, and submenus for the rest. **Search everything** finds each command by its name. A line that can't do anything right now isn't shown, and what needs a GitHub account comes once you are signed in.
+The menus at the top are short: what you need often, and submenus for the rest. **Search everything** finds each command by its name, and every setting and library too. A line that can't do anything right now isn't shown, and what needs a GitHub account comes once you are signed in.
 
 Menus, tooltips and other small floating windows are liquid glass: they bend and soften what is behind them. **Settings > Appearance** has a switch for it and says how transparent it is, 45% at first. Dialogs and panels stay solid. This is drawn by the graphics card, with our own addition to the toolkit.
 
@@ -109,6 +109,10 @@ Beside each test in the code is a small Run button. A click runs only this test,
 
 A program with a name such as `list_test.c` that uses no test library counts too: it passes when it ends with 0.
 
+**Build > Tests > New input for a program** tries a program with something typed and compares what it prints with what you expect. Each input is up to three small files in a folder beside the source file, so they can go to Git and be written with any editor: for `tea.c`, `tea.inputs/shelf.in` is what the program reads, `shelf.out` what it has to print and `shelf.args` its arguments. A program that doesn't end within 10 seconds fails. When the output is new or changed on purpose, one click accepts it, and another shows both side by side. The debugger and coverage take these inputs too.
+
+![The inputs of a program in the Tests panel, and one whose output is different](../pictures/inputs.webp)
+
 Tests that a CMake project lists with `add_test`, or a Meson project with `test`, are there too, below the file that names them. They start with the arguments, folder and time limit of the project, also in the debugger.
 
 ![Tests of a CMake project, with the reason why two failed](../pictures/ctest.webp)
@@ -148,6 +152,18 @@ Three commands of the **Go** menu show how the parts of a project belong togethe
 Each line opens further, for as long as there is more to show. A function that calls itself, also through others, is marked with "again". A click goes to the place.
 
 ![Who calls a function](../pictures/hierarchy.webp)
+
+## Machine code of a file
+
+![The machine code of a C++ file beside its text](../pictures/assembly.webp)
+
+**View > Show this file as > Machine code of the file** opens what the compiler makes of a file or notebook, beside its text. Nothing has to run for that. It follows while someone types, and a mistake in the code leaves the last answer where it is.
+
+Each instruction has the color and the number of its line. A click goes to that line, and the line with the cursor stands out. The buttons above try another speed than the one in the settings, only for this page. Texts and numbers show at the instruction that uses them, an instruction under the mouse says what it does, and functions that come from headers wait at the end, closed.
+
+## Numbers of a project
+
+**View > Numbers of the project** counts the lines of code, comments and empty lines, for C, C++, headers, notebooks and build files, and lists the largest files. A click opens one. Libraries in folders such as `vendor` and what builds leave behind don't count.
 
 ## Code map
 
@@ -215,12 +231,21 @@ The map never guesses. Where several functions have a name and the text doesn't 
 - The comment gets the form of the others in the file, such as `///` or `\param`.
 - After `@` or `\`, the commands of Doxygen are offered.
 - With the mouse over a comment or a name, you see it as a formatted text. **Edit > While you type > Explain the name at the cursor** (F1) shows it without the mouse.
+- A number tells what it is in other forms: hexadecimal, its bits, a letter, `64 KiB`. For `0.1f` you see what the computer really keeps, and for a text how many bytes it needs.
+
+## Colors in the code
+
+The numbers of a color stand on that color, so a palette is easy to read. This works for raylib, SDL, SFML, Dear ImGui, OpenGL and your own types whose name says color, for texts such as `"#ff8800"`, for names such as `SKYBLUE` of raylib and for colored output in the terminal. A right click has **Change the color…**, with sliders and what your code will be. It keeps the way that you write colors. The settings turn it off.
+
+![A color about to change, with sliders](../pictures/colors.webp)
 
 ## Snippets
 
 Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Snippets > Insert a snippet**. **Edit > Snippets > Surround with** puts an `if`, a loop or another piece around the lines that you chose.
 
 ![A loop with its places to fill in](../pictures/snippets.webp)
+
+A word behind a value also works: `list.for` becomes a loop over the list, `x > 0.if` a condition and `size.print` a line that prints it. There are `if`, `ifn`, `null`, `nn`, `while`, `for`, `fori`, `forr`, `switch`, `return`, `var`, `print`, `assert`, `not`, `par`, `sizeof` and `cast`, and `free` in C or `move` in C++. They are in the suggestions once you start the word.
 
 **Settings > Snippets** has your own. You can write one there, make one from code with **Edit > Snippets > New snippet from the selection**, or bring those that you had in VS Code. A project can have some too, in the same place as for VS Code: `.vscode`, in files that end with `.code-snippets`.
 
@@ -241,6 +266,16 @@ A task is a command that belongs to a project, written as in a terminal. **Build
 - `${file}`, `${workspaceFolder}` and the others have the names of VS Code. `${program}` is what was just built.
 - The tasks of a `.vscode/tasks.json` are in the same list and run after what they depend on. The app never changes that file, and tasks that need an extension of VS Code aren't shown.
 - They are kept in `clover-project.json` and only run once the folder is trusted. When a file moves, the commands that name it change too.
+
+## A program for other people
+
+**Build > Pack the program for others…** makes one ZIP file that someone else unpacks and starts, without a compiler and without this app. The program is built fast and small first. The window then lists the files of the project and ticks those that the code names, such as the pictures and sounds of a game. Shared libraries that the program needs come along, and so do the licenses of the libraries, as most of them ask for.
+
+![Packing a small game with its pictures and sounds](../pictures/pack-program.webp)
+
+- **It starts where it was made for.** A program from Windows starts on Windows. For the other systems, open the project there and pack it again.
+- **A Mac and Windows ask before they open a program from the internet** that isn't signed. That goes for every program without a paid certificate, not only for yours.
+- **What can't come along is named**, such as a library that is only on your computer in a place that nobody knows.
 
 ## Projects as one ZIP file
 
@@ -289,6 +324,10 @@ They move with the code while you edit, with the cells of a notebook, and with a
 
 **View > Compare > Compare with another file**, or a right click in the list of files, shows two files beside each other. The other one can come from the project or from anywhere on the computer. **Compare with what you copied** does the same with the clipboard, for the whole file or only for what is chosen in it, and **Compare with the saved file** shows what isn't saved yet.
 
+**Two folders** can be compared too: choose both in the list of files, right click and take **Compare the two**, or **Compare with…** for one that is elsewhere. The list has every file that differs or that only one of them has, and says when only the line ends of Windows differ. A click shows both files beside each other. The arrows copy a file to the other folder, and what was there before stays in its history. Folders such as `build` are left out.
+
+![Two folders and what differs in them](../pictures/compare-folders.webp)
+
 The view follows while either file changes. Notebooks are compared as readable text, cell by cell and without their outputs. That is also how they look in the history and in Git.
 
 ![Two files beside each other](../pictures/compare.webp)
@@ -300,6 +339,17 @@ The view follows while either file changes. Notebooks are compared as readable t
 The program is built with optimization, because the slow places of a slow build are often others. It runs almost as fast as always, and nothing has to be installed. A program that crashed or was stopped shows its time too. It also works for notebooks and for projects made with CMake, Meson or a Makefile. **View > Panels > Forget what the profiler found** takes the marks away.
 
 ![Where a program spends its time](../pictures/profiler.webp)
+
+**Run and measure its memory**, beside it in the menu, does the same for memory. The curve shows how much the program had from its start to its end. Below it, choose what the picture is about:
+
+- **At the peak**: what was in use when there was the most of it.
+- **Never given back**: what is still there at the end, which is how you find leaks.
+- **In total**: everything that the program ever asked for.
+- **How often**: the number of requests, because each takes a moment.
+
+Memory that a library asks for counts for the line of yours that called it, so `words[text]++` shows what the map needed. On Windows, libraries in a `.dll` of their own aren't seen.
+
+![Which functions ask for memory](../pictures/memory-profiler.webp)
 
 ## Checks
 
@@ -321,7 +371,19 @@ The program does the same afterwards. Where that isn't certain, nothing changes 
 
 ![The parameters of a function, with a new one](../pictures/parameters.webp)
 
+**Edit > Refactor > Write functions for the type…** writes what nearly every class needs: a constructor, getters and setters, comparisons and a way to print it. For a structure in C, it writes functions that make, compare and print one. Choose what and with which fields, and the code below changes at once. Only what fits is offered, and what the type already has stays as it is.
+
+![Functions for a class, with the code that will be written](../pictures/members.webp)
+
+**Selection > Lines > Finish the line** (Alt Shift Enter, or Ctrl Shift Enter with the shortcuts of CLion) adds what the line lacks and goes on: `printf("hi` gets its quote, its parenthesis and its semicolon, `if (a` its braces, and `struct point` its braces and the semicolon after them. It works anywhere in the line.
+
+Headers of the compiler and of libraries open locked, so that a letter typed by accident can't break every program. **Change it anyway** above the code opens the lock.
+
 **Edit > Refactor > Move to another file…** moves the function, type or macro at the cursor, or all that are selected, with the comments above. Helpers that nothing else uses come along. Each file gets the `#include` lines that it needs. When code that stays behind calls a moved function, its declaration goes into the header with the name of the new file, or stays where the function was. The other file can be a new one, which CMake then builds too. When something would be missing afterwards, nothing changes and the window says what is in the way.
+
+**Build > Other ways to run > Run again after each save** builds and starts the program every time that you save. A program that still runs is stopped first, and the keyboard stays in the code. The bar at the bottom says that it is on, and a click there turns it off.
+
+**Edit > Refactor > Tidy up the includes** (Alt+Shift+O) removes headers that nothing in the file needs and those that are there twice, and puts headers of the standard library in order. The compiler builds the file before and after, so the program stays the same. A line with the word `keep` in a comment stays.
 
 ![A function about to move, with the macro and the function that only it uses](../pictures/move-code.webp)
 
@@ -341,19 +403,33 @@ Each mistake comes with the steps that lead to it, in their order. A click on a 
 
 ![The steps that lead to memory being used after it was freed](../pictures/deeper-mistakes.webp)
 
-Clang does this for C and C++, GCC only for C and from version 13 on. When the chosen compiler can't, another one on the computer takes its place. Notebooks aren't looked through yet.
+Clang does this for C and C++, GCC only for C and from version 13 on. When the chosen compiler can't, another one on the computer takes its place.
+
+### Functions that nothing uses
+
+**Build > Find mistakes > Find functions that nothing uses** reads all code of the project, also of notebooks, and lists the functions that you can most likely delete. One that is only used by another function of the list says so, because both can go together. It needs no build and also works while something doesn't compile.
+
+It is careful: a function stays off the list when its name stands anywhere else in the code, in a text such as `"load"` or in a macro, and when the system, the compiler or a tool can call it, such as `main`, a virtual function, a constructor or a test. In a project without a `main`, only functions that are `static` are listed, because the others are for programs elsewhere.
+
+![Three functions that nothing uses](../pictures/unused-functions.webp)
 
 ## Libraries
 
-Tick the libraries that you want and install them together. They are downloaded and built once, and then every program on your computer can use them: it only has to include the header, in every project and without one. The **+** on a card notes a library in the project, so that others get it too, and writes the include. When a program includes one that is missing, Run offers to get it. In a CMake project, the same button adds the library to the CMake files, for the program that you are working on.
+Tick the libraries that you want and install them together. They are downloaded and built once, and then every program on your computer can use them: it only has to include the header, in every project and without one. The **+** on a card notes a library in the project, so that others get it too, and writes the include. When a program includes one that is missing, a line above the code offers to install it, and so does Run. In a CMake project, the same button adds the library to the CMake files, for the program that you are working on.
 
-A click on a library opens a tab about it: what it is for, how programs with it look or what they print, its code, its license, and the button to install it. Its example opens from there too, and gets what it needs by itself.
+A click on a library opens a tab about it: what it is for, how programs with it look or what they print, its code, its license, and the button to install it. Its example opens from there too, and gets what it needs by itself. Search everything finds each library by its name, its header or what it is for.
 
 ![The tab about raylib](../pictures/library-page.webp)
+
+![A program needs a library that isn’t there yet](../pictures/library-offer.webp)
 
 ![Two libraries are chosen, and three are ready to use](../pictures/libraries.webp)
 
 ![In a CMake project, one button adds a library to its files](../pictures/cmake-libraries.webp)
+
+**More from vcpkg** has about 2,900 others, such as curl, OpenSSL, Boost and OpenCV. vcpkg is a free collection by Microsoft and many others. You get its list with one click, and after that the search finds them too. Each is built on your computer, which can take from seconds to many minutes. The buttons on the card write the `#include` line, or show how CMake projects use it.
+
+![Installing a library of vcpkg](../pictures/vcpkg.webp)
 
 Under **Your libraries** are those that you add yourself: a folder with your own code, a ZIP file, or a repository of GitHub by its name. There is nothing to set up. A program uses one as soon as it includes its header, and the card says what is wrong when one can't be built. In a CMake project, one button adds it to the CMake files.
 
@@ -367,7 +443,7 @@ Under **Your libraries** are those that you add yourself: a folder with your own
 
 ## Notebook in a project
 
-A notebook can include the project's own headers and use its code. Each run is a real program on your computer. In the mode Free, a cell goes on with the variables of the cells that ran before, and in Top to bottom, everything starts again from the first cell. When a program asks for something, you type it below its output. Find and Replace look through all cells.
+A notebook can include the project's own headers and use its code. Each run is a real program on your computer. In the mode Free, a cell goes on with the variables of the cells that ran before, and in Top to bottom, everything starts again from the first cell. When a program asks for something, you type it below its output. Find and Replace look through all cells. Undo also takes back a cell that you added, moved, changed into notes or removed.
 
 ![A C++ notebook that uses the code of the project](../pictures/notebook.webp)
 
@@ -528,6 +604,10 @@ Commits opens from the Git panel. Lines show where branches begin and meet. A ri
 
 ![The commits with their lines](../pictures/commits.webp)
 
+**Git > More > Tidy up your commits…** is for the moment before a push. Drag a commit to another place, make it a part of the one below, write a better message or leave it out. The window tries every order at once and says which commit can't stand where, so nothing ever stops in the middle. Only commits that no server has are in the list. Until you press the button nothing changes, and afterwards one click puts everything back.
+
+![A correction becomes a part of the commit that it corrects](../pictures/tidy-commits.webp)
+
 After the line of the cursor, grey words say who wrote it, when and in which commit. A click opens that commit. "Who wrote each line" shows it for the whole file in a column beside the code.
 
 ![Who wrote each line](../pictures/authors.webp)
@@ -548,9 +628,19 @@ The whole app, its messages and both tutorials come in the 11 languages of the w
 
 ![The languages in the settings](../pictures/languages.webp)
 
+**Settings > Shortcuts** has every command. Click one and press the keys that you want for it. If another command has them, the window says which one, and it only loses them once you agree. A field finds commands by their name or by their keys, and an arrow brings back the usual ones. The set of VS Code or CLion can still be the start, and what you changed stays yours.
+
+![Pressing new keys for a command](../pictures/shortcuts.webp)
+
 In Arabic, everything is arranged from right to left, except for code:
 
 ![A program in the Arabic app](../pictures/arabic.webp)
+
+## The terminal
+
+**Ctrl+F** in a terminal finds words in everything that a program wrote, the last one first. On a Mac it is **Cmd+F**. A name such as `main.c:12:5` gets a line under the mouse, and a click opens the file there. Addresses of web pages open in the browser.
+
+![Words found in the output of a program](../pictures/terminal-find.webp)
 
 ## In a terminal
 

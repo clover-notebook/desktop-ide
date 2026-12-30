@@ -1,0 +1,47 @@
+{
+  "id": "xxhash",
+  "name": "xxHash",
+  "version": "0.8.4",
+  "language": "c",
+  "category": "data",
+  "summary": "A number that stands for a text or a file, at once.",
+  "about": "xxHash turns any data into a number, faster than most computers can read it. The same data always gives the same number, so you notice changes and find duplicates. It isn't made for passwords or signatures.",
+  "license": "BSD-2-Clause",
+  "documentation": "https://xxhash.com/",
+  "headers": [
+    "xxhash.h"
+  ],
+  "words": [
+    "hash",
+    "checksum"
+  ],
+  "source": {
+    "repository": "Cyan4973/xxHash",
+    "commit": "c87183a77d67f7d37e3d2d1b7eaac5e7c695e4f0",
+    "keep": [
+      "LICENSE",
+      "xxhash.c",
+      "xxhash.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "xxhash.c",
+      "xxhash.h"
+    ],
+    "size": 283631,
+    "fingerprint": "e47ccade8b4dffeb8d058e33ee662dd0b92466833d957be0d6257c1316a9962f"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "xxhash.c"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

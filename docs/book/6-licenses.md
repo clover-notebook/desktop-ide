@@ -10,16 +10,16 @@ _Decided by Celeste on 26 December 2026: our code MIT, every included part permi
 
 Very little. All the parts we include are free for any use, also commercial, with no duty to publish your code.
 
-| License                        | Where                                                          | What it asks                                                       |
-| ------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------ |
-| MIT, BSD, ISC, Zlib            | Most Rust packages, many libraries                             | Keep the notice                                                    |
-| Apache 2.0                     | GPUI, GPUI Kit, many Rust packages                             | Keep the notice. Also protects against patent claims               |
-| Apache 2.0 with LLVM exception | Clang, LLD, clangd, LLDB, libc++, Wasmtime                     | The same, and nothing at all for programs you compile              |
-| Unicode, CC0, Boost            | Small packages                                                 | Keep the notice, or nothing                                        |
-| LGPL 2.1                       | About 90 Windows headers from Wine                             | They stay unchanged. Programs that use them are free               |
-| MPL 2.0                        | Three parts that read CSS for diagrams, the spell checker and its French dictionary, two tools for building | Link to their source, publish changes to their files. We make none |
-| Apple Public Source License 2.0 | The headers of macOS, such as `stdio.h`, in the app for the Mac | Keep the notice, share changes to them. We make none and leave out those of other parts of macOS |
-| SIL Open Font License          | The fonts for code, texts and formulas                         | Keep the notice and the name of the font                           |
+| License                         | Where                                                                                                       | What it asks                                                                                     |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| MIT, BSD, ISC, Zlib             | Most Rust packages, many libraries                                                                          | Keep the notice                                                                                  |
+| Apache 2.0                      | GPUI, GPUI Kit, many Rust packages                                                                          | Keep the notice. Also protects against patent claims                                             |
+| Apache 2.0 with LLVM exception  | Clang, LLD, clangd, LLDB, libc++, Wasmtime                                                                  | The same, and nothing at all for programs you compile                                            |
+| Unicode, CC0, Boost             | Small packages                                                                                              | Keep the notice, or nothing                                                                      |
+| LGPL 2.1                        | About 90 Windows headers from Wine                                                                          | They stay unchanged. Programs that use them are free                                             |
+| MPL 2.0                         | Three parts that read CSS for diagrams, the spell checker and its French dictionary, two tools for building | Link to their source, publish changes to their files. We make none                               |
+| Apple Public Source License 2.0 | The headers of macOS, such as `stdio.h`, in the app for the Mac                                             | Keep the notice, share changes to them. We make none and leave out those of other parts of macOS |
+| SIL Open Font License           | The fonts for code, texts and formulas                                                                      | Keep the notice and the name of the font                                                         |
 
 ## Rules we set
 

@@ -50,7 +50,7 @@ Notebooks for C and C++, inside your real project. Change a value, run the cell,
 
 - ⚡ **From C90 to C23, from C++98 to C++26,** with completion, renaming and fixes while you write.
 - 🏗️ **Your project, as it is.** CMake, Make, Meson, or no build file at all.
-- 📦 **Libraries with one button.** raylib, SDL3, SQLite, Dear ImGui and more.
+- 📦 **Libraries with one button.** raylib, SDL3, SQLite, Dear ImGui and more, and thousands of others from vcpkg.
 - 🔍 **Nothing hides for long.** Tests, coverage, a profiler, and checks for memory mistakes.
 - 🐙 **Git and GitHub inside.** Branches, pull requests, conflicts side by side.
 - 🎨 **Fun has a switch.** 13 themes, liquid glass, ASCII plants in the terminal, Vim keys, 11 languages.
@@ -59,7 +59,7 @@ Notebooks for C and C++, inside your real project. Change a value, run the cell,
 
 ## It’s a preview
 
-Version 0.1 was tried by hand mostly on Linux, and only briefly on a Mac. On Windows and macOS, automatic tests build, install and run it. It isn’t signed yet, so Windows and macOS warn you at the first start. The page for [Windows](docs/windows.md), [Mac](docs/mac.md) or [Linux](docs/linux.md) says what to do. Something went wrong? [Please tell us](https://github.com/clover-notebook/desktop-ide/issues).
+It was tried by hand mostly on Linux, and only briefly on a Mac. On Windows and macOS, automatic tests build, install and run it. It isn’t signed yet, so Windows and macOS warn you at the first start. The page for [Windows](docs/windows.md), [Mac](docs/mac.md) or [Linux](docs/linux.md) says what to do. Something went wrong? [Please tell us](https://github.com/clover-notebook/desktop-ide/issues).
 
 ---
 

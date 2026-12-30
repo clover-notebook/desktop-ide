@@ -1,0 +1,4 @@
+Player: connected
+Server: a player is here
+Server: got "I am ready"
+Player: got "Good luck!"

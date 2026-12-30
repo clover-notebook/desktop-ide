@@ -337,7 +337,11 @@ impl Workbench {
             Some(builder.model()?.helps_debuggers(&target.sources))
         };
         match goal {
-            Goal::RunBoxed | Goal::RunChecked | Goal::RunRaces | Goal::RunProfiled => true,
+            Goal::RunBoxed
+            | Goal::RunChecked
+            | Goal::RunRaces
+            | Goal::RunProfiled
+            | Goal::RunMemory => true,
             goal if self.counts_lines(goal) => true,
             Goal::Debug => helps() == Some(false),
             _ => false,
@@ -625,6 +629,8 @@ impl Workbench {
             Goal::RunChecked => Extra::Checks,
             Goal::RunRaces => Extra::Races,
             Goal::RunProfiled => Extra::Profiler,
+            Goal::RunMemory => Extra::Memory,
+            Goal::Share => Extra::Shared,
             _ if counts_lines => Extra::Coverage,
             _ => Extra::Nothing,
         });
@@ -646,14 +652,15 @@ impl Workbench {
             Ok(plan) => plan,
             Err(problem) => return failed(problem, window, cx),
         };
+        plan.tool_place = Some(setup.place().to_owned());
         if counts_lines {
             match Recorder::new(setup.compiler(), setup.place()) {
                 Ok(recorder) => plan.recorder = Some(recorder),
                 Err(why) => return failed(why, window, cx),
             }
         }
-        if goal == Goal::RunProfiled {
-            match Profiler::new(setup.compiler(), setup.place()) {
+        if let Some(what) = goal.measures() {
+            match Profiler::new(setup.compiler(), setup.place(), what) {
                 Ok(profiler) => plan.profiler = Some(profiler),
                 Err(why) => return failed(why, window, cx),
             }

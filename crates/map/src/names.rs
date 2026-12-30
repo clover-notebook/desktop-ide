@@ -142,7 +142,7 @@ impl Names {
 }
 
 /// `area` in `shapes::Circle::area`.
-fn last_name(node: Node) -> Node {
+pub fn last_name(node: Node) -> Node {
     let mut node = node;
     while node.kind() == "qualified_identifier" {
         let Some(name) = node.child_by_field_name("name") else {

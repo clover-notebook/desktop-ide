@@ -71,6 +71,8 @@ pub struct Editor {
     pub show_spaces: bool,
     /// The first lines of what is around the visible code stay at the top.
     pub sticky_lines: bool,
+    /// After which column a line is drawn, or 0 for none.
+    pub ruler: u16,
     pub minimap: bool,
     pub minimap_transparency: u8,
     pub completion: bool,
@@ -82,6 +84,8 @@ pub struct Editor {
     pub argument_names: ArgumentNames,
     /// Macros, fields and parameters have colors of their own.
     pub color_by_meaning: bool,
+    /// Colors that are written in code stand on their own color.
+    pub show_colors: bool,
     /// Code that an `#if` leaves out is paler.
     pub fade_left_out: bool,
     /// What Clang-Tidy says about code without mistakes.
@@ -260,12 +264,14 @@ impl Default for Editor {
             indent_guides: true,
             show_spaces: false,
             sticky_lines: true,
+            ruler: 0,
             minimap: true,
             minimap_transparency: 20,
             completion: true,
             hover_info: true,
             live_problems: true,
             mark_uses: true,
+            show_colors: true,
             argument_names: ArgumentNames::default(),
             color_by_meaning: true,
             fade_left_out: true,

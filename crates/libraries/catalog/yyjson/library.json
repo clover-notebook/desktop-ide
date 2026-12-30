@@ -1,0 +1,44 @@
+{
+  "id": "yyjson",
+  "name": "yyjson",
+  "version": "0.13.0",
+  "language": "c",
+  "category": "data",
+  "summary": "Reads and writes JSON very fast, in C.",
+  "about": "yyjson reads and writes JSON and is among the fastest libraries for it, also with files of many megabytes. It keeps numbers exact and understands comments if you want that. For small files, cJSON is a bit simpler.",
+  "license": "MIT",
+  "documentation": "https://ibireme.github.io/yyjson/doc/doxygen/html/",
+  "headers": [
+    "yyjson.h"
+  ],
+  "words": [
+    "json",
+    "parser"
+  ],
+  "source": {
+    "repository": "ibireme/yyjson",
+    "commit": "6447536015f3d600f3d65323b10976103b337ca7",
+    "keep": [
+      "LICENSE",
+      "src/*"
+    ],
+    "size": 1642029,
+    "fingerprint": "175ae2588c54db17450f06630612e4e443cf1d21e5f9654c584cc61f001b913a"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "sources": [
+      "src/yyjson.c"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

@@ -201,8 +201,8 @@ impl Workbench {
             cells.for_debugger(&path);
             options.extra.insert(0, session::QUIET_LINE_0.to_owned());
         }
-        if goal == Goal::RunProfiled {
-            plan.profiler = Some(profiler_for(&path, &mut options, &compiler)?);
+        if let Some(what) = goal.measures() {
+            plan.profiler = Some(profiler_for(&path, &mut options, &compiler, what)?);
         }
         let output = output_folder(&path, &options, compiler.boxed);
         if options.coverage {

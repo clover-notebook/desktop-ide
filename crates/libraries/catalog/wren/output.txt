@@ -1,0 +1,5 @@
+1 sails: 3.5 knots
+2 sails: 5 knots
+3 sails: 6.5 knots
+4 sails: 8 knots
+Linus and Grace
