@@ -36,11 +36,14 @@ fn name(command: Command) -> &'static str {
 fn fits(command: Command, keys: &[String], wanted: &str) -> bool {
     let shown = keys.iter().map(|keys| display(keys, MAC));
     let shown = shown.collect::<Vec<_>>().join(" ").replace('+', " ");
+    // A Mac shows signs, but people also write "shift".
+    let written = keys.join(" ").replace('-', " ");
     let all = [
         name(command),
         command.english(),
         command.group().label(),
         &shown,
+        &written,
     ];
     let all = all.join(" ").to_lowercase();
     let wanted = wanted.to_lowercase().replace('+', " ");

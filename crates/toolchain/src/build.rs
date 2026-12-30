@@ -373,6 +373,14 @@ fn compile(request: &Request, source: &Path) -> io::Result<Option<Compiled>> {
         ]),
         Family::Gcc => arguments.push("-fno-diagnostics-show-caret".into()),
     }
+    if request.compiler.for_windows
+        && request.compiler.family == Family::Gcc
+        && language == Language::Cpp
+    {
+        // Without it, a compiled file for Windows can't have more than about 32,000 sections,
+        // which long headers with templates need.
+        arguments.push("-Wa,-mbig-obj".into());
+    }
     arguments.push("-fdiagnostics-color=never".into());
     arguments.extend(["-MMD".into(), "-MF".into(), dependencies.clone().into()]);
     arguments.extend(["-c".into(), source.into(), "-o".into(), path.clone().into()]);

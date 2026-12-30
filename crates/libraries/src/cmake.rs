@@ -144,6 +144,15 @@ pub(crate) fn write_part(part: &Part) -> String {
         let _ = writeln!(text, "target_compile_options({id} PRIVATE -w)");
     }
     text += &options(id, visible, &build.defines, &build.flags, "");
+    if is_only_headers {
+        // GCC for Windows stops at about 32,000 parts in a compiled file, which programs with
+        // long headers reach. The app does the same when it builds by itself.
+        let _ = writeln!(
+            text,
+            "if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL \"GNU\")\n    \
+             target_compile_options({id} INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-Wa,-mbig-obj>)\nendif()"
+        );
+    }
     if !needs.is_empty() {
         let _ = writeln!(
             text,

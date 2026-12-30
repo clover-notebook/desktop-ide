@@ -143,10 +143,18 @@ pub fn read(text: &str, file: &Path) -> Vec<Function> {
     let mut values: HashMap<&str, String> = HashMap::new();
     let mut own: HashSet<&str> = HashSet::new();
     let mut last_label = "";
+    let mut is_for_debugger = false;
     for line in text.lines() {
         let at = comment(line);
         let note = line[at..].trim_start_matches(['#', ';', '/', '@']).trim();
         let mut code = line[..at].trim();
+        if let Some(section) = code.strip_prefix(".section") {
+            // On a Mac, its sums look like instructions.
+            is_for_debugger = section.trim_start().starts_with("__DWARF");
+        }
+        if is_for_debugger {
+            continue;
+        }
         // A label can have something behind it in the same line.
         if let Some((label, rest)) = code.split_once(':')
             && !label.is_empty()
@@ -394,6 +402,10 @@ Lfunc_end0:
 	.section	__TEXT,__cstring,cstring_literals
 l_.str:                                 ; @.str
 	.asciz	"a; b\n"
+	.section	__DWARF,__debug_info,regular,debug
+Lcu_begin0:
+Lset0 = Ldebug_info_end0-Ldebug_info_start0 ; Length of Unit
+	.long	Lset0
 "#;
 
     #[test]

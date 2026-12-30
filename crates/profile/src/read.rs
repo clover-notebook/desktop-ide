@@ -153,6 +153,14 @@ fn stack(sample: &Sample, places: &mut Places, is_own: &dyn Fn(&Path) -> bool) -
         running.truncate(last + 1);
     }
     frames.extend(running);
+    // A Mac has no files of its libraries, so the names in them aren't known.
+    let is_of_mac = |frame: &Frame| {
+        let library = frame.library.as_deref();
+        library == Some("libsystem_malloc.dylib") && frame.name == "libsystem_malloc.dylib"
+    };
+    while frames.last().is_some_and(is_of_mac) {
+        frames.pop();
+    }
     if frames
         .last()
         .is_some_and(|frame| !is_own(frame) && ALLOCATORS.contains(&&*frame.name))
