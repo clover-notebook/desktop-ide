@@ -688,6 +688,12 @@ fn files() -> SettingPage {
             t("Asks GitHub once a day and sends nothing about you or your files. Nothing is installed by itself."),
             |values| values.files.look_for_updates,
             |values, on| values.files.look_for_updates = on,
+        ))
+        .item(switch(
+            t("Look for new commits"),
+            t("Asks the server of the open project every few minutes while you use the app. Nothing is pulled by itself."),
+            |values| values.files.look_for_commits,
+            |values, on| values.files.look_for_commits = on,
         ));
     SettingPage::new(t("Files")).groups([saving, start])
 }
