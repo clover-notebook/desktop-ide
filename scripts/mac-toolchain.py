@@ -175,7 +175,7 @@ __ZdlPvSt11align_val_tRKSt9nothrow_t __ZdaPvSt11align_val_tRKSt9nothrow_t
 __ZSt9terminatev __ZSt13get_terminatev __ZSt13set_terminatePFvvE __ZSt14get_unexpectedv
 __ZSt14set_unexpectedPFvvE __ZSt15get_new_handlerv __ZSt15set_new_handlerPFvvE __ZSt7nothrow
 """.split()
-FUNDAMENTAL_TYPES = "v b w c h a s t i j l m x y n o f d g z Dn Di Ds Du".split()
+FUNDAMENTAL_TYPES = "v b w c h a s t i j l m x y n o f d e g z Dn Di Ds Du".split()
 EXCEPTIONS = [
     "St9exception", "St13bad_exception", "St9bad_alloc", "St20bad_array_new_length", "St8bad_cast", "St10bad_typeid",
     "St11logic_error", "St12domain_error", "St16invalid_argument", "St12length_error", "St12out_of_range",
@@ -194,6 +194,8 @@ ___vsnprintf_chk __NSConcreteStackBlock __NSConcreteGlobalBlock __Block_copy __B
 __Block_object_assign __Block_object_dispose _memset_pattern4 _memset_pattern8 _memset_pattern16 _bzero
 ___sincos_stret ___sincosf_stret ___sincospi_stret ___sincospif_stret ___exp10 ___exp10f _environ
 """.split()
+# What some libraries use although no header declares it, such as libuv.
+UNDECLARED_NAMES = "_close$NOCANCEL _recvmsg_x _sendmsg_x".split()
 # Links to the same library, so that build files for every system work.
 SYSTEM_ALIASES = "c m pthread dl info poll proc util rpcsvc dbm resolv".split()
 
@@ -416,7 +418,7 @@ def write_library(place, library, names):
 
 
 def write_system(sdk, scratch, clang):
-    names = set(COMPILER_NAMES)
+    names = set(COMPILER_NAMES + UNDECLARED_NAMES)
     for processor in PROCESSORS:
         found = declared_names(sdk / "usr/include", f"{processor}-apple-macosx{OLDEST_SYSTEM}", clang)
         if len(found) < 2000:
