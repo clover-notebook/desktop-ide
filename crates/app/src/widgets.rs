@@ -221,6 +221,7 @@ fn bare_button(id: impl Into<ElementId>, name: &str, words: &str, cx: &App) -> S
         .hover(move |style| style.bg(hover))
         .role(Role::Button)
         .aria_label(words.to_owned())
+        .reachable(cx)
         .child(icon(name, 16., look.muted))
 }
 
@@ -247,6 +248,27 @@ pub fn command_button(name: &str, command: Command, cx: &App) -> Stateful<Div> {
         .on_click(move |_, window, cx| window.dispatch_action(Box::new(Do(command)), cx))
 }
 
+/// What Tab stops at, and what Enter and the space bar press.
+pub trait Reachable {
+    fn reachable(self, cx: &App) -> Self;
+}
+
+impl Reachable for Stateful<Div> {
+    fn reachable(self, cx: &App) -> Self {
+        self.tab_index(0)
+            .focus_visible(ring(look(cx).accent))
+            // A click leaves the keyboard where someone writes.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            // The list or page around it would also take them.
+            .on_key_down(|event, _, cx| {
+                let keys = &event.keystroke;
+                if matches!(keys.key.as_str(), "enter" | "space") && !keys.modifiers.modified() {
+                    cx.stop_propagation();
+                }
+            })
+    }
+}
+
 /// Shows which button the keyboard is on.
 fn ring(color: Color) -> impl FnOnce(StyleRefinement) -> StyleRefinement {
     move |style| style.border_1().border_color(c(color))
@@ -267,6 +289,7 @@ pub fn main_button(id: impl Into<ElementId>, name: &str, words: &str, cx: &App) 
         .hover(move |style| style.bg(hover))
         .role(Role::Button)
         .aria_label(words.to_owned())
+        .reachable(cx)
         .focus_visible(ring(look.fg))
         .when(!name.is_empty(), |button| {
             button.child(icon(name, 14., look.on_solid))
@@ -294,7 +317,7 @@ pub fn quiet_button(id: impl Into<ElementId>, name: &str, words: &str, cx: &App)
         .hover(move |style| style.bg(hover))
         .role(Role::Button)
         .aria_label(words.to_owned())
-        .focus_visible(ring(look.accent))
+        .reachable(cx)
         .when(!name.is_empty(), |button| {
             button.child(icon(name, 14., look.soft))
         })

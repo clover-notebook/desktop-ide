@@ -12,7 +12,7 @@ use crate::git_panel::color_of;
 use crate::history_panel::{clock, day};
 use crate::look::{c, look, u};
 use crate::sides::Sides;
-use crate::widgets::{column, file_icon, hint, icon, paragraph, row, text};
+use crate::widgets::{Reachable, column, file_icon, hint, icon, paragraph, row, text};
 
 /// A commit can touch every file. Nobody reads more than this here.
 const MOST_FILES: usize = 1000;
@@ -62,6 +62,7 @@ impl Commits {
                         row()
                             .id("copy-id")
                             .role(Role::Button)
+                            .reachable(cx)
                             .aria_label(t("Copy the id"))
                             .h(u(20.))
                             .px(u(6.))
@@ -147,6 +148,7 @@ impl Commits {
         row()
             .id(("touched", at))
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(file.name.clone())
             .h(u(27.))
             .w_full()

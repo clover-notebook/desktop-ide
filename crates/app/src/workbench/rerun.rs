@@ -9,7 +9,7 @@ use super::Workbench;
 use super::run::Goal;
 use crate::document::Document;
 use crate::look::{look, u};
-use crate::widgets::{hint, row, text};
+use crate::widgets::{Reachable, hint, row, text};
 
 const STEP: Duration = Duration::from_millis(40);
 /// A program that ends slowly gets five seconds. After that the next save tries again.
@@ -78,6 +78,7 @@ impl Workbench {
         let button = row()
             .id("rerun")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(stop)
             .child(text(t("Runs after each save"), 12., look.accent))
             .tooltip(hint(stop.to_owned()))

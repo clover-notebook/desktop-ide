@@ -10,7 +10,7 @@ use gpui_kit::{prelude::*, *};
 use crate::ask::no_file_window;
 use crate::look::{c, look, u};
 use crate::preferences::{change, settings};
-use crate::widgets::{column, icon_button, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, icon_button, paragraph, quiet_button, row, text};
 
 pub struct CompilerSettings {
     /// The best one first.
@@ -149,6 +149,7 @@ impl CompilerSettings {
         row()
             .id(SharedString::from(format!("compiler {path}")))
             .role(Role::RadioButton)
+            .reachable(cx)
             .aria_label(name.clone())
             .aria_selected(is_on)
             .w_full()

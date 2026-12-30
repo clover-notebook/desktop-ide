@@ -10,7 +10,7 @@ use crate::ask::{Answer, ask, failed, tell};
 use crate::look::look;
 use crate::preferences::settings;
 use crate::updates::{Version, newest};
-use crate::widgets::text;
+use crate::widgets::{Reachable, text};
 
 /// The start has more important things to do.
 const AFTER_START: Duration = Duration::from_secs(8);
@@ -91,6 +91,7 @@ impl Workbench {
         let button = div()
             .id("update")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(words.clone())
             .child(text(words, 12., look(cx).accent))
             .on_click(move |_, window, cx| offer(version, file.clone(), window, cx));

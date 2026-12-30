@@ -12,7 +12,7 @@ use gpui_kit::{prelude::*, *};
 use crate::bytes_page::grouped;
 use crate::look::{Look, c, look, u, zoom};
 use crate::sides::Sides;
-use crate::widgets::{Titled, column, heading, hint, row, text};
+use crate::widgets::{Reachable, Titled, column, heading, hint, row, text};
 
 /// The largest files that are shown.
 const FILES: usize = 8;
@@ -148,6 +148,7 @@ impl NumbersForm {
             row()
                 .id(("large-file", at))
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(format!("{words}, {count}"))
                 .h(u(26.))
                 .px(u(8.))

@@ -16,7 +16,7 @@ use crate::github::GitHub;
 use crate::look::{c, look, u, zoom};
 use crate::sides::Sides;
 use crate::widgets::Titled;
-use crate::widgets::{column, main_button, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, main_button, paragraph, quiet_button, row, text};
 
 struct NewForm {
     /// Has the organizations, maybe only a moment after the form opened.
@@ -156,6 +156,7 @@ impl Render for NewForm {
                 row()
                     .id(("owner", index))
                     .role(Role::RadioButton)
+                    .reachable(cx)
                     .aria_label(owner.clone())
                     .h(u(28.))
                     .px(u(10.))

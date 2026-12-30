@@ -11,7 +11,7 @@ use gpui_kit::{prelude::*, *};
 use crate::code_form::option;
 use crate::look::{c, colored, look, u, zoom};
 use crate::repository_form::{buttons, part};
-use crate::widgets::{Titled, column, hint, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, Titled, column, hint, paragraph, quiet_button, row, text};
 
 /// More of the preview only makes it slow.
 const MOST_LINES: usize = 400;
@@ -100,6 +100,7 @@ impl MembersForm {
             let tip = explain(choice, self.it.is_cpp, self.it.is_enum());
             option(words, is_on, cx)
                 .role(Role::CheckBox)
+                .reachable(cx)
                 .tooltip(hint(tip))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toggle(choice);

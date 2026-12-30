@@ -16,7 +16,7 @@ use crate::build_tool::BuildTool;
 use crate::look::{c, look, u, zoom};
 use crate::repository_form::{buttons, part};
 use crate::widgets::Titled;
-use crate::widgets::{column, paragraph, row, text};
+use crate::widgets::{Reachable, column, paragraph, row, text};
 
 /// A program or library that a CMake file, a Makefile or a `meson.build` makes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,6 +127,7 @@ pub fn option(words: impl Into<SharedString>, is_on: bool, cx: &App) -> Stateful
     row()
         .id(words.clone())
         .role(Role::RadioButton)
+        .reachable(cx)
         .aria_label(words.clone())
         .aria_selected(is_on)
         .justify_center()

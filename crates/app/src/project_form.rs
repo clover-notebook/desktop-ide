@@ -18,7 +18,7 @@ use crate::repository_form::{browse, buttons, has_something, part};
 use crate::session::Habits;
 use crate::widgets::Titled;
 use crate::widgets::medium;
-use crate::widgets::{column, icon, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, icon, paragraph, quiet_button, row, text};
 
 /// The answer of the window.
 pub enum Choice {
@@ -165,6 +165,7 @@ impl ProjectForm {
                 let sign = sign(kind);
                 self.card(sign.1, sign, self.kind == kind, cx)
                     .role(Role::RadioButton)
+                    .reachable(cx)
                     .aria_selected(self.kind == kind)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.kind = kind;
@@ -182,6 +183,7 @@ impl ProjectForm {
         cards.push(
             self.card("github", github, false, cx)
                 .role(Role::Button)
+                .reachable(cx)
                 .on_click(move |_, window, cx| {
                     window.close_dialog(cx);
                     let done = done.clone();
@@ -212,6 +214,7 @@ impl ProjectForm {
             row()
                 .id(words)
                 .role(Role::RadioButton)
+                .reachable(cx)
                 .aria_label(words)
                 .aria_selected(is_on)
                 .justify_center()

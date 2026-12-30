@@ -278,6 +278,8 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 
 **How `.editorconfig` works:** `editorconfig.rs` in `crates/workspace` reads these files from the folder of a file upwards. What they say comes before the settings of the person, for the indentation, the line after a column and when saving.
 
+**How the keyboard reaches everything:** `parts.rs` in the workbench divides the window into six parts and goes from one to the next. When what has the keyboard disappears, `keep_keyboard` gives it to what was around it. A button that isn't one of the toolkit needs `.reachable(cx)` from `widgets.rs`, which makes it a stop of Tab with a ring. A long list is one stop: its `Walk` in `walk.rs` knows the chosen line, `line` prepares each line and `around` wraps the list, which takes the free height of a column. Buttons inside of a line go through `Walk::button`. Try anything new without the mouse once.
+
 **How people change shortcuts:** `shortcut_settings.rs` in the app is the list in the settings. It sees keys before everything else, but only while it asks for new ones and has the keyboard. `Shortcuts` in `crates/settings` turns them into the form of the file, which fits every system, refuses those that people need for writing, and takes them from the command that had them. What is as usual never gets into the file, so that it follows another set.
 
 **How Search everything finds a setting:** `SettingsView::all` makes the pages of the settings and asks each for the names on it, so a new setting is found by itself, in English too. Choosing one opens its page and lights it up.

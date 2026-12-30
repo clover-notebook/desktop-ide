@@ -7,7 +7,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
 use crate::look::{c, look, u};
-use crate::widgets::{column, icon, paragraph, row, text};
+use crate::widgets::{Reachable, column, icon, paragraph, row, text};
 
 /// So many are shown at once. Each can have several lines, and more would make the window
 /// slow.
@@ -48,6 +48,7 @@ impl Workbench {
                 row()
                     .id("more-problems")
                     .role(Role::Button)
+                    .reachable(cx)
                     .px(u(40.))
                     .py(u(8.))
                     .child(text(more, 12.5, look.accent))

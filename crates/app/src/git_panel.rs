@@ -23,7 +23,8 @@ use crate::git::{Git, State};
 use crate::look::{Look, c, look, u};
 use crate::preferences::Do;
 use crate::sides::Sides;
-use crate::widgets::{ProgressLine, menu_item};
+use crate::walk::Walk;
+use crate::widgets::{ProgressLine, Reachable, menu_item};
 use crate::widgets::{
     changed_lines, column, command_button, heading, hint, icon, icon_button, main_button,
     paragraph, quiet_button, row, text,
@@ -83,7 +84,7 @@ pub struct GitPanel {
     aside: bool,
     /// Whether someone opened or closed the list of repositories inside of this one.
     submodules: Option<bool>,
-    scroll: UniformListScrollHandle,
+    walk: Walk,
     _events: [Subscription; 3],
 }
 
@@ -133,7 +134,7 @@ impl GitPanel {
             filter,
             aside: false,
             submodules: None,
-            scroll: UniformListScrollHandle::new(),
+            walk: Walk::default(),
             _events: events,
         }
     }
@@ -244,6 +245,7 @@ impl GitPanel {
             row()
                 .id(id)
                 .role(Role::Button)
+                .reachable(cx)
                 .h(u(32.))
                 .px(u(10.))
                 .gap(u(8.))
@@ -321,6 +323,7 @@ impl GitPanel {
             row()
                 .id(id)
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(words)
                 .h(u(LINE))
                 .flex_none()
@@ -401,6 +404,7 @@ impl GitPanel {
         row()
             .id(("branch", index))
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(branch.name.clone())
             .h(u(LINE))
             .w_full()
@@ -543,7 +547,7 @@ impl GitPanel {
             .into_any_element()
     }
 
-    fn render_change(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn render_change(&self, index: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let picture = self.git.read(cx).picture().clone();
         let change = picture.status.changes[index].clone();
@@ -561,7 +565,10 @@ impl GitPanel {
         let hover = c(look.hover);
         let marked = self.compared.as_ref() == Some(&change.path);
         let (chosen, undone, clicked) = (change.clone(), change.clone(), change.clone());
+        let ticked = change.clone();
         let choose = Checkbox::new(("choose", index))
+            // The space bar does it for the whole line.
+            .tab_stop(false)
             .small()
             .accessibility_label(t!("Take {name} into the next commit", name))
             .checked(change.chosen.is_some())
@@ -581,28 +588,34 @@ impl GitPanel {
             added: *added,
             removed: *removed,
         });
+        let is_on = self.walk.is_on(index, window, cx);
         let undo = row()
             .absolute()
             .end(u(30.))
             .bg(c(look.side))
             .rounded(u(7.))
-            .invisible()
-            .group_hover("change", |style| style.visible())
+            .when(!is_on, |undo| {
+                undo.invisible()
+                    .group_hover("change", |style| style.visible())
+            })
             .child(
-                icon_button(
-                    ("undo", index),
-                    "undo-2",
-                    t("Undo the changes of this file"),
-                    cx,
-                )
-                .size(u(24.))
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    cx.stop_propagation();
-                    cx.emit(GitPanelEvent::Undo(vec![undone.clone()]));
-                })),
+                self.walk.button(
+                    index,
+                    icon_button(
+                        ("undo", index),
+                        "undo-2",
+                        t("Undo the changes of this file"),
+                        cx,
+                    )
+                    .size(u(24.))
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.emit(GitPanelEvent::Undo(vec![undone.clone()]));
+                    })),
+                ),
             );
         let this = cx.entity();
-        row()
+        let line = row()
             .id(("change", index))
             .group("change")
             .role(Role::Button)
@@ -616,6 +629,13 @@ impl GitPanel {
             .overflow_hidden()
             .when(marked, |line| line.bg(c(look.pick)))
             .hover(move |style| style.bg(hover))
+            .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "space" && this.walk.is_at_line(window) {
+                    let is_on = ticked.chosen.is_none();
+                    cx.emit(GitPanelEvent::Choose(vec![ticked.clone()], is_on));
+                    cx.stop_propagation();
+                }
+            }))
             .child(div().flex_none().child(choose))
             .child(
                 row()
@@ -633,7 +653,9 @@ impl GitPanel {
             )
             // The button to undo takes their place.
             .children(lines.map(|lines| {
-                changed_lines(lines, cx).group_hover("change", |style| style.invisible())
+                changed_lines(lines, cx)
+                    .group_hover("change", |style| style.invisible())
+                    .when(is_on, |lines| lines.invisible())
             }))
             .child(
                 div()
@@ -656,7 +678,9 @@ impl GitPanel {
                 } else {
                     cx.emit(GitPanelEvent::Compare(clicked.clone()));
                 }
-            }))
+            }));
+        self.walk
+            .line(index, line, cx)
             .context_menu(move |menu, _, _| {
                 let item = |words: &'static str, make: fn(Change) -> GitPanelEvent| {
                     let (this, change) = (this.clone(), change.clone());
@@ -689,7 +713,12 @@ impl GitPanel {
             .into_any_element()
     }
 
-    fn render_changes(&self, status: &Status, cx: &mut Context<Self>) -> AnyElement {
+    fn render_changes(
+        &self,
+        status: &Status,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         if status.changes.is_empty() {
             let words = match (&status.commit, status.ahead) {
                 (None, _) => {
@@ -700,20 +729,22 @@ impl GitPanel {
             };
             return div().flex_1().child(note(words, cx)).into_any_element();
         }
-        uniform_list(
+        let list = uniform_list(
             "changes",
             status.changes.len(),
-            cx.processor(|this, range: Range<usize>, _, cx| {
+            cx.processor(|this, range: Range<usize>, window, cx| {
                 let count = this.git.read(cx).picture().status.changes.len();
                 (range.start..range.end.min(count))
-                    .map(|index| this.render_change(index, cx))
+                    .map(|index| this.render_change(index, window, cx))
                     .collect()
             }),
         )
-        .track_scroll(&self.scroll)
-        .flex_1()
-        .min_h_0()
-        .into_any_element()
+        .track_scroll(&self.walk.scroll)
+        .size_full();
+        let count = status.changes.len();
+        self.walk
+            .around(list, count, |_| true, window, cx)
+            .into_any_element()
     }
 
     fn render_commit(&self, status: &Status, cx: &mut Context<Self>) -> AnyElement {
@@ -794,6 +825,7 @@ impl GitPanel {
         let head = row()
             .id("aside")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(t("Changes that are put aside"))
             .h(u(32.))
             .flex_none()
@@ -906,7 +938,7 @@ pub fn offer_git(git: &Entity<Git>, cx: &App) -> AnyElement {
 }
 
 impl Render for GitPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let picture = self.git.read(cx).picture().clone();
         let status = &picture.status;
         let missing = self.render_missing(cx);
@@ -939,7 +971,7 @@ impl Render for GitPanel {
             .children(self.branches.then(|| self.render_branches(cx)))
             .children(self.render_doing(status, cx))
             .child(self.render_heading(status, cx))
-            .child(self.render_changes(status, cx))
+            .child(self.render_changes(status, window, cx))
             .children(self.render_submodules(cx))
             .children(self.render_aside(cx))
             .child(self.render_commit(status, cx))

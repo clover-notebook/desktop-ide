@@ -22,7 +22,7 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{c, look, u, zoom};
 use crate::markdown::{Folders, Link as Leads};
 use crate::pages::{self, PageEvent};
-use crate::widgets::{column, hint, icon, icon_button, paragraph, row, text};
+use crate::widgets::{Reachable, column, hint, icon, icon_button, paragraph, row, text};
 
 mod layout;
 
@@ -1075,6 +1075,7 @@ impl PdfPage {
                 .when(is_on, |button| button.bg(hover))
                 .hover(move |style| style.bg(hover))
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(words)
                 .tooltip(hint(words))
                 .child(text(label, 12., look.soft))

@@ -10,7 +10,9 @@ use gpui_kit::{prelude::*, *};
 
 use crate::library_page::{LibraryPage, emblem};
 use crate::look::{c, colored, look, u, zoom};
-use crate::widgets::{column, heading, icon, in_language, paragraph, quiet_button, row, text};
+use crate::widgets::{
+    Reachable, column, heading, icon, in_language, paragraph, quiet_button, row, text,
+};
 
 /// Below this width, in units, the facts are under the pictures.
 const ROOM_FOR_FACTS: f32 = 780.;
@@ -136,6 +138,7 @@ impl LibraryAbout {
             frame()
                 .id(("picture", at))
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(t(self.recipe.pictures()[at].text))
                 .w(u(112.))
                 .h(u(70.))
@@ -286,6 +289,7 @@ impl LibraryAbout {
             row()
                 .id(id)
                 .role(Role::Link)
+                .reachable(cx)
                 .aria_label(words)
                 .mx(u(-8.))
                 .h(u(30.))

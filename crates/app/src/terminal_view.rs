@@ -26,7 +26,7 @@ use crate::drawn_panel::{DrawnPanel, DrawnPanelEvent};
 use crate::look::{Look, c, look, u, zoom};
 use crate::preferences::settings;
 use crate::widgets::medium;
-use crate::widgets::{column, icon, icon_button, paragraph, row, text};
+use crate::widgets::{Reachable, column, icon, icon_button, paragraph, row, text};
 
 /// The space between the text and the edge.
 const EDGE: f32 = 12.;
@@ -709,6 +709,7 @@ impl TerminalView {
                     text(t("Show the problem"), 12.5, look.accent)
                         .id("problem")
                         .role(Role::Button)
+                        .reachable(cx)
                         .flex_none()
                         .cursor_pointer()
                         .hover(|style| style.underline())

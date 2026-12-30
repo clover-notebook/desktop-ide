@@ -30,7 +30,7 @@ use crate::terminal_view::Purpose;
 use crate::test_signs;
 use crate::topics;
 use crate::vim;
-use crate::widgets::{ProgressLine, menu_item, quiet_button};
+use crate::widgets::{ProgressLine, Reachable, menu_item, quiet_button};
 use crate::widgets::{
     carried, column, command_button, file_icon, hint, icon, icon_button, row, text,
 };
@@ -292,6 +292,7 @@ impl Workbench {
             .size(u(20.))
             .rounded(u(5.))
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(if is_pinned {
                 t("Pin the tab").to_owned()
             } else {
@@ -340,6 +341,7 @@ impl Workbench {
         let tab = row()
             .id(("tab", index))
             .role(Role::Tab)
+            .reachable(cx)
             .aria_label(name.clone())
             .relative()
             .h_full()
@@ -700,7 +702,12 @@ impl Workbench {
             .children(terminals.collect::<Vec<_>>())
     }
 
-    pub(super) fn render_panel(&self, panel: Option<Panel>, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_panel(
+        &self,
+        panel: Option<Panel>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let look = look(cx).clone();
         let active = panel == Some(Panel::Problems);
         let count = self.problems(cx).len();
@@ -866,7 +873,7 @@ impl Workbench {
                     look.muted,
                 ))
                 .into_any_element(),
-            (Some(Panel::Uses), _) => self.render_uses(cx),
+            (Some(Panel::Uses), _) => self.render_uses(window, cx),
             (Some(Panel::Bookmarks), _) => self.bookmarks.clone().into_any_element(),
             (Some(Panel::Hierarchy), _) => self.hierarchy.clone().into_any_element(),
             (Some(Panel::TypeLayout), _) => self.type_layout.clone().into_any_element(),
@@ -915,6 +922,7 @@ impl Workbench {
         row()
             .id(id)
             .role(Role::Tab)
+            .reachable(cx)
             .relative()
             .h_full()
             .flex_none()

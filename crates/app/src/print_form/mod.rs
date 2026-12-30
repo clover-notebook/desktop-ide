@@ -31,7 +31,9 @@ use crate::repository_form::part;
 use crate::save_file::{file_name, save_file};
 use crate::sides::Sides;
 use crate::widgets::Titled;
-use crate::widgets::{column, icon_button, main_button, paragraph, quiet_button, row, text};
+use crate::widgets::{
+    Reachable, column, icon_button, main_button, paragraph, quiet_button, row, text,
+};
 use crate::workbench::export::leave_for_browser;
 
 mod content;
@@ -529,6 +531,7 @@ impl PrintForm {
             column()
                 .id(words)
                 .role(Role::RadioButton)
+                .reachable(cx)
                 .aria_label(words)
                 .aria_selected(is_on)
                 .flex_1()

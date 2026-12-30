@@ -16,7 +16,7 @@ use super::is_signed_in;
 use super::page::{Draft, TopicPage};
 use crate::look::{c, look, u};
 use crate::preferences::settings;
-use crate::widgets::{column, icon, main_button, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, icon, main_button, paragraph, quiet_button, row, text};
 
 /// A file as the view of changes wants it. GitHub leaves out the head of its patch.
 pub(super) fn readable(changed: &Changed) -> DiffFile {
@@ -346,6 +346,7 @@ impl TopicPage {
                 .child(text(detail, 12.5, look.muted).flex_1().min_w_0().truncate())
                 .when_some(page, |line, page| {
                     line.role(Role::Link)
+                        .reachable(cx)
                         .aria_label(check.name.clone())
                         .cursor_pointer()
                         .hover(move |style| style.bg(hover))

@@ -13,7 +13,7 @@ use crate::look::{c, look, u, zoom};
 use crate::sides::Sides;
 use crate::widgets::Titled;
 use crate::widgets::medium;
-use crate::widgets::{column, main_button, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, main_button, paragraph, quiet_button, row, text};
 
 /// Longer lists of branches are searched by typing.
 const MOST_CHOICES: usize = 6;
@@ -73,6 +73,7 @@ impl NewForm {
             row()
                 .id(SharedString::from(format!("into {name}")))
                 .role(Role::RadioButton)
+                .reachable(cx)
                 .aria_label(name.clone())
                 .h(u(26.))
                 .px(u(9.))
@@ -278,6 +279,7 @@ impl Render for MergeForm {
             column()
                 .id(name)
                 .role(Role::RadioButton)
+                .reachable(cx)
                 .aria_label(name)
                 .px(u(14.))
                 .py(u(10.))

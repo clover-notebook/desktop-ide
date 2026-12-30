@@ -9,6 +9,7 @@ use gpui_kit::component::{Sizable, TitleBar};
 use gpui_kit::{prelude::*, *};
 
 use super::menus::{Entry, filled, usable_menus};
+use super::parts::Part;
 use super::run::State;
 use super::{Panel, Side, Workbench};
 use crate::look::{c, look, u, zoom};
@@ -17,7 +18,7 @@ use crate::preferences::{Do, settings, shortcut};
 use crate::settings_view::Page;
 use crate::sides::{Sides, is_right_to_left};
 use crate::tour::{Spot, mark};
-use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
+use crate::widgets::{Reachable, column, command_button, hint, icon, logo, main_button, row, text};
 
 fn send(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
     move |_, window, cx| window.dispatch_action(Box::new(Do(command)), cx)
@@ -51,6 +52,7 @@ impl Workbench {
         let search = row()
             .id("search-everything")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(t("Search everything"))
             .h(u(29.))
             .w(u(270.))
@@ -163,6 +165,7 @@ impl Workbench {
             row()
                 .id("stop")
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(t("Stop"))
                 .tooltip(hint(t!("Stop  ({stop})", stop)))
                 .h(u(30.))
@@ -204,7 +207,7 @@ impl Workbench {
         let side = |sign: &'static str, words: &'static str, side: Side, cx: &mut Context<Self>| {
             let on = self.side == Some(side);
             rail_button(sign, words, on, false, cx).on_click(cx.listener(
-                move |this, _, window, cx| {
+                move |this, event: &ClickEvent, window, cx| {
                     this.side = if this.side == Some(side) {
                         None
                     } else {
@@ -212,6 +215,11 @@ impl Workbench {
                     };
                     this.focus_mode = false;
                     this.focus_editor(window, cx);
+                    let is_key = matches!(event, ClickEvent::Keyboard(_));
+                    if is_key && this.side.is_some() {
+                        // Who opens it with a key goes on inside.
+                        this.enter_when_shown(Part::Side, window, cx);
+                    }
                     cx.notify();
                 },
             ))
@@ -298,6 +306,7 @@ impl Workbench {
         let problems = row()
             .id("problem-count")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(t!(
                 "Mistakes: {errors}, warnings: {warnings}",
                 errors,
@@ -353,6 +362,7 @@ impl Workbench {
             row()
                 .id("code-status")
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(words.clone())
                 .child(word(words))
                 .on_click(cx.listener(|this, _, window, cx| this.explain_code(window, cx)))
@@ -362,6 +372,7 @@ impl Workbench {
             true => row()
                 .id("get-tools")
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(words.clone())
                 .child(text(words, 12., color))
                 .on_click(cx.listener(|this, _, window, cx| this.offer_tools(None, window, cx)))
@@ -413,6 +424,7 @@ impl Workbench {
                     true => row()
                         .id("standard")
                         .role(Role::Button)
+                        .reachable(cx)
                         .aria_label(t("Standard of the language"))
                         .child(language)
                         .on_click(cx.listener(|this, _, window, cx| match this.folder {
@@ -424,6 +436,7 @@ impl Workbench {
                 let place = row()
                     .id("place")
                     .role(Role::Button)
+                    .reachable(cx)
                     .aria_label(t("Go to line"))
                     .child(word(t!(
                         "Line {line}, column {character}",
@@ -463,6 +476,7 @@ impl Workbench {
                 row()
                     .id("compiler")
                     .role(Role::Button)
+                    .reachable(cx)
                     .aria_label(t("Compiler"))
                     .gap(u(6.))
                     .child(icon("hammer", 12., look.muted))
@@ -506,6 +520,7 @@ fn rail_button(
     row()
         .id(words)
         .role(Role::Button)
+        .reachable(cx)
         .aria_label(words)
         .tooltip(hint(words))
         .relative()

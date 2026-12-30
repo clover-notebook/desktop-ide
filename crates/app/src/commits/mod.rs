@@ -22,7 +22,7 @@ use crate::history_panel::{clock, day};
 use crate::look::{c, look, u, zoom};
 use crate::sides::Sides;
 use crate::widgets::menu_item;
-use crate::widgets::{column, hint, icon, icon_button, paragraph, row, text};
+use crate::widgets::{Reachable, column, hint, icon, icon_button, paragraph, row, text};
 
 const LINE: f32 = 30.;
 /// With less room than this, the details go below the list.
@@ -423,6 +423,7 @@ impl Commits {
             row()
                 .id(id)
                 .role(Role::RadioButton)
+                .reachable(cx)
                 .aria_label(words)
                 .h(u(24.))
                 .px(u(10.))

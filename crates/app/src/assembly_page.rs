@@ -15,7 +15,7 @@ use gpui_kit::{prelude::*, *};
 use crate::code::assembly::Assembled;
 use crate::look::{Look, c, look, u};
 use crate::notebook::cell_of;
-use crate::widgets::{code_row, column, hint, icon, icon_button, paragraph, row, text};
+use crate::widgets::{Reachable, code_row, column, hint, icon, icon_button, paragraph, row, text};
 
 const LINE_HEIGHT: f32 = 22.;
 
@@ -201,6 +201,7 @@ impl AssemblyPage {
                         .px(u(12.))
                         .gap(u(6.))
                         .role(Role::Button)
+                        .reachable(cx)
                         .aria_label(words.clone())
                         .hover(move |style| style.bg(hover))
                         .on_click(cx.listener(|this, _, _, cx| this.turn_others(cx)))
@@ -331,6 +332,7 @@ impl AssemblyPage {
                 .flex_none()
                 .rounded(u(6.))
                 .role(Role::RadioButton)
+                .reachable(cx)
                 .aria_label(words)
                 .tooltip(hint(about))
                 .when(is_on, |choice| choice.bg(c(look.pick)))

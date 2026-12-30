@@ -25,7 +25,7 @@ use crate::preferences::{self, change, settings};
 use crate::shortcut_settings::ShortcutSettings;
 use crate::sides::in_lines;
 use crate::snippet_settings::SnippetSettings;
-use crate::widgets::{column, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, paragraph, quiet_button, row, text};
 
 /// The pages, in the order of the list.
 #[derive(Clone, Copy)]
@@ -354,6 +354,7 @@ fn font_cards(cx: &mut App) -> Div {
             .when(on, |card| card.bg(c(look.accent).opacity(0.1)))
             .when(!on, |card| card.hover(move |style| style.bg(hover)))
             .role(Role::RadioButton)
+            .reachable(cx)
             .aria_label(font.name)
             .child(text("if (a != 0) i -> Il1O0;", 13., look.code).font(sample))
             .child(

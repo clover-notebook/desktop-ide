@@ -17,8 +17,9 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, file_of, with_cells};
 use crate::sides::Sides;
+use crate::walk::Walk;
 use crate::widgets::{
-    column, file_icon, hint, icon, icon_button, paragraph, quiet_button, row, text,
+    Reachable, column, file_icon, hint, icon, icon_button, paragraph, quiet_button, row, text,
 };
 use crate::workbench::MOST_FILES;
 
@@ -55,7 +56,7 @@ pub struct SearchPanel {
     /// The line that Enter opens.
     chosen: usize,
     replaces: bool,
-    scroll: UniformListScrollHandle,
+    walk: Walk,
     problem: Option<String>,
     running: Option<(Arc<AtomicBool>, Task<()>)>,
     /// Where it is in the window.
@@ -101,7 +102,7 @@ impl SearchPanel {
             folded: HashSet::new(),
             chosen: 0,
             replaces: false,
-            scroll: UniformListScrollHandle::new(),
+            walk: Walk::default(),
             problem: None,
             running: None,
             place: Rc::default(),
@@ -156,7 +157,7 @@ impl SearchPanel {
             let _ = this.update(cx, |this, cx| {
                 // The first line is a file, and the one after it the first place.
                 this.chosen = usize::from(!found.is_empty());
-                this.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                this.walk.scroll.scroll_to_item(0, ScrollStrategy::Top);
                 this.found = found;
                 this.running = None;
                 cx.notify();
@@ -171,8 +172,10 @@ impl SearchPanel {
         way_out(found, self.place.get(), code)
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    fn on_key(&mut self, event: &KeyDownEvent, window: &Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
+            // Walking through the results only looks at them.
+            "down" | "up" if self.walk.has_keyboard(window, cx) => return,
             "escape" => cx.emit(SearchEvent::Close),
             "down" => self.go(true, cx),
             "up" => self.go(false, cx),
@@ -191,7 +194,9 @@ impl SearchPanel {
         };
         if let Some(next) = next {
             self.chosen = next;
-            self.scroll.scroll_to_item(next, ScrollStrategy::Center);
+            self.walk
+                .scroll
+                .scroll_to_item(next, ScrollStrategy::Center);
             cx.notify();
         }
     }
@@ -235,6 +240,7 @@ impl SearchPanel {
             .h(u(22.))
             .rounded(u(5.))
             .role(Role::CheckBox)
+            .reachable(cx)
             .aria_label(words)
             .tooltip(hint(words))
             .hover(move |style| style.bg(hover))
@@ -263,7 +269,7 @@ impl SearchPanel {
             .gap(u(6.))
             .overflow_hidden()
             .hover(move |style| style.bg(hover));
-        match line {
+        let line = match line {
             Line::File(at) => {
                 let file = &self.found[at];
                 let path = file.path.clone();
@@ -298,7 +304,6 @@ impl SearchPanel {
                         }
                         cx.notify();
                     }))
-                    .into_any_element()
             }
             Line::Match(at, number) => {
                 let file = &self.found[at];
@@ -328,9 +333,9 @@ impl SearchPanel {
                         cx.notify();
                         cx.emit(SearchEvent::Open(path.clone(), range.clone()));
                     }))
-                    .into_any_element()
             }
-        }
+        };
+        self.walk.line(index, line, cx).into_any_element()
     }
 }
 
@@ -363,7 +368,7 @@ fn shorten(line: &str, found: Range<usize>) -> (String, Range<usize>) {
 }
 
 impl Render for SearchPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
         let field = |input: &Entity<InputState>| {
             row()
@@ -443,10 +448,12 @@ impl Render for SearchPanel {
                     .collect()
             }),
         )
-        .track_scroll(&self.scroll)
+        .track_scroll(&self.walk.scroll)
         .size_full();
         let height = (count as f32 * LINE).min(MOST_HEIGHT);
-        let list = (count > 0).then(|| div().h(u(height)).min_h_0().mb(u(6.)).child(list));
+        let list = self.walk.around(list, count, |_| true, window, cx);
+        let list = list.flex_initial().h(u(height)).mb(u(6.));
+        let list = (count > 0).then_some(list);
         let replace = quiet_button("replace", "", t("Replace all"), cx).on_click(cx.listener(
             |this, _, _, cx| {
                 cx.emit(SearchEvent::Replace {
@@ -492,7 +499,7 @@ impl Render for SearchPanel {
             .border_color(c(look.line))
             .shadow_lg()
             .overflow_hidden()
-            .capture_key_down(cx.listener(|this, event, _, cx| this.on_key(event, cx)))
+            .capture_key_down(cx.listener(|this, event, window, cx| this.on_key(event, window, cx)))
             .child(
                 column()
                     .flex_none()

@@ -12,7 +12,7 @@ use super::picture::color_of;
 use super::{CodeMap, Tab, View};
 use crate::look::{Look, c, look, u};
 use crate::sides::Sides;
-use crate::widgets::{column, icon, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, icon, paragraph, quiet_button, row, text};
 
 /// More places than this for one thing are only counted.
 const MOST: usize = 60;
@@ -128,6 +128,7 @@ impl CodeMap {
         row()
             .id(id)
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(format!("{}, {about}", it.name))
             .min_h(u(27.))
             .px(u(8.))
@@ -170,6 +171,7 @@ impl CodeMap {
         row()
             .id(id)
             .role(Role::Link)
+            .reachable(cx)
             .aria_label(t!("Line {line}: {code}", line = place.line, code))
             .min_h(u(23.))
             .px(u(8.))
@@ -248,6 +250,7 @@ impl CodeMap {
                 row()
                     .id(("map-place", index))
                     .role(Role::Link)
+                    .reachable(cx)
                     .aria_label(name.clone())
                     .gap(u(6.))
                     .cursor_pointer()

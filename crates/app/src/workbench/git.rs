@@ -24,7 +24,7 @@ use crate::git_panel::{GitPanel, GitPanelEvent};
 use crate::line_authors::{LineAuthors, LineAuthorsEvent};
 use crate::look::{look, u};
 use crate::preferences::settings;
-use crate::widgets::{hint, icon, row, text};
+use crate::widgets::{Reachable, hint, icon, row, text};
 
 /// A hook can say very much. The terminal shows all of it.
 const LONGEST: usize = 700;
@@ -220,6 +220,7 @@ impl Workbench {
         let branch = row()
             .id("git-branch")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(t!("Branch {place}", place = status.place()))
             .tooltip(hint(t("Branches")))
             .max_w(u(260.))

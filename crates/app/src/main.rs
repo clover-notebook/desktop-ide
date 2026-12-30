@@ -122,6 +122,7 @@ mod tutorial;
 mod type_layout;
 mod updates;
 mod vim;
+mod walk;
 mod widgets;
 mod workbench;
 
