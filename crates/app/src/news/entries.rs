@@ -45,6 +45,7 @@ pub const NEWS: &[News] = &[
         details: &[
             "Choose Build > Other ways to run > Measure how fast it is.",
             "Compare optimizations builds it with -O0 to -O3 and shows what each one brings.",
+            "In a terminal, clover time does the same.",
         ],
         tone: Tone::Number,
         drawing: r#"<path d="M112 66A48 48 0 0 1 208 66" stroke-width="5" opacity="0.35"/><path d="M112 66A48 48 0 0 1 184 24" stroke-width="5"/><path d="M160 66L180 34" stroke-width="4"/><circle cx="160" cy="66" r="6" fill="tone"/><path d="M34 26H84M50 44H92M34 62H88" opacity="0.6" stroke-dasharray="26 7"/><path d="M228 26H286" stroke-width="7" opacity="0.35"/><path d="M228 44H264" stroke-width="7" opacity="0.6"/><path d="M228 62H242" stroke-width="7"/>"#,

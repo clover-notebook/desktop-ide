@@ -45,6 +45,8 @@ pub struct Job {
 /// A program that is ready to start.
 pub struct Built {
     pub program: PathBuf,
+    /// The file with its function main, if that is known.
+    pub main: Option<PathBuf>,
     pub compiler: Compiler,
     pub arguments: Vec<std::ffi::OsString>,
     pub folder: PathBuf,
@@ -147,7 +149,8 @@ impl Job {
             .program
             .as_ref()
             .and_then(|name| self.project.program(name));
-        let built = self.ready(program, compiler, described, &options)?;
+        let mut built = self.ready(program, compiler, described, &options)?;
+        built.main = Some(own.main.clone());
         Ok(Some(built))
     }
 
@@ -230,6 +233,7 @@ impl Job {
         let mut built = Built {
             search: compiler.library_folders(),
             program,
+            main: None,
             arguments: Vec::new(),
             // Programs that nobody described start where the person is, as every other
             // program in a terminal does.
@@ -379,6 +383,7 @@ impl Job {
         };
         let compiler = setup.compiler().clone();
         let mut built = self.ready(program.unwrap_or_default(), compiler, described, &options)?;
+        built.main = target.and_then(system::main_of);
         built.search.extend(configuration.library_folders());
         built.starter = setup.test_starter().map(|program| Starter {
             program,

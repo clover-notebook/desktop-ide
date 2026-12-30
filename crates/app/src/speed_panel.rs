@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use clover_settings::commands::Command;
-use clover_tests::speed::Speed;
+use clover_tests::speed::{Speed, in_words};
 use clover_words::{plural, t};
 use gpui_kit::{prelude::*, *};
 
@@ -192,21 +192,6 @@ impl SpeedPanel {
     }
 }
 
-/// Such as "850 µs", "12.4 ms" or "1.25 s".
-fn in_words(seconds: f64) -> String {
-    let (amount, unit) = match seconds {
-        ..0.001 => (seconds * 1e6, "µs"),
-        ..1. => (seconds * 1e3, "ms"),
-        _ => (seconds, "s"),
-    };
-    let digits = match amount {
-        ..10. => 2,
-        ..100. => 1,
-        _ => 0,
-    };
-    format!("{amount:.digits$} {unit}")
-}
-
 impl Render for SpeedPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
@@ -252,20 +237,5 @@ impl Render for SpeedPanel {
                 .overflow_y_scroll()
                 .children(lines),
         )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::prelude::v1::test;
-
-    #[test]
-    fn writes_times_with_three_digits() {
-        assert_eq!(in_words(0.00085), "850 µs");
-        assert_eq!(in_words(0.01244), "12.4 ms");
-        assert_eq!(in_words(0.0034), "3.40 ms");
-        assert_eq!(in_words(0.25), "250 ms");
-        assert_eq!(in_words(1.254), "1.25 s");
     }
 }

@@ -214,6 +214,21 @@ impl Speed {
     }
 }
 
+/// Such as "850 µs", "12.4 ms" or "1.25 s".
+pub fn in_words(seconds: f64) -> String {
+    let (amount, unit) = match seconds {
+        ..0.001 => (seconds * 1e6, "µs"),
+        ..1. => (seconds * 1e3, "ms"),
+        _ => (seconds, "s"),
+    };
+    let digits = match amount {
+        ..10. => 2,
+        ..100. => 1,
+        _ => 0,
+    };
+    format!("{amount:.digits$} {unit}")
+}
+
 fn middle(sorted: &[f64]) -> f64 {
     let half = sorted.len() / 2;
     match sorted.len() % 2 {
@@ -258,6 +273,15 @@ mod tests {
         let one = speed(&[8., 12., 9., 11., 10., 14.]);
         let other = speed(&[9., 13., 10., 12., 11., 15.]);
         assert_eq!(one.compared(&other).0, Ordering::Equal);
+    }
+
+    #[test]
+    fn writes_times_with_three_digits() {
+        assert_eq!(in_words(0.00085), "850 µs");
+        assert_eq!(in_words(0.01244), "12.4 ms");
+        assert_eq!(in_words(0.0034), "3.40 ms");
+        assert_eq!(in_words(0.25), "250 ms");
+        assert_eq!(in_words(1.254), "1.25 s");
     }
 
     #[test]

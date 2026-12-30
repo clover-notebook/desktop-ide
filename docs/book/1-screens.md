@@ -664,6 +664,8 @@ In Arabic, everything is arranged from right to left, except for code:
 | `clover build server`                  | Only builds. `server` is a program of the project                  |
 | `clover test`                          | Builds the tests and runs them                                     |
 | `clover test parser`                   | Only tests with this word in their name, or in this folder or file |
+| `clover time main.c`                   | Measures how fast a program is                                     |
+| `clover time --compare`                | Measures it again with `--fast`, and says what that brings         |
 | `clover list`                          | Shows the programs that it finds                                   |
 | `clover run --checks`                  | Stops at the first mistake with memory or arithmetic               |
 | `clover build --fast`                  | Lets the compiler make the program fast                            |

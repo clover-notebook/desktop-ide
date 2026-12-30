@@ -8,6 +8,7 @@ mod find;
 mod notebook;
 mod start;
 mod test;
+mod time;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -82,7 +83,7 @@ fn act_on(
         project,
         choices,
         settings,
-        must_run: matches!(act, Act::Run | Act::Test),
+        must_run: matches!(act, Act::Run | Act::Test | Act::Time),
         here,
         is_prepared: false.into(),
     };
@@ -98,7 +99,13 @@ fn act_on(
     if let Some(Named::File(path)) = &job.place.named
         && is_notebook(path)
     {
+        if act == Act::Time {
+            return Err(t("Only programs can be measured, not notebooks.").to_owned());
+        }
         return notebook::run(&job, path);
+    }
+    if act == Act::Time {
+        return time::run(job, system);
     }
     let Some(built) = job.build(system)? else {
         return Ok(ExitCode::FAILURE);
@@ -121,6 +128,10 @@ fn help() -> String {
         ("clover build [WHAT]", t("Build it")),
         ("clover run [WHAT] [-- ARGUMENTS]", t("Build it and run it")),
         ("clover test [WHAT]", t("Build the tests and run them")),
+        (
+            "clover time [WHAT] [-- ARGUMENTS]",
+            t("Build it and measure how fast it is"),
+        ),
         ("clover list", t("Show the programs of this folder")),
         ("", ""),
         (
@@ -136,6 +147,10 @@ fn help() -> String {
             t("Stop at the first mistake with memory or arithmetic"),
         ),
         ("--fast", t("Let the compiler make it fast")),
+        (
+            "--compare",
+            t("After “time”, measure it again with “--fast”"),
+        ),
         ("--compiler PLACE", t("Use this compiler")),
     ];
     let mut text = format!(
