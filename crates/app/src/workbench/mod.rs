@@ -993,9 +993,27 @@ impl Workbench {
 
     /// Moves the code when the search panel lies over what it found. A file that was just
     /// opened has no place on the screen before it is drawn, so this looks a few times.
-    fn uncover_found(&mut self, tries: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn uncover_found(
+        &mut self,
+        waits: usize,
+        tries: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.on_next_frame(window, move |this, window, cx| {
+            if waits > 0 {
+                return this.uncover_found(waits - 1, tries, window, cx);
+            }
             let document = this.active_document();
+            let view = document.as_ref();
+            if let Some(view) = view.and_then(|it| it.read(cx).notebook().cloned()) {
+                let place = view.read(cx).place_of_selection(cx);
+                let panel = this.search.read(cx);
+                if let Some(way) = place.and_then(|(found, cells)| panel.way_out(found, cells)) {
+                    view.update(cx, |view, cx| view.move_down(way, cx));
+                }
+                return;
+            }
             let editor = document.and_then(|document| document.read(cx).editor().cloned());
             let Some(editor) = editor else {
                 return;
@@ -1005,7 +1023,7 @@ impl Workbench {
             let code = state.input_bounds();
             let Some(found) = found.filter(|found| code.intersects(found)) else {
                 if tries > 0 {
-                    this.uncover_found(tries - 1, window, cx);
+                    this.uncover_found(0, tries - 1, window, cx);
                 }
                 return;
             };
@@ -1043,7 +1061,9 @@ impl Workbench {
             }
             SearchEvent::Open(path, range) => {
                 self.open_range(path, range.clone(), window, cx);
-                self.uncover_found(5, window, cx);
+                // A notebook scrolls to its cell in a few pictures.
+                let waits = if cell_of(path).is_some() { 4 } else { 0 };
+                self.uncover_found(waits, 5, window, cx);
             }
             SearchEvent::Replace {
                 query,
