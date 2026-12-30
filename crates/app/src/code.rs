@@ -339,7 +339,8 @@ impl Code {
 
     fn place(setup: &Setup) -> PathBuf {
         let mut hasher = DefaultHasher::new();
-        (&setup.folder, &setup.compiler.c, &setup.compiler.version).hash(&mut hasher);
+        let compiler = &setup.compiler;
+        (&setup.folder, compiler.place(), &compiler.version).hash(&mut hasher);
         places::cache()
             .join("code")
             .join(format!("{:016x}", hasher.finish()))

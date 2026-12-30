@@ -36,7 +36,7 @@ pub fn compilers(own: &[String]) -> Vec<Compiler> {
 /// The one from the settings, or the best if it is gone.
 pub fn chosen<'a>(compilers: &'a [Compiler], place: &Path) -> Option<&'a Compiler> {
     let mut all = compilers.iter();
-    all.find(|compiler| compiler.c == place)
+    all.find(|compiler| compiler.place() == place)
         .or(compilers.first())
 }
 

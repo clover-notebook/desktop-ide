@@ -347,9 +347,10 @@ fn compile(request: &Request, source: &Path) -> io::Result<Option<Compiled>> {
     let libraries = request.options.ready.iter();
     let libraries: String = libraries.map(|it| it.version.as_str()).collect();
     let identity = format!(
-        "{} {} {libraries}{arguments:?}",
+        "{} {} {libraries}{}{arguments:?}",
         compiler.display(),
-        request.compiler.version
+        request.compiler.version,
+        request.compiler.base_flags().join(" ")
     );
     if let Some((messages, inputs)) = Record::still_valid(&record, &identity)
         && let Some(symbols) = objects::read(&path)
@@ -559,6 +560,11 @@ fn link(request: &Request, objects: Vec<Object>, broken: Vec<Diagnostic>) -> io:
             .arg("-o")
             .arg(&program)
             .args(request.options.link_flags(request.compiler));
+        let has_main = || objects.iter().any(|it| it.symbols.defined.contains("main"));
+        if request.compiler.visual_studio.is_some() && request.options.windowed && has_main() {
+            // Without a terminal, the linker would look for WinMain.
+            command.arg("-Wl,-entry:mainCRTStartup");
+        }
         if request.compiler.for_windows && request.compiler.family == Family::Gcc {
             command.args(weak_definitions(&objects));
         }

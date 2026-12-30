@@ -68,8 +68,9 @@ impl Setup {
         for name in ["CFLAGS", "CXXFLAGS", "LDFLAGS"] {
             command.env_remove(name);
         }
-        command.env("CC", &self.compiler.c);
-        command.env("CXX", &self.compiler.cpp);
+        let (c, cpp) = self.compiler.for_build_tools();
+        command.env("CC", c).env("CXX", cpp);
+        command.envs(self.compiler.environment());
         command.env("CMAKE_COLOR_DIAGNOSTICS", "OFF");
         command.env("CLICOLOR_FORCE", "0");
         command.env("NINJA_STATUS", "[%f/%t] ");

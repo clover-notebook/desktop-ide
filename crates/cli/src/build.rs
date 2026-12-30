@@ -344,6 +344,11 @@ impl Job {
             )
             .to_owned());
         }
+        if extra == Extra::Checks
+            && let Some(why) = wanted.compiler.problem_with_measuring()
+        {
+            return Err(why.to_owned());
+        }
         let tools = system::find_tools();
         let setup: Setup = wanted.setup(tools.as_ref(), extra).ok_or_else(|| {
             t!(

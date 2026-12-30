@@ -228,6 +228,10 @@ impl Options {
         if !self.shared {
             // Names and lines for the debugger and for the reports of checks.
             flags.push("-g".to_owned());
+            if compiler.visual_studio.is_some() {
+                // Everything of ours that looks for lines and names reads this form.
+                flags.push("-gdwarf".to_owned());
+            }
         }
         if self.debugged && compiler.family == Family::Clang {
             // Without it, Clang leaves out what it expects in the C++ library's
@@ -255,6 +259,11 @@ impl Options {
         // value, programs can define the same names without a warning.
         flags.push("-D_DEFAULT_SOURCE=".to_owned());
         flags.push("-D_USE_MATH_DEFINES=".to_owned());
+        if compiler.visual_studio.is_some() {
+            // Its headers warn about most of the C library, such as strcpy and scanf.
+            flags.push("-D_CRT_SECURE_NO_WARNINGS=".to_owned());
+            flags.push("-D_CRT_NONSTDC_NO_WARNINGS=".to_owned());
+        }
         if self.drawings.is_some() {
             flags.push(format!("-D{IN_APP}"));
         }
@@ -343,7 +352,10 @@ impl Options {
         if !compiler.boxed && (compiler.for_windows || cfg!(target_os = "linux")) {
             flags.push("-lpthread".to_owned());
         }
-        flags
+        match compiler.visual_studio {
+            Some(_) => for_visual_studio(flags, !self.shared),
+            None => flags,
+        }
     }
 
     fn is_measured(&self) -> bool {
@@ -367,7 +379,7 @@ impl Options {
 
     /// Whether a program with these options writes reports, for `Reporter`.
     pub fn has_reports(&self, compiler: &Compiler) -> bool {
-        let is_silent = compiler.boxed || compiler.for_windows && compiler.family == Family::Gcc;
+        let is_silent = compiler.boxed || has_no_checks(compiler);
         self.is_checked() && !is_silent
     }
 
@@ -460,8 +472,11 @@ impl Options {
         if self.races {
             return vec!["-fsanitize=thread"];
         }
-        match (self.checks, compiler.family, compiler.for_windows) {
+        match (self.checks, compiler.family, has_no_checks(compiler)) {
             (false, ..) => Vec::new(),
+            (true, Family::Clang, true) => {
+                vec!["-fsanitize=undefined", "-fsanitize-trap=undefined"]
+            }
             // GCC for Windows comes without the libraries for the checks.
             (true, Family::Gcc, true) => {
                 vec!["-fsanitize=undefined", "-fsanitize-undefined-trap-on-error"]
@@ -475,6 +490,34 @@ impl Options {
             ],
         }
     }
+}
+
+/// Whether the libraries for the checks are missing, so that a mistake only stops the
+/// program. GCC for Windows never has them, and those of our Clang don't go together with
+/// the libraries of Visual Studio.
+fn has_no_checks(compiler: &Compiler) -> bool {
+    compiler.for_windows && (compiler.family == Family::Gcc || compiler.visual_studio.is_some())
+}
+
+/// The options for the linker in the words of the one of Visual Studio, which LLD then
+/// speaks. Many come from projects and libraries that were written for GCC.
+fn for_visual_studio(flags: Vec<String>, has_names: bool) -> Vec<String> {
+    let mut changed = vec!["-fuse-ld=lld".to_owned()];
+    if has_names {
+        changed.push("-Wl,-debug:dwarf".to_owned());
+    }
+    for flag in flags {
+        match flag.as_str() {
+            // It finds the right start by itself, and these libraries don't exist.
+            "-static" | "-municode" | "-lm" | "-lpthread" | "-lmingw32" | "-Wl,-s" => {}
+            "-mwindows" => changed.push("-Wl,-subsystem:windows".to_owned()),
+            _ => match flag.strip_prefix("-Wl,--wrap=") {
+                Some(name) => changed.push(format!("-Wl,-wrap:{name}")),
+                None => changed.push(flag),
+            },
+        }
+    }
+    changed
 }
 
 /// Leaves out the names of functions, which only a debugger needs.
@@ -491,7 +534,7 @@ const FOR_PROFILER: &[&str] = &["-fno-omit-frame-pointer", "-fno-optimize-siblin
 /// On Windows the reports of the checks only name files and lines if those are in
 /// a PDB file beside the program.
 fn needs_pdb(compiler: &Compiler) -> bool {
-    compiler.for_windows && compiler.family == Family::Clang
+    compiler.for_windows && compiler.family == Family::Clang && !has_no_checks(compiler)
 }
 
 /// Older compilers know the newest standards by their working names.

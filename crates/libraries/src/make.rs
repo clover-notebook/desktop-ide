@@ -485,6 +485,7 @@ mod tests {
             for_windows: false,
             boxed: false,
             headers: None,
+            visual_studio: None,
         };
         let recipe = crate::recipe::find("raylib").unwrap();
         let (files, shelf) = (

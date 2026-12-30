@@ -67,6 +67,7 @@ pub fn start(
     on_event: impl Fn(Event) + Send + 'static,
 ) -> io::Result<Server> {
     let mut command = process::command(clangd);
+    command.envs(compiler.environment());
     command.current_dir(folder).args([
         "--background-index",
         "--background-index-priority=low",

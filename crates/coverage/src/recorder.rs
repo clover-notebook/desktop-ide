@@ -38,6 +38,9 @@ impl Recorder {
         if compiler.boxed {
             return Err(t("The safe box can't count which lines run. Choose another compiler in the menu beside Run or in Settings.").to_owned());
         }
+        if compiler.visual_studio.is_some() {
+            return Err(t("A program with the libraries of Visual Studio can't count which lines run. Choose another compiler in the menu beside Run or in Settings.").to_owned());
+        }
         let tools = match compiler.family {
             Family::Clang => Tools::Llvm {
                 profdata: llvm_tool(compiler, "llvm-profdata")?,

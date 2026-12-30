@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::diagnostics::{Diagnostic, undefined, undefined_names};
+use crate::diagnostics::{Diagnostic, only_name, undefined, undefined_names};
 use crate::paths::joined;
 
 /// One mistake for each name that the linker didn't find, at the place that uses it.
@@ -67,7 +67,7 @@ fn told(errors: &str, name: &str, folder: &Path) -> Option<(PathBuf, u32)> {
                 return Some(found);
             }
         } else if let Some((_, rest)) = line.split_once("undefined symbol: ") {
-            if rest.trim() != name {
+            if only_name(rest.trim()) != name {
                 continue;
             }
             // `>>> referenced by main.c:4 (/a b/main.c:4)`

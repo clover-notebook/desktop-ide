@@ -45,6 +45,7 @@ impl Project {
             for_windows,
             boxed: false,
             headers: None,
+            visual_studio: None,
         };
         match ide.read(self.0.path(), &compiler, kind).unwrap() {
             Outcome::Done { result, warnings } => {

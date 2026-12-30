@@ -42,8 +42,9 @@ impl Setup {
         for name in ["CFLAGS", "CXXFLAGS", "LDFLAGS"] {
             command.env_remove(name);
         }
-        command.env("CC", quoted(&self.compiler.c));
-        command.env("CXX", quoted(&self.compiler.cpp));
+        let (c, cpp) = self.compiler.for_build_tools();
+        command.env("CC", quoted(c)).env("CXX", quoted(cpp));
+        command.envs(self.compiler.environment());
         command.env("NINJA", &self.tools.ninja);
         // Python would write names of files in the old letters of Windows.
         command.env("PYTHONIOENCODING", "utf-8");

@@ -3,6 +3,7 @@
 use std::env;
 use std::fs;
 use std::io::{self, Write};
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
@@ -82,8 +83,15 @@ impl Setup {
         for name in ["MAKEFLAGS", "MFLAGS", "MAKELEVEL"] {
             command.env_remove(name);
         }
-        command.env("CC", quoted(&self.compiler.c));
-        command.env("CXX", quoted(&self.compiler.cpp));
+        // Makefiles are written for options as Clang and GCC have them.
+        let with_flags = |program: &Path| {
+            let flags = self.compiler.base_flags().into_iter();
+            let words: Vec<_> = iter::once(quoted(program)).chain(flags).collect();
+            words.join(" ")
+        };
+        command.env("CC", with_flags(&self.compiler.c));
+        command.env("CXX", with_flags(&self.compiler.cpp));
+        command.envs(self.compiler.environment());
         // At the end, for a Makefile that asks for a compiler which isn't there.
         let before = env::var_os("PATH").unwrap_or_default();
         let own = self.compiler.c.parent().map(Path::to_owned);

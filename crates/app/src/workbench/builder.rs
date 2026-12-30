@@ -658,6 +658,15 @@ impl Workbench {
             .clone()
             .unwrap_or_else(|| self.chosen_build().kind().to_owned());
         plan.tool_place = Some(setup.place().to_owned());
+        let looks_inside = counts_lines
+            || goal.measures().is_some()
+            || matches!(goal, Goal::RunChecked | Goal::RunRaces);
+        if looks_inside
+            && !matches!(setup, Setup::Make(..))
+            && let Some(why) = setup.compiler().problem_with_measuring()
+        {
+            return failed(why, window, cx);
+        }
         if counts_lines {
             match Recorder::new(setup.compiler(), setup.place()) {
                 Ok(recorder) => plan.recorder = Some(recorder),

@@ -18,4 +18,5 @@ pub mod part;
 pub mod paths;
 pub mod process;
 pub mod reports;
+pub mod visual_studio;
 pub mod words;

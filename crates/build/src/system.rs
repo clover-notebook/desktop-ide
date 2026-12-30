@@ -374,6 +374,10 @@ fn setup(wanted: &Wanted, tools: Tools, extra: Extra) -> project::Setup {
 /// For the compiler and for the linker, on top of those of the project.
 fn flags(wanted: &Wanted, extra: Extra, place: &Path) -> (Vec<String>, Vec<String>) {
     let (mut compile_flags, mut link_flags) = (Vec::new(), Vec::new());
+    if wanted.compiler.visual_studio.is_some() {
+        // Its compiler has other options. What needs some isn't offered with it.
+        return (compile_flags, link_flags);
+    }
     match extra {
         Extra::Checks | Extra::Races => {
             let races = extra == Extra::Races;
@@ -407,7 +411,7 @@ fn place(wanted: &Wanted, extra: Extra, prefix: &str, tool: (&PathBuf, &String))
     // The debugger takes the usual build of its kind.
     let extra = extra.max(Extra::Debugger);
     (&wanted.folder, &wanted.choice, extra).hash(&mut hasher);
-    (&compiler.c, &compiler.version, tool.0, tool.1).hash(&mut hasher);
+    (compiler.place(), &compiler.version, tool.0, tool.1).hash(&mut hasher);
     // Short, because Windows has trouble with long paths and CMake makes them longer.
     let name = format!("{prefix}-{:016x}", hasher.finish());
     places::cache().join("build").join(name)

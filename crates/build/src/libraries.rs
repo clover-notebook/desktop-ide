@@ -94,7 +94,7 @@ pub fn collect(
     };
     let mut made = own.prepare(&program, &ids, shelf, compiler, watch)?;
     let vcpkg = Vcpkg::new(&shelf.folder());
-    if vcpkg.is_here() && !compiler.boxed {
+    if vcpkg.is_here() && Vcpkg::builds_with(compiler) {
         let mut names = own.outside(&program)?;
         let folders: Vec<_> = made.ready.iter().flat_map(|it| &it.include).collect();
         names.retain(|name| !folders.iter().any(|folder| folder.join(name).is_file()));

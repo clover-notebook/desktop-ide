@@ -41,7 +41,7 @@ impl Libraries {
     /// Whether these exist for the chosen compiler.
     pub fn can_have_more(&self) -> bool {
         let compiler = self.more.compiler.as_ref();
-        Vcpkg::is_possible() && compiler.is_some_and(|compiler| !compiler.boxed)
+        Vcpkg::is_possible() && compiler.is_some_and(Vcpkg::builds_with)
     }
 
     pub fn fits(&self, port: &Port) -> bool {
