@@ -213,7 +213,6 @@ Everything the web IDE has, and a tool someone can use every day instead of CLio
 | **Extensions that can change the whole app**, kept apart from your files unless you allow it. The app is prepared for them from 0.1 ([chapter 5](5-architecture.md#extensions)) | V C  |
 | Work on another computer, in WSL or in a container                                                                                                                              | V C  |
 | Arduino and other small boards, as something that people install when they want it, like a library                                                                              | V C  |
-| Writing live in the same file with several people                                                                                                                               | V C  |
 | CUDA and other special languages                                                                                                                                                | V C  |
 
 **"All of VS Code"** is honest only with extensions. VS Code itself is small, and most of what people love in it comes from its thousands of extensions, which are made for a web browser and can't run in a Rust app. We bring what C and C++ need ourselves, and our own extensions open the rest.

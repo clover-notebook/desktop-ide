@@ -18,7 +18,7 @@ pub mod wire;
 
 /// Our relay at Cloudflare. While it doesn't let this app in, this is `None`, and
 /// nobody sees anything of coding together.
-pub const RELAY: Option<&str> = None;
+pub const RELAY: Option<&str> = Some("wss://clover-together.slaker.workers.dev");
 /// How this app introduces itself there. A browser says the address of its page.
 pub const ORIGIN: &str = "clover-notebook://desktop";
 
