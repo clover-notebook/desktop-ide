@@ -693,6 +693,10 @@ fn has_functions_of_the_system_in_every_standard() {
         "#define _USE_MATH_DEFINES\n#include <math.h>\n#include <string.h>\n#include <stdio.h>\n#include <unistd.h>\nint main(void) {\n  usleep(1);\n  printf(\"%.2f %s\", M_PI, strdup(\"ok\"));\n  return 0;\n}\n",
     )]);
     for compiler in compilers() {
+        if compiler.visual_studio.is_some() {
+            // Its library has no unistd.h.
+            continue;
+        }
         let outcome = project.build(&compiler, "main.c", &Options::default());
         assert!(
             matches!(&outcome, Outcome::Built { warnings, .. } if warnings.is_empty()),

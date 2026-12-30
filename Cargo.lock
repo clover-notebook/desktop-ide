@@ -1651,6 +1651,7 @@ dependencies = [
  "addr2line 0.27.1",
  "clover-toolchain",
  "clover-words",
+ "msvc-demangler",
  "object 0.39.1",
  "tempfile",
 ]
@@ -6242,6 +6243,16 @@ checksum = "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "msvc-demangler"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fbeff6bd154a309b2ada5639b2661ca6ae4599b34e8487dc276d2cd637da2d76"
+dependencies = [
+ "bitflags 2.13.2",
+ "itoa",
 ]
 
 [[package]]

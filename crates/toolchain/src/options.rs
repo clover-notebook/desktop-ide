@@ -537,8 +537,16 @@ fn needs_pdb(compiler: &Compiler) -> bool {
     compiler.for_windows && compiler.family == Family::Clang && !has_no_checks(compiler)
 }
 
-/// Older compilers know the newest standards by their working names.
+/// Older compilers know the newest standards by their working names. The C++ library of Visual
+/// Studio needs C++14, which is also the oldest that its own compiler has.
 fn known_standard(compiler: &Compiler, standard: &'static str) -> String {
+    if compiler.visual_studio.is_some() {
+        match standard {
+            "c++98" | "c++03" | "c++11" => return "c++14".to_owned(),
+            "gnu++98" | "gnu++03" | "gnu++11" => return "gnu++14".to_owned(),
+            _ => {}
+        }
+    }
     let (c23, cpp23, cpp26) = match compiler.family {
         Family::Clang => (18, 17, 17),
         Family::Gcc => (14, 11, 14),

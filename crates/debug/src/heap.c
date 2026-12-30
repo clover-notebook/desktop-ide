@@ -127,6 +127,14 @@ char *OURS(strdup)(const char *text) {
     return place;
 }
 
+#ifdef _MSC_VER
+/* The linker for Visual Studio only puts something in front of functions that the program
+   or this file names. */
+__attribute__((used)) static void *const named[] = {
+    (void *)malloc, (void *)calloc, (void *)realloc, (void *)free, (void *)strdup,
+};
+#endif
+
 #ifndef _WIN32
 char *OURS(strndup)(const char *text, size_t most) {
     THEIRS(char *, strndup, const char *, size_t);

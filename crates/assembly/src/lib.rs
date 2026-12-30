@@ -78,6 +78,10 @@ pub fn ask(question: &Question, stop: &AtomicBool) -> Result<Option<Vec<Function
     if let Some(folder) = question.path.parent() {
         command.arg("-iquote").arg(folder);
     }
+    if compiler.visual_studio.is_some() {
+        // The lines in the form that all others use.
+        command.arg("-gdwarf");
+    }
     command.args(["-S", "-g1", "-w", "-fno-lto", "-fdiagnostics-color=never"]);
     command.arg("-fno-asynchronous-unwind-tables");
     if is_intel(&compiler.target) && !compiler.boxed {

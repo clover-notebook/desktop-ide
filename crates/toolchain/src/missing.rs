@@ -105,27 +105,43 @@ fn find(line: &str, word: &str) -> Option<usize> {
 /// The first line that uses a name. One inside of a function says more than the one that
 /// declares it.
 fn first_use(text: &str, word: &str) -> Option<(u32, usize)> {
-    let mut depth = 0;
+    // For each open bracket, whether it holds code.
+    let mut open: Vec<bool> = Vec::new();
+    // What stands before the next bracket.
+    let mut before = String::new();
     let mut declared = None;
     for (line, number) in text.lines().zip(1..) {
-        let found = find(line, word).map(|column| (number, column));
-        if let Some((_, column)) = found {
-            let is_inside = depth > 0 || line[..column].contains('{');
-            let is_comment = line.trim_start().starts_with(['*', '/']);
-            if is_inside && !is_comment {
-                return found;
+        let column = find(line, word);
+        let is_comment = line.trim_start().starts_with(['*', '/']);
+        for (at, char) in line.char_indices() {
+            if column == Some(at) && !is_comment && open.contains(&true) {
+                return Some((number, at));
             }
-        }
-        declared = declared.or(found);
-        for char in line.chars() {
             match char {
-                '{' => depth += 1,
-                '}' => depth -= 1,
-                _ => {}
+                '{' => {
+                    open.push(is_code(&before));
+                    before.clear();
+                }
+                '}' => {
+                    open.pop();
+                    before.clear();
+                }
+                ';' => before.clear(),
+                _ => before.push(char),
             }
         }
+        before.push(' ');
+        declared = declared.or(column.map(|column| (number, column)));
     }
     declared
+}
+
+/// Whether a bracket after these words holds code, or a list with names. What is in a
+/// namespace or a class is only declared there.
+fn is_code(before: &str) -> bool {
+    let holds = ["namespace", "extern", "class", "struct", "union"];
+    let mut words = before.split(|char: char| !(char.is_alphanumeric() || char == '_'));
+    before.contains(['(', '=']) || !words.any(|word| holds.contains(&word))
 }
 
 /// Where a line comes from, if `#line` says that before it, as in the program that is
@@ -158,6 +174,9 @@ mod tests {
         assert_eq!(first_use("int (*it)(int) = area;\n", "area"), Some((1, 17)));
         assert_eq!(first_use(TEXT, "size"), None);
         assert_eq!(first_use("int f() { return g(); }", "g"), Some((1, 17)));
+        // A namespace and a class only declare it.
+        let inside = "namespace shape { int area(int); }\nstruct Kind\n{\n    int area(int);\n};\nint main()\n{\n    return shape::area(2);\n}\n";
+        assert_eq!(first_use(inside, "area"), Some((8, 18)));
     }
 
     #[test]

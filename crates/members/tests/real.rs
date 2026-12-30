@@ -49,6 +49,12 @@ fn run(compiler: &Compiler, language: Language, standard: &str, text: &str) -> S
     let program = folder.path().join("program.exe");
     let mut command = compiler.command(language);
     command.args(["-Wall", "-Wextra", "-Wconversion", "-Wpedantic", "-Werror"]);
+    let standard = match standard {
+        // Its library needs this one, which the app then takes too.
+        "c++11" if compiler.visual_studio.is_some() => "c++14",
+        _ => standard,
+    };
+    command.arg("-D_CRT_SECURE_NO_WARNINGS=");
     command.arg(format!("-std={standard}")).arg(&file);
     let output = command.arg("-o").arg(&program).output().unwrap();
     let name = compiler.name();

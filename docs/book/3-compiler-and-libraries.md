@@ -30,6 +30,7 @@ Its limit: ready-made C++ libraries that were built with Visual Studio don't fit
 
 - Files and programs that the app builds itself still go through our Clang, so mistakes, corrections and the debugger work as always. But they use the C++ library, the Windows SDK and ATL of Visual Studio.
 - Projects of CMake and Meson get its compiler `cl` itself, because many of them ask for it by name.
+- Its C++ library needs C++14, so a program with an older standard is built as C++14.
 - The checks only stop the program at a mistake. Coverage and the libraries of vcpkg need the included compiler.
 
 The compilers in WSL, the Linux in Windows, are on the same list. A program that is built with one runs in that Linux and uses the terminal, the checks, the profiler and coverage of the app like every other. It also has what no compiler for Windows can do: find threads that use the same memory without a lock, and memory that a program never gives back. Projects of CMake, Meson and Make and the debugger don't work there yet.

@@ -429,6 +429,14 @@ void *__real_realloc(void *, size_t);
 void __real_free(void *);
 char *__real_strdup(const char *);
 
+#ifdef _MSC_VER
+/* The linker for Visual Studio only puts something in front of functions that the program
+ * or this file names. */
+__attribute__((used)) static void *const named[] = {
+    (void *)malloc, (void *)calloc, (void *)realloc, (void *)free, (void *)strdup,
+};
+#endif
+
 OURS void *__wrap_malloc(size_t size) {
     void *memory = __real_malloc(size);
     NOTE(memory, size);
