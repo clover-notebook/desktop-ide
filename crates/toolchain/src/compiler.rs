@@ -416,8 +416,8 @@ fn file(name: &str) -> String {
 }
 
 fn folders() -> Vec<PathBuf> {
-    let path = env::var_os("PATH").unwrap_or_default();
-    env::split_paths(&path).chain(usual_folders()).collect()
+    let folders = process::folders().into_iter();
+    folders.chain(usual_folders()).collect()
 }
 
 /// Programs opened from the desktop often get a shorter `PATH` than a terminal.

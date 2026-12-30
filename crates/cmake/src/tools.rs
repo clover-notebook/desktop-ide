@@ -70,8 +70,8 @@ pub fn needed(folder: &Path) -> Option<(u32, u32)> {
 /// window. `own` are folders of the app, which come after those of the computer: the
 /// person knows those from the terminal.
 pub fn find(own: &[PathBuf], needed: Option<(u32, u32)>) -> Option<Tools> {
-    let path = env::var_os("PATH").unwrap_or_default();
-    let folders: Vec<PathBuf> = env::split_paths(&path)
+    let folders: Vec<PathBuf> = process::folders()
+        .into_iter()
         .chain(usual_folders())
         .chain(own.iter().cloned())
         .collect();

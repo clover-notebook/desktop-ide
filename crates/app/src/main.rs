@@ -132,6 +132,7 @@ use gpui_kit::component::{Root, TitleBar};
 use gpui_kit::{prelude::*, *};
 
 fn main() {
+    places::prepare();
     let app = gpui_kit::application().with_assets(assets::Assets);
     // A Mac tells which files to open this way. It can be before there is a window.
     let (send, asked) = async_channel::unbounded();
