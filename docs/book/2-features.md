@@ -135,34 +135,35 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 
 ## 0.6 Tests and quality
 
-| Feature                                                                            | From  | State |
-| ---------------------------------------------------------------------------------- | ----- | ----- |
-| Tests panel: GoogleTest, Catch2, doctest, Boost.Test, Unity and programs           | W V C | done  |
-| A button beside each test in the code, which then says how it went                 | V C   | done  |
-| Tests that a CMake or Meson project lists itself                                   | V C   | done  |
-| New test, for the code in front, in the framework that the project uses            | C     | done  |
-| Coverage in the editor, for programs, tests and notebooks                          | W V C | done  |
-| Profiler, with flame graph                                                         | W C   | done  |
-| Profiler for memory: who asks for it, the peak, leaks, and a curve over time       | V C   | done  |
-| Memory mistakes, races and undefined behavior, shown at the right line             | C     | done  |
-| Clang-Tidy checks with quick fixes, and a check of the whole project               | V C   | done  |
-| The slow Clang-Tidy checks, which follow every way through a program               | V C   | done  |
-| Extract a function or a variable, inline one, create missing functions             | V C   | done  |
-| Constructor, getters, setters, comparisons and printing for a class or structure   | C     | done  |
-| Change the parameters of a function everywhere it is used                          | V C   | done  |
-| Move code between files                                                            | V C   | done  |
-| Tidy up the includes of a file                                                     | V C   | done  |
-| Outline of a file, going to any name in it or in the project                       | W V C | done  |
-| Call and type hierarchies, includes of a file                                      | W V C | done  |
-| To do panel: comments with TODO, FIXME and BUG                                     | W C   | done  |
-| Colors in the code are shown, and changed in a window with sliders                 | V C   | done  |
-| Numbers in other forms, and the bytes of a text, under the mouse                   | V     | done  |
-| Words behind a value, such as `list.for`                                           | C     | done  |
-| Machine code of a file beside its text, at every speed, without running it         | N     | done  |
-| Functions that nothing uses                                                        | C     | done  |
-| Code map: a drawing of what calls and uses what, for files, notebooks and projects | W C   | done  |
-| Visual editor: C and C++ as blocks, which change the text at once                  | W C   | done  |
-| Result of macros and `constexpr`, step by step                                     | C     | done  |
+| Feature                                                                                       | From  | State |
+| --------------------------------------------------------------------------------------------- | ----- | ----- |
+| Tests panel: GoogleTest, Catch2, doctest, Boost.Test, Unity and programs                      | W V C | done  |
+| A button beside each test in the code, which then says how it went                            | V C   | done  |
+| Tests that a CMake or Meson project lists itself                                              | V C   | done  |
+| New test, for the code in front, in the framework that the project uses                       | C     | done  |
+| Coverage in the editor, for programs, tests and notebooks                                     | W V C | done  |
+| Profiler, with flame graph                                                                    | W C   | done  |
+| Profiler for memory: who asks for it, the peak, leaks, and a curve over time                  | V C   | done  |
+| Memory mistakes, races and undefined behavior, shown at the right line                        | C     | done  |
+| Clang-Tidy checks with quick fixes, and a check of the whole project                          | V C   | done  |
+| The slow Clang-Tidy checks, which follow every way through a program                          | V C   | done  |
+| Extract a function or a variable, inline one, create missing functions                        | V C   | done  |
+| Constructor, getters, setters, comparisons and printing for a class or structure              | C     | done  |
+| Change the parameters of a function everywhere it is used                                     | V C   | done  |
+| Move code between files                                                                       | V C   | done  |
+| Tidy up the includes of a file                                                                | V C   | done  |
+| Outline of a file, going to any name in it or in the project                                  | W V C | done  |
+| Call and type hierarchies, includes of a file                                                 | W V C | done  |
+| To do panel: comments with TODO, FIXME and BUG                                                | W C   | done  |
+| Colors in the code are shown, and changed in a window with sliders                            | V C   | done  |
+| Numbers in other forms, and the bytes of a text, under the mouse                              | V     | done  |
+| What the usual functions of C do and what to watch out for, under the mouse, in your language |       | done  |
+| Words behind a value, such as `list.for`                                                      | C     | done  |
+| Machine code of a file beside its text, at every speed, without running it                    | N     | done  |
+| Functions that nothing uses                                                                   | C     | done  |
+| Code map: a drawing of what calls and uses what, for files, notebooks and projects            | W C   | done  |
+| Visual editor: C and C++ as blocks, which change the text at once                             | W C   | done  |
+| Result of macros and `constexpr`, step by step                                                | C     | done  |
 
 ## 0.7 Every file and every language
 

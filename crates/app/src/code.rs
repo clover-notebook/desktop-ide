@@ -4,6 +4,7 @@
 mod argument_names;
 pub mod assembly;
 pub mod build_files;
+mod c_library;
 mod cells;
 mod comments;
 mod deeper;
@@ -1636,8 +1637,14 @@ fn short_explanation(words: &str) -> String {
             comment.push('\n');
         }
     }
+    // Some systems say little about their functions in these headers, others nothing.
+    let name = rest.lines().next().and_then(|line| line.split('`').nth(1));
+    let from = header.trim_start_matches("provided by ").trim_matches('`');
+    let comment = match name.and_then(|name| c_library::explained(name, from)) {
+        Some(known) => known.to_owned(),
+        None => doxygen::to_markdown(&comment),
+    };
     let header = header.replacen("provided by", t("From||a header"), 1);
-    let comment = doxygen::to_markdown(&comment);
     [code.trim(), comment.trim(), &header]
         .into_iter()
         .filter(|part| !part.is_empty())
@@ -2088,6 +2095,12 @@ mod tests {
             "```cpp\n// In World\npublic: void update(float dt)\n```\n\nMoves every particle.\n- One\n\nFrom `\"world.hpp\"`"
         );
         assert_eq!(short_explanation("### `x`\n\nText"), "### `x`\n\nText");
+        // What we say about functions of C comes before the words of the system.
+        let words = "### function `puts`  \n\n---\nprovided by `<stdio.h>`  \n\n---\n→ `int`  \nParameters:  \n- `const char *s`\n\nWrite a string.\n\n---\n```cpp\nextern int puts(const char *s)\n```";
+        assert_eq!(
+            short_explanation(words),
+            "```cpp\nextern int puts(const char *s)\n```\n\nWrites a text and a new line to the terminal.\n\nFrom `<stdio.h>`"
+        );
     }
 
     #[test]

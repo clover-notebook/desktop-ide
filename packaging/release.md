@@ -14,6 +14,7 @@ The second version of the Clover Notebook app for Windows, macOS and Linux. It i
 - **Where the memory goes**: a profiler that shows who asks for it, the peak and what never came back.
 - **The machine code** of a file beside its text, **functions that nothing uses**, and getters, constructors and comparisons **written for you**.
 - **Finish the line** with one key, **tidy up the includes** of a file, and let the program **run again after each save**.
+- **Point at `malloc`, `printf` or another usual function of C** and read what it does and what to watch out for, in your language.
 - **Notebooks change like programs**: extract, move and rename also work in cells.
 - **Projects of Code::Blocks and Visual Studio** open as they are, and `clover` builds and tests in any terminal.
 - **Your own keys, colors and movement.** Everything opens and closes smoothly, or not at all if you prefer.
