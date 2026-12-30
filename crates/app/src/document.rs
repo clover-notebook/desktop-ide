@@ -18,7 +18,7 @@ use clover_values::colors::About;
 use clover_words::t;
 use clover_workspace::editorconfig;
 use clover_workspace::history::History;
-use clover_workspace::recovery::Recovery;
+use clover_workspace::recovery::{Recovery, base_of};
 use clover_workspace::save::{self, Stamp};
 use clover_workspace::text::{self, Format};
 use gpui_kit::base::input::{Diagnostic as Mark, DiagnosticSeverity};
@@ -129,6 +129,9 @@ pub struct Document {
     /// Only while it is seen.
     page: Option<Page>,
     saved: Rope,
+    /// The text here came back after the app closed, and the file changed meanwhile.
+    /// This stands for the version it began with, until someone chose one of both.
+    older_base: Option<String>,
     disk: Arc<Mutex<OnDisk>>,
     saves: u64,
     keeping: Option<Task<()>>,
@@ -226,6 +229,7 @@ impl Document {
                     this.format = text.format;
                     this.set_up(text.source, window, cx);
                     if let Some(unsaved) = recovered {
+                        this.older_base = unsaved.other_base(&this.saved.to_string());
                         this.recover(unsaved.text, window, cx);
                     }
                 }
@@ -384,6 +388,7 @@ impl Document {
             shown: Shown::Text,
             page: None,
             saved: Rope::default(),
+            older_base: None,
             disk: Arc::new(Mutex::new(disk)),
             saves: 0,
             keeping: None,
@@ -743,9 +748,11 @@ impl Document {
     fn keep(&self, cx: &App) -> Task<std::io::Result<()>> {
         let recovery = cx.global::<Stores>().recovery.clone();
         let (path, dirty, text) = (self.path.clone(), self.dirty, self.source(cx));
+        let (saved, older_base) = (self.saved.clone(), self.older_base.clone());
         cx.background_executor().spawn(async move {
             if dirty {
-                recovery.keep(&path, &text)
+                let base = older_base.unwrap_or_else(|| base_of(&saved.to_string()));
+                recovery.keep(&path, &text, base)
             } else {
                 recovery.forget(&path)
             }
@@ -756,7 +763,9 @@ impl Document {
     pub fn keep_now(&self, cx: &App) {
         if self.dirty {
             let recovery = &cx.global::<Stores>().recovery;
-            if let Err(error) = recovery.keep(&self.path, &self.source(cx)) {
+            let older_base = self.older_base.clone();
+            let base = older_base.unwrap_or_else(|| base_of(&self.saved.to_string()));
+            if let Err(error) = recovery.keep(&self.path, &self.source(cx), base) {
                 eprintln!("{}: {error}", self.path.display());
             }
         }
@@ -808,13 +817,14 @@ impl Document {
         let (path, format, disk) = (self.path.clone(), self.format.clone(), self.disk.clone());
         let stores = cx.global::<Stores>().clone();
         let written = text.clone();
+        let is_outdated = self.is_outdated();
         let work = cx.background_executor().spawn(async move {
             let mut disk = disk.lock().unwrap_or_else(PoisonError::into_inner);
             if disk.written > number {
                 return Ok(());
             }
             let before = save::stamp(&path).ok();
-            if !over && before.is_some() && before != disk.stamp {
+            if !over && before.is_some() && (is_outdated || before != disk.stamp) {
                 return Err(SaveError::ChangedOutside);
             }
             let bytes = text::encode(&written.to_string(), &format);
@@ -837,6 +847,7 @@ impl Document {
                 match done {
                     Ok(()) => {
                         this.saved = text;
+                        this.older_base = None;
                         this.dirty = this.is_changed(cx);
                         this.keep(cx).detach();
                         if let Some(page) = &this.page {
@@ -921,6 +932,9 @@ impl Document {
         let Ok(stamp) = save::stamp(&self.path) else {
             return true;
         };
+        if self.is_outdated() {
+            return false;
+        }
         if Some(stamp) == known {
             return true;
         }
@@ -946,9 +960,18 @@ impl Document {
         true
     }
 
+    /// Whether the text here came back from before another program changed the file, and
+    /// nobody has chosen yet.
+    pub fn is_outdated(&self) -> bool {
+        self.dirty && self.older_base.is_some()
+    }
+
     /// Throws away the text here for the one on the disk.
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.discard(cx);
+        if self.older_base.take().is_some() {
+            self.replace(self.saved.to_string(), window, cx);
+        }
         self.refresh(window, cx);
     }
 
