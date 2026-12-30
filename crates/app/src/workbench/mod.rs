@@ -991,6 +991,34 @@ impl Workbench {
         }
     }
 
+    /// Moves the code when the search panel lies over what it found. A file that was just
+    /// opened has no place on the screen before it is drawn, so this looks a few times.
+    fn uncover_found(&mut self, tries: usize, window: &mut Window, cx: &mut Context<Self>) {
+        cx.on_next_frame(window, move |this, window, cx| {
+            let document = this.active_document();
+            let editor = document.and_then(|document| document.read(cx).editor().cloned());
+            let Some(editor) = editor else {
+                return;
+            };
+            let state = editor.read(cx);
+            let found = state.range_to_bounds(&state.selected_range());
+            let code = state.input_bounds();
+            let Some(found) = found.filter(|found| code.intersects(found)) else {
+                if tries > 0 {
+                    this.uncover_found(tries - 1, window, cx);
+                }
+                return;
+            };
+            if let Some(way) = this.search.read(cx).way_out(found, code) {
+                editor.update(cx, |editor, cx| {
+                    let top = editor.scroll_y_f64() + f64::from(f32::from(way));
+                    editor.set_scroll_y_f64(top.min(0.), cx);
+                });
+            }
+        });
+        cx.notify();
+    }
+
     fn on_search(
         &mut self,
         search: &Entity<SearchPanel>,
@@ -1013,7 +1041,10 @@ impl Workbench {
                 self.focus_editor(window, cx);
                 cx.notify();
             }
-            SearchEvent::Open(path, range) => self.open_range(path, range.clone(), window, cx),
+            SearchEvent::Open(path, range) => {
+                self.open_range(path, range.clone(), window, cx);
+                self.uncover_found(5, window, cx);
+            }
             SearchEvent::Replace {
                 query,
                 replacement,
