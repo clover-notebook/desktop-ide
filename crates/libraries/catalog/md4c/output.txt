@@ -1,0 +1,24 @@
+<h1>Tea</h1>
+<p>Boil <em>fresh</em> water and wait <strong>three</strong> minutes.</p>
+<table>
+<thead>
+<tr>
+<th>Tea</th>
+<th align="right">Minutes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Green</td>
+<td align="right">2</td>
+</tr>
+<tr>
+<td>Black</td>
+<td align="right">4</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled checked>Water</li>
+<li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled>Honey</li>
+</ul>

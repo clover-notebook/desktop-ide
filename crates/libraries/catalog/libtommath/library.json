@@ -1,0 +1,49 @@
+{
+  "id": "libtommath",
+  "name": "LibTomMath",
+  "version": "1.3.0",
+  "language": "c",
+  "category": "math",
+  "summary": "Whole numbers of any length.",
+  "about": "The largest number in C has about 19 digits. LibTomMath has no such limit: it adds, multiplies, divides and compares numbers with thousands of digits, and tells whether one is prime. It is plain C without any other library.",
+  "license": "Unlicense",
+  "documentation": "https://github.com/libtom/libtommath/blob/v1.3.0/doc/bn.tex",
+  "headers": [
+    "tommath.h"
+  ],
+  "words": [
+    "big numbers",
+    "bignum",
+    "bigint",
+    "prime",
+    "arithmetic",
+    "precision"
+  ],
+  "source": {
+    "repository": "libtom/libtommath",
+    "commit": "95d80fd8229d05dd6cb4ec88bc8d4f5377ff00ef",
+    "keep": [
+      "LICENSE",
+      "*.h",
+      "*.c"
+    ],
+    "size": 251770,
+    "fingerprint": "1baa7534964945ec7a95ceb183b311f897d2eb97c5d18ef6deee2b0cef351ffa"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "bn_*.c"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {
+      "defines": [
+        "__DragonFly__"
+      ]
+    }
+  }
+}

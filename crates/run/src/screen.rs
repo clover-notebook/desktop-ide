@@ -82,6 +82,20 @@ pub struct Match {
     pub to: (usize, usize),
 }
 
+impl Screen {
+    /// Whether a line goes beyond this part of the width, such as 0.5 for its middle.
+    pub fn reaches(&self, part: f32) -> bool {
+        let limit = self.columns as f32 * part;
+        self.lines.iter().flatten().any(|run| {
+            let width = match run.style.background {
+                Color::Default if !run.style.inverse => run.text.trim_end().chars().count(),
+                _ => run.width,
+            };
+            width > 0 && (run.column + width) as f32 > limit
+        })
+    }
+}
+
 impl Match {
     /// The columns that it takes in a line.
     pub fn columns(&self, line: usize, columns: usize) -> Option<std::ops::Range<usize>> {
@@ -325,7 +339,33 @@ pub fn fixed_color(index: u8) -> (u8, u8, u8) {
 
 #[cfg(test)]
 mod tests {
-    use super::fixed_color;
+    use super::{Color, Run, Screen, Style, fixed_color};
+
+    #[test]
+    fn knows_how_far_the_output_goes() {
+        let screen = |text: &str, background| Screen {
+            columns: 100,
+            lines: vec![
+                Vec::new(),
+                vec![Run {
+                    column: 10,
+                    width: text.len(),
+                    text: text.to_owned(),
+                    style: Style {
+                        background,
+                        ..Style::default()
+                    },
+                }],
+            ],
+            ..Screen::default()
+        };
+        assert!(!Screen::default().reaches(0.5));
+        assert!(!screen(&"a".repeat(40), Color::Default).reaches(0.5));
+        assert!(screen(&"a".repeat(41), Color::Default).reaches(0.5));
+        // Spaces only count when they have a color.
+        assert!(!screen(&" ".repeat(80), Color::Default).reaches(0.5));
+        assert!(screen(&" ".repeat(80), Color::Indexed(4)).reaches(0.5));
+    }
 
     #[test]
     fn knows_the_fixed_colors() {

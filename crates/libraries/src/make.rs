@@ -242,7 +242,8 @@ fn put(unfinished: &Path, archive: &Path) -> Result<(), Problem> {
 /// To compile what opens a window or plays sound on a Mac, a compiler needs files of
 /// Xcode, which must not come with the app. So these few libraries come compiled.
 /// `examples/for_mac.rs` makes them.
-pub const COMPILED_FOR_MAC: [&str; 5] = ["glfw", "imgui", "miniaudio", "raylib", "sdl3"];
+pub const COMPILED_FOR_MAC: [&str; 6] =
+    ["freeglut", "glfw", "imgui", "miniaudio", "raylib", "sdl3"];
 
 fn included_archive(job: &Job, compiler: &Compiler) -> Option<PathBuf> {
     if !compiler.included || job.is_own {

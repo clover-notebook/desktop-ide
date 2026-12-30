@@ -1,0 +1,3 @@
+crow   500 g
+robin  18 g
+swan   11 kg

@@ -97,6 +97,9 @@ OPENGL_FILES = {
     "GL/glcorearb.h": "20d5168d6ab35fc3bc43c42d1b104702d1f4b117392abdd6bb8f5767083cfdd2",
     "KHR/khrplatform.h": "7b1e01aaa7ad8f6fc34b5c7bdf79ebf5189bb09e2c4d2e79fc5d350623d11e83",
 }
+# The helpers of older programs, such as gluPerspective, by SGI. Emscripten keeps this copy.
+GLU = "https://raw.githubusercontent.com/emscripten-core/emscripten/4.0.10/system/include/GL/glu.h"
+GLU_FINGERPRINT = "84187ce0fd0153769675cb7f3301583eb27393f66b57c5604999a1d805a9184c"
 FRAMEWORKS = "System/Library/Frameworks"
 # On a Mac, the functions of OpenGL are there without asking for each.
 OPENGL_START = """\
@@ -277,6 +280,8 @@ def get_more_headers(sdk):
         text = re.sub(r"^#include <(?:GL|KHR)/(\w+\.h)>", r'#include "\1"', text, flags=re.MULTILINE)
         start = OPENGL_START if name in names else ""
         (headers / names.get(name, name.split("/")[1])).write_text(start + text)
+    glu = download(GLU, GLU_FINGERPRINT).decode()
+    (headers / "glu.h").write_text(glu.replace("#include <GL/gl.h>", '#include "gl.h"'))
     (headers / "gl3ext.h").write_text("/* Everything is in gl3.h. */\n")
 
 
@@ -471,6 +476,7 @@ def opengl_names(sdk):
     for header in ["gl.h", "gl3.h"]:
         names |= {f"_{name}" for name in re.findall(r"\b(gl[A-Z]\w+)\s*\(", (headers / header).read_text())}
     names |= {f"_{name}" for name in re.findall(r"\bAPIENTRY (gl[A-Z]\w+)", (headers / "glext.h").read_text())}
+    names |= {f"_{name}" for name in re.findall(r"\bGLAPIENTRY (glu[A-Z]\w+)", (headers / "glu.h").read_text())}
     return {name for name in names if exists_here(name, f"/{FRAMEWORKS}/OpenGL.framework/OpenGL")}
 
 
@@ -587,9 +593,11 @@ def main():
         for links in folder.glob("*/libraries/*.links"):
             links.unlink()
     here = Path(__file__).parent.parent
-    opengl = (sdk / FRAMEWORKS / "OpenGL.framework/Headers/gl.h").read_text()
-    text = opengl[opengl.index("/*") : opengl.index("*/")]
-    (folder / "licenses/opengl.txt").write_text(re.sub(r"^(/\*| \*) ?", "", text, flags=re.MULTILINE).strip() + "\n")
+    for header, name in [("gl.h", "opengl.txt"), ("glu.h", "glu.txt")]:
+        text = (sdk / FRAMEWORKS / "OpenGL.framework/Headers" / header).read_text()
+        text = text[text.index("/*") : text.index("*/")]
+        text = re.sub(r"^(/\*| \*) ?", "", text, flags=re.MULTILINE).strip()
+        (folder / "licenses" / name).write_text(text + "\n")
     shutil.copy2(here / "packaging/macos/apple-public-source-license.txt", folder / "licenses/apple.txt")
 
 

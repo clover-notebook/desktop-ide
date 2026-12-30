@@ -1,0 +1,70 @@
+{
+  "id": "pdcurses",
+  "name": "PDCursesMod",
+  "version": "4.5.4",
+  "language": "c",
+  "category": "windows",
+  "summary": "Curses: text, colors and keys anywhere in the terminal.",
+  "about": "Curses is how programs such as games and editors fill the whole terminal: text at any place, colors, windows and single keys. PDCursesMod understands the same functions on Windows, macOS and Linux, so code from books and older projects with curses.h simply runs.",
+  "license": "Public domain",
+  "documentation": "https://github.com/Bill-Gray/PDCursesMod/blob/v4.5.4/docs/README.md",
+  "headers": [
+    "curses.h",
+    "panel.h"
+  ],
+  "words": [
+    "ncurses",
+    "terminal",
+    "console",
+    "conio",
+    "keyboard",
+    "text interface"
+  ],
+  "needs_terminal": true,
+  "needs_system": true,
+  "source": {
+    "repository": "Bill-Gray/PDCursesMod",
+    "commit": "993542b44f5d3e5a13ddbd223880960aa755344e",
+    "keep": [
+      "README.md",
+      "*.h",
+      "common/*.c",
+      "common/*.h",
+      "pdcurses/*.c",
+      "pdcurses/*.h",
+      "vt/*.c",
+      "vt/*.h",
+      "vt/README.md"
+    ],
+    "size": 1627656,
+    "fingerprint": "5098f141527e3606ba63889ebafc9f7060bcf1c998ac6fa9ddc886b4e9d25bbc"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "inside": [
+      "common",
+      "pdcurses"
+    ],
+    "sources": [
+      "pdcurses/*.c",
+      "vt/*.c"
+    ],
+    "defines": [
+      "PDC_FORCE_UTF8"
+    ],
+    "windows": {
+      "links": [
+        "-lwinmm"
+      ]
+    },
+    "macos": {
+      "defines": [
+        "HAVE_GETTIMEOFDAY"
+      ]
+    },
+    "linux": {},
+    "boxed": {}
+  }
+}

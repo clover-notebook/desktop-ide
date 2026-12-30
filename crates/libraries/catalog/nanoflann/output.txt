@@ -1,0 +1,4 @@
+The nearest cities:
+  Paris, 45 km
+  Lille, 160 km
+  Nantes, 380 km

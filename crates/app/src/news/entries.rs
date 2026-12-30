@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.3.0",
+        title: "Snow, a teapot and big numbers",
+        text: "Eight more libraries with one button: curses for the whole terminal, GLUT for older OpenGL programs, numbers of any length and more.",
+        details: &[
+            "Search for PDCursesMod, FreeGLUT, LibTomMath, LMDB, MD4C, GSL, nanoflann or Recast in Libraries.",
+            "Programs with curses.h or glut.h from books and older projects run on Windows, macOS and Linux.",
+            "The plants in the terminal make room for programs that fill it.",
+        ],
+        tone: Tone::Function,
+        drawing: r#"<g transform="translate(0 2)"><path d="M126 34C120 44 122 60 134 66H174C186 60 188 44 182 34Z" fill="tone" fill-opacity="0.3"/><path d="M130 34C134 22 174 22 178 34"/><circle cx="154" cy="20" r="4" fill="tone"/><path d="M125 40C108 32 104 56 125 57"/><path d="M185 52C198 50 198 36 210 32"/><g fill="tone" stroke="none"><circle cx="40" cy="18" r="3"/><circle cx="72" cy="30" r="2.5" opacity="0.6"/><circle cx="54" cy="48" r="3" opacity="0.8"/><circle cx="88" cy="60" r="3"/><circle cx="30" cy="66" r="2.5" opacity="0.6"/><circle cx="96" cy="14" r="2.5" opacity="0.7"/><circle cx="232" cy="20" r="3"/><circle cx="250" cy="44" r="2.5" opacity="0.6"/><circle cx="282" cy="28" r="3" opacity="0.8"/><circle cx="224" cy="60" r="3"/><circle cx="272" cy="64" r="2.5" opacity="0.7"/></g></g>"#,
+    },
+    News {
+        version: "0.3.0",
         title: "Your enums learn their names",
         text: "Print Hamster instead of 2. The app writes the function that turns each value of an enum into its name, and back again.",
         details: &[

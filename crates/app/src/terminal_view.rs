@@ -13,7 +13,7 @@ use clover_run::keys::Modifiers as Pressed;
 use clover_run::links::{self, Target};
 use clover_run::screen::{self, CursorKind, Match, Screen, Style};
 use clover_run::terminal::{Command, Event, Size as Cells, Terminal};
-use clover_settings::themes::Color;
+use clover_settings::themes::{Color, Palette};
 use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
@@ -732,23 +732,28 @@ impl TerminalView {
 }
 
 /// The first 16 colors of terminals, from the theme.
-fn themed(index: u8, look: &Look) -> Hsla {
-    let color = match index % 8 {
-        0 => {
-            return c(if index == 0 { look.dull } else { look.hint });
-        }
+fn themed(index: u8, look: &Palette) -> Color {
+    match index % 8 {
+        0 if index == 0 => look.dull,
+        0 => look.hint,
         1 => look.bad,
         2 => look.string,
         3 => look.warn,
         4 => look.func,
         5 => look.keyword,
         6 => look.accent,
-        _ => return c(if index == 7 { look.soft } else { look.fg }),
-    };
-    c(color)
+        _ if index == 7 => look.soft,
+        _ => look.fg,
+    }
 }
 
-fn colors(style: &Style, look: &Look) -> (Hsla, Option<Hsla>) {
+/// The part of the width that the plants take beside output.
+const PLANTS: f32 = 0.42;
+
+/// Below this, letters are hard to read.
+const READABLE: f32 = 3.;
+
+fn colors(style: &Style, look: &Palette) -> (Hsla, Option<Hsla>) {
     let of = |color: screen::Color| match color {
         screen::Color::Default => None,
         screen::Color::Indexed(index @ 0..16) => Some(themed(index, look)),
@@ -758,24 +763,40 @@ fn colors(style: &Style, look: &Look) -> (Hsla, Option<Hsla>) {
         }
         screen::Color::Rgb(red, green, blue) => Some(solid(red, green, blue)),
     };
-    let mut color = of(style.text).unwrap_or(c(look.code));
-    let mut background = of(style.background);
-    if style.inverse {
-        let behind = background.unwrap_or(c(look.bg));
-        background = Some(color);
-        color = behind;
-    }
-    if style.dim {
-        color = color.opacity(0.6);
-    }
+    let mut text = of(style.text).unwrap_or(look.code);
+    let mut behind = match style.background {
+        // Programs that fill the terminal mean its usual background with this.
+        screen::Color::Indexed(0) => None,
+        color => of(color),
+    };
     if style.selected {
-        background = Some(c(look.select));
+        behind = Some(look.select);
+    } else if style.inverse {
+        let usual = behind.unwrap_or(look.bg);
+        behind = Some(text);
+        text = usual;
     }
-    (color, background)
+    // The colors of a theme are made to be read on its background, not on each other.
+    let is_themed = |color| matches!(color, screen::Color::Default | screen::Color::Indexed(..16));
+    if let Some(behind) = behind
+        && is_themed(style.text)
+        && text.contrast(behind) < READABLE
+    {
+        let choices = [look.bg, look.fg];
+        let best = choices
+            .into_iter()
+            .max_by(|one, other| one.contrast(behind).total_cmp(&other.contrast(behind)));
+        text = best.unwrap_or(text);
+    }
+    let mut text = c(text);
+    if style.dim {
+        text = text.opacity(0.6);
+    }
+    (text, behind.map(c))
 }
 
-fn solid(red: u8, green: u8, blue: u8) -> Hsla {
-    c(Color(u32::from_be_bytes([red, green, blue, 0xff])))
+fn solid(red: u8, green: u8, blue: u8) -> Color {
+    Color(u32::from_be_bytes([red, green, blue, 0xff]))
 }
 
 impl EntityInputHandler for TerminalView {
@@ -871,15 +892,20 @@ impl Render for TerminalView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.entity();
         let focus = self.focus.clone();
-        // The plants keep to the right, so short lines of output don't meet them.
-        let art = look(cx).art.then(|| {
+        // The plants keep to the right, so short lines of output don't meet them. They leave
+        // when a line or a program needs the whole width.
+        let has_room = match &self.terminal {
+            Some(terminal) => !terminal.screen().reaches(1. - PLANTS),
+            None => true,
+        };
+        let art = (look(cx).art && has_room).then(|| {
             div()
                 .absolute()
                 .right_0()
                 .top_0()
                 .bottom_0()
                 .w(if self.terminal.is_some() {
-                    relative(0.42)
+                    relative(PLANTS)
                 } else {
                     relative(1.)
                 })
@@ -966,5 +992,45 @@ impl Render for TerminalView {
                     .children(drawn),
             )
             .children(note.map(|note| self.render_note(&note, cx)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::prelude::v1::test;
+
+    use super::*;
+
+    #[test]
+    fn colors_of_programs_stay_readable() {
+        for theme in clover_settings::themes::all() {
+            let look = &theme.palette;
+            // White on black is how such programs look by default.
+            let style = Style {
+                text: screen::Color::Indexed(7),
+                background: screen::Color::Indexed(0),
+                ..Style::default()
+            };
+            assert_eq!(colors(&style, look), (c(look.soft), None), "{}", theme.id);
+            for text in 0..16 {
+                for background in 1..16 {
+                    let style = Style {
+                        text: screen::Color::Indexed(text),
+                        background: screen::Color::Indexed(background),
+                        ..Style::default()
+                    };
+                    let behind = themed(background, look);
+                    let (color, _) = colors(&style, look);
+                    let best = look.bg.contrast(behind).max(look.fg.contrast(behind));
+                    let choices = [themed(text, look), look.bg, look.fg];
+                    let it = choices.into_iter().find(|it| c(*it) == color).unwrap();
+                    assert!(
+                        it.contrast(behind) >= best.min(READABLE),
+                        "{} {text} on {background}",
+                        theme.id
+                    );
+                }
+            }
+        }
     }
 }

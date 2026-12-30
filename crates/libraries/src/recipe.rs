@@ -82,6 +82,9 @@ pub struct Recipe {
     /// Its example opens a window or plays, so a test can only build it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub opens_window: bool,
+    /// It takes over the terminal, so without one it ends at once.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub needs_terminal: bool,
     /// Windows, sound or the network, which the safe box doesn't have.
     #[serde(default, skip_serializing_if = "is_false")]
     pub needs_system: bool,
@@ -328,6 +331,14 @@ catalog! {
     "indicators" "example.cpp";
     "rapidcsv" "example.cpp";
     "crow" "example.cpp";
+    "pdcurses" "example.c";
+    "md4c" "example.c";
+    "gsl" "example.cpp";
+    "nanoflann" "example.cpp";
+    "lmdb" "example.c";
+    "recast" "example.cpp";
+    "libtommath" "example.c";
+    "freeglut" "example.c";
     "stc" "example.c";
     "unordered_dense" "example.cpp";
     "imnodes" "example.cpp";

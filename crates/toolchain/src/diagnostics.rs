@@ -155,6 +155,13 @@ pub fn undefined(name: &str) -> String {
     )
 }
 
+/// Whether a message is one of these, in any language.
+pub fn is_undefined(message: &str) -> bool {
+    let example = undefined("\u{1}");
+    let (start, end) = example.split_once('\u{1}').unwrap_or_default();
+    !end.is_empty() && message.starts_with(start) && message.ends_with(end)
+}
+
 /// Some systems have the checks of a compiler in a package of their own.
 pub fn missing_checks(errors: &str) -> Option<String> {
     let lower = errors.to_lowercase();
@@ -278,6 +285,7 @@ main.c:9:1: fatal error: 'no.h' file not found
         assert_eq!(undefined_names(gnu), ["area"]);
         let lld = "ld.lld: error: undefined symbol: shape::area(int)\n>>> referenced by main.cpp:4";
         assert_eq!(undefined_names(lld), ["shape::area(int)"]);
+        assert!(is_undefined(&undefined("area(int)")) && !is_undefined("expected ';'"));
         let mac = "Undefined symbols for architecture arm64:\n  \"_area\", referenced from:\n      _main in main.o";
         assert_eq!(undefined_names(mac), ["area"]);
     }

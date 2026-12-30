@@ -140,10 +140,11 @@ try "its lines" says "SF:" "$bin/llvm-cov" export -format=lcov covered -instr-pr
 try "a library" "$bin/clang" -dynamiclib -xc - -o libown.dylib <<< 'int own(void) { return 1; }'
 cat > opengl.c <<'C'
 #include <OpenGL/gl.h>
+#include <OpenGL/glu.h>
 #include <stdio.h>
 void objc_msgSend(void);
 int main(void) {
-    printf("%s", glBegin && glCreateProgram && objc_msgSend ? "all there" : "missing");
+    printf("%s", glBegin && glCreateProgram && gluLookAt && objc_msgSend ? "all there" : "missing");
     return 0;
 }
 C

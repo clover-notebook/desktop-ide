@@ -1,0 +1,40 @@
+{
+  "id": "gsl",
+  "name": "GSL",
+  "version": "5.0.1",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Small helpers of the C++ Core Guidelines.",
+  "about": "The C++ Core Guidelines are advice from the people who make C++. The GSL of Microsoft has the types that they talk about: pointers that are never null, spans that notice a wrong index, and conversions that refuse to lose a value.",
+  "license": "MIT",
+  "documentation": "https://github.com/microsoft/GSL/blob/v5.0.1/docs/headers.md",
+  "headers": [
+    "gsl/gsl"
+  ],
+  "words": [
+    "guidelines",
+    "span",
+    "not_null",
+    "narrow",
+    "safety"
+  ],
+  "source": {
+    "repository": "microsoft/GSL",
+    "commit": "fbd20b8e8c52cba04dbc869cc9068a7800a5665d",
+    "keep": [
+      "LICENSE",
+      "include/gsl/*"
+    ],
+    "size": 75901,
+    "fingerprint": "a8f86f5e03b297343ae442b4ea4d9af2c5082d1ef83cb9076d766d62fa33a1d6"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}
