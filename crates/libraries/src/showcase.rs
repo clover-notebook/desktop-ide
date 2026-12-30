@@ -128,18 +128,25 @@ pictures! {
     "raylib-cpp" {
         "example.webp" "example.cpp" msg("Balls that jump. Each is a small object with a place, a speed and a color");
     }
+    "imnodes" {
+        "example.webp" "example.cpp" msg("Boxes that people connect with lines. The last one shows the result");
+    }
+    "rlimgui" {
+        "example.webp" "example.cpp" msg("Sliders over a drawing of raylib, which follows them at once");
+    }
     "clay" {
         "example.webp" "example.c" msg("Cards that find their place again when the window changes its size");
     }
 }
 
 outputs! {
-    "asio" "benchmark" "catch2" "cereal" "cglm" "cgltf" "cjson" "cli11" "concurrentqueue"
-    "cxxopts" "doctest" "dr_libs" "eigen" "enet" "entt" "fmt" "freetype" "glm" "googletest"
-    "harfbuzz" "httplib" "json" "libsodium" "libuv" "lua" "lz4" "magic_enum" "miniaudio"
-    "nanobench" "pcre2" "pugixml" "quickjs" "range-v3" "sdl3_mixer" "spdlog" "sqlite" "tabulate"
-    "taskflow" "tinyobjloader" "tinyxml2" "tomlplusplus" "unity" "utf8proc" "uthash" "xxhash"
-    "yaml-cpp" "yyjson" "zlib" "zstd"
+    "argparse" "asio" "benchmark" "catch2" "cereal" "cglm" "cgltf" "cjson" "cli11" "clipper2"
+    "concurrentqueue" "crow" "ctre" "cxxopts" "doctest" "dr_libs" "eigen" "enet" "entt" "fmt"
+    "freetype" "glm" "googletest" "harfbuzz" "httplib" "indicators" "inih" "json" "libsodium"
+    "libuv" "lua" "lz4" "magic_enum" "miniaudio" "miniz" "monocypher" "nanobench" "nanosvg"
+    "pcre2" "pugixml" "quickjs" "range-v3" "rapidcsv" "sdl3_mixer" "spdlog" "sqlite" "stc"
+    "tabulate" "taskflow" "tinyexpr" "tinyobjloader" "tinyxml2" "tomlplusplus" "unity"
+    "unordered_dense" "utf8proc" "uthash" "xxhash" "yaml-cpp" "yyjson" "zlib" "zstd"
 }
 
 logos! {

@@ -1,0 +1,40 @@
+{
+  "id": "argparse",
+  "name": "argparse",
+  "version": "3.2",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Reads the options of a program, in the way of Python.",
+  "about": "argparse reads what someone writes after the name of your program. If you know the module of the same name in Python, you know this one: list the arguments, and it checks them, turns them into numbers and writes the help. It is a single header.",
+  "license": "MIT",
+  "documentation": "https://github.com/p-ranav/argparse#readme",
+  "headers": [
+    "argparse/argparse.hpp"
+  ],
+  "words": [
+    "arguments",
+    "command line",
+    "options",
+    "argv",
+    "python"
+  ],
+  "source": {
+    "repository": "p-ranav/argparse",
+    "commit": "3eda91b2e1ce7d569f84ba295507c4cd8fd96910",
+    "keep": [
+      "LICENSE",
+      "include/argparse/argparse.hpp"
+    ],
+    "size": 123828,
+    "fingerprint": "005288f8b910473a40b8775dd9f9c522941dddcad37c8ebe3f3eff6482c6d0b3"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

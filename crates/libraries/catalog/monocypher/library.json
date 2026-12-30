@@ -1,0 +1,47 @@
+{
+  "id": "monocypher",
+  "name": "Monocypher",
+  "version": "4.0.3",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Encrypts, signs and protects passwords, in one small file.",
+  "about": "Monocypher keeps data secret: it encrypts messages, signs them, agrees on a key with someone else and makes passwords hard to guess. It is one small file with modern methods and few functions, so there is little to get wrong. For random keys, use those of the system.",
+  "license": "BSD or CC0",
+  "documentation": "https://monocypher.org/manual/",
+  "headers": [
+    "monocypher.h"
+  ],
+  "words": [
+    "crypto",
+    "encryption",
+    "password",
+    "security",
+    "hash"
+  ],
+  "source": {
+    "repository": "LoupVaillant/Monocypher",
+    "commit": "ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f",
+    "keep": [
+      "LICENCE.md",
+      "src/monocypher.c",
+      "src/monocypher.h"
+    ],
+    "size": 359579,
+    "fingerprint": "50acae52754aae3e3e38376138e0082843b4adf07598e90c57765e69a5a997a2"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "sources": [
+      "src/monocypher.c"
+    ],
+    "c_linkage": [
+      "monocypher.h"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

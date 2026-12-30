@@ -317,6 +317,21 @@ catalog! {
     "tabulate" "example.cpp";
     "tinyobjloader" "example.cpp";
     "dr_libs" "example.c";
+    "argparse" "example.cpp";
+    "ctre" "example.cpp";
+    "miniz" "example.c";
+    "inih" "example.c";
+    "monocypher" "example.c";
+    "nanosvg" "example.c";
+    "tinyexpr" "example.c";
+    "clipper2" "example.cpp";
+    "indicators" "example.cpp";
+    "rapidcsv" "example.cpp";
+    "crow" "example.cpp";
+    "stc" "example.c";
+    "unordered_dense" "example.cpp";
+    "imnodes" "example.cpp";
+    "rlimgui" "example.cpp";
 }
 
 static ALL: LazyLock<Vec<Recipe>> = LazyLock::new(|| {

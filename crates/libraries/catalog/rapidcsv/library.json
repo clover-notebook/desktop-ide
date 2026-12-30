@@ -1,0 +1,39 @@
+{
+  "id": "rapidcsv",
+  "name": "rapidcsv",
+  "version": "9.09",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Reads and changes tables in CSV files.",
+  "about": "rapidcsv opens a CSV file as a table. You ask for a column, a row or one cell by its name or number and get numbers or texts, and you can change the table and save it again. It is a single header.",
+  "license": "BSD 3-Clause",
+  "documentation": "https://github.com/d99kris/rapidcsv#readme",
+  "headers": [
+    "rapidcsv.h"
+  ],
+  "words": [
+    "csv",
+    "table",
+    "spreadsheet",
+    "tsv"
+  ],
+  "source": {
+    "repository": "d99kris/rapidcsv",
+    "commit": "2114a1aa0fc29c152717d4660d885a9dc42c10a3",
+    "keep": [
+      "LICENSE",
+      "src/rapidcsv.h"
+    ],
+    "size": 226806,
+    "fingerprint": "a310a2168477d7f148d76bb931014aa38da7403d4b93a5e43a63761a796a5087"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

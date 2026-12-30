@@ -1,0 +1,14 @@
+5... 4... 3... 2... 1... go!
+
+Usage: timer [--help] [--version] [--step VAR] [--quiet] seconds
+
+Counts down before something starts.
+
+Positional arguments:
+  seconds        where it starts [nargs=0..1] [default: 5]
+
+Optional arguments:
+  -h, --help     shows help message and exits 
+  -v, --version  prints version information and exits 
+  -s, --step     how much it goes down each time [nargs=0..1] [default: 1]
+  --quiet        says nothing at the end 

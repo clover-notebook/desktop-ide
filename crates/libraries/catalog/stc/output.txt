@@ -1,0 +1,6 @@
+1 4 9 16 25 are 5 numbers
+apples     1.90
+cherries   7.50
+pears      2.50
+Plums: none today
+HELLO, WÖRLD has 12 letters

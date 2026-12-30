@@ -1,0 +1,40 @@
+{
+  "id": "ctre",
+  "name": "CTRE",
+  "version": "3.11.0",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Patterns for text that the compiler checks and makes fast.",
+  "about": "CTRE finds patterns in text, like std::regex, but the compiler already reads the pattern. A mistake in it shows while you build, and the search is often many times faster. The found parts come as pieces of your text without a copy. It needs C++20.",
+  "license": "Apache 2.0 with LLVM exception",
+  "documentation": "https://compile-time.re/",
+  "headers": [
+    "ctre.hpp",
+    "ctre-unicode.hpp"
+  ],
+  "words": [
+    "regex",
+    "regular expression",
+    "pattern"
+  ],
+  "source": {
+    "repository": "hanickadot/compile-time-regular-expressions",
+    "commit": "4ab18abfd88ccfc867734bf5d31b13285854577e",
+    "keep": [
+      "LICENSE",
+      "single-header/ctre.hpp",
+      "single-header/ctre-unicode.hpp"
+    ],
+    "size": 429876,
+    "fingerprint": "41117249b58a6c74194d2789b58458507c62709d7749de5a5462c2e8a9b7ea54"
+  },
+  "build": {
+    "include": [
+      "single-header"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

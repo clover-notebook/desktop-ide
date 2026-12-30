@@ -1,0 +1,45 @@
+{
+  "id": "indicators",
+  "name": "indicators",
+  "version": "2.3",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Progress bars and spinners for the terminal.",
+  "about": "indicators shows in the terminal how far long work is, with bars in many styles, spinners and the time that is left. Several bars can move at once, also from different threads.",
+  "license": "MIT",
+  "documentation": "https://github.com/p-ranav/indicators#readme",
+  "headers": [
+    "indicators/indicators.hpp"
+  ],
+  "words": [
+    "progress",
+    "terminal",
+    "spinner",
+    "bar"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "p-ranav/indicators",
+    "commit": "26d39ad8fb438f5f50fb16427f554045d8431030",
+    "keep": [
+      "LICENSE",
+      "LICENSE.termcolor",
+      "single_include/indicators/indicators.hpp"
+    ],
+    "size": 8971640,
+    "fingerprint": "f95853da64e90b46776e7bf8dc4cdca3d1108e658bcc2b1e16414e1041ac47f9"
+  },
+  "build": {
+    "include": [
+      "single_include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {}
+  }
+}

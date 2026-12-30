@@ -1,0 +1,10 @@
+3 trees, on average 17 m high
+oak is 140 years old
+birch is 45 years old
+willow, old is 80 years old
+
+tree,height,age
+oak,21.5,140
+birch,17.800000000000001,45
+"willow, old",12.5,80
+cherry,9,12

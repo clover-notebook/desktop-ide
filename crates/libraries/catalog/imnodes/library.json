@@ -1,0 +1,52 @@
+{
+  "id": "imnodes",
+  "name": "ImNodes",
+  "version": "2026-10-18",
+  "language": "cpp",
+  "category": "windows",
+  "summary": "Boxes that people connect with lines, inside Dear ImGui.",
+  "about": "ImNodes adds an editor of nodes to Dear ImGui: boxes with inputs and outputs that people move and connect with lines. Many programs for pictures, sound and games let people build things this way.",
+  "license": "MIT",
+  "documentation": "https://github.com/Nelarius/imnodes#readme",
+  "headers": [
+    "imnodes.h"
+  ],
+  "words": [
+    "node",
+    "graph",
+    "editor",
+    "gui"
+  ],
+  "needs": [
+    "imgui"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "Nelarius/imnodes",
+    "commit": "2d0c280b07b2f62b120034811cc6e41251673961",
+    "keep": [
+      "LICENSE.md",
+      "imnodes.cpp",
+      "imnodes.h",
+      "imnodes_internal.h"
+    ],
+    "size": 1306350,
+    "fingerprint": "855ccd00b4ace0d304dc8da859a35307dbd808fb16fd5d6798aeb91ef7a46001"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "imnodes.cpp"
+    ],
+    "flags": [
+      "-DIMGUI_DEFINE_MATH_OPERATORS"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

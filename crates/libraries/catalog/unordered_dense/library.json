@@ -1,0 +1,39 @@
+{
+  "id": "unordered_dense",
+  "name": "unordered_dense",
+  "version": "5.5.0",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "A faster std::unordered_map and set.",
+  "about": "unordered_dense has a map and a set that you use like std::unordered_map and std::unordered_set. They keep everything side by side in memory, so searching and going through all of it is much faster. It is a single header.",
+  "license": "MIT",
+  "documentation": "https://github.com/martinus/unordered_dense#readme",
+  "headers": [
+    "ankerl/unordered_dense.h"
+  ],
+  "words": [
+    "hash",
+    "map",
+    "set",
+    "fast"
+  ],
+  "source": {
+    "repository": "martinus/unordered_dense",
+    "commit": "c7c88e03668c376117887863051a49937fac1c74",
+    "keep": [
+      "LICENSE",
+      "include/ankerl/*.h"
+    ],
+    "size": 2732160,
+    "fingerprint": "d38e7db9ce9e68d0751e64752c7c920117af79e6273c04d7d6d15bc384d4713a"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

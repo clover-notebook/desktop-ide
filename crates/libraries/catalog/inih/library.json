@@ -1,0 +1,42 @@
+{
+  "id": "inih",
+  "name": "inih",
+  "version": "63",
+  "language": "c",
+  "category": "data",
+  "summary": "Reads settings from INI files.",
+  "about": "inih reads INI files, the simplest form for settings: a name in square brackets and lines such as volume = 80. It calls a function of yours for each line and needs no memory of its own.",
+  "license": "BSD",
+  "documentation": "https://github.com/benhoyt/inih#readme",
+  "headers": [
+    "ini.h"
+  ],
+  "words": [
+    "ini",
+    "settings",
+    "configuration"
+  ],
+  "source": {
+    "repository": "benhoyt/inih",
+    "commit": "611ab51f8dd7ec583543815b0de693495045fbf8",
+    "keep": [
+      "LICENSE.txt",
+      "ini.c",
+      "ini.h"
+    ],
+    "size": 23004,
+    "fingerprint": "3efb22412141d5cca0a1de4e00f2b427ad923588180d8e342078ee15275b2119"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "ini.c"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

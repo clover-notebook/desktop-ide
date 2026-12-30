@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Fifteen more libraries, one click each",
+        text: "A website from your program with Crow, ZIP files with miniz, boxes and lines with ImNodes. All tried by us first.",
+        details: &[
+            "Crow answers in the browser in a few lines, and rlImGui puts sliders over a game with raylib.",
+            "STC gives C lists, maps and strings. CTRE lets the compiler check your patterns.",
+            "Also new: argparse, inih, rapidcsv, Clipper2, TinyExpr, NanoSVG, Monocypher, indicators and unordered_dense.",
+        ],
+        tone: Tone::Function,
+        drawing: r#"<rect x="34" y="12" width="62" height="24" rx="6" fill="tone" fill-opacity="0.2"/><rect x="34" y="50" width="62" height="24" rx="6" fill="tone" fill-opacity="0.2"/><rect x="146" y="28" width="66" height="30" rx="6" fill="tone" fill-opacity="0.35"/><rect x="256" y="31" width="34" height="24" rx="6" fill="tone"/><path d="M96 24C122 24 120 38 146 38M96 62C122 62 120 48 146 48M212 43H256" stroke-width="3"/><g fill="surface"><circle cx="96" cy="24" r="4"/><circle cx="96" cy="62" r="4"/><circle cx="146" cy="38" r="4"/><circle cx="146" cy="48" r="4"/><circle cx="212" cy="43" r="4"/><circle cx="256" cy="43" r="4"/></g>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Where did all the memory go?",
         text: "Run your program once and see which line asked for its memory, how much it had at its peak, and what it never gave back.",
         details: &[
