@@ -596,7 +596,7 @@ When two branches changed the same lines, a click on the file shows three column
 
 A second branch can be open at the same time, in a folder of its own beside the project. **New branch in a folder of its own** makes one, and a right click on a known branch gives it one. The list of branches then shows all folders. Removing one keeps its branch, and does nothing while the folder has work that would be lost.
 
-Repositories inside of the project, which Git calls submodules, have their own list. It says which ones still have to be downloaded and which are at another commit than the project noted, and brings them there. A click opens one as a project of its own.
+Repositories inside of the project, which Git calls submodules, have their own list. It says which ones still have to be downloaded and which are at another commit than the project noted, and brings them there. A click opens one as a project of its own. A file in one shows its changes and its authors beside the lines too, as in its own last commit.
 
 ![Branches, the folders of a repository and the repositories inside of it](../pictures/folders.webp)
 

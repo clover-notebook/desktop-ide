@@ -1644,6 +1644,7 @@
   "Open the C or C++ file that has main, then run it.": "main のある C または C++ のファイルを開いて、実行してください。",
   "Open the file": "ファイルを開く",
   "Open the folder of your project first.": "先にプロジェクトのフォルダーを開いてください。",
+  "Open the folder {name} by itself to see its commits.": "コミットを見るには、フォルダー {name} を単独で開いてください。",
   "Open the saved source file with main first. Its inputs go in a folder beside it.": "先に main のある保存済みのソースファイルを開いてください。入力はその隣のフォルダーに入ります。",
   "Open the settings file": "設定ファイルを開く",
   "Open them and change": "開いて変更",

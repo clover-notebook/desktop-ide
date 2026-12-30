@@ -116,6 +116,11 @@ impl Repository {
         Ok(format!("{head}\n{commit}\n{names}"))
     }
 
+    /// The commit that the files here are based on. A new repository has none.
+    pub fn last_commit(&self) -> Option<String> {
+        self.find_commit("HEAD").ok()
+    }
+
     fn find_commit(&self, name: &str) -> Result<String, Problem> {
         self.text(&["rev-parse", "--verify", "-q", &format!("{name}^{{commit}}")])
     }

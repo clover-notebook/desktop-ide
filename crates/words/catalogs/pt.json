@@ -1652,6 +1652,7 @@
   "Open the C or C++ file that has main, then run it.": "Abra o arquivo C ou C++ que tem main e depois execute-o.",
   "Open the file": "Abrir o arquivo",
   "Open the folder of your project first.": "Abra primeiro a pasta do seu projeto.",
+  "Open the folder {name} by itself to see its commits.": "Abra a pasta {name} separadamente para ver os commits dela.",
   "Open the saved source file with main first. Its inputs go in a folder beside it.": "Abra primeiro o arquivo-fonte salvo com main. As entradas ficam em uma pasta ao lado dele.",
   "Open the settings file": "Abrir o arquivo de configurações",
   "Open them and change": "Abri-los e alterar",

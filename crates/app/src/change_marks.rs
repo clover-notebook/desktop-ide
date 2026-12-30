@@ -43,7 +43,9 @@ pub struct Source {
     pub name: String,
     /// Some of it is in the next commit already.
     pub has_chosen: bool,
-    pub is_conflict: bool,
+    /// Its changes can go in the next commit one by one. Not in a conflict, and not
+    /// for a file of a repository inside of the open one.
+    pub can_choose: bool,
 }
 
 impl Source {
@@ -175,6 +177,10 @@ impl ChangeMarks {
 
     pub fn editor(&self) -> &Entity<EditorState> {
         &self.editor
+    }
+
+    pub fn has_any(&self) -> bool {
+        !self.marks.is_empty()
     }
 
     /// The repository may have changed. Nothing is marked without a source.
@@ -451,7 +457,7 @@ impl ChangeMarks {
         else {
             return false;
         };
-        if source.is_conflict {
+        if !source.can_choose {
             return false;
         }
         cx.emit(ChangeMarksEvent::Choose(Choice {
@@ -605,7 +611,7 @@ impl Render for ChangeMarks {
                         .size_full(),
                 )
         });
-        let can_choose = self.source.as_ref().is_some_and(|it| !it.is_conflict);
+        let can_choose = self.source.as_ref().is_some_and(|it| it.can_choose);
         let choose = can_choose.then(|| {
             Checkbox::new("choose-change")
                 .small()
