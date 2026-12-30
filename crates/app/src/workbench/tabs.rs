@@ -26,6 +26,7 @@ use crate::profiler;
 use crate::ruler;
 use crate::sides::{Sides, is_right_to_left};
 use crate::sticky;
+use crate::terminal_view::Purpose;
 use crate::test_signs;
 use crate::topics;
 use crate::vim;
@@ -661,7 +662,7 @@ impl Workbench {
         let terminals = self.terminals.iter().enumerate().map(|(index, terminal)| {
             let terminal = terminal.read(cx);
             let active = shown && self.terminal == index;
-            let sign = if terminal.is_program {
+            let sign = if terminal.purpose != Purpose::Shell {
                 "play"
             } else {
                 "square-terminal"

@@ -58,10 +58,17 @@ pub enum TerminalEvent {
 
 impl EventEmitter<TerminalEvent> for TerminalView {}
 
+/// What a terminal is for. One of Run or of a task is used again for the same name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    Shell,
+    Program,
+    Task,
+}
+
 pub struct TerminalView {
     pub title: SharedString,
-    /// It belongs to Run rather than being a shell.
-    pub is_program: bool,
+    pub purpose: Purpose,
     pub note: Option<Note>,
     terminal: Option<Terminal>,
     focus: FocusHandle,
@@ -118,10 +125,10 @@ impl Render for DrawnEdge {
 }
 
 impl TerminalView {
-    pub fn new(title: impl Into<SharedString>, is_program: bool, cx: &mut Context<Self>) -> Self {
+    pub fn new(title: impl Into<SharedString>, purpose: Purpose, cx: &mut Context<Self>) -> Self {
         Self {
             title: title.into(),
-            is_program,
+            purpose,
             note: None,
             terminal: None,
             focus: cx.focus_handle(),
@@ -249,7 +256,7 @@ impl TerminalView {
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
-            Event::Title(title) if !self.is_program && !title.trim().is_empty() => {
+            Event::Title(title) if self.purpose == Purpose::Shell && !title.trim().is_empty() => {
                 self.title = title.into();
             }
             Event::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
