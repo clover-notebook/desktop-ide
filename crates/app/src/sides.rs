@@ -87,7 +87,7 @@ impl<T: Styled> Sides for T {}
 /// to left at its wrong end, so there each word is a part of its own.
 pub fn flowing(words: SharedString) -> AnyElement {
     if !is_right_to_left() || !words.contains(is_arabic) {
-        return words.into_any_element();
+        return unbroken(words).into_any_element();
     }
     let lines = words.split('\n').map(|line| {
         let pieces = pieces(line).into_iter();
@@ -100,6 +100,16 @@ pub fn flowing(words: SharedString) -> AnyElement {
             .children(pieces.map(|piece| div().max_w_full().child(from_the_right(&piece))))
     });
     div().w_full().children(lines).into_any_element()
+}
+
+/// By the rules of Unicode, a line may end between the signs of "C++".
+fn unbroken(words: SharedString) -> SharedString {
+    if words.contains("C++") {
+        // Has no width and keeps its neighbors together.
+        words.replace("C++", "C+\u{2060}+").into()
+    } else {
+        words
+    }
 }
 
 /// The same for parts of the toolkit that only take a text: with at most this many
