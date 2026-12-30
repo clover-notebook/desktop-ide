@@ -419,7 +419,7 @@ impl Workbench {
     }
 
     /// Asks before it downloads what this computer lacks. `waiting` runs afterwards.
-    fn offer_tools(
+    pub(super) fn offer_tools(
         &self,
         waiting: Option<(Target, Goal)>,
         window: &mut Window,
@@ -953,13 +953,25 @@ impl Workbench {
     }
 
     /// For the status bar.
-    pub(super) fn builder_status(&self, cx: &App) -> Option<&'static str> {
+    pub(super) fn builder_status(&self, cx: &App) -> Option<String> {
         let builder = self.builder.read(cx);
         match builder.state {
-            Reading::Reading => Some(t("Reading the project…")),
-            Reading::Missing => Some(t("This project needs CMake")),
+            Reading::Reading => Some(t("Reading the project…").to_owned()),
+            Reading::Missing => {
+                let packages = builder.missing();
+                let name = match (builder.too_old(), packages.first()) {
+                    (Some((needed, _)), _) => format!("CMake {needed}"),
+                    (None, Some(package)) => package.name.to_owned(),
+                    (None, None) => "CMake".to_owned(),
+                };
+                Some(t!("This project needs {name}", name))
+            }
             _ => None,
         }
+    }
+
+    pub(super) fn lacks_tools(&self, cx: &App) -> bool {
+        self.builder.read(cx).state == Reading::Missing
     }
 
     /// The file of a program with `main`, for the web IDE and for people who look.
