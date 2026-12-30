@@ -107,13 +107,13 @@ fn can_start(_: &fs::Metadata) -> bool {
 
 /// Temporary files are only for their owner.
 #[cfg(unix)]
-fn share_normally(file: &File) -> io::Result<()> {
+pub fn share_normally(file: &File) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     file.set_permissions(fs::Permissions::from_mode(0o644))
 }
 
 #[cfg(not(unix))]
-fn share_normally(_: &File) -> io::Result<()> {
+pub fn share_normally(_: &File) -> io::Result<()> {
     Ok(())
 }
 

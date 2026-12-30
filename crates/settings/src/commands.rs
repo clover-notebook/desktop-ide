@@ -215,6 +215,7 @@ commands! {
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];
     BuildAll "build.all" Build "Build the whole project" ["", "", ""];
+    Share "build.share" Build "Pack the program for others…" ["", "", ""];
     ReadCMake "build.cmake" Build "Read the project again" ["", "", ""];
     CheckProject "build.check-project" Build "Check the whole project" ["", "", ""];
     LookDeeper "build.look-deeper" Build "Look for deeper mistakes" ["", "", ""];

@@ -1568,6 +1568,7 @@ dependencies = [
  "clover-members",
  "clover-meson",
  "clover-page",
+ "clover-parcel",
  "clover-pdf",
  "clover-print",
  "clover-profile",
@@ -1606,6 +1607,17 @@ dependencies = [
  "clover-settings",
  "markdown",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "clover-parcel"
+version = "0.1.0"
+dependencies = [
+ "clover-toolchain",
+ "clover-words",
+ "clover-workspace",
+ "object 0.39.1",
  "tempfile",
 ]
 

@@ -140,6 +140,13 @@ pub struct Options {
     /// The same for who asks for memory and who gives it back.
     #[serde(skip)]
     pub memory: Option<PathBuf>,
+    /// It is for other people: fast, and without the names and lines of the debugger, which
+    /// make it large and name the folders of this computer.
+    #[serde(skip)]
+    pub shared: bool,
+    /// It opens a window of its own. Windows would show a terminal behind it.
+    #[serde(skip)]
+    pub windowed: bool,
     /// Note which memory the program asks for, also for one run. This is what
     /// `crates/debug` links into the program for it.
     #[serde(skip)]
@@ -206,7 +213,9 @@ impl Options {
         // In optimized code, lines run in another order and variables are gone.
         let optimization = if self.debugged || self.coverage {
             Optimization::None
-        } else if self.profiler.is_some() && self.optimization == Optimization::None {
+        } else if (self.shared || self.profiler.is_some())
+            && self.optimization == Optimization::None
+        {
             // Where slow code spends its time says little about the fast one.
             Optimization::Fast
         } else {
@@ -215,9 +224,11 @@ impl Options {
         let mut flags = vec![
             format!("-std={}", known_standard(compiler, standard)),
             format!("-O{}", optimization.id()),
-            // Names and lines for the debugger and for the reports of checks.
-            "-g".to_owned(),
         ];
+        if !self.shared {
+            // Names and lines for the debugger and for the reports of checks.
+            flags.push("-g".to_owned());
+        }
         if self.debugged && compiler.family == Family::Clang {
             // Without it, Clang leaves out what it expects in the C++ library's
             // own debug information, and a std::string can't be shown.
@@ -290,6 +301,12 @@ impl Options {
         }
         if let Some(memory) = &self.memory {
             flags.extend(linked_for_memory(compiler, memory));
+        }
+        if self.shared {
+            flags.push(without_names(compiler).to_owned());
+        }
+        if self.windowed && compiler.for_windows {
+            flags.push("-mwindows".to_owned());
         }
         if let Some(heap) = &self.heap {
             flags.push(heap.display().to_string());
@@ -393,6 +410,19 @@ impl Options {
         (compile, linked_for_memory(compiler, memory))
     }
 
+    /// The options for the linker of a build that is for other people. The libraries of the
+    /// project are beside the program then.
+    pub fn flags_of_shared(compiler: &Compiler) -> Vec<String> {
+        let mut flags = vec![without_names(compiler).to_owned()];
+        if cfg!(target_os = "macos") {
+            flags.push("-Wl,-rpath,@executable_path".to_owned());
+        } else if !compiler.for_windows {
+            // These options go through a shell, which would look for a variable.
+            flags.push(r"-Wl,-rpath,\$ORIGIN".to_owned());
+        }
+        flags
+    }
+
     /// Variables that a program built with these options runs with.
     pub fn environment(&self, compiler: &Compiler) -> Vec<(&'static str, &'static str)> {
         if self.checks && needs_pdb(compiler) {
@@ -439,6 +469,14 @@ impl Options {
                 "-fno-common",
             ],
         }
+    }
+}
+
+/// Leaves out the names of functions, which only a debugger needs.
+fn without_names(compiler: &Compiler) -> &'static str {
+    match cfg!(target_os = "macos") && !compiler.for_windows {
+        true => "-Wl,-S",
+        false => "-Wl,-s",
     }
 }
 

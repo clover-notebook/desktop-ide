@@ -236,6 +236,16 @@ impl Shelf {
         self.folder().join(&recipe.id).join(recipe.mark())
     }
 
+    /// The library of ours that a build got, if it is one.
+    pub fn of(&self, ready: &Ready) -> Option<&'static Recipe> {
+        let paths = || ready.include.iter().chain(&ready.archive);
+        let is_it = |recipe: &&Recipe| {
+            let place = self.place(recipe);
+            paths().any(|path| path.starts_with(&place))
+        };
+        recipe::all().iter().find(is_it)
+    }
+
     /// The files of a library as they came.
     pub fn files(&self, recipe: &Recipe) -> PathBuf {
         self.place(recipe).join("files")

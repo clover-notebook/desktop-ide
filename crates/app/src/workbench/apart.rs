@@ -51,6 +51,7 @@ fn stays(command: Command) -> bool {
             | BuildOnly
             | CleanBuild
             | BuildAll
+            | Share
             | Stop
             | NewTerminal
             | ToggleTerminal

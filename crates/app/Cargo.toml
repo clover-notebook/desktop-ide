@@ -12,6 +12,7 @@ clover-build.workspace = true
 clover-cells.workspace = true
 clover-cmake.workspace = true
 clover-coverage.workspace = true
+clover-parcel.workspace = true
 clover-profile.workspace = true
 clover-debug.workspace = true
 clover-formats.workspace = true

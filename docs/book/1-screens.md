@@ -259,6 +259,16 @@ A task is a command that belongs to a project, written as in a terminal. **Build
 - The tasks of a `.vscode/tasks.json` are in the same list and run after what they depend on. The app never changes that file, and tasks that need an extension of VS Code aren't shown.
 - They are kept in `clover-project.json` and only run once the folder is trusted. When a file moves, the commands that name it change too.
 
+## A program for other people
+
+**Build > Pack the program for others…** makes one ZIP file that someone else unpacks and starts, without a compiler and without this app. The program is built fast and small first. The window then lists the files of the project and ticks those that the code names, such as the pictures and sounds of a game. Shared libraries that the program needs come along, and so do the licenses of the libraries, as most of them ask for.
+
+![Packing a small game with its pictures and sounds](../pictures/pack-program.webp)
+
+- **It starts where it was made for.** A program from Windows starts on Windows. For the other systems, open the project there and pack it again.
+- **A Mac and Windows ask before they open a program from the internet** that isn't signed. That goes for every program without a paid certificate, not only for yours.
+- **What can't come along is named**, such as a library that is only on your computer in a place that nobody knows.
+
 ## Projects as one ZIP file
 
 **File > Export and print > Save the project as a ZIP file…** makes one file of the whole project, to send it, to keep it or to go on in the web version. **File > Open from elsewhere > Open a ZIP file…** opens one as a project in a new folder. You can also drop a ZIP file on the window.

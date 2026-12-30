@@ -46,6 +46,7 @@ mod notebook;
 mod outline;
 mod own_libraries;
 mod page;
+mod parcel;
 mod printing;
 mod problems;
 mod profiler;

@@ -16,6 +16,7 @@ clover-build = { path = "crates/build" }
 clover-cells = { path = "crates/cells" }
 clover-cmake = { path = "crates/cmake" }
 clover-coverage = { path = "crates/coverage" }
+clover-parcel = { path = "crates/parcel" }
 clover-profile = { path = "crates/profile" }
 clover-debug = { path = "crates/debug" }
 clover-formats = { path = "crates/formats" }

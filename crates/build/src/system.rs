@@ -275,7 +275,11 @@ impl Wanted {
         if let Choice::Kind(kind) = &mut wanted.choice {
             // In optimized code, lines run in another order and variables are gone.
             let is_optimized = !matches!(kind.as_str(), "Debug" | "RelWithDebInfo");
-            if extra == Extra::Profiler {
+            if extra == Extra::Shared {
+                if matches!(kind.as_str(), "Debug" | "RelWithDebInfo") {
+                    *kind = "Release".to_owned();
+                }
+            } else if extra == Extra::Profiler {
                 // Where slow code spends its time says little about the fast one.
                 if kind == "Debug" {
                     *kind = "RelWithDebInfo".to_owned();
@@ -316,6 +320,8 @@ pub enum Extra {
     /// The same for its memory.
     Memory,
     Races,
+    /// For other people: fast and small.
+    Shared,
 }
 
 /// Of a preset, nobody knows it before CMake has read the project.
@@ -384,6 +390,7 @@ fn flags(wanted: &Wanted, extra: Extra, place: &Path) -> (Vec<String>, Vec<Strin
             let object = Profiler::object_in(place, What::Memory);
             (compile_flags, link_flags) = Options::flags_of_memory(&wanted.compiler, &object);
         }
+        Extra::Shared => link_flags = Options::flags_of_shared(&wanted.compiler),
         Extra::Nothing | Extra::Debugger => {}
     }
     if wanted.compiler.family == Family::Clang && kind_of(&wanted.choice) == "Debug" {

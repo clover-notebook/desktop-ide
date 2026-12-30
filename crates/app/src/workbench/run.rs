@@ -34,6 +34,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::checks::Checking;
 use super::coverage::Recording;
+use super::parcel::{self, NO_NOTEBOOK, Notices, make_shareable};
 use super::profiler::Measuring;
 use super::{Panel, Tab, Workbench};
 use crate::ask::{Answer, ask, failed, tell};
@@ -79,6 +80,8 @@ pub enum Goal {
     /// Its tests, without a terminal.
     Test,
     Build,
+    /// Fast and small, to give it to others.
+    Share,
 }
 
 impl Goal {
@@ -213,6 +216,10 @@ pub(super) struct Plan {
     pub reporter: Option<Reporter>,
     /// The program can show charts, pictures and sound.
     pub draws: bool,
+    /// For a program that goes to others.
+    pub notices: Notices,
+    /// Where a tool of the project built it.
+    pub tool_place: Option<PathBuf>,
     /// What the project lists, of this build.
     pub listed: Option<ListedTests>,
     /// When all files were saved for this build.
@@ -242,6 +249,8 @@ impl Plan {
             profiler: None,
             reporter: None,
             draws: false,
+            notices: Notices::default(),
+            tool_place: None,
             listed: None,
             saved: SystemTime::now(),
         };
@@ -511,6 +520,9 @@ impl Workbench {
             return;
         }
         if is_notebook(&target.main) {
+            if goal == Goal::Share {
+                return tell(t(NO_NOTEBOOK), window, cx);
+            }
             if let Some(document) = self.open_file(&target.main, window, cx)
                 && document.read(cx).notebook().is_some()
             {
@@ -577,7 +589,7 @@ impl Workbench {
             vec![
                 Answer::close(t("Cancel")),
                 Answer::new(
-                    if goal == Goal::Build {
+                    if matches!(goal, Goal::Build | Goal::Share) {
                         t("Trust and build")
                     } else {
                         t("Trust and run")
@@ -619,6 +631,9 @@ impl Workbench {
         if goal == Goal::Debug && compiler.boxed {
             return failed(t(NOT_BOXED), window, cx);
         }
+        if goal == Goal::Share && compiler.boxed {
+            return failed(t(parcel::NOT_BOXED), window, cx);
+        }
         let mut plan = match self.plan(target, compiler.clone()) {
             Ok(plan) => plan,
             Err(problem) => return failed(problem, window, cx),
@@ -641,6 +656,7 @@ impl Workbench {
             note_memory(&plan.target.main, &mut options, &compiler);
         }
         options.coverage = self.counts_lines(goal);
+        options.shared = goal == Goal::Share;
         if let Some(what) = goal.measures() {
             match profiler_for(&plan.target.main, &mut options, &compiler, what) {
                 Ok(profiler) => plan.profiler = Some(profiler),
@@ -704,11 +720,23 @@ impl Workbench {
                 return failed(problem, window, cx);
             }
         };
+        let sharing = (goal == Goal::Share).then(|| {
+            (
+                self.libraries.read(cx).shelf().clone(),
+                plan.notices.clone(),
+            )
+        });
         let work = cx.background_executor().spawn(async move {
-            match libraries.await {
-                Ok(ready) => options.ready.splice(0..0, ready),
+            let ready = match libraries.await {
+                Ok(ready) => ready,
                 Err(outcome) => return Ok(outcome),
             };
+            if let Some((shelf, notices)) = sharing {
+                let main = fs::read_to_string(&built_main).unwrap_or_default();
+                *notices.lock().expect("no thread fails") =
+                    make_shareable(&mut options, &ready, &main, &folder, &shelf);
+            }
+            options.ready.splice(0..0, ready);
             // New files belong to nothing else. Other files outside the open
             // folder can use what is beside them.
             let files = if is_untitled {
@@ -852,6 +880,7 @@ impl Workbench {
     ) {
         match goal {
             Goal::Build => {}
+            Goal::Share => self.pack_program(program, plan, window, cx),
             Goal::Debug => {
                 self.take_debugged_test(&mut plan);
                 self.start_debugging(program, plan, window, cx);

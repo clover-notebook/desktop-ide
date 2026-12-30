@@ -366,6 +366,7 @@ impl Workbench {
             Command::BuildOnly => self.run(Goal::Build, window, cx),
             Command::Stop => self.stop(cx),
             Command::CleanBuild => self.clean_build(window, cx),
+            Command::Share => self.run(Goal::Share, window, cx),
             Command::BuildAll => self.build_all(window, cx),
             Command::CheckProject => self.check_project(window, cx),
             Command::LookDeeper => self.look_deeper(window, cx),

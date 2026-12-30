@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Hand your program to a friend",
+        text: "One command builds it fast and small and packs it with its pictures, sounds and libraries. They unpack it and play.",
+        details: &[
+            "Choose Build > Pack the program for others. What your code opens is already ticked.",
+            "Shared libraries come along, and so do the licenses that they ask for.",
+            "It starts on the system where you made it. For another one, pack it there.",
+        ],
+        tone: Tone::String,
+        drawing: r#"<path d="M112 34L160 20L208 34V66L160 80L112 66Z" fill="tone" fill-opacity="0.18"/><path d="M112 34L160 48L208 34M160 48V80" /><path d="M136 27L184 41V52" opacity="0.6"/><rect x="38" y="30" width="34" height="26" rx="5" fill="tone" fill-opacity="0.35"/><path d="M44 50L52 41L58 47L62 43L67 50" /><path d="M80 43H98M92 37L98 43L92 49"/><path d="M222 43H240M234 37L240 43L234 49"/><circle cx="266" cy="43" r="17" fill="tone"/><path d="M261 35L274 43L261 51Z" fill="surface" stroke="none"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Fifteen libraries, one click each",
         text: "A website from your program with Crow, ZIP files with miniz, boxes and lines with ImNodes. All tried by us first.",
         details: &[

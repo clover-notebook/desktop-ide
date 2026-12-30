@@ -630,6 +630,7 @@ impl Workbench {
             Goal::RunRaces => Extra::Races,
             Goal::RunProfiled => Extra::Profiler,
             Goal::RunMemory => Extra::Memory,
+            Goal::Share => Extra::Shared,
             _ if counts_lines => Extra::Coverage,
             _ => Extra::Nothing,
         });
@@ -651,6 +652,7 @@ impl Workbench {
             Ok(plan) => plan,
             Err(problem) => return failed(problem, window, cx),
         };
+        plan.tool_place = Some(setup.place().to_owned());
         if counts_lines {
             match Recorder::new(setup.compiler(), setup.place()) {
                 Ok(recorder) => plan.recorder = Some(recorder),

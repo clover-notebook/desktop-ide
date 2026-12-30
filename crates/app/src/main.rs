@@ -71,6 +71,7 @@ mod outline;
 mod own_library_form;
 mod pages;
 mod palette;
+mod parcel_form;
 mod pdf_page;
 mod peek_form;
 mod preferences;

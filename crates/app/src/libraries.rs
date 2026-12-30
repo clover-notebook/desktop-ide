@@ -115,6 +115,10 @@ impl Libraries {
         self.own.iter().find(|own| own.entry.name == name)
     }
 
+    pub fn shelf(&self) -> &Shelf {
+        &self.shelf
+    }
+
     pub fn own_shelf(&self) -> &OwnShelf {
         &self.own_shelf
     }

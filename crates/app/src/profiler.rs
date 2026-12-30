@@ -24,8 +24,8 @@ use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::{prelude::*, *};
 
 use self::curve::Curve;
-pub use self::view::View;
 use self::view::duration;
+pub use self::view::{View, size};
 use crate::beside;
 use crate::coverage::{moved, name_of};
 use crate::debug_marks::Place;
