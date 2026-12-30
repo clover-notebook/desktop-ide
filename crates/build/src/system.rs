@@ -15,7 +15,7 @@ use clover_cmake::project::{self, Choice, Outcome};
 use clover_cmake::tools::{self, Tools};
 use clover_ides::Ide;
 use clover_make::list;
-use clover_profile::Profiler;
+use clover_profile::{Profiler, What};
 use clover_toolchain::build::Turns;
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::Diagnostic;
@@ -280,7 +280,7 @@ impl Wanted {
                 if kind == "Debug" {
                     *kind = "RelWithDebInfo".to_owned();
                 }
-            } else if extra != Extra::Nothing && is_optimized {
+            } else if !matches!(extra, Extra::Nothing | Extra::Memory) && is_optimized {
                 *kind = "Debug".to_owned();
             }
         }
@@ -313,6 +313,8 @@ pub enum Extra {
     Checks,
     Coverage,
     Profiler,
+    /// The same for its memory.
+    Memory,
     Races,
 }
 
@@ -375,8 +377,12 @@ fn flags(wanted: &Wanted, extra: Extra, place: &Path) -> (Vec<String>, Vec<Strin
             (compile_flags, link_flags) = Options::flags_of_coverage(&wanted.compiler);
         }
         Extra::Profiler => {
-            let object = Profiler::object_in(place);
+            let object = Profiler::object_in(place, What::Time);
             (compile_flags, link_flags) = Options::flags_of_profiler(&object);
+        }
+        Extra::Memory => {
+            let object = Profiler::object_in(place, What::Memory);
+            (compile_flags, link_flags) = Options::flags_of_memory(&wanted.compiler, &object);
         }
         Extra::Nothing | Extra::Debugger => {}
     }

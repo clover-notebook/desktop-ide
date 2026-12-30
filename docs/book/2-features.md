@@ -142,6 +142,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | New test, for the code in front, in the framework that the project uses            | C     | done  |
 | Coverage in the editor, for programs, tests and notebooks                          | W V C | done  |
 | Profiler, with flame graph                                                         | W C   | done  |
+| Profiler for memory: who asks for it, the peak, leaks, and a curve over time       | V C   | done  |
 | Memory mistakes, races and undefined behavior, shown at the right line             | C     | done  |
 | Clang-Tidy checks with quick fixes, and a check of the whole project               | V C   | done  |
 | The slow Clang-Tidy checks, which follow every way through a program               | V C   | done  |

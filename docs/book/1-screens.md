@@ -322,6 +322,17 @@ The program is built with optimization, because the slow places of a slow build 
 
 ![Where a program spends its time](../pictures/profiler.webp)
 
+**Run and measure its memory**, beside it in the menu, does the same for memory. The curve shows how much the program had from its start to its end. Below it, choose what the picture is about:
+
+- **At the peak**: what was in use when there was the most of it.
+- **Never given back**: what is still there at the end, which is how you find leaks.
+- **In total**: everything that the program ever asked for.
+- **How often**: the number of requests, because each takes a moment.
+
+Memory that a library asks for counts for the line of yours that called it, so `words[text]++` shows what the map needed. On Windows, libraries in a `.dll` of their own aren't seen.
+
+![Which functions ask for memory](../pictures/memory-profiler.webp)
+
 ## Checks
 
 ![A mistake with memory in the list of problems, with the lines where the memory was freed and requested](../pictures/checks.webp)

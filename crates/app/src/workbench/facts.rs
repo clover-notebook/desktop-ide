@@ -190,8 +190,8 @@ fn needs(command: Command) -> &'static [Fact] {
         ToggleBookmark | NoteBookmark => &[Text, SavedFile],
         NextProblem | PreviousProblem => &[Fact::Problems],
 
-        Run | RunChecked | RunRaces | RunCovered | RunProfiled | BuildOnly | CleanBuild
-        | ProgramOptions => &[Program],
+        Run | RunChecked | RunRaces | RunCovered | RunProfiled | RunMemory | BuildOnly
+        | CleanBuild | ProgramOptions => &[Program],
         RunBoxed => &[Program, OwnBuild, SafeBox],
         Stop => &[Busy],
         BuildAll | ReadCMake => &[BuildTool],

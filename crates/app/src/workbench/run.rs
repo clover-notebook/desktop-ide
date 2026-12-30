@@ -16,7 +16,7 @@ use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
 use clover_cmake::listed::Listed;
 use clover_coverage::Recorder;
-use clover_profile::Profiler;
+use clover_profile::{Profiler, What};
 use clover_project::Program;
 use clover_run::blocked::StartError;
 use clover_run::ending::took;
@@ -70,6 +70,8 @@ pub enum Goal {
     RunCovered,
     /// To see where it spends its time.
     RunProfiled,
+    /// To see who asks for memory.
+    RunMemory,
     /// Where no protection of the computer can block it.
     RunBoxed,
     /// Step by step.
@@ -77,6 +79,17 @@ pub enum Goal {
     /// Its tests, without a terminal.
     Test,
     Build,
+}
+
+impl Goal {
+    /// What someone wants to know, if the program is measured.
+    pub(super) fn measures(self) -> Option<What> {
+        match self {
+            Self::RunProfiled => Some(What::Time),
+            Self::RunMemory => Some(What::Memory),
+            _ => None,
+        }
+    }
 }
 
 pub(super) const NOT_BOXED: &str = msg(
@@ -314,12 +327,21 @@ pub(super) fn profiler_for(
     main: &Path,
     options: &mut Options,
     compiler: &Compiler,
+    what: What,
 ) -> Result<Profiler, String> {
+    let object = match what {
+        What::Time => &mut options.profiler,
+        What::Memory => &mut options.memory,
+    };
     // Its place depends only on there being one.
-    options.profiler = Some(PathBuf::new());
+    *object = Some(PathBuf::new());
     let output = output_folder(main, options, compiler.boxed);
-    let profiler = Profiler::new(compiler, &output)?;
-    options.profiler = Some(profiler.object.clone());
+    let profiler = Profiler::new(compiler, &output, what)?;
+    let object = match what {
+        What::Time => &mut options.profiler,
+        What::Memory => &mut options.memory,
+    };
+    *object = Some(profiler.object.clone());
     Ok(profiler)
 }
 
@@ -619,8 +641,8 @@ impl Workbench {
             note_memory(&plan.target.main, &mut options, &compiler);
         }
         options.coverage = self.counts_lines(goal);
-        if goal == Goal::RunProfiled {
-            match profiler_for(&plan.target.main, &mut options, &compiler) {
+        if let Some(what) = goal.measures() {
+            match profiler_for(&plan.target.main, &mut options, &compiler, what) {
                 Ok(profiler) => plan.profiler = Some(profiler),
                 Err(why) => return failed(why, window, cx),
             }

@@ -8,9 +8,18 @@ use std::time::Duration;
 use crate::places::{Frame, Module, Places};
 use crate::{Function, Node, Profile};
 
-const HEAD_WORDS: usize = 256 * 1024 / 8;
+pub(crate) const HEAD_WORDS: usize = 256 * 1024 / 8;
 const TEXT_AT: usize = 64;
-const FACTS: usize = 4;
+pub(crate) const FACTS: usize = 4;
+
+/// How a program asks for memory. Only `memory.c` finds them at the end of a way.
+const ALLOCATORS: [&str; 5] = [
+    "malloc",
+    "calloc",
+    "realloc",
+    "operator new",
+    "operator new[]",
+];
 
 pub struct Record {
     pub worked: Duration,
@@ -31,16 +40,19 @@ pub struct Sample {
     pub callers: Vec<u64>,
 }
 
-/// `None` if it isn't complete or from another version.
-pub fn record(bytes: &[u8]) -> Option<Record> {
-    let word = |at: usize| {
-        let bytes = bytes.get(at * 8..at * 8 + 8)?;
-        Some(u64::from_le_bytes(bytes.try_into().ok()?))
-    };
+/// One of the 64 bit numbers in a file.
+pub(crate) fn word(bytes: &[u8], at: usize) -> Option<u64> {
+    let bytes = bytes.get(at * 8..at * 8 + 8)?;
+    Some(u64::from_le_bytes(bytes.try_into().ok()?))
+}
+
+/// The program and its libraries. `None` if the file isn't complete or from another
+/// version.
+pub(crate) fn modules(bytes: &[u8]) -> Option<Vec<Module>> {
     if !bytes.starts_with(b"clover 1") {
         return None;
     }
-    let text = bytes.get(TEXT_AT..TEXT_AT + word(4)? as usize)?;
+    let text = bytes.get(TEXT_AT..TEXT_AT + word(bytes, 4)? as usize)?;
     let modules = String::from_utf8_lossy(text);
     let modules = modules.lines().filter_map(|line| {
         let mut parts = line.splitn(4, ' ');
@@ -53,8 +65,23 @@ pub fn record(bytes: &[u8]) -> Option<Record> {
             path: PathBuf::from(parts.next()?),
         })
     });
-    let modules = modules.collect();
+    Some(modules.collect())
+}
 
+/// What `follow` in `stacks.c` found, from these numbers.
+pub(crate) fn sample(weight: u64, values: &[u64]) -> Sample {
+    Sample {
+        weight,
+        address: values[0],
+        maybe: Some((values[1], values[2])).filter(|(address, _)| *address != 0),
+        called: values[3],
+        callers: values[FACTS..].to_vec(),
+    }
+}
+
+pub fn record(bytes: &[u8]) -> Option<Record> {
+    let modules = modules(bytes)?;
+    let word = |at| word(bytes, at);
     let mut samples = Vec::new();
     let end = (word(1)? as usize).min(bytes.len() / 8);
     let mut at = HEAD_WORDS;
@@ -67,14 +94,8 @@ pub fn record(bytes: &[u8]) -> Option<Record> {
         }
         let is_complete = first >> 63 == 0;
         if is_complete {
-            let value = |index: usize| word(at + 1 + index);
-            samples.push(Sample {
-                weight: (first >> 32) & 0x7fff_ffff,
-                address: value(0)?,
-                maybe: Some((value(1)?, value(2)?)).filter(|(address, _)| *address != 0),
-                called: value(3)?,
-                callers: (FACTS..count).filter_map(value).collect(),
-            });
+            let values: Option<Vec<u64>> = (at + 1..=at + count).map(word).collect();
+            samples.push(sample((first >> 32) & 0x7fff_ffff, &values?));
         }
         at += count + 1;
     }
@@ -132,6 +153,13 @@ fn stack(sample: &Sample, places: &mut Places, is_own: &dyn Fn(&Path) -> bool) -
         running.truncate(last + 1);
     }
     frames.extend(running);
+    if frames
+        .last()
+        .is_some_and(|frame| !is_own(frame) && ALLOCATORS.contains(&&*frame.name))
+    {
+        // It is what the caller wanted, and says nothing more.
+        frames.pop();
+    }
     let mut kept: Vec<Frame> = Vec::new();
     let mut was_own = false;
     let last = frames.last().cloned();
@@ -162,6 +190,27 @@ fn stack(sample: &Sample, places: &mut Places, is_own: &dyn Fn(&Path) -> bool) -
     kept
 }
 
+/// Whether the project is to blame for a block that nobody gave back. The first `printf`
+/// asks for a place where it collects its output, and nobody can give that back.
+pub(crate) fn is_of_project(
+    sample: &Sample,
+    places: &mut Places,
+    is_own: &dyn Fn(&Path) -> bool,
+) -> bool {
+    const COLLECT: [&str; 17] = [
+        "printf", "fprintf", "vprintf", "vfprintf", "puts", "fputs", "putchar", "putc", "fputc",
+        "fwrite", "scanf", "fscanf", "getchar", "getc", "fgetc", "fgets", "fread",
+    ];
+    let frames = stack(sample, places, is_own);
+    let is_from_project = frames.iter().any(|frame| frame.library.is_none());
+    let last = frames.last().map_or("", |frame| frame.name.as_str());
+    let last = last.trim_start_matches('_').trim_end_matches("_chk");
+    let is_stream = ["operator<<", "ostream", "std::print"]
+        .iter()
+        .any(|name| last.contains(name));
+    is_from_project && !is_stream && !COLLECT.contains(&last)
+}
+
 /// While it is being put together.
 #[derive(Default)]
 struct Branch {
@@ -173,14 +222,28 @@ struct Branch {
 type Key = (String, Option<PathBuf>, Option<String>);
 
 pub fn profile(record: &Record, is_own: &dyn Fn(&Path) -> bool) -> Option<Profile> {
-    if record.samples.is_empty() {
+    let mut places = Places::new(&record.modules);
+    let profile = sorted(&record.samples, &mut places, is_own)?;
+    Some(Profile {
+        worked: record.worked,
+        is_full: record.is_full,
+        ..profile
+    })
+}
+
+/// Everything about these samples except how long the program ran.
+pub(crate) fn sorted(
+    samples: &[Sample],
+    places: &mut Places,
+    is_own: &dyn Fn(&Path) -> bool,
+) -> Option<Profile> {
+    if samples.is_empty() {
         return None;
     }
     let mut same: HashMap<&Sample, u64> = HashMap::new();
-    for sample in &record.samples {
+    for sample in samples {
         *same.entry(sample).or_default() += 1;
     }
-    let mut places = Places::new(&record.modules);
     let mut numbers: HashMap<Key, usize> = HashMap::new();
     let mut functions: Vec<(Function, BTreeMap<u32, u64>)> = Vec::new();
     let mut lines: BTreeMap<PathBuf, BTreeMap<u32, u64>> = BTreeMap::new();
@@ -192,7 +255,7 @@ pub fn profile(record: &Record, is_own: &dyn Fn(&Path) -> bool) -> Option<Profil
         // A function that calls itself, or a line, only counts once.
         let (mut seen, mut seen_lines) = (HashSet::new(), HashSet::new());
         let mut number = 0;
-        for frame in stack(sample, &mut places, is_own) {
+        for frame in stack(sample, places, is_own) {
             let path = frame.place.as_ref().map(|(path, _)| path.clone());
             let key = (frame.name.clone(), path, frame.library.clone());
             number = *numbers.entry(key).or_insert_with(|| {
@@ -244,12 +307,11 @@ pub fn profile(record: &Record, is_own: &dyn Fn(&Path) -> bool) -> Option<Profil
         places[old] = new;
     }
     Some(Profile {
-        worked: record.worked,
-        looks: record.samples.len(),
-        is_full: record.is_full,
+        looks: samples.len(),
         functions: order.iter().map(|&at| functions[at].0.clone()).collect(),
         root: node(0, root, &places),
         lines,
+        ..Profile::default()
     })
 }
 

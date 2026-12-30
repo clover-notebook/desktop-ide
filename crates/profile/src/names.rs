@@ -4,9 +4,13 @@
 /// `std::vector::push_back`.
 pub fn short(name: &str) -> String {
     let name = name.split(" [clone").next().unwrap_or(name);
+    // Marks for the linker, which nobody writes.
+    let name = &name
+        .replace("[abi:cxx11]", "")
+        .replace("std::__cxx11::", "std::");
     let mut kept = String::new();
     let mut depth = 0_usize;
-    let mut rest = name;
+    let mut rest = name.as_str();
     while let Some(char) = rest.chars().next() {
         if depth == 0
             && let Some(sign) = operator(rest, &kept)
@@ -33,7 +37,7 @@ pub fn short(name: &str) -> String {
     let kept = kept.replace("{lambda#", "{lambda ").replace("::::", "::");
     let kept = kept.trim_start_matches("::");
     match kept.is_empty() {
-        true => name.to_owned(),
+        true => name.clone(),
         false => kept.to_owned(),
     }
 }

@@ -1,6 +1,9 @@
-//! Where the last measured program spent its time: a picture of all calls, a list of the
-//! functions, and the share of each line after the code. What runs the program is in
+//! Where the last measured program spent its time, or who asked for its memory: a picture of
+//! all calls, a list of the functions, and the share of each line after the code. What runs the program is in
 //! `workbench/profiler.rs`.
+
+mod curve;
+mod view;
 
 use std::cell::Cell;
 use std::cmp::Reverse;
@@ -20,6 +23,9 @@ use gpui_kit::component::input::{EditorState, Rope};
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::{prelude::*, *};
 
+use self::curve::Curve;
+pub use self::view::View;
+use self::view::duration;
 use crate::beside;
 use crate::coverage::{moved, name_of};
 use crate::debug_marks::Place;
@@ -42,7 +48,7 @@ pub struct Source {
     pub path: PathBuf,
     /// The number that a cell keeps when it moves.
     pub cell: Option<u64>,
-    /// How many samples were in each line.
+    /// How many samples were in each line, or bytes for memory.
     pub lines: BTreeMap<u32, u64>,
     /// `None` if someone changed the file since then.
     pub text: Option<Rope>,
@@ -70,14 +76,14 @@ pub enum MeasuredEvent {
     Open(PathBuf, u32),
 }
 
+/// The answer to one question about a program.
 #[derive(Default)]
-pub struct Measured {
-    title: String,
-    root: PathBuf,
-    /// Nothing before the first run.
+struct Answer {
+    view: View,
+    /// The whole amount, beside the name of the question. For time, the panel says it apart.
+    amount: String,
+    /// `None` if there is nothing of it.
     profile: Option<Profile>,
-    /// The program ended before anyone could look.
-    was_short: bool,
     sources: Vec<Known>,
     /// Where the code of each function is: which of the sources, and its first number.
     places: Vec<Option<(usize, u32)>>,
@@ -86,6 +92,39 @@ pub struct Measured {
     levels: usize,
     /// The call that fills the picture.
     near: usize,
+}
+
+/// What `workbench/profiler.rs` read for one question.
+pub struct Found {
+    pub view: View,
+    pub total: u64,
+    pub profile: Option<(Profile, Vec<Source>)>,
+}
+
+/// Everything about one run.
+#[derive(Default)]
+pub struct Run {
+    /// Nothing if the program ended before anyone could look.
+    pub answers: Vec<Found>,
+    pub is_of_memory: bool,
+    /// How much memory it had, in parts of the time that it `lasted`.
+    pub curve: Vec<u64>,
+    pub lasted: Duration,
+    /// Some of it is missing.
+    pub is_full: bool,
+}
+
+pub struct Measured {
+    title: String,
+    root: PathBuf,
+    is_of_memory: bool,
+    is_full: bool,
+    curve: Option<Curve>,
+    /// The program ended before anyone could look.
+    was_short: bool,
+    /// Never without any, so that one can always be shown.
+    answers: Vec<Answer>,
+    shown: usize,
     hovered: Option<usize>,
     by_total: bool,
     shows_list: bool,
@@ -94,33 +133,39 @@ pub struct Measured {
 
 impl EventEmitter<MeasuredEvent> for Measured {}
 
-impl Measured {
-    pub fn is_empty(&self) -> bool {
-        self.profile.is_none() && !self.was_short
+impl Default for Measured {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            root: PathBuf::new(),
+            is_of_memory: false,
+            is_full: false,
+            curve: None,
+            was_short: false,
+            answers: vec![Answer::default()],
+            shown: 0,
+            hovered: None,
+            by_total: false,
+            shows_list: false,
+            bounds: Rc::default(),
+        }
     }
+}
 
-    pub fn clear(&mut self, cx: &mut Context<Self>) {
-        *self = Self {
-            by_total: self.by_total,
-            shows_list: self.shows_list,
+impl Answer {
+    fn new(found: Found) -> Self {
+        let amount = match found.view {
+            View::Time => String::new(),
+            View::Often => view::times(found.total),
+            _ => view::size(found.total),
+        };
+        let mut answer = Self {
+            view: found.view,
+            amount,
             ..Self::default()
         };
-        cx.notify();
-    }
-
-    pub fn show(
-        &mut self,
-        read: Option<(Profile, Vec<Source>)>,
-        title: String,
-        root: PathBuf,
-        cx: &mut Context<Self>,
-    ) {
-        self.clear(cx);
-        self.title = title;
-        self.root = root;
-        let Some((profile, sources)) = read else {
-            self.was_short = true;
-            return;
+        let Some((profile, sources)) = found.profile else {
+            return answer;
         };
         let known = sources.into_iter().map(|source| Known {
             path: source.path,
@@ -132,21 +177,85 @@ impl Measured {
                 .collect(),
             text: source.text,
         });
-        self.sources = known.collect();
+        answer.sources = known.collect();
         let places = profile.functions.iter().map(|function| {
             let (path, line) = function.place.as_ref()?;
-            let source = self.sources.iter().position(|it| it.path == *path)?;
+            let source = answer.sources.iter().position(|it| it.path == *path)?;
             Some((source, *line))
         });
-        self.places = places.collect();
-        self.calls = calls_of(&profile.root);
-        self.levels = self.calls.iter().map(|call| call.level).max().unwrap_or(0);
-        self.profile = Some(profile);
+        answer.places = places.collect();
+        answer.calls = calls_of(&profile.root);
+        answer.levels = answer
+            .calls
+            .iter()
+            .map(|call| call.level)
+            .max()
+            .unwrap_or(0);
+        answer.profile = Some(profile);
+        answer
+    }
+
+    fn share(&self, samples: u64) -> f64 {
+        self.profile.as_ref().map_or(0., |it| it.share(samples))
+    }
+
+    fn amount(&self, samples: u64) -> String {
+        match self.view {
+            View::Time => {
+                let profile = self.profile.as_ref();
+                duration(profile.map_or(Duration::ZERO, |it| it.time(samples)))
+            }
+            View::Often => view::times(samples),
+            _ => view::size(samples),
+        }
+    }
+}
+
+impl Measured {
+    fn now(&self) -> &Answer {
+        &self.answers[self.shown]
+    }
+
+    pub fn is_empty(&self) -> bool {
+        !self.was_short && self.answers[0].view == View::Time && self.answers[0].profile.is_none()
+    }
+
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        *self = Self {
+            by_total: self.by_total,
+            shows_list: self.shows_list,
+            ..Self::default()
+        };
+        cx.notify();
+    }
+
+    pub fn show(&mut self, run: Run, title: String, root: PathBuf, cx: &mut Context<Self>) {
+        self.clear(cx);
+        self.title = title;
+        self.root = root;
+        self.is_of_memory = run.is_of_memory;
+        self.is_full = run.is_full;
+        if run.answers.is_empty() {
+            self.was_short = true;
+            return;
+        }
+        self.answers = run.answers.into_iter().map(Answer::new).collect();
+        self.curve = (run.curve.len() > 1).then(|| Curve {
+            most: run.curve.iter().copied().max().unwrap_or(0),
+            parts: run.curve,
+            lasted: run.lasted,
+        });
     }
 
     fn source_of(&self, path: &Path) -> Option<&Known> {
-        let known = self.sources.iter().find(|source| source.path == path)?;
+        let sources = &self.now().sources;
+        let known = sources.iter().find(|source| source.path == path)?;
         known.text.is_some().then_some(known)
+    }
+
+    fn sources_mut(&mut self) -> impl Iterator<Item = &mut Known> {
+        let answers = self.answers.iter_mut();
+        answers.flat_map(|answer| answer.sources.iter_mut())
     }
 
     pub fn has(&self, path: &Path) -> bool {
@@ -155,19 +264,20 @@ impl Measured {
 
     /// Moves what is known with the lines of a text.
     pub fn follow(&mut self, path: &Path, now: &Rope, cx: &mut Context<Self>) {
-        let known = self.sources.iter_mut().find(|source| source.path == path);
-        let Some(known) = known else { return };
-        let Some(before) = known.text.as_mut().filter(|before| *before != now) else {
-            return;
-        };
-        known.lines = moved(&known.lines, &before.to_string(), &now.to_string());
-        *before = now.clone();
-        cx.notify();
+        let known = self.sources_mut().filter(|source| source.path == path);
+        for known in known {
+            let Some(before) = known.text.as_mut().filter(|before| *before != now) else {
+                continue;
+            };
+            known.lines = moved(&known.lines, &before.to_string(), &now.to_string());
+            *before = now.clone();
+            cx.notify();
+        }
     }
 
     /// The same for the cells of a notebook, whose names say where they are now.
     pub fn follow_cells(&mut self, notebook: &Path, names: &[(u64, String)]) {
-        for known in &mut self.sources {
+        for known in self.sources_mut() {
             let is_inside = known.path.starts_with(notebook);
             if let Some(cell) = known.cell.filter(|_| is_inside) {
                 let name = names.iter().find(|(id, _)| *id == cell);
@@ -178,7 +288,7 @@ impl Measured {
     }
 
     pub fn renamed(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
-        for known in &mut self.sources {
+        for known in self.sources_mut() {
             if let Ok(rest) = known.path.strip_prefix(from) {
                 known.path = match rest.as_os_str().is_empty() {
                     true => to.to_owned(),
@@ -191,24 +301,24 @@ impl Measured {
 
     /// Where a function is now. Its line is only missing after someone changed it.
     fn place_of(&self, function: usize) -> Option<(&Path, Option<u32>)> {
-        let (source, first) = self.places.get(function).copied().flatten()?;
-        let source = &self.sources[source];
+        let (source, first) = self.now().places.get(function).copied().flatten()?;
+        let source = &self.now().sources[source];
         let now = source.lines.iter().find(|(_, (line, _))| *line == first);
         Some((&source.path, now.map(|(line, _)| *line)))
     }
 
     /// Opens the code of a call. For one of a library, that is where the project called it.
     fn open_call(&self, mut call: usize, cx: &mut Context<Self>) {
-        while call != 0 && self.place_of(self.calls[call].function).is_none() {
-            call = self.calls[call].parent;
+        while call != 0 && self.place_of(self.now().calls[call].function).is_none() {
+            call = self.now().calls[call].parent;
         }
         if call != 0 {
-            self.open(self.calls[call].function, cx);
+            self.open(self.now().calls[call].function, cx);
         }
     }
 
     fn open_function(&self, function: usize, cx: &mut Context<Self>) {
-        let calls = self.calls.iter().enumerate().skip(1);
+        let calls = self.now().calls.iter().enumerate().skip(1);
         let of_it = calls.filter(|(_, call)| call.function == function);
         if let Some((longest, _)) = of_it.max_by_key(|(_, call)| call.total) {
             self.open_call(longest, cx);
@@ -223,10 +333,15 @@ impl Measured {
 
     /// As people know it: the code of a cell is in `main`, but nobody wrote that.
     fn name(&self, function: usize) -> String {
-        let Some(known) = self.profile.as_ref().map(|it| &it.functions[function]) else {
+        let Some(known) = self
+            .now()
+            .profile
+            .as_ref()
+            .map(|it| &it.functions[function])
+        else {
             return String::new();
         };
-        let source = self.places[function].map(|(source, _)| &self.sources[source]);
+        let source = self.now().places[function].map(|(source, _)| &self.now().sources[source]);
         match source.filter(|source| source.cell.is_some() && known.name == "main") {
             Some(source) => name_of(&self.root, &source.path).0,
             None => known.name.clone(),
@@ -235,7 +350,12 @@ impl Measured {
 
     /// Behind its name: the file with the line, or the library.
     fn origin(&self, function: usize) -> String {
-        let Some(known) = self.profile.as_ref().map(|it| &it.functions[function]) else {
+        let Some(known) = self
+            .now()
+            .profile
+            .as_ref()
+            .map(|it| &it.functions[function])
+        else {
             return String::new();
         };
         match (self.place_of(function), &known.library) {
@@ -251,7 +371,7 @@ impl Measured {
 
     /// The part of the picture that a call fills, from 0 to 1. Nothing if it is outside.
     fn range_of(&self, call: &Call) -> Option<Range<f64>> {
-        let near = &self.calls[self.near];
+        let near = &self.now().calls[self.now().near];
         let (from, length) = (near.start as f64, near.total as f64);
         let start = (call.start as f64 - from) / length;
         let end = ((call.start + call.total) as f64 - from) / length;
@@ -260,13 +380,13 @@ impl Measured {
 
     fn call_at(&self, position: Point<Pixels>) -> Option<usize> {
         let bounds = self.bounds.get();
-        if !bounds.contains(&position) || self.calls.is_empty() {
+        if !bounds.contains(&position) || self.now().calls.is_empty() {
             return None;
         }
         let across = f64::from((position.x - bounds.left()) / bounds.size.width);
-        let height = bounds.size.height / self.levels as f32;
+        let height = bounds.size.height / self.now().levels as f32;
         let level = ((position.y - bounds.top()) / height) as usize;
-        let mut calls = self.calls.iter().enumerate();
+        let mut calls = self.now().calls.iter().enumerate();
         let found = calls.find(|(_, call)| {
             call.level == level + 1
                 && self
@@ -286,27 +406,22 @@ impl Measured {
 
     /// Goes nearer to a call, or away from the one that is near already.
     fn approach(&mut self, call: usize, cx: &mut Context<Self>) {
-        self.near = match call == self.near {
-            true => self.calls[call].parent,
+        let answer = &mut self.answers[self.shown];
+        answer.near = match call == answer.near {
+            true => answer.calls[call].parent,
             false => call,
         };
         cx.notify();
     }
 
-    fn share(&self, samples: u64) -> f64 {
-        self.profile.as_ref().map_or(0., |it| it.share(samples))
-    }
-
-    fn time(&self, samples: u64) -> Duration {
-        self.profile
-            .as_ref()
-            .map_or(Duration::ZERO, |it| it.time(samples))
-    }
-
     fn render_head(&self, is_wide: bool, cx: &mut Context<Self>) -> Div {
         let look = look(cx).clone();
-        let profile = self.profile.as_ref();
-        let about = profile.map(|profile| {
+        let profile = self.now().profile.as_ref();
+        let command = match self.is_of_memory {
+            true => Command::RunMemory,
+            false => Command::RunProfiled,
+        };
+        let about = profile.filter(|_| !self.is_of_memory).map(|profile| {
             let looks = profile.looks;
             row()
                 .gap(u(8.))
@@ -323,16 +438,30 @@ impl Measured {
                     );
                     line.child(text(words, 12.5, look.warn))
                 })
-                .when(profile.is_full, |line| {
+                .when(self.is_full, |line| {
                     let words = t("It ran for very long. This is only its beginning.");
                     line.child(text(words, 12.5, look.warn))
                 })
         });
+        let of_memory = (self.is_of_memory && !self.was_short).then(|| {
+            let views = self.answers.iter().enumerate();
+            row()
+                .gap(u(4.))
+                .child(text(self.title.clone(), 13., look.fg).pe(u(8.)))
+                .children(views.map(|(index, answer)| self.render_view(index, answer, cx)))
+                .when(self.is_full, |line| {
+                    let words = t("It asked in too many ways, so some are missing.");
+                    line.child(text(words, 12.5, look.warn))
+                })
+        });
         let short = self.was_short.then(|| {
-            let words = t!("{title} ended too soon to measure anything. Give it more to do, for example the same work many times.", title = self.title);
+            let words = match self.is_of_memory {
+                true => t!("{title} asked for no memory.", title = self.title),
+                false => t!("{title} ended too soon to measure anything. Give it more to do, for example the same work many times.", title = self.title),
+            };
             text(words, 12.5, look.warn).min_w_0().truncate()
         });
-        let is_near = self.near != 0;
+        let is_near = self.now().near != 0;
         let choose = |id: &'static str, words: &'static str, is_list: bool| {
             let is_on = self.shows_list == is_list;
             div()
@@ -355,13 +484,15 @@ impl Measured {
             .px(u(16.))
             .gap(u(16.))
             .children(about)
+            .children(of_memory)
             .children(short)
             .child(div().flex_1())
             .when(is_near, |line| {
                 line.child(
                     quiet_button("whole-profile", "undo-2", t("Show everything"), cx).on_click(
                         cx.listener(|this, _, _, cx| {
-                            this.near = 0;
+                            let shown = this.shown;
+                            this.answers[shown].near = 0;
                             cx.notify();
                         }),
                     ),
@@ -371,33 +502,61 @@ impl Measured {
                 line.child(choose("show-calls", t("Calls"), false))
                     .child(choose("show-functions", t("Functions"), true))
             })
-            .child(command_button("rotate-ccw", Command::RunProfiled, cx))
+            .child(command_button("rotate-ccw", command, cx))
             .child(command_button("trash", Command::ClearProfile, cx))
+    }
+
+    /// The button for one of the questions, with the answer in one number.
+    fn render_view(&self, index: usize, answer: &Answer, cx: &mut Context<Self>) -> Stateful<Div> {
+        let look = look(cx).clone();
+        let is_on = self.shown == index;
+        let view = answer.view;
+        let hover = c(look.hover);
+        row()
+            .id(("profile-view", index))
+            .role(Role::Button)
+            .aria_label(format!("{}, {}", view.name(), answer.amount))
+            .flex_none()
+            .px(u(8.))
+            .py(u(3.))
+            .gap(u(6.))
+            .rounded(u(5.))
+            .map(|it| match is_on {
+                true => it.bg(c(look.pick)),
+                false => it.hover(move |style| style.bg(hover)),
+            })
+            .child(text(
+                view.name(),
+                12.5,
+                if is_on { look.fg } else { look.muted },
+            ))
+            .child(text(answer.amount.clone(), 12., look.hint))
+            .tooltip(hint(view.meaning()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.shown = index;
+                this.hovered = None;
+                cx.notify();
+            }))
     }
 
     /// What is known about the call under the mouse.
     fn render_about(&self, cx: &App) -> Div {
         let look = look(cx).clone();
         let line = row().flex_none().h(u(26.)).px(u(16.)).gap(u(10.));
-        let Some(call) = self.hovered.and_then(|index| self.calls.get(index)) else {
-            let words = t(
-                "The wider a function, the more time. Click to go nearer, double-click for the code.",
-            );
+        let Some(call) = self.hovered.and_then(|index| self.now().calls.get(index)) else {
+            let words = self.now().view.help();
             return line.child(text(words, 12., look.hint).min_w_0().truncate());
         };
         let own = match call.own == call.total {
             true => t("all by itself").to_owned(),
             false => t!(
                 "{percent} by itself",
-                percent = percent(self.share(call.own))
+                percent = percent(self.now().share(call.own))
             ),
         };
-        let words = t!(
-            "{percent} of the time, {duration}, {own}",
-            percent = percent(self.share(call.total)),
-            duration = duration(self.time(call.total)),
-            own
-        );
+        let answer = self.now();
+        let share = percent(answer.share(call.total));
+        let words = answer.view.share(share, answer.amount(call.total), own);
         line.child(text(self.name(call.function), 12.5, look.fg))
             .child(text(words, 12., look.soft))
             .child(text(self.origin(call.function), 12., look.hint))
@@ -406,7 +565,7 @@ impl Measured {
     fn render_picture(&self, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity();
         let place = self.bounds.clone();
-        let height = self.levels as f32 * LEVEL;
+        let height = self.now().levels as f32 * LEVEL;
         let draw = canvas(
             move |bounds, _, _| place.set(bounds),
             move |bounds, (), window, cx| {
@@ -416,7 +575,7 @@ impl Measured {
         div()
             .id("profile-calls")
             .role(Role::Image)
-            .aria_label(t("Which functions called which, and how long they took"))
+            .aria_label(self.now().view.meaning())
             .size_full()
             .overflow_y_scrollbar()
             .child(
@@ -451,11 +610,11 @@ impl Measured {
 
     fn draw(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let look = look(cx).clone();
-        let height = bounds.size.height / self.levels as f32;
+        let height = bounds.size.height / self.now().levels as f32;
         let size = px(11.5 * zoom(cx));
         let shown = window.content_mask().bounds;
-        let near = &self.calls[self.near];
-        for (index, call) in self.calls.iter().enumerate().skip(1) {
+        let near = &self.now().calls[self.now().near];
+        for (index, call) in self.now().calls.iter().enumerate().skip(1) {
             let Some(range) = self.range_of(call) else {
                 continue;
             };
@@ -476,7 +635,7 @@ impl Measured {
             let is_hovered = self.hovered == Some(index);
             let is_same = self
                 .hovered
-                .is_some_and(|hovered| self.calls[hovered].function == call.function);
+                .is_some_and(|hovered| self.now().calls[hovered].function == call.function);
             let is_above = call.level < near.level;
             let color = self.color_of(call.function, &look);
             let strength = match (is_hovered, is_same, is_above) {
@@ -524,7 +683,11 @@ impl Measured {
 
     /// The same for all calls of a function. What isn't from the project stays gray.
     fn color_of(&self, function: usize, look: &Look) -> Color {
-        let known = self.profile.as_ref().map(|it| &it.functions[function]);
+        let known = self
+            .now()
+            .profile
+            .as_ref()
+            .map(|it| &it.functions[function]);
         match known {
             Some(known) if known.library.is_none() => color_for(&self.name(function), look),
             _ => look.muted,
@@ -533,7 +696,11 @@ impl Measured {
 
     fn render_list(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
-        let count = self.profile.as_ref().map_or(0, |it| it.functions.len());
+        let count = self
+            .now()
+            .profile
+            .as_ref()
+            .map_or(0, |it| it.functions.len());
         let sort = |id: &'static str, words: &'static str, tip: &'static str, by_total: bool| {
             let is_on = self.by_total == by_total;
             row()
@@ -559,13 +726,13 @@ impl Measured {
             .child(sort(
                 "sort-own",
                 t("Itself"),
-                t("Sort by the time in the function itself"),
+                self.now().view.sorts_own(),
                 false,
             ))
             .child(sort(
                 "sort-total",
                 t("With calls"),
-                t("Sort by the time with everything that the function called"),
+                self.now().view.sorts_total(),
                 true,
             ));
         let list = uniform_list(
@@ -586,7 +753,11 @@ impl Measured {
     }
 
     fn order(&self) -> Vec<usize> {
-        let functions = self.profile.as_ref().map(|it| it.functions.as_slice());
+        let functions = self
+            .now()
+            .profile
+            .as_ref()
+            .map(|it| it.functions.as_slice());
         let functions = functions.unwrap_or_default();
         let mut order: Vec<_> = (0..functions.len()).collect();
         if self.by_total {
@@ -597,8 +768,13 @@ impl Measured {
 
     fn render_function(&self, function: usize, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
-        let known = &self.profile.as_ref().expect("the list is of it").functions[function];
-        let (own, total) = (self.share(known.own), self.share(known.total));
+        let known = &self
+            .now()
+            .profile
+            .as_ref()
+            .expect("the list is of it")
+            .functions[function];
+        let (own, total) = (self.now().share(known.own), self.now().share(known.total));
         let name = self.name(function);
         let color = self.color_of(function, &look);
         let hover = c(look.hover);
@@ -662,8 +838,8 @@ impl Measured {
             .child(text(percent(total), 12.5, look.muted).w(u(84.)).text_end())
             .tooltip(hint(t!(
                 "{duration} itself, {total} with what it called",
-                duration = duration(self.time(known.own)),
-                total = duration(self.time(known.total))
+                duration = self.now().amount(known.own),
+                total = self.now().amount(known.total)
             )))
             .on_click(cx.listener(move |this, _, _, cx| this.open_function(function, cx)))
             .into_any_element()
@@ -676,7 +852,7 @@ impl Render for Measured {
         let page = column().size_full();
         if self.is_empty() {
             let words = t(
-                "The profiler shows where a program spends its time, so you know what is worth making faster.",
+                "The profiler shows where a program spends its time, or which functions ask for its memory.",
             );
             return page
                 .items_center()
@@ -684,18 +860,36 @@ impl Render for Measured {
                 .gap(u(12.))
                 .child(text(words, 13., look.muted))
                 .child(
-                    quiet_button("start-profiler", "play", t("Run with the profiler"), cx)
-                        .on_click(|_, window, cx| {
-                            let run = crate::preferences::Do(Command::RunProfiled);
-                            window.dispatch_action(Box::new(run), cx);
+                    row().gap(u(8.)).children(
+                        [
+                            ("start-profiler", Command::RunProfiled),
+                            ("start-memory", Command::RunMemory),
+                        ]
+                        .map(|(id, command)| {
+                            quiet_button(id, "play", command.label(), cx).on_click(
+                                move |_, window, cx| {
+                                    let run = crate::preferences::Do(command);
+                                    window.dispatch_action(Box::new(run), cx);
+                                },
+                            )
                         }),
+                    ),
                 );
         }
         let width = f32::from(window.viewport_size().width) / zoom(cx);
         let is_wide = width >= ROOM_FOR_BOTH;
         let page = page.child(self.render_head(is_wide, cx));
-        if self.profile.is_none() {
-            return page;
+        let page = page.children(self.curve.as_ref().map(|curve| curve.render(cx)));
+        if self.now().profile.is_none() {
+            let words = (!self.was_short).then(|| self.now().view.nothing());
+            let words = words.map(|words| text(words, 13., look.muted));
+            return page.child(
+                column()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .children(words),
+            );
         }
         let picture = (is_wide || !self.shows_list).then(|| {
             column()
@@ -781,14 +975,6 @@ fn percent(share: f64) -> String {
     }
 }
 
-fn duration(time: Duration) -> String {
-    match time.as_secs_f64() {
-        seconds if seconds >= 100. => format!("{seconds:.0} s"),
-        seconds if seconds >= 1. => format!("{seconds:.2} s"),
-        seconds => format!("{:.0} ms", seconds * 1000.),
-    }
-}
-
 struct Marks {
     measured: Entity<Measured>,
     place: Place,
@@ -813,7 +999,7 @@ pub fn follow(
 impl LineDecorationProvider for Marks {
     fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
         let measured = self.measured.read(cx);
-        if measured.sources.is_empty() {
+        if measured.now().sources.is_empty() {
             return Vec::new();
         }
         let path = self.place.path(cx);
@@ -824,7 +1010,7 @@ impl LineDecorationProvider for Marks {
         let shown = source
             .lines
             .range(rows.start as u32 + 1..rows.end as u32 + 1);
-        let shown = shown.map(|(number, (_, samples))| (number, measured.share(*samples)));
+        let shown = shown.map(|(number, (_, samples))| (number, measured.now().share(*samples)));
         shown
             .filter(|(_, share)| *share >= LEAST_SHARE)
             .map(|(number, share)| {
@@ -869,11 +1055,12 @@ pub fn around(
         let shown = source
             .lines
             .range(rows.start as u32 + 1..rows.end as u32 + 1);
-        let shown = shown.map(|(number, (_, samples))| (number, *samples, read.share(*samples)));
+        let shown =
+            shown.map(|(number, (_, samples))| (number, *samples, read.now().share(*samples)));
         shown
             .filter(|(_, _, share)| *share >= LEAST_SHARE)
             .map(|(number, samples, share)| {
-                let words = format!("{}, {}", percent(share), duration(read.time(samples)));
+                let words = format!("{}, {}", percent(share), read.now().amount(samples));
                 (*number as usize - 1, words, c(heat(share, look)))
             })
             .collect()
@@ -918,7 +1105,5 @@ mod tests {
     fn numbers_are_short() {
         let shares = [0.423, 0.0998, 0.0123, 0.0001].map(percent);
         assert_eq!(shares, ["42%", "10%", "1.2%", "0%"]);
-        let times = [0.0123, 1.234, 250.].map(|it| duration(Duration::from_secs_f64(it)));
-        assert_eq!(times, ["12 ms", "1.23 s", "250 s"]);
     }
 }

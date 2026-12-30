@@ -1,6 +1,7 @@
 //! What people choose about a build, in our words, and the compiler options
 //! that they stand for.
 
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use clover_words::t;
@@ -136,6 +137,9 @@ pub struct Options {
     /// links into the program for it.
     #[serde(skip)]
     pub profiler: Option<PathBuf>,
+    /// The same for who asks for memory and who gives it back.
+    #[serde(skip)]
+    pub memory: Option<PathBuf>,
     /// Note which memory the program asks for, also for one run. This is what
     /// `crates/debug` links into the program for it.
     #[serde(skip)]
@@ -168,7 +172,8 @@ pub struct Ready {
     pub version: String,
 }
 
-/// The functions for memory that `heap.c` in `crates/debug` has its own version of.
+/// The functions for memory that `heap.c` in `crates/debug` has its own version of, and on
+/// Windows also `memory.c` in `crates/profile`.
 const WATCHED: [&str; 5] = ["malloc", "calloc", "realloc", "free", "strdup"];
 /// On Windows these are missing, or a part of the program.
 const WATCHED_ELSEWHERE: [&str; 8] = [
@@ -181,6 +186,15 @@ const WATCHED_ELSEWHERE: [&str; 8] = [
     "_ZdlPvm",
     "_ZdaPvm",
 ];
+
+/// On Windows, only the linker can put something in front of the functions of the system.
+fn linked_for_memory(compiler: &Compiler, memory: &Path) -> Vec<String> {
+    let names = WATCHED.iter().filter(|_| compiler.for_windows);
+    let names = names.map(|name| format!("-Wl,--wrap={name}"));
+    iter::once(memory.display().to_string())
+        .chain(names)
+        .collect()
+}
 
 impl Options {
     /// The options for one source file, without its name.
@@ -216,7 +230,7 @@ impl Options {
                 .iter()
                 .map(|&it| it.to_owned()),
         );
-        if self.profiler.is_some() {
+        if self.is_measured() {
             flags.extend(FOR_PROFILER.iter().map(|&flag| flag.to_owned()));
         }
         if self.is_checked() {
@@ -274,6 +288,9 @@ impl Options {
             let names = headers.join(headers::NAMES);
             flags.push(names.display().to_string());
         }
+        if let Some(memory) = &self.memory {
+            flags.extend(linked_for_memory(compiler, memory));
+        }
         if let Some(heap) = &self.heap {
             flags.push(heap.display().to_string());
             // The linker of a Mac doesn't know this and doesn't need it.
@@ -305,6 +322,10 @@ impl Options {
         }
         flags.extend(self.libraries.iter().map(|library| format!("-l{library}")));
         flags
+    }
+
+    fn is_measured(&self) -> bool {
+        self.profiler.is_some() || self.memory.is_some()
     }
 
     fn is_checked(&self) -> bool {
@@ -364,6 +385,12 @@ impl Options {
         let mut compile: Vec<_> = FOR_PROFILER.iter().map(|&flag| flag.to_owned()).collect();
         compile.push("-g".to_owned());
         (compile, vec![profiler.display().to_string()])
+    }
+
+    /// The same for one whose memory is measured, see `Options::memory`.
+    pub fn flags_of_memory(compiler: &Compiler, memory: &Path) -> (Vec<String>, Vec<String>) {
+        let (compile, _) = Self::flags_of_profiler(memory);
+        (compile, linked_for_memory(compiler, memory))
     }
 
     /// Variables that a program built with these options runs with.

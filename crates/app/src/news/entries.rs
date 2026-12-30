@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Where did all the memory go?",
+        text: "Run your program once and see which line asked for its memory, how much it had at its peak, and what it never gave back.",
+        details: &[
+            "Choose Build > Other ways to run > Run and measure its memory. Nothing has to be installed.",
+            "The curve shows the memory from start to end. The picture below it shows who is behind it.",
+            "Also new: compare two folders. Choose both in the Explorer, right click, Compare the two.",
+        ],
+        tone: Tone::Type,
+        drawing: r#"<path d="M30 74V60H58V44H92V30H118V62H132V38H166V20H196V66H210V28H246V12H284V74Z" fill="tone" fill-opacity="0.16" stroke="none"/><path d="M30 60H58V44H92V30H118V62H132V38H166V20H196V66H210V28H246V12H284" stroke-width="3"/><path d="M30 75H290" opacity="0.5"/><circle cx="265" cy="12" r="5" fill="surface"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Nearly 3,000 libraries, one search",
         text: "curl, OpenSSL, Boost, OpenCV: whatever vcpkg has, you now find and install in Libraries, without a single command.",
         details: &[

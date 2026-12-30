@@ -273,7 +273,14 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         Run,
         more(
             msg("Other ways to run"),
-            entries![RunChecked, RunRaces, RunCovered, RunProfiled, RunBoxed]
+            entries![
+                RunChecked,
+                RunRaces,
+                RunCovered,
+                RunProfiled,
+                RunMemory,
+                RunBoxed
+            ]
         ),
         Stop,
         Line,

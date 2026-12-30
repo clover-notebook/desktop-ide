@@ -209,6 +209,7 @@ commands! {
     RunRaces "build.run-races" Build "Run with checks for threads" ["", "", ""];
     RunCovered "build.run-covered" Build "Run with coverage" ["", "", ""];
     RunProfiled "build.run-profiled" Build "Run with the profiler" ["", "", ""];
+    RunMemory "build.run-memory" Build "Run and measure its memory" ["", "", ""];
     RunBoxed "build.run-boxed" Build "Run in the safe box" ["", "", ""];
     BuildOnly "build.build" Build "Build" ["f7", "mod-shift-b", "mod-f9"];
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
