@@ -331,7 +331,7 @@ impl Workbench {
                     this.files_changed(window, cx);
                     this.sync.update(cx, |sync, cx| sync.soon(cx));
                     this.look_again_at(&paths, cx);
-                    this.changed_together(&paths, cx);
+                    this.changed_together(&paths, window, cx);
                     if paths.iter().any(|path| snippets::is_of_project(path)) {
                         this.read_snippets(cx);
                     }

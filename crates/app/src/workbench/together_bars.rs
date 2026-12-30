@@ -3,6 +3,7 @@
 
 use clover_settings::commands::Command;
 use clover_together::guest::Phase;
+use clover_together::messages::Member;
 use clover_words::{plural, t};
 use gpui_kit::component::WindowExt;
 use gpui_kit::{prelude::*, *};
@@ -28,7 +29,8 @@ impl Workbench {
         }
         let look = look(cx).clone();
         let seen = together.seen();
-        let others = seen.members.iter().filter(|member| member.id != seen.me);
+        let is_other = |member: &&Member| member.id != seen.me && !member.away;
+        let others = seen.members.iter().filter(is_other);
         let others: Vec<_> = others.collect();
         // Before that, the window about it says how far it is.
         let is_working = together.is_host() || seen.phase == Some(Phase::In);

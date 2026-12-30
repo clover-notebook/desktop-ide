@@ -1568,8 +1568,15 @@ impl<M: InputModeKind> InputBaseState<M> {
         let mut marked = self.ime_marked_range;
 
         self.undo_manager.pause(true);
+        // Right after a file was read again, nothing knows its colors yet. The change alone
+        // would then be all that gets some.
+        let is_colored = self.mode.highlighter().is_some_and(|it| it.borrow().is_some());
         self.with_edits_allowed(|this| this.replace_text_in_ranges(&edits, window, cx));
         self.undo_manager.pause(false);
+        if !is_colored {
+            self.reset_highlighter(cx);
+            self._pending_update = true;
+        }
 
         let mut top = anchor.map(|(offset, ..)| offset);
         // From the end, so that each is still where it was in the text of before.

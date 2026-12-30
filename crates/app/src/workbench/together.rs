@@ -21,7 +21,7 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::{prelude::*, *};
 
 use super::{Side, Workbench};
-use crate::ask::{failed, tell, warn};
+use crate::ask::{Answer, ask, failed, tell, warn};
 use crate::document::{self, Document, Stores};
 use crate::notebook::Wanted;
 use crate::repository_form::{self, Question};
@@ -310,8 +310,8 @@ impl Workbench {
         if was_in && ending == Ending::Left {
             return self.back_to_own_work(window, cx);
         }
-        // The window about it says it otherwise.
-        let is_told = !was_in && window.has_active_dialog(cx);
+        // The bar over the files or the window about it says it otherwise.
+        let is_told = was_in || window.has_active_dialog(cx);
         if ending != Ending::Left && !is_told {
             warn(ending_words(ending), window, cx);
         }
@@ -746,6 +746,50 @@ impl Workbench {
         });
     }
 
+    /// Whether a build would use what someone else changed before anyone here saw it.
+    pub(super) fn waits_for_look(&self, cx: &App) -> bool {
+        self.builder.read(cx).is_held
+    }
+
+    pub(super) fn ask_about_build(
+        &mut self,
+        again: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let together = self.together.read(cx);
+        let Some((_, file)) = together.built_by.clone() else {
+            self.use_other_build(cx);
+            return again(self, window, cx);
+        };
+        let path = together.root.as_ref().map(|root| root.join(&file));
+        let (this, look) = (cx.entity(), cx.entity());
+        let answers = vec![
+            Answer::close(t("Cancel")),
+            Answer::new(t("Look at it"), move |window, cx| {
+                if let Some(path) = path.as_ref().filter(|path| path.is_file()) {
+                    look.update(cx, |this, cx| drop(this.open_file(path, window, cx)));
+                }
+            }),
+            Answer::new(t("Use it"), move |window, cx| {
+                this.update(cx, |this, cx| {
+                    this.use_other_build(cx);
+                    again(this, window, cx);
+                });
+            })
+            .main(),
+        ];
+        ask(
+            t!("Use {file} from someone else?", file),
+            t(
+                "It says how the project is built, and can run commands on this computer. Look at what changed first.",
+            ),
+            answers,
+            window,
+            cx,
+        );
+    }
+
     /// Someone looked at it, or wants to build anyway.
     pub(super) fn use_other_build(&mut self, cx: &mut Context<Self>) {
         if !self.builder.read(cx).is_held {
@@ -946,6 +990,11 @@ impl Workbench {
         let Some(id) = id.filter(|_| is_behind || only_looks) else {
             return self.share_document(document, cx);
         };
+        self.catch_up(id, &path, window, cx);
+    }
+
+    /// Gives a file the text that the others have.
+    fn catch_up(&mut self, id: String, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let files = self.together.read(cx).files();
         let Some(file) = files.and_then(|files| files.known().get(&id)).cloned() else {
             return;
@@ -956,7 +1005,7 @@ impl Workbench {
             after: Some(file),
             edits: HashMap::new(),
         };
-        self.take_text(&path, change, window, cx);
+        self.take_text(path, change, window, cx);
     }
 
     fn put(&mut self, own: Vec<Own>, cx: &mut Context<Self>) {
@@ -1037,8 +1086,16 @@ impl Workbench {
     }
 
     /// Something in the folder changed on the disk, by anyone.
-    pub(super) fn changed_together(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+    pub(super) fn changed_together(
+        &mut self,
+        paths: &[PathBuf],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let together = self.together.read(cx);
+        if together.only_looks() {
+            return self.put_back(paths, window, cx);
+        }
         let Some(root) = together.root.clone().filter(|_| together.may_write()) else {
             return;
         };
@@ -1059,6 +1116,41 @@ impl Workbench {
         }
         if !files.is_empty() {
             self.shared.wants_again(Again::Files(files));
+        }
+    }
+
+    /// For someone who may only look, the files stay as the others have them, whatever a
+    /// program does to them here.
+    fn put_back(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let together = self.together.read(cx);
+        let Some((root, files)) = together.root.clone().zip(together.files()) else {
+            return;
+        };
+        let here = &self.shared;
+        let is_other = |id: &String, name: &String| {
+            let Some(known) = files.known().get(id) else {
+                return false;
+            };
+            let mut file = folder::read_file(&root.join(name), name).ok().flatten();
+            if let Some(file) = &mut file {
+                folder::keep_ids(file, known);
+            }
+            file.is_none_or(|file| file.content != known.content)
+        };
+        let names = here.names.iter().filter(|(id, name)| {
+            let path = root.join(name);
+            let is_coming = here.unwritten.contains(*id) || here.writing.contains(*id);
+            !is_coming && paths.iter().any(|changed| path.starts_with(changed))
+        });
+        let others = names.filter(|(id, name)| is_other(id, name));
+        let others: Vec<_> = others
+            .map(|(id, name)| (id.clone(), root.join(name)))
+            .collect();
+        for (id, path) in others {
+            if !path.exists() {
+                self.shared.unwritten.insert(id.clone());
+            }
+            self.catch_up(id, &path, window, cx);
         }
     }
 
@@ -1334,6 +1426,14 @@ impl Workbench {
         let together = self.together.read(cx);
         let only_looks = together.only_looks();
         let root = together.root.clone();
+        if self.explorer.read(cx).only_looks != only_looks {
+            self.explorer.update(cx, |explorer, cx| {
+                explorer.only_looks = only_looks;
+                cx.notify();
+            });
+            // What a program made here meanwhile belongs to the project now.
+            self.shared.wants_again(Again::Everything);
+        }
         for document in self.documents() {
             let is_shared = root
                 .as_ref()

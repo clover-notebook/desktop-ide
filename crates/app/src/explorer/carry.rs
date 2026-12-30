@@ -92,6 +92,9 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.only_looks {
+            return;
+        }
         let (title, what) = match &paths[..] {
             [] => return,
             [path] => (
@@ -147,6 +150,9 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.only_looks {
+            return;
+        }
         let mut made = Vec::new();
         for path in paths {
             let to = files::free_name(path);
@@ -170,6 +176,9 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.only_looks {
+            return;
+        }
         let mut moved = Vec::new();
         for from in paths {
             // Let go where it already was.
@@ -214,6 +223,9 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.only_looks {
+            return;
+        }
         self.open.insert(folder.to_owned());
         let folder = folder.to_owned();
         // A folder can be large.

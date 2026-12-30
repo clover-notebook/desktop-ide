@@ -423,7 +423,7 @@ impl TogetherForm {
             false => member.name.clone(),
         };
         let detail = match (member.away, id) {
-            (true, _) => t("Connection lost").to_owned(),
+            (true, _) => t("Not here right now").to_owned(),
             (_, 0) => match &at {
                 Some(file) if !is_me => file.clone(),
                 _ => t("Shares this project").to_owned(),

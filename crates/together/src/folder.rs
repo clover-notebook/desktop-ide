@@ -83,6 +83,7 @@ pub fn is_about_building(path: &str) -> bool {
         "compile_flags.txt",
         "clover-project.json",
         ".clangd",
+        "tasks.json",
     ];
     let ends = [
         ".cmake",

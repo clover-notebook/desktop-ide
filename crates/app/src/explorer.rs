@@ -86,6 +86,8 @@ pub struct Explorer {
     focus: FocusHandle,
     scroll: UniformListScrollHandle,
     reading: Option<Task<()>>,
+    /// Someone visits the project of another person and may only look.
+    pub only_looks: bool,
     /// How the rows make room after a folder was opened or closed.
     rearrangement: Option<Rearrangement>,
 }
@@ -126,6 +128,7 @@ impl Explorer {
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             reading: None,
+            only_looks: false,
             rearrangement: None,
         }
     }
@@ -260,6 +263,9 @@ impl Explorer {
     }
 
     fn name(&mut self, naming: Naming, window: &mut Window, cx: &mut Context<Self>) {
+        if self.only_looks {
+            return;
+        }
         let before = match &naming {
             Naming::Rename(path) => path
                 .file_name()
@@ -390,7 +396,8 @@ impl Explorer {
         let explorer = this.read(cx);
         let chosen = entry.map_or_else(Vec::new, |entry| explorer.chosen(&entry.path));
         let is_one = chosen.len() < 2;
-        let paste = explorer.can_paste(cx).then(|| {
+        let may_change = !explorer.only_looks;
+        let paste = (may_change && explorer.can_paste(cx)).then(|| {
             item(t("Paste"), |this, path, window, cx| {
                 if path.parent().is_none() {
                     this.pick_target(path);
@@ -398,7 +405,7 @@ impl Explorer {
                 this.paste(window, cx);
             })
         });
-        let menu = menu.when(is_one, |menu| {
+        let menu = menu.when(is_one && may_change, |menu| {
             menu.item(item(t("New file"), |this, path, window, cx| {
                 this.pick_target(path);
                 this.new_file(window, cx);
@@ -421,7 +428,7 @@ impl Explorer {
             });
             return menu
                 .when_some(paste, |menu, paste| menu.item(paste))
-                .item(back);
+                .when(may_change, |menu| menu.item(back));
         };
         let are_files = chosen.iter().all(|path| !path.is_dir());
         let are_folders = chosen.iter().all(|path| path.is_dir());
@@ -449,26 +456,30 @@ impl Explorer {
             t("Copy the paths")
         };
         menu.when_some(compare, |menu, compare| menu.item(compare).separator())
-            .item(item(t("Cut"), |this, path, _, cx| {
-                this.take(this.chosen(&path), true, cx);
-            }))
+            .when(may_change, |menu| {
+                menu.item(item(t("Cut"), |this, path, _, cx| {
+                    this.take(this.chosen(&path), true, cx);
+                }))
+            })
             .item(item(t("Copy"), |this, path, _, cx| {
                 this.take(this.chosen(&path), false, cx);
             }))
             .when_some(paste, |menu, paste| menu.item(paste))
             .separator()
-            .when(is_one, |menu| {
+            .when(is_one && may_change, |menu| {
                 menu.item(item(t("Rename"), |this, path, window, cx| {
                     this.name(Naming::Rename(path), window, cx);
                 }))
             })
-            .item(item(t("Duplicate"), |this, path, window, cx| {
-                this.duplicate(&this.chosen(&path), window, cx);
-            }))
-            .item(item(t("Delete"), |this, path, window, cx| {
-                this.delete(this.chosen(&path), window, cx);
-            }))
-            .separator()
+            .when(may_change, |menu| {
+                menu.item(item(t("Duplicate"), |this, path, window, cx| {
+                    this.duplicate(&this.chosen(&path), window, cx);
+                }))
+                .item(item(t("Delete"), |this, path, window, cx| {
+                    this.delete(this.chosen(&path), window, cx);
+                }))
+                .separator()
+            })
             .item(item(paths, |this, path, _, cx| {
                 let chosen = this.chosen(&path);
                 let lines = chosen.iter().map(|path| path.to_string_lossy());
@@ -765,8 +776,12 @@ impl Render for Explorer {
             .pe(u(6.))
             .child(heading(&title, cx).flex_1().min_w_0().truncate())
             .when(has_root, |head| {
-                head.child(command_button("file-plus-corner", Command::NewFile, cx))
-                    .child(command_button("folder-plus", Command::NewFolder, cx))
+                let new = [
+                    ("file-plus-corner", Command::NewFile),
+                    ("folder-plus", Command::NewFolder),
+                ];
+                let new = new.into_iter().filter(|_| !self.only_looks);
+                head.children(new.map(|(icon, command)| command_button(icon, command, cx)))
                     .child(command_button("search", Command::FindInFiles, cx))
                     .child(fold)
             });
