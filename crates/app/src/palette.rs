@@ -749,7 +749,8 @@ mod tests {
             let ids: Vec<_> = found.iter().map(|library| library.id.as_str()).collect();
             ids.join(" ")
         };
-        assert_eq!(find("raylib"), "raylib");
+        // The one with exactly this name comes first.
+        assert_eq!(find("raylib"), "raylib raylib-cpp");
         assert_eq!(find("lua.h"), "lua");
         assert_eq!(find("yaml"), "yaml-cpp");
         assert_eq!(find("physics"), "jolt box2d chipmunk");

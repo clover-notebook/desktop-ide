@@ -64,9 +64,9 @@ pub fn find(code: &str, about: About) -> Vec<Color> {
     };
     let mut found = Vec::new();
     let mut open: Vec<bool> = Vec::new();
-    for at in 0..words.len() {
+    for (at, word) in words.iter().enumerate() {
         let text = reader.text(at);
-        match words[at].kind {
+        match word.kind {
             Kind::Sign if text == "(" || text == "{" || text == "[" => {
                 let context = (text != "[").then(|| reader.context(at, open.last() == Some(&true)));
                 let context = context.flatten();
@@ -80,11 +80,11 @@ pub fn find(code: &str, about: About) -> Vec<Color> {
             }
             Kind::Number => found.extend(reader.digits(at)),
             Kind::Text => {
-                in_text(code, words[at].range.clone(), &mut found);
+                in_text(code, word.range.clone(), &mut found);
             }
             Kind::Name if about.has_raylib && !reader.is_before(at, "define") => {
                 found.extend(raylib(text).map(|shade| Color {
-                    range: words[at].range.clone(),
+                    range: word.range.clone(),
                     shade,
                     has_alpha: true,
                     form: Form::Name,
