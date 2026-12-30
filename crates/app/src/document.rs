@@ -3,6 +3,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -13,6 +14,7 @@ use clover_project::todos::Comments;
 use clover_settings::settings::AutoSave;
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
+use clover_values::colors::About;
 use clover_words::t;
 use clover_workspace::editorconfig;
 use clover_workspace::history::History;
@@ -24,6 +26,7 @@ use gpui_kit::component::input::{EditorState, InputEvent, Position, Rope, RopeEx
 use gpui_kit::{prelude::*, *};
 
 use crate::bytes_page::Behind;
+use crate::code_colors;
 use crate::edits::{self, Edit, Indentation};
 use crate::markdown::Folders;
 use crate::notebook::{NotebookEvent, NotebookView};
@@ -397,6 +400,17 @@ impl Document {
         // The position of the cursor is shown elsewhere in the window.
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         crate::workbench::finding::follow(&state, cx).detach();
+        if matches!(self.language, "c" | "cpp") {
+            let (weak, is_cpp) = (state.downgrade(), self.language == "cpp");
+            let ask = move |cx: &App| {
+                let text = weak.read_with(cx, |editor, _| editor.text().to_string());
+                About {
+                    has_raylib: text.is_ok_and(|text| text.contains("raylib.h")),
+                    is_cpp,
+                }
+            };
+            code_colors::follow(&state, Rc::new(ask), cx);
+        }
         if let Some(comments) = Comments::of(&self.path) {
             color_tags(&state, comments, cx);
             spelling::follow(&state, Words::Comments(comments), cx);

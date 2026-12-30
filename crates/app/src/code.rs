@@ -19,6 +19,7 @@ mod own_names;
 pub mod signature;
 mod survey;
 mod uses;
+mod values;
 
 pub use difference::changed_bytes;
 use std::cell::Cell;
@@ -1490,6 +1491,9 @@ impl HoverProvider for Helper {
         }
         if let Some(comment) = comments::shown(text, offset).filter(|_| may_explain(cx)) {
             return Task::ready(Ok(Some(comment)));
+        }
+        if let Some(value) = values::explained(text, offset).filter(|_| may_explain(cx)) {
+            return Task::ready(Ok(value));
         }
         let value = self.value_at(text, offset, cx);
         let explained = self.explain(text, offset, cx);

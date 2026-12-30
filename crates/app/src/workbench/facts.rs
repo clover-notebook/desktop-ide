@@ -8,6 +8,7 @@ use gpui_kit::*;
 
 use super::{Side, Workbench};
 use crate::ask::tell;
+use crate::code_colors;
 use crate::debugger::State;
 use crate::document::Document;
 use crate::github;
@@ -29,6 +30,8 @@ pub enum Fact {
     Text,
     /// C or C++, also in a cell.
     Code,
+    /// The cursor is on a color.
+    Color,
     /// Its spaces and lines can be put in order.
     Layout,
     /// The same as code, without notebooks.
@@ -142,6 +145,7 @@ fn needs(command: Command) -> &'static [Fact] {
         | InlineVariable | CreateFunction | ChangeParameters | WriteMembers | DocumentFunction => {
             &[Code]
         }
+        ChangeColor => &[Color],
         MoveCode => &[Source],
         ToggleSpelling | ToggleVim => &[],
 
@@ -263,6 +267,9 @@ impl Workbench {
             let has_layout = is_source || is_notebook || file.language == "json";
             note(Fact::Layout, has_layout);
             note(Fact::Notebook, is_notebook);
+            let editor = file.editor_in_use(cx);
+            let is_color = editor.is_some_and(|it| code_colors::is_at_cursor(&it, cx));
+            note(Fact::Color, is_color);
             note(Fact::Page, file.kind_of_page().is_some());
             note(Fact::ChangedFile, self.is_changed(file, cx));
         }

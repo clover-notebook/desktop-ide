@@ -950,6 +950,10 @@ pub fn editor_menu(
                 .submenu(t("More about this name"), ours(NativeMenu::new(), &more))
                 .separator();
             let change = [Command::Rename, Command::ShowFixes, Command::Format];
+            let menu = match crate::code_colors::is_at_cursor(editor, cx) {
+                true => ours(menu, &[Command::ChangeColor]),
+                false => menu,
+            };
             ours(menu, &change).separator()
         }
         Err(menu) => menu,

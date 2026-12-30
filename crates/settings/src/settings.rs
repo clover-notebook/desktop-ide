@@ -82,6 +82,8 @@ pub struct Editor {
     pub argument_names: ArgumentNames,
     /// Macros, fields and parameters have colors of their own.
     pub color_by_meaning: bool,
+    /// Colors that are written in code stand on their own color.
+    pub show_colors: bool,
     /// Code that an `#if` leaves out is paler.
     pub fade_left_out: bool,
     /// What Clang-Tidy says about code without mistakes.
@@ -266,6 +268,7 @@ impl Default for Editor {
             hover_info: true,
             live_problems: true,
             mark_uses: true,
+            show_colors: true,
             argument_names: ArgumentNames::default(),
             color_by_meaning: true,
             fade_left_out: true,

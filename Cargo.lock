@@ -1578,6 +1578,7 @@ dependencies = [
  "clover-templates",
  "clover-tests",
  "clover-toolchain",
+ "clover-values",
  "clover-vim",
  "clover-words",
  "clover-workspace",
@@ -1745,6 +1746,10 @@ dependencies = [
  "wasmparser",
  "windows-registry 0.101.0",
 ]
+
+[[package]]
+name = "clover-values"
+version = "0.1.0"
 
 [[package]]
 name = "clover-vim"

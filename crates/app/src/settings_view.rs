@@ -552,6 +552,12 @@ fn editor(fonts: Entity<FontSettings>, cx: &App) -> SettingPage {
             |values, on| values.editor.mark_uses = on,
         ))
         .item(switch(
+            t("Show colors that are written in code"),
+            t("The numbers of a color stand on that color. A right click changes it."),
+            |values| values.editor.show_colors,
+            |values, on| values.editor.show_colors = on,
+        ))
+        .item(switch(
             t("Color names by what they are"),
             t("Macros, fields and parameters get colors of their own."),
             |values| values.editor.color_by_meaning,

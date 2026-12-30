@@ -20,6 +20,7 @@ mod builder;
 mod bytes_page;
 mod change_marks;
 mod code;
+mod code_colors;
 mod code_form;
 mod code_map;
 mod color_settings;

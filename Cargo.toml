@@ -27,6 +27,7 @@ clover-libraries = { path = "crates/libraries" }
 clover-make = { path = "crates/make" }
 clover-map = { path = "crates/map" }
 clover-members = { path = "crates/members" }
+clover-values = { path = "crates/values" }
 clover-comments = { path = "crates/comments" }
 clover-blocks = { path = "crates/blocks" }
 clover-meson = { path = "crates/meson" }

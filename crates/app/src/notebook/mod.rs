@@ -12,6 +12,7 @@ mod texts;
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use clover_cells::chapters;
 use clover_cells::file::{self, Kind, MOST_CELLS, Mode, Notebook, Output};
@@ -21,12 +22,14 @@ use clover_cells::session::Session;
 use clover_page::Part;
 use clover_project::todos::Comments;
 use clover_toolchain::diagnostics::Diagnostic;
+use clover_values::colors::About;
 use clover_words::{msg, t};
 use gpui_kit::component::input::{
     EditorState, InputEvent, InputState, RangeDecorationCollection, Rope,
 };
 use gpui_kit::{prelude::*, *};
 
+use crate::code_colors;
 use crate::document;
 use crate::preferences::settings;
 use crate::spelling::{self, Words};
@@ -323,6 +326,15 @@ impl NotebookView {
         self.is_cpp
     }
 
+    /// Any cell can include raylib for all others.
+    pub fn about_colors(&self, cx: &App) -> About {
+        let mut cells = self.cells.iter();
+        About {
+            has_raylib: cells.any(|cell| cell.source(cx).contains("raylib.h")),
+            is_cpp: self.is_cpp,
+        }
+    }
+
     /// The file has another name, which can make it a notebook of the other language.
     pub fn moved(&mut self, path: &Path, cx: &mut Context<Self>) {
         self.path = path.to_owned();
@@ -421,6 +433,12 @@ impl NotebookView {
             spelling::follow(&editor, Words::Markdown, cx);
         } else {
             color_tags(&editor, Comments::C, cx);
+            let view = cx.weak_entity();
+            let ask = move |cx: &App| {
+                view.read_with(cx, |view, cx| view.about_colors(cx))
+                    .unwrap_or_default()
+            };
+            code_colors::follow(&editor, Rc::new(ask), cx);
             spelling::follow(&editor, Words::Comments(Comments::C), cx);
         }
         let changes = cx.subscribe_in(&editor, window, move |this, _, event, _, cx| match event {

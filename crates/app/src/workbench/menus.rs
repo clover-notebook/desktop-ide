@@ -139,6 +139,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
                 CreateFunction,
                 WriteMembers,
                 ChangeParameters,
+                ChangeColor,
                 MoveCode,
                 Line,
                 DocumentFunction,
