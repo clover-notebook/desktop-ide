@@ -34,6 +34,7 @@ use crate::palette::Mode;
 use crate::places;
 use crate::profiler;
 use crate::sticky;
+use crate::terminal_view::Purpose;
 use crate::widgets::{command_button, row};
 
 /// The program that the debugger is about to start.
@@ -363,7 +364,7 @@ impl Workbench {
         command
             .environment
             .extend(more.map(|(name, value)| (name.into(), value.into())));
-        match self.start_program_terminal(title, &command, cx) {
+        match self.start_named_terminal(title, Purpose::Program, &command, cx) {
             Ok(()) => {
                 self.reveal_terminal(window, cx);
                 Ok(None)

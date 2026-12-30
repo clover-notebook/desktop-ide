@@ -16,6 +16,7 @@ use super::run::{Goal, Plan, State, Target};
 use crate::ask::{failed, tell};
 use crate::palette::Mode;
 use crate::task_form;
+use crate::terminal_view::Purpose;
 
 /// What someone can choose in the list.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -215,7 +216,9 @@ impl Workbench {
         command
             .environment
             .extend(own.map(|(name, value)| (name.into(), value.into())));
-        if let Err(error) = self.start_program_terminal(step.name.clone(), &command, cx) {
+        if let Err(error) =
+            self.start_named_terminal(step.name.clone(), Purpose::Task, &command, cx)
+        {
             let words = t!(
                 "“{name}” can't start: {why}",
                 name = step.name,
