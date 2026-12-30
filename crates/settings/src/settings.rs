@@ -141,6 +141,8 @@ pub struct Files {
     pub auto_save: AutoSave,
     pub reopen: bool,
     pub look_for_updates: bool,
+    /// Whether the server of the open project has newer commits.
+    pub look_for_commits: bool,
     pub trim_spaces: bool,
     pub final_line: bool,
 }
@@ -304,6 +306,7 @@ impl Default for Files {
             auto_save: AutoSave::default(),
             reopen: true,
             look_for_updates: true,
+            look_for_commits: true,
             trim_spaces: false,
             final_line: false,
         }

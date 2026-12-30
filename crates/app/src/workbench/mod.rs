@@ -542,6 +542,7 @@ impl Workbench {
                     apply_system_reduce_motion(cx);
                     this.refresh_documents(window, cx);
                     this.git.update(cx, |git, cx| git.refresh(cx));
+                    this.ask_server_on_return(cx);
                     this.sync.update(cx, Sync::now);
                 }
             }),
@@ -652,6 +653,7 @@ impl Workbench {
         this.restore(window, cx);
         this.look_for_updates(window, cx);
         together::clean_visits(cx);
+        this.ask_server_again(window, cx);
         for problem in problems {
             let message = t!("Your settings file: {problem}", problem);
             // Messages need the window to be complete.

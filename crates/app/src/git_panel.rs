@@ -231,6 +231,7 @@ impl GitPanel {
         let hover = c(look.hover);
         let git = self.git.read(cx);
         let has_server = git.picture().has_server;
+        let has_news = git.has_news();
         let sign = if self.branches {
             "chevron-up"
         } else {
@@ -276,14 +277,18 @@ impl GitPanel {
                 .child(
                     field("pull")
                         .aria_label(t("Pull"))
-                        .tooltip(hint(if status.behind > 0 {
+                        .tooltip(hint(if status.behind > 0 || has_news {
                             t("Pull the new commits of the server")
                         } else {
                             t("Pull: look for new commits on the server")
                         }))
                         .gap(u(4.))
                         .hover(move |style| style.bg(hover))
-                        .child(icon("arrow-down", 14., look.muted))
+                        .child(icon(
+                            "arrow-down",
+                            14.,
+                            if has_news { look.accent } else { look.muted },
+                        ))
                         .children(number(status.behind))
                         .on_click(command(Command::Pull)),
                 )

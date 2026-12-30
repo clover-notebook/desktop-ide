@@ -11,6 +11,7 @@ pub mod changes;
 pub mod graph;
 pub mod ignored;
 pub mod log;
+pub mod news;
 pub mod own;
 pub mod program;
 pub mod pulls;
