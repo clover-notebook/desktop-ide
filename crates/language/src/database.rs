@@ -2,6 +2,7 @@
 //! `compile_commands.json`, which is kept with the app's own files, so nothing is
 //! added to the project. What clangd learns about the project stays beside it.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -78,8 +79,15 @@ pub fn write(
                 "file": file,
             }))
         });
-    let entries: Vec<Value> = known.iter().cloned().chain(own).collect();
-    let text = serde_json::to_string(&entries)?;
+    // One after the other, because all entries of a large project need much memory.
+    let mut text = String::from("[");
+    for entry in known.iter().map(Cow::Borrowed).chain(own.map(Cow::Owned)) {
+        if text.len() > 1 {
+            text.push(',');
+        }
+        text.push_str(&serde_json::to_string(&*entry)?);
+    }
+    text.push(']');
     let list = place.join(FILE_NAME);
     if std::fs::read_to_string(&list).is_ok_and(|before| before == text) {
         return Ok(false);

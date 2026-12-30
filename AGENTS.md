@@ -258,7 +258,7 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 
 **How the search in all files works:** `search_panel.rs` is a small floating panel over the code, and not one at the side. It keeps its words after it was closed.
 
-**How the suggestions are sorted:** `code/own_names.rs` knows which names the project declares, from Tree-sitter and without clangd, which doesn't tell. They come first, and the changed list of the toolkit draws a thin line after them.
+**How the suggestions are sorted:** `code/own_names.rs` knows which names the project declares, from Tree-sitter and without clangd, which doesn't tell. It keeps only a number for each name, and leaves out what is inside of functions and files over 1 MB, because a project such as the Linux kernel has millions. They come first, and the changed list of the toolkit draws a thin line after them.
 
 **How several files are chosen:** `explorer/picked.rs` knows which lines of the Explorer are chosen, by the keys of each system, and `explorer/carry.rs` moves them with the mouse. A command on one of the chosen files is about all of them.
 

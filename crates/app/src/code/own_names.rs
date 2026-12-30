@@ -2,7 +2,10 @@
 //! of suggestions. clangd doesn't tell them apart.
 
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
@@ -11,10 +14,12 @@ use clover_map::names::Names;
 use clover_toolchain::language::{self, Language};
 use clover_workspace::text;
 
-use super::LARGEST;
-
 /// More than anyone has beside a file without a project.
 const MOST_HEADERS: usize = 50;
+
+/// Nobody writes a longer file by hand. Those that a program made, such as the lists of
+/// registers in the Linux kernel, would be most of what there is to read.
+const LONGEST: u64 = 1024 * 1024;
 
 /// What a file was like when its names were read.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -25,28 +30,87 @@ pub enum Stamp {
 
 /// The names that the files of the project declare.
 #[derive(Clone, Default)]
-pub struct OwnNames(Arc<Mutex<Known>>);
+pub struct OwnNames {
+    known: Arc<Mutex<Known>>,
+    /// Counts up when the whole project is read again, so that the reading before stops.
+    turn: Arc<AtomicUsize>,
+}
 
-type Known = HashMap<PathBuf, (Stamp, Arc<Names>)>;
+#[derive(Default)]
+struct Known {
+    files: HashMap<PathBuf, File>,
+    /// How many files have each name.
+    count: HashMap<u64, u32>,
+}
+
+struct File {
+    stamp: Stamp,
+    /// Sorted. Numbers in place of the names, because a large project has millions.
+    names: Box<[u64]>,
+}
+
+/// Fields and methods are apart from everything else.
+fn number(name: &str, is_member: bool) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (name, is_member).hash(&mut hasher);
+    hasher.finish()
+}
+
+impl Known {
+    fn set(&mut self, path: &Path, stamp: Stamp, names: &Names) {
+        self.remove(path);
+        let everywhere = names.everywhere.iter().map(|name| number(name, false));
+        let members = names.members.iter().map(|name| number(name, true));
+        let mut names: Vec<u64> = everywhere.chain(members).collect();
+        names.sort_unstable();
+        names.dedup();
+        for name in &names {
+            *self.count.entry(*name).or_default() += 1;
+        }
+        let names = names.into();
+        self.files.insert(path.to_owned(), File { stamp, names });
+    }
+
+    fn remove(&mut self, path: &Path) {
+        let Some(file) = self.files.remove(path) else {
+            return;
+        };
+        for name in &file.names {
+            if let Some(count) = self.count.get_mut(name) {
+                *count -= 1;
+                if *count == 0 {
+                    self.count.remove(name);
+                }
+            }
+        }
+    }
+
+    /// Whether another file than this one has the name.
+    fn has(&self, name: &str, is_member: bool, except: &Path) -> bool {
+        let name = number(name, is_member);
+        let here = self.files.get(except);
+        let is_here = here.is_some_and(|file| file.names.binary_search(&name).is_ok());
+        self.count.get(&name).copied().unwrap_or(0) > u32::from(is_here)
+    }
+}
 
 fn read(path: &Path, text: &str) -> Names {
     let language = language::of_source(path).unwrap_or_else(|| language::of_header(path, text));
-    Names::read(text, language == Language::Cpp)
+    Names::for_others(text, language == Language::Cpp)
 }
 
 impl OwnNames {
     fn known(&self) -> std::sync::MutexGuard<'_, Known> {
-        self.0.lock().unwrap_or_else(|error| error.into_inner())
+        self.known.lock().unwrap_or_else(|error| error.into_inner())
     }
 
     pub fn has(&self, path: &Path, stamp: Stamp) -> bool {
         let known = self.known();
-        known.get(path).is_some_and(|(known, _)| *known == stamp)
+        known.files.get(path).is_some_and(|it| it.stamp == stamp)
     }
 
     fn set(&self, path: &Path, stamp: Stamp, names: Names) {
-        let entry = (stamp, Arc::new(names));
-        self.known().insert(path.to_owned(), entry);
+        self.known().set(path, stamp, &names);
     }
 
     /// For the text of an editor, which may not be saved.
@@ -54,14 +118,29 @@ impl OwnNames {
         self.set(path, Stamp::InEditor(version), read(path, text));
     }
 
-    /// Reads the files that changed. Takes a while in a large project.
+    /// Reads the files of the project that changed and forgets those that don't belong to
+    /// it anymore. Takes a while in a large one, and stops when another call begins.
+    pub fn read_project(&self, paths: &[PathBuf]) {
+        let turn = self.turn.fetch_add(1, Ordering::Relaxed) + 1;
+        self.keep(paths);
+        self.read_while(paths, || self.turn.load(Ordering::Relaxed) == turn);
+    }
+
+    /// Reads those of these files that changed.
     pub fn read_files(&self, paths: &[PathBuf]) {
+        self.read_while(paths, || true);
+    }
+
+    fn read_while(&self, paths: &[PathBuf], goes_on: impl Fn() -> bool) {
         for path in paths {
+            if !goes_on() {
+                return;
+            }
             if language::of_source(path).is_none() && !language::is_header(path) {
                 continue;
             }
             let about = std::fs::metadata(path).ok().filter(|it| it.is_file());
-            let Some(about) = about.filter(|it| it.len() <= LARGEST as u64) else {
+            let Some(about) = about.filter(|it| it.len() <= LONGEST) else {
                 self.known().remove(path);
                 continue;
             };
@@ -85,7 +164,7 @@ impl OwnNames {
         while let Some(header) = found.get(next).cloned().filter(|_| next < MOST_HEADERS) {
             next += 1;
             let about = std::fs::metadata(&header).ok();
-            if about.is_none_or(|it| it.len() > LARGEST as u64) {
+            if about.is_none_or(|it| it.len() > LONGEST) {
                 continue;
             }
             let bytes = std::fs::read(&header).unwrap_or_default();
@@ -100,23 +179,20 @@ impl OwnNames {
         self.read_files(&found);
     }
 
-    /// Forgets files that don't belong to the project anymore.
-    pub fn keep(&self, paths: &[PathBuf]) {
+    fn keep(&self, paths: &[PathBuf]) {
         let paths: std::collections::HashSet<_> = paths.iter().collect();
-        self.known().retain(|path, _| paths.contains(path));
-    }
-
-    fn all(&self, except: &Path) -> Vec<Arc<Names>> {
-        let known = self.known();
-        let others = known.iter().filter(|(path, _)| *path != except);
-        others.map(|(_, (_, names))| names.clone()).collect()
+        let mut known = self.known();
+        let gone: Vec<_> = known.files.keys().cloned().collect();
+        for path in gone.iter().filter(|path| !paths.contains(path)) {
+            known.remove(path);
+        }
     }
 
     /// Says for each item whether it is a name of the project, for a cursor at `offset`
     /// of `text`. The others keep their order below them.
     pub fn put_first(&self, items: Vec<CompletionItem>, here: &Here) -> Vec<CompletionItem> {
         let names = Names::read(here.text, here.is_cpp);
-        let others = self.all(here.path);
+        let others = self.known();
         let is_own = |item: &CompletionItem| {
             let name = name_of(item);
             if !begins(name, here.typed) || is_from_library(item) {
@@ -127,10 +203,9 @@ impl OwnNames {
                 Some(CompletionItemKind::FIELD | CompletionItemKind::METHOD)
             );
             if is_member {
-                let mut all = others.iter().map(|it| &**it).chain([&names]);
-                return all.any(|names| names.members.contains(name));
+                return names.members.contains(name) || others.has(name, true, here.path);
             }
-            names.has(name, here.offset) || others.iter().any(|it| it.everywhere.contains(name))
+            names.has(name, here.offset) || others.has(name, false, here.path)
         };
         let (mut own, rest): (Vec<_>, Vec<_>) = items.into_iter().partition(is_own);
         for item in &mut own {
@@ -288,13 +363,34 @@ mod tests {
         let main = write("main.c", "");
         let own = OwnNames::default();
         own.read_headers(&main, "#include <stdio.h>\n#include \"words.h\"\n");
-        let names = own.all(&main);
+        let names = own.known();
         for name in ["text_length", "text_width"] {
-            assert!(
-                names.iter().any(|it| it.everywhere.contains(name)),
-                "{name}"
-            );
+            assert!(names.has(name, false, &main), "{name}");
         }
+    }
+
+    #[test]
+    fn forgets_names_that_are_gone() {
+        let folder = tempfile::tempdir().unwrap();
+        let [one, two] = ["one.c", "two.c"].map(|name| folder.path().join(name));
+        std::fs::write(&one, "int shared, alone;\nstruct s { int part; };\n").unwrap();
+        std::fs::write(&two, "int shared;\n").unwrap();
+        let own = OwnNames::default();
+        own.read_project(&[one.clone(), two.clone()]);
+        let nowhere = Path::new("");
+        assert!(own.known().has("alone", false, nowhere));
+        assert!(!own.known().has("alone", false, &one));
+        assert!(own.known().has("shared", false, &one));
+        assert!(own.known().has("part", true, &two) && !own.known().has("part", false, &two));
+        // Its text in the editor counts instead of the one on the disk.
+        own.read_text(&one, 1, "int other;\n");
+        assert!(!own.known().has("alone", false, nowhere));
+        assert!(own.known().has("other", false, nowhere));
+        own.read_project(std::slice::from_ref(&two));
+        assert!(!own.known().has("other", false, nowhere));
+        assert!(own.known().has("shared", false, nowhere));
+        own.read_project(&[]);
+        assert!(own.known().count.is_empty() && own.known().files.is_empty());
     }
 
     #[test]

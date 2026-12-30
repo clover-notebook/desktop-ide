@@ -93,11 +93,21 @@ pub fn find(text: &str, comments: Comments) -> Vec<Todo> {
             let start = range.start + found.start;
             line += text[counted..start].matches('\n').count();
             counted = start;
+            let words = words_after(&comment[found.end..next]);
+            // Some write FIXME FIXME FIXME to shout. It is still one thing.
+            let before = all.last_mut();
+            if let Some(before) = before
+                .filter(|it: &&mut Todo| it.words.is_empty() && it.tag == *tag && it.line == line)
+            {
+                before.range.end = range.start + found.end;
+                before.words = words;
+                continue;
+            }
             all.push(Todo {
                 tag: *tag,
                 line,
                 range: start..range.start + found.end,
-                words: words_after(&comment[found.end..next]),
+                words,
             });
         }
     }
@@ -309,7 +319,11 @@ mod tests {
     fn found(text: &str, comments: Comments) -> Vec<(&'static str, usize, String)> {
         let all = find(text, comments).into_iter();
         all.map(|todo| {
-            assert!(text[todo.range.clone()].eq_ignore_ascii_case(todo.tag.label()));
+            let tags = text[todo.range.clone()].split(' ');
+            assert!(
+                tags.into_iter()
+                    .all(|it| it.eq_ignore_ascii_case(todo.tag.label()))
+            );
             (todo.tag.label(), todo.line, todo.words)
         })
         .collect()
@@ -323,7 +337,8 @@ mod tests {
 
     #[test]
     fn finds_tags_in_comments() {
-        let text = "// TODO: read é\nint a; /* FIXME - wrong total */\n/*\n * bug: crash\n * TODO(ana) later\n */\n// TODO one FIXME two\r\n//BUG";
+        let text = "// TODO: read é\nint a; /* FIXME - wrong total */\n/*\n * bug: crash\n * TODO(ana) later\n */\n// TODO one FIXME two\r\n//BUG\n\
+            // FIXME FIXME FIXME soon";
         let all = [
             ("TODO", 0, "read é"),
             ("FIXME", 1, "wrong total"),
@@ -332,6 +347,7 @@ mod tests {
             ("TODO", 6, "one"),
             ("FIXME", 6, "two"),
             ("BUG", 7, ""),
+            ("FIXME", 8, "soon"),
         ];
         assert_eq!(found(text, Comments::C), expect(&all));
     }

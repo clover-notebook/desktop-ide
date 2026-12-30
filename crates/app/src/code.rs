@@ -288,15 +288,13 @@ impl Code {
     ) {
         let waited = std::mem::replace(&mut self.waiting, files.is_none());
         let files = files.unwrap_or_default();
-        let other_files = !Arc::ptr_eq(&self.files, &files);
+        // The list is read again after every save, and is mostly the same.
+        let other_files = self.files != files;
         self.files = files;
         if other_files {
             let (names, files) = (self.own_names.clone(), self.own_files(self.files.to_vec()));
             cx.background_executor()
-                .spawn(async move {
-                    names.keep(&files);
-                    names.read_files(&files);
-                })
+                .spawn(async move { names.read_project(&files) })
                 .detach();
         }
         if self.setup.as_ref() != Some(&setup) || (waited && !self.waiting) {
