@@ -106,6 +106,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Who wrote a line                                                                 | W V C | done  |
 | The history as a graph, and what each commit changed                             | W V C | done  |
 | New branch from a commit, bring its change here, undo it, take back the last one | V C   | done  |
+| Tidy up commits before pushing: order, two in one, message, leave one out        | V C   | done  |
 | Conflicts: take one side, or edit the file                                       | V C   | done  |
 | Conflicts solved with three versions in view                                     | V C   | done  |
 | Colors in the files panel for what is new or changed                             | V C   | done  |

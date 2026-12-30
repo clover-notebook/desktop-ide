@@ -1,9 +1,11 @@
 //! The list of commits and what can be done with one.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use clover_git::log::Commit;
+use clover_git::tidy::Tidied;
 use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
@@ -11,6 +13,7 @@ use super::{Tab, Workbench};
 use crate::ask::{Answer, ask, ask_words, tell};
 use crate::commits::{Act, Commits, CommitsEvent, Subject};
 use crate::comparison::Before;
+use crate::tidy_form::{self, Own};
 
 impl Workbench {
     /// Lists the commits of a file, or of the whole repository.
@@ -121,6 +124,7 @@ impl Workbench {
                 },
             ),
             Act::TakeBack => self.take_back(commit, window, cx),
+            Act::Tidy => self.tidy_commits(window, cx),
             Act::Visit => self.git_work(
                 t("Switching"),
                 t("The files stay as they are"),
@@ -148,6 +152,71 @@ impl Workbench {
                 );
             }
         }
+    }
+
+    /// Opens the window that puts the commits which no server has in order.
+    pub(super) fn tidy_commits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.git_work(
+            t("Reading the commits"),
+            t("The commits can't be put in order"),
+            window,
+            cx,
+            |git, _| {
+                let commits = git.own_commits()?;
+                let mut messages = HashMap::new();
+                for commit in &commits {
+                    messages.insert(commit.id.clone(), git.message_of(&commit.id)?);
+                }
+                Ok((git.clone(), Own { commits, messages }))
+            },
+            |_, (git, own), window, cx| {
+                if own.commits.is_empty() {
+                    let words = t("A server has all commits already, or the last one is a merge. Both have to stay as they are.");
+                    return tell(words, window, cx);
+                }
+                let this = cx.entity();
+                let done = move |tidied: Tidied, window: &mut Window, cx: &mut App| {
+                    this.update(cx, |this, cx| this.use_tidied(tidied, true, window, cx));
+                };
+                tidy_form::open(git, own, done, window, cx);
+            },
+        );
+    }
+
+    fn use_tidied(
+        &mut self,
+        tidied: Tidied,
+        can_go_back: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let back = tidied.undone();
+        self.git_work(
+            t("Tidying up"),
+            t("The commits stay as they are"),
+            window,
+            cx,
+            move |git, _| git.use_tidied(&tidied),
+            move |_, (), window, cx| {
+                if !can_go_back {
+                    return tell(t("All commits are as they were."), window, cx);
+                }
+                let this = cx.entity();
+                ask(
+                    t("Your commits are in order"),
+                    t("Have a look at them in the list of commits. As long as you don't make another one, you can go back here."),
+                    vec![
+                        Answer::new(t("Put them back"), move |window, cx| {
+                            let back = back.clone();
+                            this.update(cx, |this, cx| this.use_tidied(back, false, window, cx));
+                        }),
+                        Answer::close(t("Done")).main(),
+                    ],
+                    window,
+                    cx,
+                );
+            },
+        );
     }
 
     fn branch_at(&mut self, commit: Arc<Commit>, window: &mut Window, cx: &mut Context<Self>) {

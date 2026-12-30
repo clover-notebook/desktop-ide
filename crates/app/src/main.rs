@@ -108,6 +108,7 @@ mod terminal_view;
 mod test_form;
 mod test_signs;
 mod tests_panel;
+mod tidy_form;
 mod todo_panel;
 mod topics;
 mod tour;

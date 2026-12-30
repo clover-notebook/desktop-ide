@@ -269,6 +269,7 @@ commands! {
     Push "git.push" Git "Push" ["", "", "mod-shift-k"];
     Fetch "git.fetch" Git "Look for new commits" ["", "", ""];
     Commits "git.commits" Git "Commits" ["", "", "alt-9"];
+    TidyCommits "git.tidy" Git "Tidy up your commits…" ["", "", ""];
     Branches "git.branches" Git "Branches" ["", "", "ctrl-shift-`"];
     NewBranch "git.new-branch" Git "New branch…" ["", "", ""];
     NewBranchBeside "git.new-branch-beside" Git "New branch in a folder of its own…" ["", "", ""];

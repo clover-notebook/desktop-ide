@@ -418,6 +418,7 @@ impl Workbench {
             | Command::CompareCommitted
             | Command::UndoFile
             | Command::Commits
+            | Command::TidyCommits
             | Command::FileCommits
             | Command::LineAuthors
             | Command::NextChange

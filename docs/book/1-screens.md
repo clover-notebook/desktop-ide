@@ -580,6 +580,10 @@ Commits opens from the Git panel. Lines show where branches begin and meet. A ri
 
 ![The commits with their lines](../pictures/commits.webp)
 
+**Git > More > Tidy up your commits…** is for the moment before a push. Drag a commit to another place, make it a part of the one below, write a better message or leave it out. The window tries every order at once and says which commit can't stand where, so nothing ever stops in the middle. Only commits that no server has are in the list. Until you press the button nothing changes, and afterwards one click puts everything back.
+
+![A correction becomes a part of the commit that it corrects](../pictures/tidy-commits.webp)
+
 After the line of the cursor, grey words say who wrote it, when and in which commit. A click opens that commit. "Who wrote each line" shows it for the whole file in a column beside the code.
 
 ![Who wrote each line](../pictures/authors.webp)

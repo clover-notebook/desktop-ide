@@ -259,6 +259,18 @@ impl Repository {
         run(&self.program, &self.root, arguments, Some(input), &NEVER)
     }
 
+    /// With a few variables of Git, such as whose name a commit gets.
+    pub(crate) fn run_as<S: AsRef<OsStr>>(
+        &self,
+        arguments: &[S],
+        input: &[u8],
+        variables: &[(&str, &OsStr)],
+    ) -> Result<Vec<u8>, Problem> {
+        let mut command = command(&self.program, &self.root, arguments);
+        command.envs(variables.iter().copied());
+        finish(command, Some(input), &NEVER, None)
+    }
+
     pub fn text<S: AsRef<OsStr>>(&self, arguments: &[S]) -> Result<String, Problem> {
         let answer = self.run(arguments)?;
         Ok(String::from_utf8_lossy(&answer).trim_end().to_owned())

@@ -377,7 +377,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         ),
         more(
             msg("More"),
-            entries![PutAside, SolveConflicts, AddSubmodule]
+            entries![TidyCommits, PutAside, SolveConflicts, AddSubmodule]
         ),
         Line,
     ];

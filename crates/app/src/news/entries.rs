@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Nobody has to see the \"oops\"",
+        text: "Put your commits in order before you push: join two, write a better message, leave one out. You see at once what works.",
+        details: &[
+            "Choose Git > More > Tidy up your commits. Drag them, or use the arrows.",
+            "Only commits that no server has are there, so nobody else is disturbed.",
+            "Nothing changes until you press Tidy up, and one click puts everything back.",
+        ],
+        tone: Tone::Keyword,
+        drawing: r#"<path d="M48 14V72" opacity="0.5"/><circle cx="48" cy="16" r="6" fill="tone"/><circle cx="48" cy="34" r="6" fill="surface"/><circle cx="48" cy="52" r="6" fill="surface"/><circle cx="48" cy="70" r="6" fill="tone"/><path d="M66 16H120M66 34H88M66 52H96M66 70H112" opacity="0.6"/><path d="M142 43H184M175 35L184 43L175 51"/><path d="M212 22V64" opacity="0.5"/><circle cx="212" cy="24" r="7" fill="tone"/><circle cx="212" cy="62" r="7" fill="tone"/><path d="M232 24H286M232 62H278" stroke-width="3"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Hand your program to a friend",
         text: "One command builds it fast and small and packs it with its pictures, sounds and libraries. They unpack it and play.",
         details: &[

@@ -49,6 +49,8 @@ pub enum Act {
     Visit,
     /// Takes the last commit away and keeps its changes.
     TakeBack,
+    /// Puts the commits that no server has in order.
+    Tidy,
 }
 
 pub enum CommitsEvent {
@@ -371,6 +373,9 @@ impl Commits {
             acts.push((t("Undo it with a new commit").into(), Act::Undo));
             if is_current && !commit.parents.is_empty() && !status.is_sent() {
                 acts.push((t("Take it back, keep the changes").into(), Act::TakeBack));
+            }
+            if is_current && !status.is_sent() {
+                acts.push((t("Tidy up your commits…").into(), Act::Tidy));
             }
             if !is_current {
                 acts.push((t("Look at the files as they were").into(), Act::Visit));

@@ -75,7 +75,10 @@ pub fn find(folder: &Path, sources: &[String]) -> io::Result<Vec<Content>> {
     let used: Vec<_> = sources.iter().flat_map(|text| first_parts(text)).collect();
     let mut found = Vec::new();
     for entry in files::list(folder)? {
-        if files::is_generated(&entry.name) || is_for_building(&entry.path) {
+        if files::is_generated(&entry.name)
+            || entry.name.starts_with('.')
+            || is_for_building(&entry.path)
+        {
             continue;
         }
         let mut content = Content {

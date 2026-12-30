@@ -67,6 +67,8 @@ pub enum Fact {
     Back,
     Forward,
     Repository,
+    /// Commits that no server has.
+    OwnCommits,
     Changes,
     /// The file in front isn't as in the last commit.
     ChangedFile,
@@ -219,6 +221,7 @@ fn needs(command: Command) -> &'static [Fact] {
         Pull | Push | Fetch | Commits | Branches | NewBranch | NewBranchBeside | AddSubmodule => {
             &[Repository]
         }
+        TidyCommits => &[Repository, OwnCommits],
         FileCommits | LineAuthors => &[Repository, SavedFile],
         CompareCommitted | UndoFile | NextChange | PreviousChange | ChooseChange | UndoChange => {
             &[Repository, ChangedFile]
@@ -319,6 +322,8 @@ impl Workbench {
         let is_on_github = own_repository(&self.git, &self.github, cx).is_some();
         let status = &git.picture().status;
         note(Fact::Repository, git.is_ready());
+        let is_own = status.commit.is_some() && status.branch.is_some() && !status.is_sent();
+        note(Fact::OwnCommits, is_own && status.doing.is_none());
         note(Fact::Changes, !status.changes.is_empty());
         note(Fact::Conflicts, status.has_conflicts());
         note(

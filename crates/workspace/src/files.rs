@@ -29,8 +29,19 @@ const GENERATED: [&str; 8] = [
     "dist",
 ];
 
+/// Folders with a dot whose files people write themselves.
+const WRITTEN: [&str; 5] = [
+    ".github",
+    ".gitlab",
+    ".vscode",
+    ".circleci",
+    ".devcontainer",
+];
+
 pub fn is_generated(name: &str) -> bool {
-    GENERATED.contains(&name) || name.starts_with("cmake-build-") || name.starts_with('.')
+    GENERATED.contains(&name)
+        || name.starts_with("cmake-build-")
+        || (name.starts_with('.') && !WRITTEN.contains(&name))
 }
 
 /// What a folder holds: folders first, then files, in the order people expect
@@ -245,14 +256,17 @@ mod tests {
         for name in [
             "src/a.c",
             "build/a.o",
-            ".vscode/x.json",
+            ".vs/x.json",
+            ".github/workflows/test.yml",
             "cmake-build-debug/b.c",
         ] {
             create_file(&folder.path().join(name), "").unwrap();
         }
+        // People write what GitHub does with their project themselves.
+        let theirs = [".github/workflows/test.yml", "src/a.c"];
         assert_eq!(
             all(folder.path(), 100),
-            [folder.path().join("src").join("a.c")]
+            theirs.map(|name| folder.path().join(name))
         );
         assert_eq!(all(folder.path(), 0), Vec::<PathBuf>::new());
     }
