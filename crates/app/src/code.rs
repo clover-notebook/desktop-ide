@@ -1329,6 +1329,29 @@ fn leave_out_cpp(items: &mut Vec<CompletionItem>) {
     items.retain(|item| !item.label.contains("::"));
 }
 
+/// Whether someone just thinks of a name for a new variable, as in `for (int i`. What
+/// exists already would only be in the way, and Enter would take it. Outside of a function
+/// this can also be one that a header declares, so there the suggestions stay.
+fn is_naming(before: &str) -> bool {
+    const TYPES: [&str; 6] = ["int", "double", "float", "char", "bool", "auto"];
+    const KINDS: [&str; 3] = ["struct", "enum", "union"];
+    if !before.starts_with([' ', '\t']) && !before.contains('(') {
+        return false;
+    }
+    let is_name = |char: char| char.is_alphanumeric() || char == '_';
+    let words = before.trim_end_matches(is_name);
+    let start = words.trim_end_matches([' ', '\t', '*', '&']);
+    if start.len() == words.len() {
+        return false;
+    }
+    let mut words = start.rsplit(|char: char| !is_name(char));
+    let word = words.next().unwrap_or_default();
+    let is_single = start[..start.len() - word.len()].ends_with(' ');
+    TYPES.contains(&word)
+        || (word.len() > 2 && word.ends_with("_t"))
+        || (is_single && words.next().is_some_and(|kind| KINDS.contains(&kind)))
+}
+
 /// Whether completion can help after what was just typed.
 fn is_worth_completing(before: &str) -> bool {
     let Some(last) = before.chars().next_back() else {
@@ -1339,9 +1362,8 @@ fn is_worth_completing(before: &str) -> bool {
         let word = before
             .rsplit(|char: char| !char.is_alphanumeric() && char != '_')
             .next();
-        return word
-            .and_then(|word| word.chars().next())
-            .is_some_and(|first| !first.is_numeric());
+        let first = word.and_then(|word| word.chars().next());
+        return first.is_some_and(|first| !first.is_numeric()) && !is_naming(before);
     }
     let line = before.trim_start();
     match last {
@@ -2069,6 +2091,11 @@ mod tests {
     #[test]
     fn completes_names_and_not_numbers() {
         for text in [
+            "int ma",
+            "  return (int) va",
+            "  unsigned in",
+            "  int a = b",
+            "  struct Bo",
             "pri",
             "a.",
             "p->",
@@ -2081,7 +2108,22 @@ mod tests {
             assert!(is_worth_completing(text), "{text}");
         }
         for text in [
-            "", "12", "0xff", "1.", "a >", "a ? b :", "a <", "\"", "a /", "..", "a ",
+            "    int a",
+            "for (int i",
+            "void f(char *te",
+            "  struct Boat b",
+            "\tuint8_t re",
+            "",
+            "12",
+            "0xff",
+            "1.",
+            "a >",
+            "a ? b :",
+            "a <",
+            "\"",
+            "a /",
+            "..",
+            "a ",
         ] {
             assert!(!is_worth_completing(text), "{text}");
         }
