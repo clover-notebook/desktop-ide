@@ -1,0 +1,45 @@
+{
+  "id": "fastnoiselite",
+  "name": "FastNoise Lite",
+  "version": "1.1.1",
+  "language": "c",
+  "category": "games",
+  "summary": "Noise for landscapes, clouds and caves in games.",
+  "about": "FastNoise Lite makes numbers that look like nature: hills, clouds, marble, islands or cells. Ask for a place in two or three dimensions and get a number between -1 and 1, always the same for the same seed. It is a single header without anything else.",
+  "license": "MIT",
+  "documentation": "https://github.com/Auburn/FastNoiseLite/tree/master/C",
+  "headers": [
+    "FastNoiseLite.h"
+  ],
+  "words": [
+    "noise",
+    "perlin",
+    "simplex",
+    "terrain",
+    "procedural",
+    "landscape"
+  ],
+  "source": {
+    "repository": "Auburn/FastNoiseLite",
+    "commit": "7ccfbc16eb1c932568f177d63a9ba51d89bbe516",
+    "keep": [
+      "LICENSE",
+      "C/FastNoiseLite.h"
+    ],
+    "size": 215484,
+    "fingerprint": "a056eb857341c8ecf52505134924aba21a89b9b9da0a81fe6a1d86140f44a76c"
+  },
+  "build": {
+    "include": [
+      "C"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

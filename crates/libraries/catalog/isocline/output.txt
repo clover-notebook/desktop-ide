@@ -1,0 +1,2 @@
+Your ship is ready. Try sail, press Tab, or write leave.
+Fair winds!

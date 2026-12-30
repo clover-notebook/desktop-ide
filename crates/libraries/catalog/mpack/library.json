@@ -1,0 +1,44 @@
+{
+  "id": "mpack",
+  "name": "MPack",
+  "version": "1.1.1",
+  "language": "c",
+  "category": "data",
+  "summary": "Reads and writes MessagePack, a smaller and faster JSON.",
+  "about": "MPack writes numbers, texts, lists and maps as MessagePack: the same kinds of data as JSON, but as few bytes that a computer reads at once. Use it to save games or to send messages. It checks everything that it reads, also from strangers.",
+  "license": "MIT",
+  "documentation": "https://github.com/ludocode/mpack#readme",
+  "headers": [
+    "mpack/mpack.h"
+  ],
+  "words": [
+    "messagepack",
+    "msgpack",
+    "binary",
+    "serialize",
+    "json"
+  ],
+  "source": {
+    "repository": "ludocode/mpack",
+    "commit": "79d3fcd3e04338b06e82d01a62f4aa98c7bad5f7",
+    "keep": [
+      "LICENSE",
+      "src/mpack/*.c",
+      "src/mpack/*.h"
+    ],
+    "size": 193724,
+    "fingerprint": "d44ab7fde17d5795788b4aef4d497e2d24d679d7295a201359c67a56f5a285a0"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "sources": [
+      "src/mpack/*.c"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

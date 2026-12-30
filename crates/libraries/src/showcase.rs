@@ -141,12 +141,13 @@ pictures! {
 
 outputs! {
     "argparse" "asio" "benchmark" "catch2" "cereal" "cglm" "cgltf" "cjson" "cli11" "clipper2"
-    "concurrentqueue" "crow" "ctre" "cxxopts" "doctest" "dr_libs" "eigen" "enet" "entt" "fmt"
-    "freetype" "glm" "googletest" "harfbuzz" "httplib" "indicators" "inih" "json" "libsodium"
-    "libuv" "lua" "lz4" "magic_enum" "miniaudio" "miniz" "monocypher" "nanobench" "nanosvg"
-    "pcre2" "pugixml" "quickjs" "range-v3" "rapidcsv" "sdl3_mixer" "spdlog" "sqlite" "stc"
-    "tabulate" "taskflow" "tinyexpr" "tinyobjloader" "tinyxml2" "tomlplusplus" "unity"
-    "unordered_dense" "utf8proc" "uthash" "xxhash" "yaml-cpp" "yyjson" "zlib" "zstd"
+    "concurrentqueue" "crow" "ctre" "cute_headers" "cxxopts" "doctest" "dr_libs" "eigen" "enet"
+    "entt" "fastnoiselite" "fmt" "freetype" "glm" "googletest" "harfbuzz" "httplib" "indicators"
+    "inih" "isocline" "json" "libsodium" "libuv" "lua" "lz4" "magic_enum" "mimalloc" "miniaudio"
+    "miniz" "monocypher" "mpack" "nanobench" "nanosvg" "pcre2" "pugixml" "qrcodegen" "quickjs"
+    "range-v3" "rapidcsv" "rapidjson" "sdl3_mixer" "spdlog" "sqlite" "sqlitecpp" "stc" "tabulate"
+    "taskflow" "thread-pool" "tinyexpr" "tinyobjloader" "tinyxml2" "tomlplusplus" "unity"
+    "unordered_dense" "utf8proc" "uthash" "wren" "xxhash" "yaml-cpp" "yyjson" "zlib" "zstd"
 }
 
 logos! {

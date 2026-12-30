@@ -1,0 +1,2 @@
+The sum of a million pieces of memory is 500000500000
+Hello from mimalloc, with room for 19 letters

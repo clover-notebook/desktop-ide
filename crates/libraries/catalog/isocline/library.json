@@ -1,0 +1,50 @@
+{
+  "id": "isocline",
+  "name": "Isocline",
+  "version": "1.1.0",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Questions in the terminal with history, colors and completion.",
+  "about": "Isocline asks for a line in the terminal like a modern shell: with the arrow keys for earlier lines, Tab to complete, several lines at once and colors while someone types. One function is enough to begin. It also prints colored text everywhere.",
+  "license": "MIT",
+  "documentation": "https://github.com/daanx/isocline#readme",
+  "headers": [
+    "isocline.h"
+  ],
+  "words": [
+    "readline",
+    "terminal",
+    "prompt",
+    "history",
+    "completion",
+    "line editing"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "daanx/isocline",
+    "commit": "d55a58139badbe83d61c5d89954fa5bddcabe6d7",
+    "keep": [
+      "LICENSE",
+      "include/*.h",
+      "src/*.c",
+      "src/*.h"
+    ],
+    "size": 534163,
+    "fingerprint": "6c980b5fdd7d9bbcd61d27fc4529d8bddaa47c9cf92013c8a0aa67076f24e89b"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "src/isocline.c"
+    ],
+    "windows": {
+      "links": [
+        "-luser32"
+      ]
+    },
+    "macos": {},
+    "linux": {}
+  }
+}

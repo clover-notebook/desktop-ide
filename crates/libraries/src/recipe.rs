@@ -332,6 +332,16 @@ catalog! {
     "unordered_dense" "example.cpp";
     "imnodes" "example.cpp";
     "rlimgui" "example.cpp";
+    "rapidjson" "example.cpp";
+    "sqlitecpp" "example.cpp";
+    "mimalloc" "example.c";
+    "qrcodegen" "example.c";
+    "fastnoiselite" "example.c";
+    "thread-pool" "example.cpp";
+    "wren" "example.c";
+    "isocline" "example.c";
+    "mpack" "example.c";
+    "cute_headers" "example.c";
 }
 
 static ALL: LazyLock<Vec<Recipe>> = LazyLock::new(|| {
@@ -492,7 +502,10 @@ mod tests {
             found.map(|recipe| recipe.id.as_str()).collect()
         };
         assert_eq!(find("physics"), ["box2d", "jolt", "chipmunk"]);
-        assert_eq!(find("  JSON c "), ["json", "cjson", "yyjson", "cereal"]);
+        assert_eq!(
+            find("  JSON c "),
+            ["json", "cjson", "yyjson", "cereal", "rapidjson", "mpack"]
+        );
         assert_eq!(find("gtest.h"), ["googletest"]);
         assert_eq!(find("").len(), all().len());
     }

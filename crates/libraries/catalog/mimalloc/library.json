@@ -1,0 +1,57 @@
+{
+  "id": "mimalloc",
+  "name": "mimalloc",
+  "version": "3.7.3",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Memory from Microsoft Research: faster than malloc in many programs.",
+  "about": "mimalloc gives your program memory in the place of malloc. It is quicker when many threads or many small pieces are involved, and it can keep a heap for each task and throw it away at once. Use mi_malloc and mi_free where it counts.",
+  "license": "MIT",
+  "documentation": "https://microsoft.github.io/mimalloc/",
+  "headers": [
+    "mimalloc.h"
+  ],
+  "words": [
+    "malloc",
+    "memory",
+    "allocator",
+    "heap",
+    "fast"
+  ],
+  "source": {
+    "repository": "microsoft/mimalloc",
+    "commit": "b6d7aea7fb5715860553ed358d8beccab6de7902",
+    "keep": [
+      "LICENSE",
+      "include/**/*.h",
+      "src/**/*.c",
+      "src/**/*.h"
+    ],
+    "size": 2237775,
+    "fingerprint": "195b7529c805da9bbfba9096db0e8d3cd40d39b0651ab09151ececb003a03b7b"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "src/static.c"
+    ],
+    "windows": {
+      "links": [
+        "-lpsapi",
+        "-lshell32",
+        "-luser32",
+        "-ladvapi32",
+        "-lbcrypt"
+      ]
+    },
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {}
+  }
+}

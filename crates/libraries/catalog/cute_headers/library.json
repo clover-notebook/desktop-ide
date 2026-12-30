@@ -1,0 +1,51 @@
+{
+  "id": "cute_headers",
+  "name": "cute headers",
+  "version": "2026-11-03",
+  "language": "c",
+  "category": "games",
+  "summary": "Small headers for 2D games: collisions, maps from Tiled, pictures from Aseprite.",
+  "about": "These are single headers by Randy Gaul for 2D games. cute_c2 finds out whether shapes touch and how to push them apart. cute_tiled reads maps from Tiled, cute_aseprite reads drawings and animations from Aseprite, and cute_png reads and packs pictures.",
+  "license": "zlib",
+  "documentation": "https://github.com/RandyGaul/cute_headers#readme",
+  "headers": [
+    "cute_c2.h",
+    "cute_tiled.h",
+    "cute_aseprite.h",
+    "cute_png.h"
+  ],
+  "words": [
+    "collision",
+    "2d",
+    "tiled",
+    "aseprite",
+    "sprite",
+    "game"
+  ],
+  "source": {
+    "repository": "RandyGaul/cute_headers",
+    "commit": "476d688d8cdcaf1c3890a106a6421849a29ed988",
+    "keep": [
+      "LICENSE",
+      "cute_c2.h",
+      "cute_tiled.h",
+      "cute_aseprite.h",
+      "cute_png.h"
+    ],
+    "size": 2092420,
+    "fingerprint": "1c9c6baa9dd6d32f7440451a28950ceb783a05743c950e1c4874e8a60f47492d"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}
