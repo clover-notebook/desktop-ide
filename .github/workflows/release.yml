@@ -2,6 +2,11 @@ name: Release
 
 # Only Celeste starts this. It puts the text of packaging/release.md and the tested
 # installers into a draft, which nobody else sees. Celeste reads it and presses Publish.
+#
+# Versions before 1.0 are pre-releases. These need Windows and Linux to be green and an
+# installer for the Mac that was built and tried, but don't wait for the other tests on
+# the Mac, because GitHub often has no free one for hours. The text says which are
+# missing. From 1.0 on, everything has to be green.
 on:
   workflow_dispatch:
 
@@ -20,6 +25,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Look whether everything is ready
         run: |
           stop() { echo "::error::$1"; exit 1; }
@@ -28,17 +35,41 @@ jobs:
           grep -qF "clover-notebook-$version-" packaging/release.md || stop "packaging/release.md is about another version than $version."
           known=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"v$version\").html_url")
           [ -z "$known" ] || stop "There is already a release or a draft for $version: $known"
-          # The installers come from the runs that tested exactly this commit.
-          passed() {
-            gh api "repos/$GH_REPO/actions/workflows/$1/runs?branch=main&status=success&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].id // empty'
+          # The installers come from the runs that tested this commit, or an earlier one if
+          # only files changed since then that are no part of the app.
+          newest() {
+            gh api "repos/$GH_REPO/actions/workflows/$1/runs?branch=main&head_sha=$2$3" --jq '.workflow_runs[0].id // empty'
           }
-          run=$(passed every-system.yml)
+          run=
+          for tested in $(git rev-list --first-parent --max-count=20 HEAD); do
+            others=$(git diff --name-only "$tested" HEAD -- . ':!.github/workflows/release.yml' ':!packaging/release.md' ':!AGENTS.md' ':!README.md' ':!docs')
+            [ -z "$others" ] || break
+            run=$(newest every-system.yml "$tested" "&status=success")
+            [ -z "$run" ] || break
+          done
           [ -n "$run" ] || stop "\"Every system\" has not passed for this commit yet. Start it, wait until it is green, and start this again."
-          mac=$(passed mac.yml)
-          [ -n "$mac" ] || stop "\"Mac\" has not passed for this commit yet. Start it, wait until it is green, and start this again."
+          if [ "${version%%.*}" = 0 ]; then
+            kind=--prerelease
+            mac=$(newest mac.yml "$tested" "&event=workflow_dispatch")
+            [ -n "$mac" ] || stop "\"Mac\" was not started for this commit yet. Start it, wait for its installer, and start this again."
+            jobs=$(gh api "repos/$GH_REPO/actions/runs/$mac/jobs?per_page=100" --jq '.jobs[] | [.name, .conclusion // "running"] | @tsv')
+            grep -qxF "installers / macos"$'\t'"success" <<< "$jobs" || stop "The installer for the Mac is not ready yet. Wait for \"installers / macos\" in \"Mac\", and start this again."
+            missing=$(grep -vE $'\t(success|skipped)$' <<< "$jobs" | cut -f1 | sed -E 's/ *\(.*//; s/^tests.*/the tests of the app itself/; s/^frameworks.*/the test frameworks/; s/^libraries.*/the libraries/' | sort -u | paste -sd, | sed 's/,/, /g' || true)
+          else
+            kind=
+            mac=$(newest mac.yml "$tested" "&status=success")
+            [ -n "$mac" ] || stop "\"Mac\" has not passed for this commit yet. Start it, wait until it is green, and start this again."
+            missing=
+          fi
+          cp packaging/release.md text.md
+          if [ -n "$missing" ]; then
+            printf '\n**On the Mac**, the installer was built, installed and tried by an automatic test. These longer tests had not passed there yet when this version was made: %s.\n' "$missing" >> text.md
+            echo "::warning::Not passed on the Mac yet: $missing"
+          fi
           echo "version=$version" >> "$GITHUB_ENV"
           echo "run=$run" >> "$GITHUB_ENV"
           echo "mac=$mac" >> "$GITHUB_ENV"
+          echo "kind=$kind" >> "$GITHUB_ENV"
       - name: Get the installers
         run: |
           gh run download "$run" --pattern 'installer-*' --dir installers
@@ -49,7 +80,7 @@ jobs:
           done
       - name: Make the draft
         run: |
-          page=$(gh release create "v$version" installers/*/* --draft --prerelease --target "$GITHUB_SHA" \
-            --title "Clover Notebook - ${version%.0}" --notes-file packaging/release.md)
+          page=$(gh release create "v$version" installers/*/* --draft $kind --target "$GITHUB_SHA" \
+            --title "Clover Notebook - ${version%.0}" --notes-file text.md)
           echo "## The draft is ready" >> "$GITHUB_STEP_SUMMARY"
           echo "[Read it and press **Publish release**]($page). Until then, nobody else sees it." >> "$GITHUB_STEP_SUMMARY"
