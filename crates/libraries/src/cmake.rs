@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use crate::make::{COMPILED_FOR_MAC, c_linkage, forward, is_header};
-use crate::pattern::fits;
+use crate::pattern::{fits, may_share};
 use crate::recipe::{Build, Recipe, Site, Source, with_needs};
 
 /// A library with fewer files is downloaded file by file, because its repository has a
@@ -435,7 +435,7 @@ fn sources(part: &Part, patterns: &[String], indent: &str) -> String {
     };
     let mut text = format!("{indent}file(GLOB {id}_files{between}{places}\n{indent})\n");
     for unwanted in &source.leave_out {
-        if !kept.iter().any(|kept| fits(kept, unwanted)) {
+        if !kept.iter().any(|kept| may_share(kept, unwanted)) {
             continue;
         }
         let place = inside(id, unwanted);
@@ -543,12 +543,20 @@ fn download(recipe: &Recipe) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::recipe::{all, find};
 
     fn text(id: &str) -> String {
         file(find(id).unwrap())
     }
 
+    #[test]
+    fn unwanted_files_stay_out_of_every_pattern() {
+        let text = text("pcre2");
+        for name in ["pcre2test*", "pcre2posix*", "pcre2demo.c"] {
+            assert!(text.contains(&format!("/src/{name}")), "{text}");
+        }
+    }
     #[test]
     fn builds_only_what_the_recipe_keeps() {
         let imgui = text("imgui");

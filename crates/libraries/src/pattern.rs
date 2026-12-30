@@ -10,6 +10,22 @@ pub fn any_fits(patterns: &[String], path: &str) -> bool {
     patterns.iter().any(|pattern| fits(pattern, path))
 }
 
+/// Whether a file can fit both patterns.
+pub fn may_share(one: &str, other: &str) -> bool {
+    let mut letters = (one.chars(), other.chars());
+    match (letters.0.next(), letters.1.next()) {
+        (None, None) => true,
+        (Some('*'), _) if may_share(letters.0.as_str(), other) => true,
+        (_, Some('*')) if may_share(one, letters.1.as_str()) => true,
+        (Some('*'), Some(_)) => may_share(one, letters.1.as_str()),
+        (Some(_), Some('*')) => may_share(letters.0.as_str(), other),
+        (Some(left), Some(right)) if left == right => {
+            may_share(letters.0.as_str(), letters.1.as_str())
+        }
+        _ => false,
+    }
+}
+
 fn folders_fit(pattern: &[&str], path: &[&str]) -> bool {
     match (pattern, path) {
         ([], []) => true,
