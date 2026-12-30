@@ -25,7 +25,7 @@ impl Workbench {
         pages
     }
 
-    fn conflicts(&self, cx: &App) -> Vec<Change> {
+    pub(super) fn conflicts(&self, cx: &App) -> Vec<Change> {
         let changes = self.git.read(cx).picture().status.changes.iter();
         changes.filter(|it| it.is_conflict()).cloned().collect()
     }

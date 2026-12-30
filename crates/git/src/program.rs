@@ -100,6 +100,8 @@ impl Problem {
             "could not apply",
             "could not revert",
             "fix conflicts",
+            // The changes that were put aside came back, but not without a conflict.
+            "Index was not unstashed",
         ])
     }
 }

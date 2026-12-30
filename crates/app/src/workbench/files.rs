@@ -22,6 +22,7 @@ use super::run::Goal;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
 use crate::ask::{self, Answer, ask, failed, tell};
 use crate::bookmarks;
+use crate::comparison::Before;
 use crate::coverage;
 use crate::debug_marks;
 use crate::document::{Document, DocumentEvent, SaveError, Stores, same_place};
@@ -368,53 +369,123 @@ impl Workbench {
             return;
         }
         let name = document.read(cx).name();
-        let (keep, take) = (document.clone(), document);
-        // Other files can wait for the same question.
-        let next = cx.weak_entity();
-        let after = next.clone();
+        let this = cx.entity();
+        let answer = |words: &'static str,
+                      act: fn(&mut Self, _, &mut Window, &mut Context<Self>)| {
+            let (this, document) = (this.clone(), document.clone());
+            Answer::new(words, move |window, cx| {
+                this.update(cx, |this, cx| act(this, document.clone(), window, cx));
+            })
+        };
         ask(
             t!("{name} also changed outside", name),
             t(
-                "Another program changed this file while it had unsaved changes here. The version you don't choose stays in the history of the file.",
+                "Another program changed this file while it had unsaved changes here. A version that you replace stays in the history of the file. If you ignore it, your changes aren't saved until you choose. Saving asks again.",
             ),
             vec![
-                Answer::new(t("Take the other version"), move |window, cx| {
-                    take.update(cx, |document, cx| {
-                        let mine = document.bytes(cx);
-                        let history = &cx.global::<Stores>().history;
-                        let _ = history.keep(&document.path, &mine);
-                        document.reload(window, cx);
-                    });
-                    let _ = after.update(cx, |_, cx| {
-                        cx.defer_in(window, |this, window, cx| {
-                            this.refresh_documents(window, cx)
-                        });
-                    });
-                }),
-                Answer::new(t("Keep mine"), move |window, cx| {
-                    let saved = keep.update(cx, |document, cx| {
-                        if let Ok(theirs) = std::fs::read(&document.path) {
-                            let history = &cx.global::<Stores>().history;
-                            let _ = history.keep(&document.path, &theirs);
-                        }
-                        document.save(true, cx)
-                    });
-                    let _ = next.update(cx, |_, cx| {
-                        cx.spawn_in(window, async move |this, cx| {
-                            if saved.await {
-                                let _ = this.update_in(cx, |this, window, cx| {
-                                    this.refresh_documents(window, cx);
-                                });
-                            }
-                        })
-                        .detach();
-                    });
-                })
-                .main(),
+                answer(t("Ignore for now"), Self::ignore_other_version),
+                answer(t("Use the other version"), Self::take_other_version),
+                answer(t("Keep mine"), Self::keep_my_version),
+                answer(t("See the conflict"), Self::see_both_versions).main(),
             ],
             window,
             cx,
         );
+    }
+
+    fn ignore_other_version(
+        &mut self,
+        document: Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        document.update(cx, |document, cx| document.ignore_other(cx));
+        self.ask_about_others(window, cx);
+    }
+
+    /// Shows the version of the other program beside the text here, with the choice.
+    fn see_both_versions(
+        &mut self,
+        document: Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        document.update(cx, |document, cx| document.ignore_other(cx));
+        let path = document.read(cx).path.clone();
+        self.compare(&path, Before::Saved, window, cx);
+    }
+
+    pub(super) fn take_other_version(
+        &mut self,
+        document: Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let kept = document.update(cx, |document, cx| {
+            let mine = document.bytes(cx);
+            let history = &cx.global::<Stores>().history;
+            history.keep(&document.path, &mine)?;
+            document.reload(window, cx);
+            Ok(())
+        });
+        self.after_choice(kept, &document, window, cx);
+    }
+
+    pub(super) fn keep_my_version(
+        &mut self,
+        document: Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let path = document.read(cx).path.clone();
+        let kept = match std::fs::read(&path) {
+            Ok(theirs) => cx.global::<Stores>().history.keep(&path, &theirs),
+            // Without a file, there is nothing to lose.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        };
+        if kept.is_err() {
+            return self.after_choice(kept, &document, window, cx);
+        }
+        let saved = document.update(cx, |document, cx| document.save(true, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            if saved.await {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.after_choice(Ok(()), &document, window, cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Without a copy in the history, nothing was replaced.
+    fn after_choice(
+        &mut self,
+        kept: std::io::Result<()>,
+        document: &Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = document.read(cx).name();
+        if let Err(error) = kept {
+            document.update(cx, |document, cx| document.ignore_other(cx));
+            let words = t!(
+                "Nothing was changed, because {name} can't be kept in the history: {error}",
+                name,
+                error
+            );
+            return failed(words, window, cx);
+        }
+        self.history.update(cx, |history, cx| history.refresh(cx));
+        self.close_choice(&document.read(cx).path.clone(), window, cx);
+        self.ask_about_others(window, cx);
+    }
+
+    /// Other files can wait for the same question.
+    fn ask_about_others(&self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.defer_in(window, |this, window, cx| {
+            this.refresh_documents(window, cx);
+        });
     }
 
     /// Opens a file or goes to its tab.
@@ -930,7 +1001,13 @@ impl Workbench {
         }
     }
 
-    fn remove_tab(&mut self, pane: usize, tab: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn remove_tab(
+        &mut self,
+        pane: usize,
+        tab: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let tabs = &mut self.panes[pane];
         let removed = tabs.tabs.remove(tab);
         if let Tab::Document(document) = &removed {
