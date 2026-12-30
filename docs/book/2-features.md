@@ -151,6 +151,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 | Constructor, getters, setters, comparisons and printing for a class or structure   | C     | done  |
 | Change the parameters of a function everywhere it is used                          | V C   | done  |
 | Move code between files                                                            | V C   | done  |
+| Tidy up the includes of a file                                                     | V C   | done  |
 | Outline of a file, going to any name in it or in the project                       | W V C | done  |
 | Call and type hierarchies, includes of a file                                      | W V C | done  |
 | To do panel: comments with TODO, FIXME and BUG                                     | W C   | done  |

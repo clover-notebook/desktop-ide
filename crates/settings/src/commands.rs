@@ -125,6 +125,7 @@ commands! {
     WriteMembers "edit.write-members" Edit "Write functions for the type…" ["", "", "alt-insert"];
     ChangeParameters "edit.change-parameters" Edit "Change the parameters…" ["", "", "mod-f6"];
     MoveCode "edit.move-code" Edit "Move to another file…" ["", "", "f6"];
+    TidyIncludes "edit.tidy-includes" Edit "Tidy up the includes" ["alt-shift-o", "alt-shift-o", "mod-alt-o"];
     DocumentFunction "edit.document" Edit "Describe the function" ["", "", ""];
     ToggleSpelling "edit.spelling" Edit "Check spelling" ["", "", ""];
     ToggleVim "edit.vim" Edit "Vim keys" ["", "", ""];

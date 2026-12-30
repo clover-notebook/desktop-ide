@@ -477,6 +477,7 @@ impl Workbench {
             Command::ChangeColor => self.change_color(window, cx),
             Command::WriteMembers => self.write_members(window, cx),
             Command::MoveCode => self.move_code(window, cx),
+            Command::TidyIncludes => self.tidy_includes(window, cx),
             Command::CreateFunction => self.refactor(Change::Create, window, cx),
             Command::GoToDefinition => self.go_to_definition(Origin::Definition, window, cx),
             Command::GoToType => self.go_to_definition(Origin::Type, window, cx),

@@ -10,6 +10,7 @@ mod deeper;
 mod difference;
 mod drawn;
 pub mod hierarchy;
+mod includes;
 pub mod layout;
 mod left_out;
 mod macros;

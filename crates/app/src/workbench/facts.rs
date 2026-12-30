@@ -148,7 +148,7 @@ fn needs(command: Command) -> &'static [Fact] {
             &[Code]
         }
         ChangeColor => &[Color],
-        MoveCode => &[Source],
+        MoveCode | TidyIncludes => &[Source],
         ToggleSpelling | ToggleVim => &[],
 
         FinishLine => &[Code],

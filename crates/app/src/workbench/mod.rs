@@ -32,6 +32,7 @@ mod git_places;
 mod github;
 mod hierarchy;
 mod history;
+mod includes;
 mod libraries;
 mod links;
 pub mod macros;

@@ -493,7 +493,7 @@ fn stamp(facts: &fs::Metadata) -> io::Result<String> {
 }
 
 /// Reads the list that compilers write for Make: "main.o: main.c my\ list.h \".
-fn read_dependencies(text: &str) -> Vec<String> {
+pub(crate) fn read_dependencies(text: &str) -> Vec<String> {
     let text = text.replace("\\\r\n", " ").replace("\\\n", " ");
     // The object's own path can contain ": " only escaped, and "C:\" has no space.
     let Some((_, list)) = text.split_once(": ") else {

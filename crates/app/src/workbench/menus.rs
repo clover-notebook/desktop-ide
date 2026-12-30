@@ -142,6 +142,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
                 ChangeColor,
                 MoveCode,
                 Line,
+                TidyIncludes,
                 DocumentFunction,
             ]
         ),
