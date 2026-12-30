@@ -3,7 +3,7 @@
 mod finder;
 
 use std::ops::Range;
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use clover_cells::alone::{Reading, VARIABLE};
@@ -11,6 +11,7 @@ use clover_run::blocked::StartError;
 use clover_run::ending::{Ending, took};
 use clover_run::keys::Modifiers as Pressed;
 use clover_run::links::{self, Target};
+use clover_run::named::{Names, without_detours};
 use clover_run::screen::{self, CursorKind, Match, Screen, Style};
 use clover_run::terminal::{Command, Event, Size as Cells, Terminal};
 use clover_settings::themes::{Color, Palette};
@@ -75,7 +76,7 @@ pub struct TerminalView {
     wheel: f32,
     selecting: bool,
     /// Where names in the output start from.
-    folder: PathBuf,
+    names: Names,
     /// Where the program runs, if that is in WSL. It has other names for files.
     linux: Option<Wsl>,
     pressed_at: Option<(usize, usize, bool)>,
@@ -116,23 +117,6 @@ impl Render for DrawnEdge {
     }
 }
 
-/// `/a/./b/../c` as `/a/c`, so that a file has the same name as everywhere else.
-fn without_detours(path: &Path) -> PathBuf {
-    let mut short = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => drop(short.pop()),
-            part => short.push(part),
-        }
-    }
-    // Behind a link, the folder above can be another one.
-    match short.is_file() {
-        true => short,
-        false => path.to_owned(),
-    }
-}
-
 impl TerminalView {
     pub fn new(title: impl Into<SharedString>, is_program: bool, cx: &mut Context<Self>) -> Self {
         Self {
@@ -148,7 +132,7 @@ impl TerminalView {
             cells: Cells::default(),
             wheel: 0.,
             selecting: false,
-            folder: PathBuf::new(),
+            names: Names::default(),
             linux: None,
             pressed_at: None,
             link: None,
@@ -169,7 +153,7 @@ impl TerminalView {
             let _ = sender.try_send(event);
         })?;
         self.terminal = Some(terminal);
-        self.folder.clone_from(&command.folder);
+        self.names = Names::new(command.folder.clone());
         self.linux = Wsl::of_start(&command.program, &command.arguments);
         (self.link, self.looked) = (None, None);
         self.note = None;
@@ -434,18 +418,25 @@ impl TerminalView {
         match link.target {
             Target::Web(address) => cx.open_url(&address),
             Target::File { path, line, column } => {
-                let path = without_detours(&self.place_of(&path));
-                cx.emit(TerminalEvent::Open(path, line, column));
+                if let Some(path) = self.place_of(&path) {
+                    cx.emit(TerminalEvent::Open(path, line, column));
+                }
             }
         }
         cx.notify();
     }
 
     /// The file that the program means with this name.
-    fn place_of(&self, name: &str) -> PathBuf {
+    fn place_of(&self, name: &str) -> Option<PathBuf> {
         match &self.linux {
-            Some(linux) if name.starts_with('/') => linux.file(name),
-            _ => self.folder.join(name),
+            Some(linux) if name.starts_with('/') => {
+                let path = linux.file(name);
+                path.is_file().then(|| without_detours(&path))
+            }
+            _ => {
+                let here = self.names.from_folder(name);
+                here.or_else(|| self.names.from_builds(name))
+            }
         }
     }
 
@@ -461,7 +452,7 @@ impl TerminalView {
         let row = terminal.line_at(line, column);
         let screen = terminal.screen();
         let line = (line + screen.history).saturating_sub(screen.scrolled);
-        let is_file = |name: &str| self.place_of(name).is_file();
+        let is_file = |name: &str| self.place_of(name).is_some();
         let link = row.offset(line, column).and_then(|at| {
             let link = links::at(&row.text, at, is_file)?;
             let place = row.place(link.range)?;

@@ -8,5 +8,6 @@ pub mod keys;
 #[cfg(windows)]
 mod letters;
 pub mod links;
+pub mod named;
 pub mod screen;
 pub mod terminal;
