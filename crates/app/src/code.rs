@@ -1144,6 +1144,7 @@ impl Code {
                     tabs: tabs.hard_tabs,
                 };
                 let (new, lines) = format::changed_lines(&text, &edits);
+                let (new, lines) = format::apart(new, lines);
                 let is_cpp = crate::document::language_name(&path, &text) == "cpp";
                 let file = format::stand_in(&places::cache(), style, is_cpp).ok()?;
                 let language = if is_cpp { "cpp" } else { "c" };
