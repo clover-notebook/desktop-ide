@@ -266,7 +266,7 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 
 **How a line is finished:** `finish.rs` reads the text up to the end of the line and notes what is still open and where the statement starts. For lines that lack nothing it only starts a new one, so try a change of it on every line of real code: hardly any should get a sign.
 
-**How the lines at the top work:** `sticky.rs` draws the first lines of the function, class and loops around what is seen over the editor. `choose` decides which: each line that is shown covers another one, so it asks what is behind the next place each time. It never covers the line of the cursor.
+**How the lines at the top work:** `sticky.rs` draws the first lines of the function, class and loops around what is seen over the editor. `choose` decides which: each line that is shown covers another one, so it asks what is behind the next place each time. It never covers the line of the cursor. `named_blocks` in `brackets.rs` finds the line with the name of a function, by the same rules as `src/editor/blocks.ts` in the web IDE: change both together.
 
 **How a file is seen twice:** `second_view.rs` makes a document of its own for the second pane, so that marks, folds and the cursor are its own. The first one alone reads, saves and recovers the file, and edits go from one editor to the other. `documents()` in the workbench has every file once, and `views()` also the second ones. `settle_second_views` in `workbench/second_view.rs` runs after tabs were closed or moved: the first document always stays. Undo starts in the editor where someone wrote last, because the other one has a step for each letter.
 

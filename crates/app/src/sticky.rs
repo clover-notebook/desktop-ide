@@ -11,7 +11,7 @@ use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{EditorState, InputEvent, RopeExt};
 use gpui_kit::{prelude::*, *};
 
-use crate::brackets::blocks;
+use crate::brackets::named_blocks;
 use crate::look::{self, c, look, zoom};
 use crate::preferences::settings;
 
@@ -71,12 +71,12 @@ impl Sticky {
         let text = editor.read(cx).text().clone();
         if text.len() < LONG {
             self.reading = None;
-            self.blocks = blocks(&text.to_string(), "//");
+            self.blocks = named_blocks(&text.to_string(), "//");
             return cx.notify();
         }
         self.reading = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
-            let read = async move { blocks(&text.to_string(), "//") };
+            let read = async move { named_blocks(&text.to_string(), "//") };
             let blocks = cx.background_executor().spawn(read).await;
             let _ = this.update(cx, |this, cx| {
                 this.blocks = blocks;
