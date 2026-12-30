@@ -66,10 +66,10 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 
 ## 0.2 Projects and libraries
 
-| Feature                                           | From |
-| ------------------------------------------------- | ---- |
-| Open work from the web IDE                        | N    |
-| The compiler of Visual Studio, and the one in WSL | V C  |
+| Feature                                                               | From | State |
+| --------------------------------------------------------------------- | ---- | ----- |
+| Open work from the web IDE, through your private repository on GitHub | N    | done  |
+| The compiler of Visual Studio, and the one in WSL                     | V C  | later |
 
 ## 0.3 Debugger
 
@@ -90,7 +90,7 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 
 ## 0.4 Git and GitHub
 
-The app uses the Git of the computer, as VS Code and CLion do. Later it offers to download one on Windows.
+The app uses the Git of the computer, as VS Code and CLion do. Without one, it downloads one with a click.
 
 | Feature                                                                          | From  | State |
 | -------------------------------------------------------------------------------- | ----- | ----- |
@@ -158,6 +158,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Numbers in other forms, and the bytes of a text, under the mouse                   | V     | done  |
 | Words behind a value, such as `list.for`                                           | C     | done  |
 | Machine code of a file beside its text, at every speed, without running it         | N     | done  |
+| Functions that nothing uses                                                        | C     | done  |
 | Code map: a drawing of what calls and uses what, for files, notebooks and projects | W C   | done  |
 | Visual editor: C and C++ as blocks, which change the text at once                  | W C   | done  |
 | Result of macros and `constexpr`, step by step                                     | C     | done  |

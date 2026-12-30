@@ -59,7 +59,7 @@ Notebooks for C and C++, inside your real project. Change a value, run the cell,
 
 ## It’s a preview
 
-Version 0.1 was tried by hand mostly on Linux, and only briefly on a Mac. On Windows and macOS, automatic tests build, install and run it. It isn’t signed yet, so Windows and macOS warn you at the first start. The page for [Windows](docs/windows.md), [Mac](docs/mac.md) or [Linux](docs/linux.md) says what to do. Something went wrong? [Please tell us](https://github.com/clover-notebook/desktop-ide/issues).
+It was tried by hand mostly on Linux, and only briefly on a Mac. On Windows and macOS, automatic tests build, install and run it. It isn’t signed yet, so Windows and macOS warn you at the first start. The page for [Windows](docs/windows.md), [Mac](docs/mac.md) or [Linux](docs/linux.md) says what to do. Something went wrong? [Please tell us](https://github.com/clover-notebook/desktop-ide/issues).
 
 ---
 

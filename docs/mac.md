@@ -13,7 +13,7 @@
 
 - **No Xcode needed.** The compiler, the debugger, CMake and Ninja come with the app. [How we did that](book/3-compiler-and-libraries.md#macos)
 - **macOS asks for your password** before the first debugging after you signed in, as it does for every debugger that isn’t from Apple.
-- **Git and Make** still come from Apple’s Command Line Tools, which the app offers to install.
+- **Make** still comes from Apple’s Command Line Tools, which the app offers to install. Git comes with one click when it is missing.
 - **Programs that use Cocoa or Metal directly** need Xcode.
 
 ## Update it
