@@ -92,9 +92,21 @@ pub fn write(
 /// Tells a running clangd how a file is compiled that is on no list, because it isn't
 /// on the disk.
 pub fn tell(server: &Server, compiler: &Compiler, options: &Options, folder: &Path, file: &Path) {
-    let Some(language) = language::of_source(file) else {
-        return;
-    };
+    if let Some(language) = language::of_source(file) {
+        tell_as(server, compiler, options, folder, file, language);
+    }
+}
+
+/// The same for a header. clangd takes the options of a source file with a similar name,
+/// but without one in its language it would go by the oldest standard.
+pub fn tell_as(
+    server: &Server,
+    compiler: &Compiler,
+    options: &Options,
+    folder: &Path,
+    file: &Path,
+    language: Language,
+) {
     let change = json!({
         "workingDirectory": folder,
         "compilationCommand": command(compiler, options, language, file),
@@ -109,6 +121,13 @@ pub fn tell(server: &Server, compiler: &Compiler, options: &Options, folder: &Pa
 fn command(compiler: &Compiler, options: &Options, language: Language, file: &Path) -> Vec<String> {
     let mut command = vec![compiler.for_language(language).display().to_string()];
     command.extend(options.compile_flags(compiler, language));
+    if language::of_source(file).is_none() {
+        let kind = match language {
+            Language::C => "c-header",
+            Language::Cpp => "c++-header",
+        };
+        command.extend(["-x".to_owned(), kind.to_owned()]);
+    }
     command.extend(["-c".to_owned(), file.display().to_string()]);
     command
 }
