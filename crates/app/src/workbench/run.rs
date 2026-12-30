@@ -41,7 +41,7 @@ use crate::ask::{Answer, ask, failed, tell};
 use crate::notebook::cell_of;
 use crate::places;
 use crate::preferences::settings;
-use crate::terminal_view::{TerminalEvent, TerminalView};
+use crate::terminal_view::{Purpose, TerminalEvent, TerminalView};
 
 /// The way out when a program is blocked.
 const SAFE_BOX: &str = msg(
@@ -1039,7 +1039,7 @@ impl Workbench {
             search,
             input: plan.input,
         };
-        let started = self.start_program_terminal(title, &command, cx);
+        let started = self.start_named_terminal(title, Purpose::Program, &command, cx);
         if let Err(error) = started {
             let (target, is_boxed) = (plan.target, plan.compiler.boxed);
             return self.explain_start(error, target, is_boxed, window, cx);
@@ -1098,20 +1098,21 @@ impl Workbench {
         ask(title, detail, answers, window, cx);
     }
 
-    /// Starts a program in its own tab. One that runs again takes the place of its
-    /// last run.
-    pub(super) fn start_program_terminal(
+    /// Starts a program or a task in its own tab. One that runs again takes the place of
+    /// its last run.
+    pub(super) fn start_named_terminal(
         &mut self,
         title: String,
+        purpose: Purpose,
         command: &Command,
         cx: &mut Context<Self>,
     ) -> Result<(), StartError> {
         let known = self.terminals.iter().position(|terminal| {
             let terminal = terminal.read(cx);
-            terminal.is_program && terminal.title == title
+            terminal.purpose == purpose && terminal.title == title
         });
         self.terminal = known.unwrap_or_else(|| {
-            self.add_terminal(title, true, cx);
+            self.add_terminal(title, purpose, cx);
             self.terminals.len() - 1
         });
         let terminal = self.terminals[self.terminal].clone();
@@ -1155,8 +1156,8 @@ impl Workbench {
         true
     }
 
-    fn add_terminal(&mut self, title: String, is_program: bool, cx: &mut Context<Self>) {
-        let terminal = cx.new(|cx| TerminalView::new(title, is_program, cx));
+    fn add_terminal(&mut self, title: String, purpose: Purpose, cx: &mut Context<Self>) {
+        let terminal = cx.new(|cx| TerminalView::new(title, purpose, cx));
         cx.subscribe(&terminal, |this, terminal, event, cx| {
             match event {
                 TerminalEvent::Problems => return this.show_panel(Panel::Problems, cx),
@@ -1188,7 +1189,7 @@ impl Workbench {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        self.add_terminal(name, false, cx);
+        self.add_terminal(name, Purpose::Shell, cx);
         self.terminal = self.terminals.len() - 1;
         let terminal = self.terminals[self.terminal].clone();
         if let Err(error) = terminal.update(cx, |terminal, cx| terminal.start(&command, cx)) {
@@ -1235,7 +1236,7 @@ impl Workbench {
     pub(super) fn running_program(&self, cx: &App) -> Option<&Entity<TerminalView>> {
         self.terminals.iter().find(|terminal| {
             let terminal = terminal.read(cx);
-            terminal.is_program && terminal.is_running()
+            terminal.purpose != Purpose::Shell && terminal.is_running()
         })
     }
 

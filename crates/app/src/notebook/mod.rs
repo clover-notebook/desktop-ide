@@ -640,8 +640,20 @@ impl NotebookView {
         self.wants_focus = None;
     }
 
-    /// Goes to a cell, out of closed chapters.
-    /// Chooses a cell and scrolls to it.
+    /// Where the selected text of the active cell is in the window, and all cells.
+    pub fn place_of_selection(&self, cx: &App) -> Option<(Bounds<Pixels>, Bounds<Pixels>)> {
+        let cell = &self.cells[self.index_of(self.active)?];
+        let editor = cell.editor.as_ref()?.read(cx);
+        let selected = editor.range_to_bounds(&editor.selected_range())?;
+        Some((selected, self.list.viewport_bounds()))
+    }
+
+    pub fn move_down(&mut self, way: Pixels, cx: &mut Context<Self>) {
+        self.list.scroll_by(-way);
+        cx.notify();
+    }
+
+    /// Chooses a cell and scrolls to it, out of closed chapters.
     pub fn go_to(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(id) = self.cells.get(index).map(|cell| cell.id) else {
             return;
