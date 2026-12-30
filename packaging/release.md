@@ -13,9 +13,11 @@ The second version of the Clover Notebook app for Windows, macOS and Linux. It i
 - **Put your commits in order** before you push: move, join, rename or leave them out.
 - **Where the memory goes**: a profiler that shows who asks for it, the peak and what never came back.
 - **The machine code** of a file beside its text, **functions that nothing uses**, and getters, constructors and comparisons **written for you**.
+- **Finish the line** with one key, **tidy up the includes** of a file, and see **the numbers of a project**.
 - **Notebooks change like programs**: extract, move and rename also work in cells.
 - **Projects of Code::Blocks and Visual Studio** open as they are, and `clover` builds and tests in any terminal.
 - **Your own keys, colors and movement.** Everything opens and closes smoothly, or not at all if you prefer.
+- **Files of the compiler and of libraries are locked**, so that a slip can't break every program.
 - Big projects stay quick: lists with thousands of files, uses and warnings.
 
 ## Which file
@@ -51,6 +53,6 @@ If Windows blocks the programs that you make, the **safe box** in the menu besid
 
 - No native speaker has checked the ten translations yet.
 - On a Mac, Make still comes from Apple's Command Line Tools, which the app offers to install. Programs that use Cocoa or Metal directly need Xcode. Everything else works without both.
-- Updates: the app says when there is a new version, and you install it by hand.
+- Updates: the app says when there is a new version and downloads it with one click. You start its installer yourself.
 
 [The plan with everything that comes next](https://github.com/clover-notebook/desktop-ide/blob/main/docs/book/2-features.md)

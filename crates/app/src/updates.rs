@@ -1,5 +1,5 @@
-//! Asks GitHub whether there is a newer version. Nothing is downloaded or
-//! installed, and the question says nothing about the user.
+//! Asks GitHub whether there is a newer version. The question says nothing about the
+//! user, and their browser downloads the file once they ask for it.
 
 use std::fmt;
 use std::path::Path;

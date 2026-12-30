@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "One key finishes the line",
+        text: "Press Alt+Shift+Enter anywhere in a line: it gets its brackets and its semicolon, and you go on below. Your hands stay put.",
+        details: &[
+            "It also adds the braces of an if, a loop or a structure that you just began.",
+            "Tidy up the includes removes headers that a file doesn't need. The compiler checks that your program stays the same.",
+            "View > Numbers of the project counts your lines in each language and lists the longest files.",
+        ],
+        tone: Tone::Function,
+        drawing: r#"<path d="M38 26H74M82 26H126" stroke-width="4"/><path d="M136 18C130 23 130 31 136 36" opacity="0.6"/><path d="M146 26H176" stroke-width="4" opacity="0.6"/><path d="M186 18C192 23 192 31 186 36M200 21V22M200 31C200 34 199 36 197 38" stroke="tone" stroke-width="4"/><path d="M58 54H112" stroke-width="4" opacity="0.4"/><path d="M122 46V62" stroke-width="3"/><rect x="236" y="22" width="48" height="42" rx="7" fill="tone" fill-opacity="0.2"/><path d="M270 34V46H250M257 39L250 46L257 53"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "What can I delete?",
         text: "Old code piles up. One command lists every function that nothing in your project uses anymore.",
         details: &[
