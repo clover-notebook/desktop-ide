@@ -573,6 +573,8 @@ Sign in once, pick a repository from a list, never handle an address. Changes, c
 
 Signing in happens on GitHub's page: the app shows a short code to type there. Those who can't do that use a key. A click downloads a repository and opens it. For someone else's, type its full name, such as `raysan5/raylib`. The first push of a project without a server makes a repository for it, private unless you say otherwise.
 
+When the server has newer commits, the app says so once, and an arrow stays beside the branch until you pull. It asks every few minutes and only over HTTPS, because SSH could ask for a password at any moment. **Look for new commits** in the settings turns this off.
+
 Pull requests and issues of the open project have a tab each. Everybody can read the public ones. After signing in, people answer, review, merge and open new ones there.
 
 ![A pull request with its conversation](../pictures/pull-request.webp)

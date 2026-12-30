@@ -116,8 +116,10 @@ impl Commits {
                     this.read(WAIT, cx);
                 }
             }),
-            cx.subscribe(&git, |this, _, _: &GitEvent, cx| {
-                this.read(Duration::ZERO, cx);
+            cx.subscribe(&git, |this, _, event: &GitEvent, cx| {
+                if matches!(event, GitEvent::Looked { .. }) {
+                    this.read(Duration::ZERO, cx);
+                }
             }),
         ];
         let mut this = Self {
