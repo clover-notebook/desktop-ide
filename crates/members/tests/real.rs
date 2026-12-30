@@ -60,7 +60,11 @@ fn run(compiler: &Compiler, language: Language, standard: &str, text: &str) -> S
         output.status.success(),
         "{name} {standard}: {errors}\n{text}"
     );
-    let output = Command::new(&program).output().unwrap();
+    // On Windows, the library of C++ is a file beside the compiler.
+    let usual = std::env::var_os("PATH").unwrap_or_default();
+    let folders = compiler.library_folders().into_iter();
+    let path = std::env::join_paths(folders.chain(std::env::split_paths(&usual))).unwrap();
+    let output = Command::new(&program).env("PATH", path).output().unwrap();
     assert!(output.status.success(), "{name} {standard}\n{text}");
     String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n")
 }

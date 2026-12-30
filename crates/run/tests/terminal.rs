@@ -337,6 +337,24 @@ fn runs_a_line_as_a_shell_does() {
 }
 
 #[test]
+fn letters_outside_of_ascii_come_and_go() {
+    let source = r#"
+        #include <stdio.h>
+        int main(void) {
+            char name[20] = "";
+            printf("Prénom : ");
+            fflush(stdout);
+            if (scanf("%19s", name) != 1) return 1;
+            printf("Bonjour, %s…\n", name);
+        }"#;
+    let (running, _folder) = run(source);
+    running.wait_for("Prénom :");
+    running.terminal.write("Zoé\r".as_bytes().to_vec());
+    running.wait_for("Bonjour, Zoé…");
+    assert!(running.ending().is_success());
+}
+
+#[test]
 fn finds_words_and_places_in_the_output() {
     let source = r#"
         #include <stdio.h>

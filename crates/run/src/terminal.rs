@@ -25,6 +25,8 @@ use crate::blocked::StartError;
 use crate::ending::Ending;
 use crate::input;
 use crate::keys::{self, Modifiers};
+#[cfg(windows)]
+use crate::letters;
 use crate::screen::{self, Match, Row, Screen};
 
 /// How long the rest of the output may take to arrive after a program ended.
@@ -240,13 +242,6 @@ impl Terminal {
         let pair = native_pty_system()
             .openpty(size.for_program())
             .map_err(|error| failed(&format!("{error:#}")))?;
-        let mut child = pair
-            .slave
-            .spawn_command(prepare(command))
-            .map_err(|error| failed(&format!("{error:#}")))?;
-        // As long as we hold this end, reading would never come to an end.
-        drop(pair.slave);
-        let process = child.process_id();
         let reader = pair
             .master
             .try_clone_reader()
@@ -266,12 +261,12 @@ impl Terminal {
             ..Config::default()
         };
         let term = Arc::new(Mutex::new(Term::new(config, &*lock(&size), listener)));
-        let terminal = Self {
+        let mut terminal = Self {
             term: term.clone(),
             writer: writer.clone(),
             size,
             master: Arc::new(Mutex::new(Some(pair.master))),
-            process,
+            process: None,
             stopped: Arc::default(),
             ended: Arc::default(),
         };
@@ -282,6 +277,17 @@ impl Terminal {
             show_output(&read_in_background(reader), &term, &*changed);
             let _ = finished.send(());
         });
+        // Windows only lets a program start once somebody reads the output.
+        #[cfg(windows)]
+        letters::use_utf8(&*pair.slave);
+        let mut child = pair
+            .slave
+            .spawn_command(prepare(command))
+            .map_err(|error| failed(&format!("{error:#}")))?;
+        // As long as we hold this end, reading would never come to an end.
+        drop(pair.slave);
+        let process = child.process_id();
+        terminal.process = process;
         let (master, stopped, ended) = (
             terminal.master.clone(),
             terminal.stopped.clone(),

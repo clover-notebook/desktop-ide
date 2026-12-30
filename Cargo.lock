@@ -1665,6 +1665,7 @@ dependencies = [
  "portable-pty",
  "rustix",
  "tempfile",
+ "windows-registry 0.101.0",
 ]
 
 [[package]]
