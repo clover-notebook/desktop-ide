@@ -67,6 +67,7 @@ mod topics;
 mod tour;
 mod type_layout;
 mod updates;
+mod uses;
 mod vim;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -352,7 +353,9 @@ pub struct Workbench {
     test_signs: HashMap<EntityId, Entity<TestSigns>>,
     sticky: HashMap<EntityId, Entity<Sticky>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
-    uses: Option<code::Uses>,
+    uses: Option<uses::Uses>,
+    /// So many problems the panel shows.
+    most_problems: usize,
     hierarchy: Entity<Hierarchy>,
     type_layout: Entity<TypeLayout>,
     asking_layout: Option<Task<()>>,
@@ -611,6 +614,7 @@ impl Workbench {
             sticky: HashMap::new(),
             authors: HashMap::new(),
             uses: None,
+            most_problems: problems::SHOWN,
             closed: Vec::new(),
             back: Vec::new(),
             forward: Vec::new(),

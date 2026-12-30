@@ -1,7 +1,7 @@
 //! Commands that need to know what the code means, and the list of mistakes that comes
 //! from both clangd and the last build.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -24,50 +24,19 @@ use clover_workspace::text;
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
+use super::uses::{About, Uses, read_uses};
 use super::{Panel, Workbench};
 use crate::ask::{Answer, ask, ask_words, failed, tell};
 use crate::code::build_files::Question;
 use crate::code::{Asked, Code, CodeEvent, Origin, Setup, Status, ask_origin, definitions};
 use crate::document::{Document, language_name, replace_text, tabs};
-use crate::look::{c, look, u};
 use crate::notebook::{cell_of, file_of};
 use crate::peek_form;
 use crate::preferences::settings;
-use crate::sides::Sides;
 use crate::tree_page::style_of;
-use crate::widgets::{column, icon, row, text as words};
 
 /// The layout of even a large file takes less.
 const LONGEST_FORMAT: Duration = Duration::from_secs(5);
-
-/// Where a name is used.
-pub struct Uses {
-    pub name: String,
-    /// clangd only looks for namespaces in the file where it was asked.
-    pub only_open: bool,
-    pub about: About,
-    pub places: Vec<Use>,
-}
-
-pub struct Use {
-    pub file: PathBuf,
-    /// Counted from 1. The column counts bytes.
-    pub line: u32,
-    pub column: u32,
-    pub text: String,
-    /// What there is to say about it.
-    pub note: Option<String>,
-}
-
-/// What the places have to do with the name.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum About {
-    Uses,
-    /// They take over from it.
-    Implementations,
-    /// There is no name: these are all functions that nothing uses.
-    Unused,
-}
 
 impl Workbench {
     /// Tells clangd what belongs to the open folder and how it is built.
@@ -163,25 +132,31 @@ impl Workbench {
                 all.push(problem.clone());
             }
         }
+        // This runs for every picture, so thousands of them must not be compared with each
+        // other.
+        fn key(problem: &Problem) -> (&Path, u32, Severity) {
+            (&problem.file, problem.line, problem.severity)
+        }
+        let built: HashSet<_> = self.runner.problems.iter().map(key).collect();
         for problem in self.code.read(cx).all_problems(cx) {
-            let same = |other: &Problem| {
-                other.file == problem.file
-                    && other.line == problem.line
-                    && other.severity == problem.severity
-            };
             // A message about a cell names it inside of its notebook.
             let waits = |path: &PathBuf| {
                 *path == problem.file || problem.file.parent() == Some(path.as_path())
             };
-            if !self.runner.problems.iter().any(same) && !self.waiting.iter().any(waits) {
+            if !built.contains(&key(problem)) && !self.waiting.iter().any(waits) {
                 all.push(problem.clone());
             }
         }
+        let known: HashSet<_> = all.iter().map(key).collect();
+        let mut deeper = Vec::new();
         for problem in self.deeper.problems() {
-            if !all.contains(problem) {
-                all.push(problem.clone());
+            // The same header can be found from several sources.
+            let is_new = !known.contains(&key(problem)) || !all.contains(problem);
+            if is_new && !deeper.contains(problem) {
+                deeper.push(problem.clone());
             }
         }
+        all.append(&mut deeper);
         all.sort_by(|a, b| {
             let key = |problem: &Problem| (problem.line > 0, problem.severity);
             let place = |problem: &Problem| (problem.line, problem.column);
@@ -393,12 +368,12 @@ impl Workbench {
                         uri: place.target_uri,
                         range: place.target_selection_range,
                     });
-                    this.uses = Some(Uses {
+                    this.uses = Some(Uses::new(
                         name,
-                        only_open: false,
-                        about: About::Implementations,
-                        places: read_uses(places.collect(), this.open_texts(cx)),
-                    });
+                        About::Implementations,
+                        read_uses(places.collect(), this.open_texts(cx)),
+                        false,
+                    ));
                     this.show_panel(Panel::Uses, cx);
                 }
                 Ok(places) => match places.first().and_then(|place| {
@@ -500,12 +475,12 @@ impl Workbench {
                 Ok(places) => {
                     let places = places.unwrap_or_default().into_iter();
                     let places = places.filter_map(|place| asked.sheets.location(place));
-                    this.uses = Some(Uses {
+                    this.uses = Some(Uses::new(
                         name,
-                        only_open: explained.is_some_and(is_namespace),
-                        about: About::Uses,
-                        places: read_uses(places.collect(), this.open_texts(cx)),
-                    });
+                        About::Uses,
+                        read_uses(places.collect(), this.open_texts(cx)),
+                        explained.is_some_and(is_namespace),
+                    ));
                     this.show_panel(Panel::Uses, cx);
                 }
                 Err(error) => failed(
@@ -991,107 +966,6 @@ impl Workbench {
         })
     }
 
-    pub(super) fn render_uses(&self, cx: &mut Context<Self>) -> AnyElement {
-        let look = look(cx).clone();
-        let Some(uses) = &self.uses else {
-            return row().into_any_element();
-        };
-        let hover = c(look.hover);
-        let count = uses.places.len();
-        let title = match count {
-            0 if uses.about == About::Unused => t("Every function here is used").to_owned(),
-            _ if uses.about == About::Unused => plural(
-                count,
-                "{count} function that nothing uses",
-                "{count} functions that nothing uses",
-                &[],
-            ),
-            _ if uses.about == About::Implementations => {
-                t!("What takes the place of “{name}”", name = uses.name)
-            }
-            0 => t!("“{name}” is used nowhere", name = uses.name),
-            1 => t!("“{name}” is used once", name = uses.name),
-            _ => plural(
-                count,
-                "“{name}” is used {count} time",
-                "“{name}” is used {count} times",
-                &[("name", &uses.name)],
-            ),
-        };
-        let mut list = column()
-            .id("uses")
-            .size_full()
-            .overflow_y_scroll()
-            .py(u(6.))
-            .child(words(title, 12., look.muted).px(u(16.)).py(u(4.)));
-        if uses.about == About::Unused && count > 0 {
-            let hint = t(
-                "No code in this project says their names. Programs elsewhere could still use them, if this is a library.",
-            );
-            list = list.child(words(hint, 12., look.muted).px(u(16.)).pb(u(4.)));
-        }
-        if uses.only_open {
-            let hint = t(
-                "Only in this file or notebook. Namespaces can't be looked up in the others: search for the name instead.",
-            );
-            list = list.child(words(hint, 12., look.muted).px(u(16.)).pb(u(4.)));
-        }
-        let mut last: Option<&Path> = None;
-        for (index, place) in uses.places.iter().enumerate() {
-            if last != Some(&place.file) {
-                last = Some(&place.file);
-                let name = match cell_of(&place.file) {
-                    Some((notebook, cell)) => {
-                        t!(
-                            "{place}, cell {cell}",
-                            place = self.short_path(notebook),
-                            cell = cell + 1
-                        )
-                    }
-                    None => self.short_path(&place.file),
-                };
-                list = list.child(
-                    row()
-                        .px(u(16.))
-                        .pt(u(6.))
-                        .pb(u(2.))
-                        .gap(u(8.))
-                        .child(icon("file", 13., look.muted))
-                        .child(words(name, 12.5, look.fg)),
-                );
-            }
-            let (file, line, column) = (place.file.clone(), place.line, place.column);
-            list = list.child(
-                row()
-                    .id(("use", index))
-                    .w_full()
-                    .px(u(16.))
-                    .py(u(2.))
-                    .gap(u(12.))
-                    .hover(move |style| style.bg(hover))
-                    .child(
-                        words(line.to_string(), 12., look.hint)
-                            .font(look.code_font.clone())
-                            .w(u(44.))
-                            .text_end(),
-                    )
-                    .child(
-                        words(place.text.clone(), 12.5, look.soft)
-                            .font(look.code_font.clone())
-                            .flex_1()
-                            .min_w_0()
-                            .text_left()
-                            .truncate(),
-                    )
-                    .children(place.note.clone().map(|note| words(note, 12., look.muted)))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.go_to_place(&file, line, column, window, cx);
-                    })),
-            );
-        }
-        list.into_any_element()
-    }
-
     /// What the status bar says about clangd, if there is something to say.
     pub(super) fn code_status(&self, cx: &App) -> Option<String> {
         if let Some(words) = self.deeper.status() {
@@ -1271,40 +1145,6 @@ pub(super) fn explain(status: &Status) -> &'static str {
         ),
         Status::Idle | Status::Ready => t("This works in the code of C and C++, up to 2 MB."),
     }
-}
-
-/// The lines with these places, with every file read once.
-#[allow(clippy::mutable_key_type)]
-fn read_uses(places: Vec<Location>, open: HashMap<PathBuf, String>) -> Vec<Use> {
-    let mut files: BTreeMap<PathBuf, Vec<lsp_types::Range>> = BTreeMap::new();
-    for place in places {
-        if let Some(path) = clangd::path(&place.uri) {
-            files.entry(path).or_default().push(place.range);
-        }
-    }
-    let mut uses = Vec::new();
-    for (file, mut ranges) in files {
-        ranges.sort_by_key(|range| range.start);
-        ranges.dedup();
-        let source = open.get(&file).cloned().or_else(|| {
-            let bytes = std::fs::read(&file).ok()?;
-            Some(text::decode(&bytes)?.source)
-        });
-        let source = source.unwrap_or_default();
-        let lines = convert::Lines::new(&source);
-        for range in ranges {
-            let line = lines.line(range.start.line);
-            let before = line.chars().take(range.start.character as usize);
-            uses.push(Use {
-                file: file.clone(),
-                line: range.start.line + 1,
-                column: before.map(char::len_utf8).sum::<usize>() as u32 + 1,
-                text: line.trim().to_owned(),
-                note: None,
-            });
-        }
-    }
-    uses
 }
 
 impl Workbench {

@@ -12,8 +12,8 @@ use clover_toolchain::language::{self, Language};
 use clover_words::t;
 use gpui_kit::*;
 
-use super::code::{About, Use, Uses};
 use super::testing::is_of_others;
+use super::uses::{About, Use, Uses};
 use super::{Panel, Tab, Workbench};
 use crate::ask::tell;
 use crate::code_map::{CodeMap, CodeMapEvent, Start};
@@ -118,12 +118,7 @@ impl Workbench {
                         cx,
                     );
                 }
-                this.uses = Some(Uses {
-                    name: String::new(),
-                    only_open: false,
-                    about: About::Unused,
-                    places,
-                });
+                this.uses = Some(Uses::new(String::new(), About::Unused, places, false));
                 this.show_panel(Panel::Uses, cx);
             });
         }));

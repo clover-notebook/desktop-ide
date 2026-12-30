@@ -221,18 +221,32 @@ impl Found {
                 }
             }
         }
-        let unused = || {
-            let all = self.functions.iter().zip(&is_used);
-            all.filter(|(_, is_used)| !**is_used).map(|(it, _)| it)
-        };
-        let mut found: Vec<Unused> = unused()
-            .map(|function| Unused {
-                name: function.name.clone(),
-                place: function.place,
-                used_by: unused()
-                    .filter(|other| other.name != function.name)
-                    .find(|other| other.says.contains(&function.name))
-                    .map(|other| other.name.clone()),
+        let mut unused = Vec::new();
+        // The first one that uses a name, and another one, because one can use itself.
+        let mut users: HashMap<&str, Vec<&str>> = HashMap::new();
+        for (function, _) in self.functions.iter().zip(is_used).filter(|(_, used)| !used) {
+            for word in function
+                .says
+                .iter()
+                .filter(|it| named.contains_key(it.as_str()))
+            {
+                let users = users.entry(word).or_default();
+                if users.len() < 2 && !users.contains(&function.name.as_str()) {
+                    users.push(&function.name);
+                }
+            }
+            unused.push(function);
+        }
+        let mut found: Vec<Unused> = unused
+            .into_iter()
+            .map(|function| {
+                let users = users.get(function.name.as_str()).into_iter().flatten();
+                let mut others = users.filter(|user| **user != function.name);
+                Unused {
+                    name: function.name.clone(),
+                    place: function.place,
+                    used_by: others.next().map(|user| (*user).to_owned()),
+                }
             })
             .collect();
         found.sort_by_key(|it| (it.place.source, it.place.start));
