@@ -1,6 +1,8 @@
 //! Changes to the code that keep what it does: a function made of some lines, a variable
 //! for a value, a value in place of a variable, and a function that is still missing.
 
+use std::ops::Range;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use clover_language::lsp_types::{self, TextDocumentIdentifier, TextEdit, WorkspaceEdit};
@@ -32,11 +34,13 @@ pub(super) enum Change {
 }
 
 /// Everything that a change is decided from. The text can't have changed since then.
+/// In a notebook, it is the program that clangd reads, with every cell.
 struct Scene {
     asked: Asked,
+    path: PathBuf,
     text: String,
     function: Node,
-    selection: std::ops::Range<usize>,
+    selection: Range<usize>,
     range: lsp_types::Range,
     is_cpp: bool,
     is_header: bool,
@@ -60,9 +64,40 @@ impl Scene {
         }
     }
 
-    fn edit(&self, edits: Vec<TextEdit>) -> WorkspaceEdit {
-        WorkspaceEdit::new([(self.asked.uri.clone(), edits)].into())
+    /// The change for the files and cells. In a notebook, a new function above `main` is
+    /// apart, because it needs a cell of its own.
+    fn edit(&self, edits: Vec<TextEdit>) -> Option<(WorkspaceEdit, Option<String>)> {
+        let (above, edits) = match self.asked.sheet() {
+            Some((sheet, _)) => {
+                let main = lsp_types::Position::new(sheet.reading.main().0, 0);
+                let main = lsp_types::Range::new(main, main);
+                edits.into_iter().partition(|edit| edit.range == main)
+            }
+            None => (Vec::new(), edits),
+        };
+        let edit = WorkspaceEdit::new([(self.asked.uri.clone(), edits)].into());
+        let above: String = above.into_iter().map(|edit| edit.new_text).collect();
+        let above = above.trim_end().to_owned();
+        let edit = self.asked.sheets.edit(edit, None)?;
+        Some((edit, (!above.is_empty()).then_some(above)))
     }
+}
+
+/// What is selected in a cell, in the program that clangd reads: the text, the bytes and
+/// the place.
+fn in_program(
+    asked: &Asked,
+    chosen: &str,
+    range: lsp_types::Range,
+) -> Option<(String, Range<usize>, lsp_types::Range)> {
+    let (sheet, _) = asked.sheet()?;
+    let text = sheet.reading.text.clone();
+    let range = lsp_types::Range::new(asked.elsewhere(range.start)?, asked.elsewhere(range.end)?);
+    let lines = convert::Lines::new(&text);
+    let selection = lines.offset(range.start)..lines.offset(range.end);
+    // An `#include` between these lines is elsewhere in the program.
+    let is_same = text.get(selection.clone()) == Some(chosen);
+    is_same.then_some((text, selection, range))
 }
 
 impl Workbench {
@@ -109,18 +144,14 @@ impl Workbench {
             return;
         };
         let document = document.read(cx);
-        if document.notebook().is_some() {
-            tell(
-                t("This works in source files and headers, not in notebooks yet."),
-                window,
-                cx,
-            );
-            return;
-        }
         let Some(editor) = document.editor_in_use(cx) else {
             return;
         };
-        let (path, is_cpp) = (document.path.clone(), document.language == "cpp");
+        let is_cpp = match document.notebook() {
+            Some(view) => view.read(cx).is_cpp(),
+            None => document.language == "cpp",
+        };
+        let path = document.path.clone();
         let editor = editor.read(cx);
         let selection = editor.selected_range();
         if selection.is_empty() && matches!(change, Change::Function | Change::Variable) {
@@ -144,10 +175,37 @@ impl Workbench {
             tell(super::code::explain(&status), window, cx);
             return;
         };
+        let (first, mut main) = (range.start, None);
+        let (text, selection, range) = match asked.sheet() {
+            None => (text, selection, range),
+            Some((sheet, _)) => {
+                let Some(found) = in_program(&asked, &text[selection], range) else {
+                    let words = t("Select lines without an “#include” between them.");
+                    return tell(words, window, cx);
+                };
+                let (start, end) = sheet.reading.main();
+                if found.2.start.line > start {
+                    let place = lsp_types::Position::new;
+                    main = Some(lsp_types::Range::new(place(start, 0), place(end, 1)));
+                }
+                found
+            }
+        };
         cx.spawn_in(window, async move |this, cx| {
             let found = async {
-                let names: Vec<_> = names.await?.into_iter().map(|(_, name)| name).collect();
-                let Some(function) = hierarchy::around(&names, range.start) else {
+                let own = asked.sheet().map(|(sheet, cell)| sheet.path(cell));
+                let names = names.await?.into_iter();
+                let names = names.filter(|(file, _)| own.as_ref().is_none_or(|own| file == own));
+                let names: Vec<_> = names.map(|(_, name)| name).collect();
+                let around = || {
+                    let found = hierarchy::around(&names, first)?;
+                    let place = |place| asked.elsewhere(place);
+                    Some(lsp_types::Range::new(
+                        place(found.start)?,
+                        place(found.end)?,
+                    ))
+                };
+                let Some(function) = main.or_else(around) else {
                     return Err(t(OUTSIDE).to_owned());
                 };
                 let tree = asked.server.request::<ReadTree>(ReadTreeParams {
@@ -168,6 +226,7 @@ impl Workbench {
                         range,
                         is_cpp,
                         is_header: language::is_header(&path),
+                        path,
                         texts,
                     };
                     this.go_on_with(change, scene, window, cx);
@@ -201,8 +260,7 @@ impl Workbench {
                 t("It gets the selected value, in the line before."),
             ),
             Change::Inline | Change::Create => {
-                self.apply_edit(scene.edit(edits), scene.texts, window, cx);
-                return;
+                return self.apply_change(&scene, edits, window, cx);
             }
         };
         let (this, scene) = (cx.entity(), Rc::new(scene));
@@ -214,7 +272,7 @@ impl Workbench {
             match scene.change(change, name) {
                 Ok(edits) => {
                     this.update(cx, |this, cx| {
-                        this.apply_edit(scene.edit(edits), scene.texts, window, cx);
+                        this.apply_change(&scene, edits, window, cx);
                     });
                 }
                 Err(Refusal::Because(why)) => failed(why, window, cx),
@@ -222,6 +280,29 @@ impl Workbench {
             }
         };
         ask_words(title, detail, String::new(), t("Extract"), act, window, cx);
+    }
+
+    fn apply_change(
+        &mut self,
+        scene: &Scene,
+        edits: Vec<TextEdit>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((edit, above)) = scene.edit(edits) else {
+            let words = t("More than the text of the cells would change.");
+            return failed(words, window, cx);
+        };
+        if self.apply_edit(edit, scene.texts, window, cx).is_none() {
+            return;
+        }
+        let Some((above, (_, cell))) = above.zip(scene.asked.sheet()) else {
+            return;
+        };
+        let document = self.document_at(&scene.path, cx);
+        if let Some(view) = document.and_then(|document| document.read(cx).notebook().cloned()) {
+            view.update(cx, |view, cx| view.declare(cell, above, cx));
+        }
     }
 
     /// A function of a class needs a declaration too, which clangd can write.

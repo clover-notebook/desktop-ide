@@ -313,11 +313,11 @@ The program is built with optimization, because the slow places of a slow build 
 
 **Edit > Refactor > Extract a function…** turns the selected lines into a function. The app finds out what they need as parameters and what they give back, and puts the call in their place. Where several variables change, the function gets their addresses in C and references in C++. In a class, it becomes a part of the class. **Extract a variable…** gives the selected value a name, and **Inline the variable** does the opposite. **Create the missing function** writes the start of a function that is called but doesn't exist, with the right types.
 
-The program does the same afterwards. Where that isn't certain, nothing changes and a message says why, such as a `break` for a loop that isn't selected. **Ctrl+.** offers these changes too, and more that fit the place, such as the missing cases of a `switch` or a constructor for a class. They work in source files and headers. In notebooks, only some of those behind **Ctrl+.** do.
+The program does the same afterwards. Where that isn't certain, nothing changes and a message says why, such as a `break` for a loop that isn't selected. **Ctrl+.** offers these changes too, and more that fit the place, such as the missing cases of a `switch` or a constructor for a class. They work in source files, headers and notebooks, where a new function gets a cell of its own above the one you are in.
 
 ![Selected lines, about to become a function](../pictures/refactor.webp)
 
-**Edit > Refactor > Change the parameters…** adds, removes, reorders and renames the parameters of a function. Its definition, its declarations and every call in the project follow. For a new parameter you write what the calls that exist should give. When a removed parameter is still used, or something other than a call uses the function, nothing changes and a message says where.
+**Edit > Refactor > Change the parameters…** adds, removes, reorders and renames the parameters of a function. Its definition, its declarations and every call in the project follow, also in notebooks. For a new parameter you write what the calls that exist should give. When a removed parameter is still used, or something other than a call uses the function, nothing changes and a message says where.
 
 ![The parameters of a function, with a new one](../pictures/parameters.webp)
 
@@ -335,7 +335,7 @@ Only few rules are on at the start. **Project settings** has more by topic: mist
 
 ### Deeper mistakes
 
-Some mistakes only happen on one way through a program: memory that is used after it was freed, but only without an argument, or a file that stays open after an error. **Build > Find mistakes > Look for deeper mistakes** has the compiler follow every way through each source file, without running anything. It takes seconds for each file, so it only starts when you ask, and you can work meanwhile.
+Some mistakes only happen on one way through a program: memory that is used after it was freed, but only without an argument, or a file that stays open after an error. **Build > Find mistakes > Look for deeper mistakes** has the compiler follow every way through each source file and notebook, without running anything. It takes seconds for each file, so it only starts when you ask, and you can work meanwhile.
 
 Each mistake comes with the steps that lead to it, in their order. A click on a step goes to its line. The mistakes stay at their code while you edit. Once a file with such a mistake is saved, it is looked at again, so a repaired one goes away by itself. A comment with `NOLINT` on the line accepts one that you know better.
 

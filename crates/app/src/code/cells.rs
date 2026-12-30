@@ -3,9 +3,11 @@
 //! `notes.ccnb/cell-3.c`, as in the messages of the compiler.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use clover_cells::file::Notebook;
+use clover_cells::plan::Step;
 use clover_cells::reading::Reading;
 use clover_language::lsp_types::*;
 use clover_language::{clangd, convert};
@@ -23,7 +25,32 @@ pub struct Sheet {
 }
 
 impl Sheet {
-    fn path(&self, cell: usize) -> PathBuf {
+    /// A notebook that isn't open. The answer is `None` if it can't be read.
+    pub fn from_disk(notebook: &Path) -> Option<Self> {
+        let file = Notebook::read(&std::fs::read_to_string(notebook).ok()?).ok()?;
+        let is_cpp = file.is_cpp(notebook);
+        let steps = file.cells.into_iter().zip(0..).map(|(cell, number)| Step {
+            cell: number,
+            kind: cell.kind,
+            source: cell.source,
+        });
+        let steps: Vec<_> = steps.collect();
+        Some(Self {
+            notebook: notebook.to_owned(),
+            is_cpp,
+            reading: Arc::new(Reading::new(&steps, &[], file.execution_mode, is_cpp)),
+        })
+    }
+
+    /// The text of each cell with code, under its name.
+    pub fn texts(&self) -> impl Iterator<Item = (PathBuf, String)> {
+        (0..self.reading.cells()).filter_map(|cell| {
+            let lines: Vec<_> = self.reading.lines(cell)?.collect();
+            Some((self.path(cell), lines.join("\n")))
+        })
+    }
+
+    pub fn path(&self, cell: usize) -> PathBuf {
         self.notebook.join(cell_name(cell, self.is_cpp))
     }
 
@@ -91,7 +118,7 @@ impl Sheets {
         Self(Arc::new(sheets.into_iter().collect()))
     }
 
-    fn at(&self, uri: &Uri) -> Option<&Sheet> {
+    pub fn at(&self, uri: &Uri) -> Option<&Sheet> {
         self.0.get(&clangd::path(uri)?)
     }
 
@@ -188,7 +215,21 @@ fn sheet_edit(
         edit.range = Range::default();
         return Some((asked, edit));
     }
-    let (cell, range) = sheet.range(edit.range)?;
+    let (cell, range) = match sheet.range(edit.range) {
+        Some(found) => found,
+        None => {
+            // A new line below the last one of a cell would be in the frame.
+            let start = edit.range.start;
+            let is_line = start == edit.range.end && start.character == 0;
+            let line = edit.new_text.strip_suffix('\n').filter(|_| is_line)?;
+            let above = start.line.checked_sub(1)?;
+            let (cell, row) = sheet.reading.cell(above)?;
+            let text = sheet.reading.text.lines().nth(above as usize)?;
+            let end = Position::new(row, text.encode_utf16().count() as u32);
+            edit.new_text = format!("\n{line}");
+            (cell, Range::new(end, end))
+        }
+    };
     edit.range = range;
     Some((cell, edit))
 }
@@ -277,6 +318,13 @@ mod tests {
         // Nobody could see a change of the frame.
         let frame = WorkspaceEdit::new(HashMap::from([(uri.clone(), vec![new(range(0, 0, 1))])]));
         assert!(sheets.edit(frame, None).is_none());
+        // A brace below the last line of a cell stays in it.
+        let below = line(1, 0) + 1;
+        let brace = TextEdit::new(range(below, 0, 0), "}\n".into());
+        let brace = WorkspaceEdit::new(HashMap::from([(uri.clone(), vec![brace])]));
+        let changes = convert::changes(sheets.edit(brace, None).unwrap()).unwrap();
+        assert_eq!(changes[0].0, folder().join("a.ccnb/cell-2.c"));
+        assert_eq!(changes[0].1, [TextEdit::new(range(0, 6, 6), "\n}".into())]);
         let include = TextEdit::new(range(1, 0, 0), "#include <math.h>\n".into());
         let include = WorkspaceEdit::new(HashMap::from([(uri, vec![include])]));
         let changes = convert::changes(sheets.edit(include, Some(1)).unwrap()).unwrap();

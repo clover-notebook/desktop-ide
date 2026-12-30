@@ -17,6 +17,8 @@ pub struct Reading {
     from: Vec<Option<(usize, u32)>>,
     /// The line of the text for each line of each cell. Notes have none.
     to: Vec<Vec<u32>>,
+    /// The line where `main` starts, which has all cells with code inside.
+    main: u32,
     /// Any cell may run next, also after ones that are below it.
     is_free: bool,
 }
@@ -68,6 +70,7 @@ impl Reading {
                 }
             }
         }
+        let main = before.len() as u32;
         before.push(("int main(int argc, char **argv) {", None));
         before.push(("(void)argc; (void)argv;", None));
         before.append(&mut inside);
@@ -89,8 +92,14 @@ impl Reading {
             text,
             from: before.into_iter().map(|(_, from)| from).collect(),
             to,
+            main,
             is_free: mode == Mode::Free,
         }
+    }
+
+    /// How many cells there are, with the notes.
+    pub fn cells(&self) -> usize {
+        self.to.len()
     }
 
     /// Where a line of a cell is in the text. All of them count from 0.
@@ -103,6 +112,11 @@ impl Reading {
         let lines = self.to.get(cell).filter(|lines| !lines.is_empty())?;
         let all: Vec<_> = self.text.lines().collect();
         Some(lines.iter().map(move |line| all[*line as usize]))
+    }
+
+    /// The first and the last line of `main`, which nobody wrote.
+    pub fn main(&self) -> (u32, u32) {
+        (self.main, self.from.len() as u32 - 1)
     }
 
     /// The cell that a line of the text is from, and its line there.
@@ -164,6 +178,12 @@ mod tests {
         assert!(reading.line(1, 2).is_some() && reading.line(1, 3).is_none());
         assert_eq!(reading.cell(0), None);
         assert_eq!(reading.cell(999), None);
+        let (first, last) = reading.main();
+        assert!(lines[first as usize].starts_with("int main("));
+        assert_eq!(
+            (last as usize + 1, lines[last as usize]),
+            (lines.len(), "}")
+        );
         let place = |text: &str| reading.text.find(text).unwrap();
         assert!(place("math.h") < place("int twice") && place("int twice") < place("main"));
     }

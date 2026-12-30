@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Notebooks change like programs",
+        text: "Turn lines of a cell into a function, give a value a name or change what a function takes. Every cell follows.",
+        details: &[
+            "A new function gets a cell of its own, right above the one you are in.",
+            "Other names and other parameters reach notebooks that are closed too.",
+            "Look for deeper mistakes follows your code from one cell to the next.",
+        ],
+        tone: Tone::Function,
+        drawing: r#"<rect x="66" y="10" width="112" height="24" rx="5" fill="surface"/><path d="M76 18H112M76 26H98" opacity="0.5"/><rect x="66" y="44" width="112" height="28" rx="5" fill="surface"/><path d="M76 53H134M76 63H104" opacity="0.5"/><rect x="120" y="16" width="48" height="12" rx="3" fill="tone" fill-opacity="0.3"/><path d="M178 22C206 22 200 58 184 58M191 51L184 58L191 65"/><rect x="218" y="26" width="42" height="30" rx="5" fill="surface"/><path d="M233 33C228 33 231 41 226 41C231 41 228 49 233 49M245 33C250 33 247 41 252 41C247 41 250 49 245 49"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Every library has its own page",
         text: "Click on a library to see what it is for and what it can look like, before you install it.",
         details: &[
