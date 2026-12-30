@@ -375,6 +375,9 @@ impl Workbench {
         }
         let name = document.read(cx).name();
         let (keep, take) = (document.clone(), document);
+        // Other files can wait for the same question.
+        let next = cx.weak_entity();
+        let after = next.clone();
         ask(
             t!("{name} also changed outside", name),
             t(
@@ -388,14 +391,29 @@ impl Workbench {
                         let _ = history.keep(&document.path, &mine);
                         document.reload(window, cx);
                     });
+                    let _ = after.update(cx, |_, cx| {
+                        cx.defer_in(window, |this, window, cx| {
+                            this.refresh_documents(window, cx)
+                        });
+                    });
                 }),
-                Answer::new(t("Keep mine"), move |_, cx| {
-                    keep.update(cx, |document, cx| {
+                Answer::new(t("Keep mine"), move |window, cx| {
+                    let saved = keep.update(cx, |document, cx| {
                         if let Ok(theirs) = std::fs::read(&document.path) {
                             let history = &cx.global::<Stores>().history;
                             let _ = history.keep(&document.path, &theirs);
                         }
-                        document.save(true, cx).detach();
+                        document.save(true, cx)
+                    });
+                    let _ = next.update(cx, |_, cx| {
+                        cx.spawn_in(window, async move |this, cx| {
+                            if saved.await {
+                                let _ = this.update_in(cx, |this, window, cx| {
+                                    this.refresh_documents(window, cx);
+                                });
+                            }
+                        })
+                        .detach();
                     });
                 })
                 .main(),
@@ -451,6 +469,12 @@ impl Workbench {
                     self.session.opened_file(path);
                 }
                 self.add_document(document.clone(), window, cx);
+                if document.read(cx).is_outdated() {
+                    // The window may still be opening.
+                    cx.defer_in(window, |this, window, cx| {
+                        this.refresh_documents(window, cx)
+                    });
+                }
                 Some(document)
             }
             Err(error) => {

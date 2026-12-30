@@ -77,6 +77,8 @@ pub enum Fact {
     Changes,
     /// The file in front isn't as in the last commit.
     ChangedFile,
+    /// It belongs to the open repository, and not to one inside of it.
+    OwnFile,
     Conflicts,
     SignedIn,
     OnGitHub,
@@ -234,10 +236,12 @@ fn needs(command: Command) -> &'static [Fact] {
             &[Repository]
         }
         TidyCommits => &[Repository, OwnCommits],
-        FileCommits | LineAuthors => &[Repository, SavedFile],
-        CompareCommitted | UndoFile | NextChange | PreviousChange | ChooseChange | UndoChange => {
+        FileCommits => &[Repository, SavedFile, OwnFile],
+        LineAuthors => &[Repository, SavedFile],
+        CompareCommitted | UndoFile | NextChange | PreviousChange | UndoChange => {
             &[Repository, ChangedFile]
         }
+        ChooseChange => &[Repository, ChangedFile, OwnFile],
         SolveConflicts => &[Conflicts],
 
         RunCell | RunCellAndNext | RunThrough | DebugCell | AddCodeCell | AddMarkdownCell
@@ -288,7 +292,12 @@ impl Workbench {
             let is_color = editor.is_some_and(|it| code_colors::is_at_cursor(&it, cx));
             note(Fact::Color, is_color);
             note(Fact::Page, file.kind_of_page().is_some());
-            note(Fact::ChangedFile, self.is_changed(file, cx));
+            let marks = self.active_document();
+            let marks = marks.and_then(|file| self.changes.get(&file.entity_id()));
+            let is_marked = marks.is_some_and(|marks| marks.read(cx).has_any());
+            note(Fact::ChangedFile, is_marked || self.is_changed(file, cx));
+            let is_inside = self.git.read(cx).folder_inside(&file.path).is_some();
+            note(Fact::OwnFile, !is_inside);
         }
         let signs = self.active_document();
         let signs = signs.and_then(|file| self.test_signs.get(&file.entity_id()));

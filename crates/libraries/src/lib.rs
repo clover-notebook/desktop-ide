@@ -36,6 +36,11 @@ pub enum Problem {
     Offline(String),
     /// The server doesn't have this version anymore.
     Gone,
+    /// There is no such repository, or only some people may see it.
+    Hidden {
+        repository: String,
+        is_signed_in: bool,
+    },
     /// The files aren't the ones that were tried for the catalog.
     Changed,
     /// The system lacks something that it needs.
@@ -70,6 +75,17 @@ impl fmt::Display for Problem {
         match self {
             Self::Stopped => formatter.write_str(t("It was stopped.")),
             Self::Offline(why) => formatter.write_str(&t!("It can't be downloaded: {why}. Check the connection and try again.", why = why.trim_start_matches("io: "))),
+            Self::Hidden {
+                repository,
+                is_signed_in: true,
+            } => formatter.write_str(&t!(
+                "GitHub has no {repository}, or your account may not see it.",
+                repository
+            )),
+            Self::Hidden { repository, .. } => formatter.write_str(&t!(
+                "GitHub has no public {repository}. If it is private, sign in to GitHub first.",
+                repository
+            )),
             Self::Gone => formatter.write_str(
                 t("Its server doesn't have this version anymore. A newer Clover Notebook may know a newer one."),
             ),

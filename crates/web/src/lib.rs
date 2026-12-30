@@ -7,10 +7,10 @@ mod socket;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ureq::Agent;
+pub use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig};
 
-pub use download::{Failure, download};
+pub use download::{Failure, download, download_with_key};
 pub use socket::{Event, Said, Socket};
 
 /// `limit` is the time for a whole answer. A download has none, only for the first
