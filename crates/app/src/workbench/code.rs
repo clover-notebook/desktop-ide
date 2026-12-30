@@ -97,6 +97,7 @@ impl Workbench {
         let files = is_listed.then(|| self.files.clone());
         self.code
             .update(cx, |code, cx| code.set_up(setup, files, cx));
+        self.assembly_changed(cx);
     }
 
     pub(super) fn on_code(

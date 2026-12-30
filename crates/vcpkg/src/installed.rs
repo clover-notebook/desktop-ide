@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 use clover_toolchain::options::Ready;
 use sha2::{Digest, Sha256};
 
+/// As many as vcpkg names itself.
+const MOST_TARGETS: usize = 4;
+
 /// One library that was built.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Package {
@@ -124,8 +127,45 @@ impl Installed {
 
     /// How CMake projects use it, in the words of its makers.
     pub fn usage(&self, name: &str) -> Option<String> {
-        let text = fs::read_to_string(self.folder.join("share").join(name).join("usage")).ok()?;
-        Some(text.trim().to_owned()).filter(|text| !text.is_empty())
+        let usage = self.folder.join("share").join(name).join("usage");
+        let text = fs::read_to_string(usage).unwrap_or_default();
+        match text.trim() {
+            "" => self.found_usage(name),
+            text => Some(text.to_owned()),
+        }
+    }
+
+    /// Many makers don't write it down, but the files for `find_package` tell it.
+    fn found_usage(&self, name: &str) -> Option<String> {
+        let files = self.packages.get(name)?.files.iter();
+        let files = files.filter(|file| file.starts_with("share/") && file.ends_with(".cmake"));
+        let mut wanted = None;
+        let mut targets = Vec::new();
+        for file in files {
+            let stem = Path::new(file).file_stem()?.to_string_lossy();
+            let named = stem.strip_suffix("-config").or(stem.strip_suffix("Config"));
+            if let Some(named) = named.filter(|named| !named.is_empty()) {
+                wanted.get_or_insert(named.to_owned());
+            }
+            let text = fs::read_to_string(self.folder.join(file)).unwrap_or_default();
+            for line in text.lines() {
+                let made = line.trim().strip_prefix("add_library(");
+                let mut words = made.unwrap_or_default().split([' ', ')']);
+                let target = words.next().unwrap_or_default();
+                let is_for_others = words.any(|word| matches!(word, "IMPORTED" | "ALIAS"));
+                let is_plain = !target.is_empty() && !target.contains('$');
+                if is_for_others && is_plain && !targets.iter().any(|it| it == target) {
+                    targets.push(target.to_owned());
+                }
+            }
+        }
+        // More of them are parts, and nobody needs all.
+        let targets = targets.get(..targets.len().min(MOST_TARGETS))?;
+        let wanted = wanted.filter(|_| !targets.is_empty())?;
+        let targets = targets.join(" ");
+        Some(format!(
+            "find_package({wanted} CONFIG REQUIRED)\ntarget_link_libraries(main PRIVATE {targets})"
+        ))
     }
 
     fn mark<'a>(&self, names: impl Iterator<Item = &'a str>) -> String {
@@ -335,13 +375,40 @@ mod tests {
         write(
             "vcpkg/info/libpng_1.6_ours.list",
             "ours/include/png.h\nours/include/libpng16/png.h\nours/lib/libpng16.a\n\
-             ours/lib/manual-link/libpngmain.a\nours/lib/pkgconfig/libpng.pc\n",
+             ours/lib/manual-link/libpngmain.a\nours/lib/pkgconfig/libpng.pc\n\
+             ours/share/png/pngConfig.cmake\nours/share/png/pngTargets.cmake\n",
+        );
+        write(
+            "ours/share/png/pngTargets.cmake",
+            "add_library(PNG::png STATIC IMPORTED)\nadd_library(${name} INTERFACE IMPORTED)\n\
+             add_library(PNG::png ALIAS other)\nadd_library(own a.c)\n",
         );
         write(
             "ours/lib/pkgconfig/libpng.pc",
             "Libs: \"-L${libdir}\" -lpng16 -lm\nLibs.private: -lz -framework Accelerate -l$(rm)\n",
         );
         root
+    }
+
+    #[test]
+    fn says_how_cmake_uses_one() {
+        let root = folder();
+        let installed = Installed::read(root.path(), "ours");
+        assert_eq!(
+            installed.usage("libpng").as_deref(),
+            Some(
+                "find_package(png CONFIG REQUIRED)\n\
+                 target_link_libraries(main PRIVATE PNG::png)"
+            )
+        );
+        assert_eq!(installed.usage("zlib"), None);
+        let own = root.path().join("ours/share/zlib");
+        fs::create_dir_all(&own).unwrap();
+        fs::write(own.join("usage"), "find_package(ZLIB)\n").unwrap();
+        assert_eq!(
+            installed.usage("zlib").as_deref(),
+            Some("find_package(ZLIB)")
+        );
     }
 
     #[test]

@@ -665,6 +665,7 @@ impl Workbench {
             beside,
             other: other.and_then(named),
             pinned: self.pinned.iter().cloned().collect(),
+            shows_assembly: self.is_assembly_seen(),
         };
         self.session.tabs.insert(key, open);
         // The tour opens and closes it by itself.

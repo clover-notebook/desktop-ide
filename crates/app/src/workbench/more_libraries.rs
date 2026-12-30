@@ -1,5 +1,6 @@
 //! What the buttons of the libraries from vcpkg do.
 
+use std::fs;
 use std::path::Path;
 
 use clover_libraries::Problem;
@@ -9,6 +10,7 @@ use gpui_kit::*;
 use super::Workbench;
 use crate::ask::{failed, tell};
 use crate::library_page::MoreAct;
+use crate::places;
 
 /// More don't fit into a message.
 const MOST_HEADERS: usize = 8;
@@ -82,12 +84,17 @@ impl Workbench {
             }
             MoreAct::Usage(name) => {
                 if let Some(text) = self.libraries.read(cx).usage_of(name) {
-                    self.new_untitled("txt", &(text + "\n"), window, cx);
+                    self.show_note(
+                        &format!("{name} with CMake.txt"),
+                        &(text + "\n"),
+                        window,
+                        cx,
+                    );
                 }
             }
             MoreAct::Log(name) => {
                 if let Some(failure) = self.libraries.read(cx).failure(name).cloned() {
-                    self.new_untitled("txt", &failure.log, window, cx);
+                    self.show_note(&format!("{name}.txt"), &failure.log, window, cx);
                 }
             }
             MoreAct::Remove(name) => {
@@ -110,6 +117,18 @@ impl Workbench {
                 })
                 .detach();
             }
+        }
+    }
+
+    /// As a file in the cache, so that it isn't work that nobody saved.
+    fn show_note(&mut self, name: &str, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = places::cache().join("notes");
+        let path = folder.join(name);
+        match fs::create_dir_all(&folder).and_then(|()| fs::write(&path, text)) {
+            Ok(()) => {
+                self.open_file(&path, window, cx);
+            }
+            Err(error) => failed(error.to_string(), window, cx),
         }
     }
 }

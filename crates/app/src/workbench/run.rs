@@ -369,6 +369,8 @@ impl Workbench {
         });
         self.runner.compilers = Some(found);
         self.set_up_code(cx);
+        // Also when there is only the safe box.
+        self.assembly_changed(cx);
         cx.notify();
     }
 

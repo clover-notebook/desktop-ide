@@ -31,6 +31,13 @@ impl Workbench {
         })
     }
 
+    pub(super) fn is_assembly_seen(&self) -> bool {
+        self.panes.iter().any(|pane| {
+            let tab = pane.tabs.get(pane.active);
+            matches!(tab, Some(Tab::Assembly(_)))
+        })
+    }
+
     /// The text stays in front, and the machine code comes beside it.
     pub(super) fn show_assembly(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text_pane = self.pane;
@@ -66,11 +73,7 @@ impl Workbench {
 
     /// Runs after every change here.
     pub(super) fn follow_assembly(&mut self, cx: &mut Context<Self>) {
-        let is_seen = self.panes.iter().any(|pane| {
-            let tab = pane.tabs.get(pane.active);
-            matches!(tab, Some(Tab::Assembly(_)))
-        });
-        let Some(page) = self.assembly_page().filter(|_| is_seen) else {
+        let Some(page) = self.assembly_page().filter(|_| self.is_assembly_seen()) else {
             return;
         };
         // With the page in front, it stays about the last file.
@@ -123,6 +126,10 @@ impl Workbench {
         let Some(page) = self.assembly_page() else {
             return;
         };
+        // It is asked again once they are known.
+        if self.runner.compilers.is_none() {
+            return;
+        }
         let speed = page.read(cx).speed();
         let code = self.code.read(cx);
         let (stop, answer) = code.assembly(document.read(cx), speed, cx);

@@ -169,6 +169,9 @@ impl Workbench {
                 self.open_file(&path, window, cx);
             }
         }
+        if open.shows_assembly {
+            self.show_assembly(window, cx);
+        }
         if open.code_map == Some(true) {
             self.show_code_map(window, cx);
         }

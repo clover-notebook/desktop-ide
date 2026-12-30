@@ -120,6 +120,8 @@ pub struct OpenTabs {
     /// Whether the code map is in front, if it is open.
     pub code_map: Option<bool>,
     pub is_map_beside: bool,
+    /// Whether the machine code of a file was seen.
+    pub shows_assembly: bool,
 }
 
 impl Session {
