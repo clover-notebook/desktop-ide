@@ -259,6 +259,11 @@ impl LibraryPage {
         cx.notify();
     }
 
+    pub fn focus_search(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search
+            .update(cx, |search, cx| search.focus(window, cx));
+    }
+
     fn pick(&mut self, recipe: &'static Recipe, is_on: bool, cx: &mut Context<Self>) {
         match is_on {
             true => self.picked.insert(&recipe.id),

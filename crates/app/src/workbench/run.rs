@@ -1042,7 +1042,14 @@ impl Workbench {
         if let Some(checking) = checking {
             self.check(self.terminals[self.terminal].entity_id(), checking);
         }
-        self.reveal_terminal(window, cx);
+        if std::mem::take(&mut self.rerun.is_starting) {
+            // Whoever saves goes on writing.
+            if !self.is_apart() {
+                self.show_panel(Panel::Terminal, cx);
+            }
+        } else {
+            self.reveal_terminal(window, cx);
+        }
     }
 
     /// Why a program can't start, and what can be done about it.

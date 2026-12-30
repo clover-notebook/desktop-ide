@@ -195,6 +195,7 @@ fn needs(command: Command) -> &'static [Fact] {
 
         Run | RunChecked | RunRaces | RunCovered | RunProfiled | RunMemory | BuildOnly | Share
         | CleanBuild | ProgramOptions => &[Program],
+        RunOnSave => &[Program],
         RunBoxed => &[Program, OwnBuild, SafeBox],
         Stop => &[Busy],
         BuildAll | ReadCMake => &[BuildTool],

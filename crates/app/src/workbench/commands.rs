@@ -357,7 +357,11 @@ impl Workbench {
             Command::PinTab => self.pin_tab(self.pane, self.panes[self.pane].active, cx),
             Command::PasteEarlier => self.paste_earlier(window, cx),
 
-            Command::Run => self.run(Goal::Run, window, cx),
+            Command::Run => {
+                self.rerun.is_starting = false;
+                self.run(Goal::Run, window, cx)
+            }
+            Command::RunOnSave => self.toggle_rerun(window, cx),
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
             Command::RunRaces => self.run(Goal::RunRaces, window, cx),
             Command::RunCovered => self.run(Goal::RunCovered, window, cx),

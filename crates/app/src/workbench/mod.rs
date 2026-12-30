@@ -54,6 +54,7 @@ mod problems;
 mod profiler;
 mod programs;
 mod refactoring;
+mod rerun;
 mod run;
 mod second_view;
 mod selecting;
@@ -274,6 +275,7 @@ pub struct Workbench {
     side: Option<Side>,
     panel: Option<Panel>,
     focus_mode: bool,
+    rerun: rerun::Rerun,
     explorer: Entity<Explorer>,
     search: Entity<SearchPanel>,
     is_searching: bool,
@@ -546,6 +548,7 @@ impl Workbench {
             side: Some(Side::Files),
             panel: None,
             focus_mode: false,
+            rerun: rerun::Rerun::default(),
             explorer,
             search,
             is_searching: false,
@@ -1401,6 +1404,7 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::ShowBoth => this.shows(Shown::Both, cx),
         Command::ShowBytes => this.shows(Shown::Bytes, cx),
         Command::FocusMode => this.focus_mode,
+        Command::RunOnSave => this.rerun.is_on,
         _ => false,
     }
 }

@@ -84,10 +84,12 @@ impl Workbench {
                 .enumerate()
                 .find(|(_, tab)| matches!(tab, Tab::Libraries(_)));
             if let Some((tab, _)) = found {
-                return self.activate(pane, tab, window, cx);
+                self.activate(pane, tab, window, cx);
+                return page.update(cx, |page, cx| page.focus_search(window, cx));
             }
         }
-        self.add_tab(Tab::Libraries(page), window, cx);
+        self.add_tab(Tab::Libraries(page.clone()), window, cx);
+        page.update(cx, |page, cx| page.focus_search(window, cx));
     }
 
     /// The tab about one library.

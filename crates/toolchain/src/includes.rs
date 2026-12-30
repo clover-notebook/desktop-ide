@@ -176,7 +176,14 @@ pub fn tidy(question: &Question, names: &[Name]) -> Result<Tidied, String> {
         t!("{place} can't be used: {error}", place, error)
     })?;
     let all = list(&question.text);
-    let mut unneeded = question.unneeded(&all, names);
+    // clangd and the compiler can write the same path in two ways.
+    let mut names = names.to_vec();
+    for place in names.iter_mut().flat_map(|name| &mut name.places) {
+        if let Ok(real) = place.canonicalize() {
+            *place = real;
+        }
+    }
+    let mut unneeded = question.unneeded(&all, &names);
     let before = question.compile(&question.text)?;
     let before = before.map_err(|errors| first_problem(&errors))?;
     let is_same = |gone: &[&Include]| -> Result<bool, String> {

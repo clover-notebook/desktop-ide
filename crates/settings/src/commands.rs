@@ -214,6 +214,7 @@ commands! {
     RunProfiled "build.run-profiled" Build "Run with the profiler" ["", "", ""];
     RunMemory "build.run-memory" Build "Run and measure its memory" ["", "", ""];
     RunBoxed "build.run-boxed" Build "Run in the safe box" ["", "", ""];
+    RunOnSave "build.run-on-save" Build "Run again after each save" ["", "", ""];
     BuildOnly "build.build" Build "Build" ["f7", "mod-shift-b", "mod-f9"];
     Stop "build.stop" Build "Stop" ["shift-f5 shift-f8", "shift-f5", "mod-f2"];
     CleanBuild "build.clean" Build "Build everything again" ["", "", ""];

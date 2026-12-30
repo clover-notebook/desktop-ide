@@ -738,6 +738,7 @@ impl Workbench {
                 document.tidy(window, cx);
                 document.save(false, cx).detach();
             });
+            self.run_after_save(document, window, cx);
         }
     }
 

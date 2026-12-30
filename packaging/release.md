@@ -13,7 +13,7 @@ The second version of the Clover Notebook app for Windows, macOS and Linux. It i
 - **Put your commits in order** before you push: move, join, rename or leave them out.
 - **Where the memory goes**: a profiler that shows who asks for it, the peak and what never came back.
 - **The machine code** of a file beside its text, **functions that nothing uses**, and getters, constructors and comparisons **written for you**.
-- **Finish the line** with one key, **tidy up the includes** of a file, and see **the numbers of a project**.
+- **Finish the line** with one key, **tidy up the includes** of a file, and let the program **run again after each save**.
 - **Notebooks change like programs**: extract, move and rename also work in cells.
 - **Projects of Code::Blocks and Visual Studio** open as they are, and `clover` builds and tests in any terminal.
 - **Your own keys, colors and movement.** Everything opens and closes smoothly, or not at all if you prefer.

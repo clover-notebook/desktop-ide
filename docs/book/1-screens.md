@@ -377,6 +377,8 @@ Headers of the compiler and of libraries open locked, so that a letter typed by 
 
 **Edit > Refactor > Move to another file…** moves the function, type or macro at the cursor, or all that are selected, with the comments above. Helpers that nothing else uses come along. Each file gets the `#include` lines that it needs. When code that stays behind calls a moved function, its declaration goes into the header with the name of the new file, or stays where the function was. The other file can be a new one, which CMake then builds too. When something would be missing afterwards, nothing changes and the window says what is in the way.
 
+**Build > Other ways to run > Run again after each save** builds and starts the program every time that you save. A program that still runs is stopped first, and the keyboard stays in the code. The bar at the bottom says that it is on, and a click there turns it off.
+
 **Edit > Refactor > Tidy up the includes** (Alt+Shift+O) removes headers that nothing in the file needs and those that are there twice, and puts headers of the standard library in order. The compiler builds the file before and after, so the program stays the same. A line with the word `keep` in a comment stays.
 
 ![A function about to move, with the macro and the function that only it uses](../pictures/move-code.webp)
