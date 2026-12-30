@@ -45,3 +45,15 @@ If GPUI gets glass or a blur of its own, use that and remove this folder.
 | `input/popovers/diagnostic_popover.rs`                 | Gives the text of a mistake the glass of every other pop-up.                                |
 
 Every file that we changed says so at its top. To update it, do the same as for GPUI above, and look at menus, suggestions and a mistake in the code afterwards.
+
+## GPUI Base, with text from other people
+
+`gpui-base` has the editor itself. It is version 1.1.0 from crates.io, made by Longbridge under the Apache 2.0 license, which is in the folder. When several people write in one file, the text of the others must come in without moving the cursor away or getting into Undo, which only the editor itself can do:
+
+| Where                        | What it does                                                                                         |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `input/base/others.rs`       | Ours, under the MIT license. Moves the steps of Undo and Redo around changes that someone else made. |
+| `input/base/state.rs`        | `apply_from_others` puts such changes in the text, also while it can only be read.                   |
+| `input/base/undo_manager.rs` | Lets `others.rs` change its steps, and adds nothing for the changes of others.                       |
+
+Cargo doesn't run the tests of a crate that isn't a part of this repository. Copy the folder elsewhere, with the `Cargo.lock` of the crate from crates.io and any `README.md` in the folder two levels above it, and run `cargo test --lib --features test-support others` there. To update it, do the same as for GPUI above.

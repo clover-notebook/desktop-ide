@@ -112,6 +112,7 @@ yrs = "0.28"
 # GPUI's three ways to draw, with glass added, and its components, with
 # menus that move. See vendor/README.md.
 [patch.crates-io]
+gpui-base = { path = "vendor/gpui-base" }
 gpui-component = { path = "vendor/gpui-component" }
 gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
 gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
