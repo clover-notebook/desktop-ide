@@ -13,7 +13,7 @@ pub const NEWS: &[News] = &[
             "Very large projects open with much less memory, on every system.",
         ],
         tone: Tone::Keyword,
-        drawing: r#"<g fill="tone" fill-opacity="0.22"><rect x="40" y="14" width="92" height="52" rx="7"/><rect x="188" y="14" width="92" height="52" rx="7"/></g><path d="M40 28H132M188 28H280" opacity="0.6"/><g fill="tone" stroke="none"><circle cx="49" cy="21" r="2"/><circle cx="57" cy="21" r="2"/><circle cx="197" cy="21" r="2"/><circle cx="205" cy="21" r="2"/></g><g fill="tone"><rect x="72" y="35" width="11" height="10"/><rect x="87" y="35" width="11" height="10"/><rect x="72" y="49" width="11" height="10"/><rect x="87" y="49" width="11" height="10"/></g><path d="M212 40L221 47L212 54M228 56H246" stroke-width="4"/><path d="M142 34H178M171 27L178 34L171 41M178 50H142M149 43L142 50L149 57"/>"#,
+        drawing: r#"<g fill="tone" fill-opacity="0.22"><rect x="40" y="14" width="92" height="52" rx="7"/><rect x="188" y="14" width="92" height="52" rx="7"/></g><path d="M40 28H132M188 28H280" opacity="0.6"/><g fill="tone" stroke="none"><circle cx="49" cy="21" r="2"/><circle cx="57" cy="21" r="2"/><circle cx="197" cy="21" r="2"/><circle cx="205" cy="21" r="2"/></g><path d="M76 38L66 47L76 56M96 38L106 47L96 56" stroke-width="4"/><path d="M212 40L221 47L212 54M228 56H246" stroke-width="4"/><path d="M142 34H178M171 27L178 34L171 41M178 50H142M149 43L142 50L149 57"/>"#,
     },
     News {
         version: "0.3.0",
