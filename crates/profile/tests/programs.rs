@@ -72,8 +72,9 @@ fn measured(what: What, files: &[(&str, &str)], check: impl Fn(&Compiler, &Built
             output: &output,
             stop: &AtomicBool::new(false),
         });
-        let Outcome::Built { program, .. } = outcome.unwrap() else {
-            panic!("{} can't build it", compiler.name());
+        let program = match outcome.unwrap() {
+            Outcome::Built { program, .. } => program,
+            other => panic!("{} can't build it: {other:#?}", compiler.name()),
         };
         tried += 1;
         let built = Built {
