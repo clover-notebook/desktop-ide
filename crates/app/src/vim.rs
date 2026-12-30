@@ -265,9 +265,9 @@ impl VimKeys {
             let (map, text) = (state.display_map(), state.text());
             let first = map.display_row_to_buffer_line(rows.start);
             let last = map.display_row_to_buffer_line(rows.end.saturating_sub(1));
-            let start = text.line_start_offset(first);
-            let end = text.line_start_offset(last) + text.line_len(last);
-            let part = text.slice(start..end).to_string();
+            let shown = part_of_lines(text, first, last);
+            let start = shown.start;
+            let part = text.slice(shown).to_string();
             let found = pattern.find_iter(&part).filter(|found| !found.is_empty());
             let found = found.map(|found| start + found.start()..start + found.end());
             marks.places = found.take(MOST_PLACES).collect();
@@ -367,6 +367,15 @@ fn extent(selections: &[(Range<usize>, bool)]) -> Range<usize> {
 
 fn is_writing(me: &Local) -> bool {
     matches!(me.mode, Mode::Insert | Mode::Replace)
+}
+
+/// The text from one line to another. The editor knows its rows from the last picture, so
+/// after a change they can lie behind the end of a shorter text.
+fn part_of_lines(text: &Rope, first: usize, last: usize) -> Range<usize> {
+    let end_of = |line: usize| text.line_start_offset(line) + text.line_len(line);
+    let lines = text.lines_len().max(1);
+    let last = last.min(lines - 1);
+    text.line_start_offset(first.min(last))..end_of(last)
 }
 
 /// The letter at a place, or nothing at the end of a line.
@@ -535,6 +544,17 @@ mod tests {
         let mut keystroke = Keystroke::parse(words).unwrap();
         keystroke.key_char = typed.map(str::to_owned);
         read_key(&keystroke, takes_ctrl)
+    }
+
+    #[test]
+    fn rows_of_a_longer_text_do_no_harm() {
+        let text = Rope::from("one\ntwo\n");
+        assert_eq!(part_of_lines(&text, 0, 1), 0..7);
+        assert_eq!(part_of_lines(&text, 1, 40), 4..8);
+        assert_eq!(part_of_lines(&text, 30, 40), 8..8);
+        // As it was when the robot found it: the last row was known, the first wasn't.
+        assert_eq!(part_of_lines(&text, 30, 0), 0..3);
+        assert_eq!(part_of_lines(&Rope::from(""), 5, 5), 0..0);
     }
 
     #[test]
