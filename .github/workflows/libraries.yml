@@ -59,6 +59,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           cargo test --locked -p clover-libraries --no-run
+          cargo test --locked -p clover-vcpkg --no-run
           ./scripts/hide-apple-tools.sh
       - if: matrix.work == 'examples'
         run: cargo test --locked -p clover-libraries --test every_library -- --ignored --nocapture
