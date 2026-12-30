@@ -217,6 +217,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
             ]
         ),
         CodeMap,
+        ProjectNumbers,
         Line,
         more(
             msg("Show this file as"),

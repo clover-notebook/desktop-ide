@@ -487,6 +487,7 @@ impl Workbench {
             Command::FindReferences => self.find_uses(window, cx),
             Command::CallHierarchy => self.show_calls(window, cx),
             Command::TypeHierarchy => self.show_types(window, cx),
+            Command::ProjectNumbers => self.show_numbers(window, cx),
             Command::CodeMap => self.show_code_map(window, cx),
             Command::Assembly => self.show_assembly(window, cx),
             Command::Blocks => self.show_blocks(window, cx),

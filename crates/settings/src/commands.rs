@@ -187,6 +187,7 @@ commands! {
     FindReferences "go.references" Go "Find references" ["shift-f12", "shift-f12", "alt-f7"];
     CallHierarchy "go.calls" Go "Call hierarchy" ["ctrl-alt-h", "shift-alt-h", "ctrl-alt-h"];
     TypeHierarchy "go.types" Go "Type hierarchy" ["", "", "ctrl-h"];
+    ProjectNumbers "go.numbers" Go "Numbers of the project" ["", "", ""];
     CodeMap "go.map" Go "Code map" ["", "", ""];
     Assembly "go.assembly" Go "Machine code of the file" ["", "", ""];
     Blocks "go.blocks" Go "Code as blocks" ["", "", ""];

@@ -928,7 +928,7 @@ fn choice(label: &'static str, is_on: bool, look: &Look) -> Stateful<Div> {
 }
 
 /// `1234567` as `1,234,567`.
-fn grouped(number: u64) -> String {
+pub fn grouped(number: u64) -> String {
     let digits = number.to_string();
     let mut text = String::new();
     for (index, digit) in digits.chars().enumerate() {

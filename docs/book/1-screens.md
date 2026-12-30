@@ -157,6 +157,10 @@ Each line opens further, for as long as there is more to show. A function that c
 
 Each instruction has the color and the number of its line. A click goes to that line, and the line with the cursor stands out. The buttons above try another speed than the one in the settings, only for this page. Texts and numbers show at the instruction that uses them, an instruction under the mouse says what it does, and functions that come from headers wait at the end, closed.
 
+## Numbers of a project
+
+**View > Numbers of the project** counts the lines of code, comments and empty lines, for C, C++, headers, notebooks and build files, and lists the largest files. A click opens one. Libraries in folders such as `vendor` and what builds leave behind don't count.
+
 ## Code map
 
 **Code map** in the Go menu, or with a right click in the code, draws how the functions of a project belong together. It reads the text, so it is also there for code that can't be compiled yet, and it follows while someone types.

@@ -181,6 +181,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 | Tasks you define, before or after a build. Done                            | V C  |
 | Selection menu: grow it, select what is alike, sort, join, comments. Done  | V C  |
 | Finish the line: its brackets, semicolon or braces with one key. Done      | C    |
+| Numbers of a project: lines of code, comments, the largest files. Done     | N    |
 | The same file twice side by side, with one Undo for both. Done             | V C  |
 | First lines of functions, classes and loops stay at the top. Done          | V C  |
 | Pinned tabs, and folders in tabs with the same name. Done                  | V C  |

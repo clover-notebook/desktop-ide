@@ -198,9 +198,8 @@ fn needs(command: Command) -> &'static [Fact] {
         RunBoxed => &[Program, OwnBuild, SafeBox],
         Stop => &[Busy],
         BuildAll | ReadCMake => &[BuildTool],
-        CheckProject | LookDeeper | FindUnused | RunTask | ChangeTask | ProjectSettings => {
-            &[Folder]
-        }
+        CheckProject | LookDeeper | FindUnused | ProjectNumbers | RunTask | ChangeTask
+        | ProjectSettings => &[Folder],
         RepeatTask => &[Folder, LastTask],
         RunFailedTests => &[FailedTests],
         RunTestHere | DebugTestHere => &[TestsHere],

@@ -68,6 +68,7 @@ mod movement;
 mod moving_form;
 mod news;
 mod notebook;
+mod numbers_form;
 mod outline;
 mod own_library_form;
 mod pages;

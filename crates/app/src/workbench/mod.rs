@@ -43,6 +43,7 @@ mod new_code;
 mod new_project;
 mod new_test;
 mod notebook;
+mod numbers;
 mod outline;
 mod own_libraries;
 mod page;
