@@ -9,12 +9,13 @@ use std::time::{Duration, Instant};
 
 use clover_build::system::{ALL, System};
 use clover_build::testing::{
-    MOST_BYTES, Wanted, explain, find_named, is_own_source, jobs, only_program_of, with_listed,
-    without_place,
+    MOST_BYTES, Wanted, cases, explain, find_named, found_in, is_own_source, jobs, only_program_of,
+    with_listed, without_place,
 };
 use clover_cmake::model::{Configuration, Kind};
 use clover_run::ending::took;
-use clover_tests::find::{Found, in_file, together};
+use clover_tests::find::{Found, in_file};
+use clover_tests::inputs;
 use clover_tests::read::Event;
 use clover_tests::run::{Launch, Running, Told};
 use clover_tests::{Failure, Framework, Report, State, Test};
@@ -116,7 +117,7 @@ fn look_through(files: &[PathBuf], root: &Path) -> Vec<(PathBuf, Found)> {
     });
     let mut read: Vec<_> = read.collect();
     read.sort_by(|(a, _), (b, _)| a.cmp(b));
-    together(read)
+    found_in(read, files.iter().filter(|path| is_own_source(path, root)))
 }
 
 /// The files to run, with only some of their tests if a word chose them.
@@ -132,7 +133,11 @@ fn choose(
             t("There are no tests here yet.").to_owned(),
         ),
         Some(Named::File(file)) => (
-            found.iter().filter(|it| it.0 == *file).map(whole).collect(),
+            {
+                let inputs = inputs::folder_of(file);
+                let own = found.iter().filter(|it| it.0 == *file || it.0 == inputs);
+                own.map(whole).collect()
+            },
             t("Clover Notebook finds no test in this file.").to_owned(),
         ),
         Some(Named::Program(word)) => {
@@ -173,6 +178,9 @@ fn target_of(file: &Path, found: &Found, known: Option<&Configuration>) -> Targe
         let one = known.and_then(|known| only_program_of(known, &found.tests));
         return Target::OfTool(one.unwrap_or_else(|| ALL.to_owned()));
     }
+    // Inputs are in a folder beside their program.
+    let source = inputs::source_of(file).filter(|_| found.framework == Framework::Inputs);
+    let file = source.as_deref().unwrap_or(file);
     let target = known.and_then(|known| known.target_of(file));
     match target.filter(|target| target.kind == Kind::Program) {
         Some(target) => Target::OfTool(target.name.clone()),
@@ -183,11 +191,19 @@ fn target_of(file: &Path, found: &Found, known: Option<&Configuration>) -> Targe
 /// Runs one program to its end.
 fn start(tests: &Tests, built: Built, files: &[PathBuf], count: &mut Count) -> Result<(), String> {
     let launch = launch(tests, built)?;
+    let cases = match tests.framework {
+        Framework::Inputs => Some(cases(&tests.files, &tests_of(tests))?),
+        _ => None,
+    };
     let place = launch.folder.clone();
     let (sender, told) = mpsc::channel();
-    let running = Running::start(tests.framework, launch, move |it| {
+    let hear = move |it| {
         let _ = sender.send(it);
-    });
+    };
+    let running = match cases {
+        Some(cases) => Ok(Running::start_cases(launch, cases, hear)),
+        None => Running::start(tests.framework, launch, hear),
+    };
     // It stops the program once nobody has it.
     let _running =
         running.map_err(|error| t!("The program with these tests can't start: {error}", error))?;
@@ -214,6 +230,18 @@ fn start(tests: &Tests, built: Built, files: &[PathBuf], count: &mut Count) -> R
         }
     }
     Ok(())
+}
+
+/// The chosen inputs, or all.
+fn tests_of(tests: &Tests) -> Vec<Test> {
+    match &tests.chosen {
+        Some(chosen) => chosen.clone(),
+        None => {
+            let sources = tests.files.iter().filter_map(|it| inputs::source_of(it));
+            let found = inputs::find(&sources.collect::<Vec<_>>());
+            found.into_iter().flat_map(|(_, it)| it.tests).collect()
+        }
+    }
 }
 
 fn launch(tests: &Tests, built: Built) -> Result<Launch, String> {
@@ -257,6 +285,7 @@ fn show(report: &Report, tests: &Tests) {
     let name = match tests.framework {
         // It has one test, whose name says nothing.
         Framework::Plain => names_of(tests),
+        Framework::Inputs => format!("{}, {}", names_of(tests), report.name),
         _ => report.name.clone(),
     };
     let time = report

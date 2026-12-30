@@ -238,6 +238,62 @@ fn runs_tests_and_says_how_they_went() {
     assert!(output.contains("\n1 failed, 1 passed ("), "{output}");
 }
 
+const SUM: &str = r#"#include <stdio.h>
+#include <stdlib.h>
+int main(int count, char **words) {
+    int factor = count > 1 ? atoi(words[1]) : 1, sum = 0, next;
+    while (scanf("%d", &next) == 1) sum += next;
+    if (sum == 13) for (;;) printf("again and again\n");
+    if (sum == 99) abort();
+    fprintf(stderr, "summed up\n");
+    printf("Sum:\n%d\n", sum * factor);
+    return sum < 0;
+}
+"#;
+
+#[test]
+fn tries_a_program_with_inputs() {
+    let project = Try::new(&[
+        ("src/sum.c", SUM),
+        ("src/sum.inputs/small.in", "1 2\r\n3"),
+        ("src/sum.inputs/small.out", "Sum:\r\n6"),
+        ("src/sum.inputs/nothing.out", "Sum:\n0\n\n"),
+        ("src/sum.inputs/twice.in", "4"),
+        ("src/sum.inputs/twice.args", "2"),
+        ("src/sum.inputs/twice.out", "Sum:\n8\n"),
+        // The number at its end says something, but the output is right.
+        ("src/sum.inputs/less.in", "-1"),
+        ("src/sum.inputs/less.out", "Sum:\n-1\n"),
+    ]);
+    let (code, output, errors) = project.run("", &["test"]);
+    assert_eq!(code, Some(0), "{output}{errors}");
+    assert!(output.contains("\n4 passed ("), "{output}");
+    let one = project.run("", &["test", "twice"]).1;
+    assert!(one.contains("\n1 passed ("), "{one}");
+    let own = project.run("", &["test", "src/sum.c"]).1;
+    assert!(own.contains("\n4 passed ("), "{own}");
+
+    let folder = project.root.path().join("my project/src/sum.inputs");
+    fs::write(folder.join("small.out"), "Sum:\n7\n").unwrap();
+    fs::write(folder.join("endless.in"), "13").unwrap();
+    fs::write(folder.join("crash.in"), "99").unwrap();
+    fs::write(folder.join("new.in"), "7").unwrap();
+    // Nobody said what it has to print, so only its end counts.
+    fs::write(folder.join("less.in"), "-2").unwrap();
+    fs::remove_file(folder.join("less.out")).unwrap();
+    let (code, output, _) = project.run("", &["test"]);
+    assert_eq!(code, Some(1));
+    assert!(
+        output.contains("small.out:2: error: Expected: 7"),
+        "{output}"
+    );
+    assert!(output.contains("without end"), "{output}");
+    assert!(
+        output.contains("\n4 failed, 2 passed, 1 skipped ("),
+        "{output}"
+    );
+}
+
 #[test]
 fn runs_the_tests_that_cmake_lists() {
     let cmake = Command::new("cmake").arg("--version").output();

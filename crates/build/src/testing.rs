@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use clover_cmake::listed::Listed;
 use clover_cmake::model::Configuration;
 use clover_run::ending::Ending;
-use clover_tests::find::Found;
+use clover_tests::find::{Found, Read, together};
+use clover_tests::inputs::{self, Case};
 use clover_tests::{Failure, Framework, Kind, Test};
 use clover_toolchain::language;
 use clover_words::t;
@@ -75,6 +76,26 @@ pub fn is_of_others(path: &Path, root: &Path) -> bool {
         let name = folder.as_os_str().to_string_lossy().to_lowercase();
         OF_OTHERS.contains(&name.as_str())
     })
+}
+
+/// The tests in the code of these files, and the inputs beside them.
+pub fn found_in<'a>(
+    read: Vec<(PathBuf, Read)>,
+    sources: impl IntoIterator<Item = &'a PathBuf>,
+) -> Vec<(PathBuf, Found)> {
+    let mut found = together(read);
+    found.extend(inputs::find(sources));
+    found.sort_by(|(a, _), (b, _)| a.cmp(b));
+    found
+}
+
+/// What to start for the inputs in these folders.
+pub fn cases(folders: &[PathBuf], tests: &[Test]) -> Result<Vec<Case>, String> {
+    let of_folder = folders.iter().flat_map(|folder| {
+        let read = |test: &Test| Case::read(folder, &test.name, clover_project::arguments::split);
+        tests.iter().map(read).collect::<Vec<_>>()
+    });
+    of_folder.collect()
 }
 
 /// Adds what a project of CMake or Meson lists, each test only once: those of a
@@ -191,7 +212,12 @@ pub fn jobs<T: Clone + PartialEq>(
                 .for_each(|(all, more)| all.extend(more));
             continue;
         }
-        match jobs.iter_mut().find(|job| job.target == target) {
+        match jobs.iter_mut().find(|job| {
+            job.target == target
+                && job.framework == found.framework
+                // Those of two folders can have the same names.
+                && found.framework != Framework::Inputs
+        }) {
             Some(job) => {
                 job.files.push(file);
                 job.chosen = job.chosen.take().zip(tests).map(|(mut all, more)| {
@@ -215,9 +241,9 @@ pub fn jobs<T: Clone + PartialEq>(
         if !job.framework.can_choose() {
             // It runs all of them, also those in its other files.
             job.chosen = None;
-            let others = found
-                .iter()
-                .filter(|(path, it)| target_of(path, it) == job.target);
+            let others = found.iter().filter(|(path, it)| {
+                it.framework == job.framework && target_of(path, it) == job.target
+            });
             job.files = others.map(|(path, _)| path.clone()).collect();
         }
     }

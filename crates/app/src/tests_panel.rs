@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use clover_tests::find::Found;
+use clover_tests::inputs;
 use clover_tests::{Failure, Framework, Kind, Report, State, Test};
 use clover_words::{plural, t};
 use gpui_kit::{prelude::*, *};
@@ -29,6 +30,12 @@ pub enum TestsEvent {
     Run(PathBuf, Option<Test>),
     Debug(PathBuf, Test),
     Open(PathBuf, u32),
+    /// One more input for the program with this folder.
+    AddInput(PathBuf),
+    /// What the program printed for an input is right from now on.
+    Accept(PathBuf, Test, String),
+    /// Shows it beside what was expected.
+    Compare(PathBuf, Test, String),
 }
 
 /// A test, by its file and its full name. Without a name, it is about the whole file.
@@ -115,7 +122,8 @@ pub struct TestsPanel {
     /// They were looked for at least once.
     has_looked: bool,
     outcomes: HashMap<Key, Outcome>,
-    /// Those that show the opposite of what is usual: a failed test shows its details.
+    /// Those that show the opposite of what is usual: a failed test shows its details, and
+    /// so does an input without an expected output.
     turned: HashSet<Key>,
     rows: Vec<Row>,
     is_running: bool,
@@ -245,6 +253,7 @@ impl TestsPanel {
                 time: None,
                 failures,
                 output: String::new(),
+                printed: None,
             });
             self.outcomes
                 .insert((first.clone(), String::new()), outcome);
@@ -282,7 +291,11 @@ impl TestsPanel {
 
     fn is_open(&self, key: &Key) -> bool {
         let outcome = self.outcomes.get(key);
-        let is_usual = outcome.is_some_and(|it| it.mark == Mark::Done(State::Failed));
+        let is_usual = outcome.is_some_and(|it| {
+            // Someone still has to decide whether this output is right.
+            let is_new = it.reports.iter().any(|report| report.printed.is_some());
+            it.mark == Mark::Done(State::Failed) || is_new
+        });
         is_usual ^ self.turned.contains(key)
     }
 
@@ -384,12 +397,28 @@ impl TestsPanel {
         match &self.rows[index] {
             Row::File(at) => {
                 let (path, found) = &self.files[*at];
-                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                let has_inputs = found.framework == Framework::Inputs;
+                let source = inputs::source_of(path).filter(|_| has_inputs);
+                let shown = source.as_ref().unwrap_or(path);
+                let name = shown.file_name().unwrap_or_default().to_string_lossy();
                 let folder = path.parent().zip(self.root.as_ref());
                 let folder = folder
                     .and_then(|(folder, root)| folder.strip_prefix(root).ok())
                     .map(|folder| folder.to_string_lossy().into_owned())
                     .unwrap_or_default();
+                let folder = match has_inputs {
+                    true => t("Inputs").to_owned(),
+                    false => folder,
+                };
+                let more = has_inputs.then(|| {
+                    let folder = path.clone();
+                    icon_button(("add-input", index), "plus", t("Add an input"), cx)
+                        .size(u(22.))
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.stop_propagation();
+                            cx.emit(TestsEvent::AddInput(folder.clone()));
+                        }))
+                });
                 let key = (path.clone(), String::new());
                 let arrow = match self.turned.contains(&key) {
                     true => "chevron-right",
@@ -403,6 +432,10 @@ impl TestsPanel {
                         cx.emit(TestsEvent::Run(whole.clone(), None));
                     }));
                 let about = match found.framework {
+                    Framework::Inputs => {
+                        t("What the program prints for each input is compared with what you expect")
+                            .to_owned()
+                    }
                     Framework::Plain => t("Passes if it ends with 0").to_owned(),
                     Framework::CTest => t("Tests that this project lists for CTest").to_owned(),
                     Framework::Meson => t("Tests that this project lists in Meson").to_owned(),
@@ -416,7 +449,9 @@ impl TestsPanel {
                     .child(file_icon(&name, 14., cx))
                     .child(text(name.into_owned(), 13., look.fg))
                     .child(text(folder, 12., look.hint).flex_1().min_w_0().truncate())
-                    .when(can_run, |line| line.child(buttons().child(run)))
+                    .when(can_run, |line| {
+                        line.child(buttons().children(more).child(run))
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| this.turn(key.clone(), cx)))
                     .into_any_element()
             }
@@ -473,10 +508,58 @@ impl TestsPanel {
                             cx.stop_propagation();
                             cx.emit(TestsEvent::Debug(file.clone(), one.clone()));
                         }));
-                    let file = path.clone();
+                    let printed =
+                        outcome.and_then(|it| it.reports.iter().find_map(|it| it.printed.clone()));
+                    let has_expected = inputs::output_of(path, name).is_file();
+                    let compare = printed.clone().filter(|_| has_expected).map(|printed| {
+                        let (file, one) = (path.clone(), test.clone());
+                        icon_button(
+                            ("compare-output", index),
+                            "columns-2",
+                            t("Compare with what you expected"),
+                            cx,
+                        )
+                        .size(u(22.))
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.stop_propagation();
+                            cx.emit(TestsEvent::Compare(
+                                file.clone(),
+                                one.clone(),
+                                printed.clone(),
+                            ));
+                        }))
+                    });
+                    let accept = printed.map(|printed| {
+                        let (file, one) = (path.clone(), test.clone());
+                        icon_button(
+                            ("accept-output", index),
+                            "check",
+                            t("This output is right: expect it from now on"),
+                            cx,
+                        )
+                        .size(u(22.))
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.stop_propagation();
+                            cx.emit(TestsEvent::Accept(
+                                file.clone(),
+                                one.clone(),
+                                printed.clone(),
+                            ));
+                        }))
+                    });
+                    let file = match found.framework {
+                        Framework::Inputs => inputs::text_of(path, name),
+                        _ => path.clone(),
+                    };
                     line = line
                         .when(can_run, |line| {
-                            line.child(buttons().child(run).child(debug))
+                            line.child(
+                                buttons()
+                                    .children(compare)
+                                    .children(accept)
+                                    .child(run)
+                                    .child(debug),
+                            )
                         })
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(TestsEvent::Open(file.clone(), test.line));
@@ -692,6 +775,7 @@ mod tests {
             time: Some(Duration::from_millis(400)),
             failures: Vec::new(),
             output: String::new(),
+            printed: None,
         }
     }
 

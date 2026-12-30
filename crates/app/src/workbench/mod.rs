@@ -41,6 +41,7 @@ mod menus;
 mod more_libraries;
 mod moving;
 mod new_code;
+mod new_input;
 mod new_project;
 mod new_test;
 mod notebook;

@@ -78,6 +78,7 @@ impl Workbench {
             Command::NewFile => self.new_program(false, window, cx),
             Command::NewCode => self.new_code(None, window, cx),
             Command::NewTest => self.new_test(window, cx),
+            Command::NewInput => self.new_input(window, cx),
             Command::NewNotebook => self.new_untitled("ccnb", "", window, cx),
             Command::NewCppNotebook => self.new_untitled("cppcnb", "", window, cx),
             Command::CompareFolders => {

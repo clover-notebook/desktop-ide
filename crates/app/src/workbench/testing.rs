@@ -8,11 +8,12 @@ use std::time::{Instant, SystemTime};
 
 pub(super) use clover_build::testing::is_of_others;
 use clover_build::testing::{
-    MOST_BYTES, Wanted, explain, find_listed, find_named, is_own_source, jobs, only_program_of,
-    program_of_listed, with_listed, without_place,
+    MOST_BYTES, Wanted, cases, explain, find_listed, find_named, found_in, is_own_source, jobs,
+    only_program_of, program_of_listed, with_listed, without_place,
 };
 use clover_settings::commands::Command;
-use clover_tests::find::{Found, Read, in_file, together};
+use clover_tests::find::{Found, Read, in_file};
+use clover_tests::inputs;
 use clover_tests::read::Event;
 use clover_tests::run::{Launch, Running, Told};
 use clover_tests::{Failure, Framework, Test};
@@ -26,6 +27,7 @@ use super::run::{Goal, Plan, Target};
 use super::{Panel, Side, Workbench};
 use crate::ask::{failed, tell};
 use crate::builder::{ALL, State as Reading, System};
+use crate::comparison::Before;
 use crate::debug_marks::Place;
 use crate::document::Document;
 use crate::test_signs;
@@ -47,6 +49,8 @@ enum Debugged {
     Filter(String),
     /// As the project lists it.
     Listed(Test),
+    /// With what is in the folder for this input.
+    Input(PathBuf, Test),
 }
 
 /// What was read of a file, and of which version of it.
@@ -158,8 +162,9 @@ impl Workbench {
             let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
             let mut before = std::mem::take(&mut *known);
             let files = files.iter().chain(&open);
+            let own: Vec<_> = files.filter(|path| is_own_source(path, &root)).collect();
             let mut read = Vec::new();
-            for path in files.filter(|path| is_own_source(path, &root)) {
+            for &path in &own {
                 let Ok(about) = std::fs::metadata(path) else {
                     continue;
                 };
@@ -177,7 +182,7 @@ impl Workbench {
                 known.insert(path.clone(), entry);
             }
             read.sort_by(|(a, _), (b, _)| a.cmp(b));
-            together(read)
+            found_in(read, own)
         })
     }
 
@@ -249,6 +254,18 @@ impl Workbench {
             }
             TestsEvent::Debug(file, test) => self.debug_test(file, test, window, cx),
             TestsEvent::Open(file, line) => self.go_to_place(file, *line, 1, window, cx),
+            TestsEvent::AddInput(folder) => {
+                if let Some(source) = inputs::source_of(folder) {
+                    self.ask_for_input(&source, window, cx);
+                }
+            }
+            TestsEvent::Accept(folder, test, printed) => {
+                self.accept_output(folder, test, printed, window, cx);
+            }
+            TestsEvent::Compare(folder, test, printed) => {
+                let expected = inputs::output_of(folder, &test.name);
+                self.compare(&expected, Before::Printed(printed.clone()), window, cx);
+            }
         }
     }
 
@@ -257,6 +274,23 @@ impl Workbench {
         if !self.testing.is_active() && !self.runner.is_building() {
             self.recorded.of_tests = on;
         }
+    }
+
+    /// Runs one input that was just made.
+    pub(super) fn try_input(
+        &mut self,
+        folder: PathBuf,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let test = Test {
+            suite: None,
+            name,
+            kind: clover_tests::Kind::Single,
+            line: 1,
+        };
+        self.run_tests(Which::Of(folder, Some(test)), window, cx);
     }
 
     fn run_covered_tests(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -370,9 +404,15 @@ impl Workbench {
     fn target_of_tests(&self, file: &Path, cx: &App) -> Target {
         let mut files = self.tests.read(cx).files().iter();
         let found = files.find(|(path, _)| path == file);
-        if let Some((_, found)) = found.filter(|(_, it)| it.framework.is_listed()) {
+        if let Some((_, found)) = found.as_ref().filter(|(_, it)| it.framework.is_listed()) {
             return self.target_of_listed(&found.tests, cx);
         }
+        // Inputs are in a folder beside their program.
+        let source = found.and_then(|(path, found)| {
+            let has_inputs = found.framework == Framework::Inputs;
+            has_inputs.then(|| inputs::source_of(path)).flatten()
+        });
+        let file = source.as_deref().unwrap_or(file);
         match self.folder.as_ref().zip(self.target_of(file, cx)) {
             Some((folder, name)) => Target::of_tool(folder, &name),
             None => file.to_owned().into(),
@@ -526,6 +566,22 @@ impl Workbench {
             environment: plan.environment.into_iter().collect(),
             search,
         };
+        if job.framework == Framework::Inputs {
+            let tests = job.chosen.clone().unwrap_or_else(|| {
+                let files = self.tests.read(cx).files().iter();
+                let own = files.filter(|(path, _)| job.files.contains(path));
+                own.flat_map(|(_, found)| found.tests.clone()).collect()
+            });
+            let cases = match cases(&job.files, &tests) {
+                Ok(cases) => cases,
+                Err(problem) => {
+                    return self.end_job(&job, vec![without_place(problem)], window, cx);
+                }
+            };
+            return self.follow_job(job, plan.place, window, cx, |tell| {
+                Ok(Running::start_cases(launch, cases, tell))
+            });
+        }
         self.start_job(job, launch, window, cx);
     }
 
@@ -578,10 +634,24 @@ impl Workbench {
 
     fn start_job(&mut self, job: Job, launch: Launch, window: &mut Window, cx: &mut Context<Self>) {
         let place = launch.folder.clone();
-        let (sender, told) = async_channel::unbounded();
-        let running = Running::start(job.framework, launch, move |it| {
-            let _ = sender.try_send(it);
+        let framework = job.framework;
+        self.follow_job(job, place, window, cx, |tell| {
+            Running::start(framework, launch, tell)
         });
+    }
+
+    fn follow_job(
+        &mut self,
+        job: Job,
+        place: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        start: impl FnOnce(Box<dyn Fn(Told) + Send>) -> std::io::Result<Running>,
+    ) {
+        let (sender, told) = async_channel::unbounded();
+        let running = start(Box::new(move |it| {
+            let _ = sender.try_send(it);
+        }));
         let running = match running {
             Ok(running) => running,
             Err(error) => {
@@ -756,11 +826,21 @@ impl Workbench {
             (target, Some(Debugged::Listed(test.clone())))
         } else {
             let target = self.target_of_tests(file, cx);
-            (target, filter.map(Debugged::Filter))
+            let has_inputs = framework == Some(Framework::Inputs);
+            let input = has_inputs.then(|| Debugged::Input(file.to_owned(), test.clone()));
+            (target, input.or(filter.map(Debugged::Filter)))
         };
         // Without a breakpoint, the test would be over before anyone sees it.
         let (file, line) = match target.built_as.as_ref().filter(|_| is_listed) {
-            None => (file.to_owned(), first_line(file, test.line)),
+            None => {
+                match inputs::source_of(file).filter(|_| framework == Some(Framework::Inputs)) {
+                    Some(source) => {
+                        let line = first_line(&source, line_of_main(&source));
+                        (source, line)
+                    }
+                    None => (file.to_owned(), first_line(file, test.line)),
+                }
+            }
             Some(program) => {
                 let main = self.main_of(program, cx).unwrap_or_default();
                 let line = first_line(&main, line_of_main(&main));
@@ -785,6 +865,15 @@ impl Workbench {
         match self.testing.debugged.take() {
             None => {}
             Some(Debugged::Filter(filter)) => plan.arguments.push(filter),
+            Some(Debugged::Input(folder, test)) => {
+                let input = inputs::input_of(&folder, &test.name);
+                plan.input = input.is_file().then_some(input);
+                if let Ok(cases) = cases(&[folder], &[test]) {
+                    let more = cases.into_iter().flat_map(|case| case.arguments);
+                    plan.arguments
+                        .extend(more.filter_map(|it| it.into_string().ok()));
+                }
+            }
             Some(Debugged::Listed(test)) => {
                 let listed = plan.listed.as_ref();
                 let listed = listed.and_then(|listed| find_listed(&listed.tests, &test));

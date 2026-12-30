@@ -69,7 +69,8 @@
     ],
     "windows": {
       "links": [
-        "-lws2_32"
+        "-lws2_32",
+        "-lpthread"
       ]
     },
     "macos": {},

@@ -50,6 +50,8 @@ pub enum Before {
     Other(PathBuf),
     /// What someone copied. `part` is what they had chosen in the file, if anything.
     Clipboard { text: String, part: Option<String> },
+    /// What a program printed. The file has what it was expected to print.
+    Printed(String),
     /// The file on the disk, for a text that isn't saved.
     Saved,
 }
@@ -91,7 +93,7 @@ impl Question {
             },
             Before::Other(other) => self.text_of(other),
             Before::Clipboard { text, .. } => Ok(text.clone()),
-            Before::Saved => read(std::fs::read(&self.file)),
+            Before::Saved | Before::Printed(_) => read(std::fs::read(&self.file)),
         }
     }
 
@@ -108,6 +110,7 @@ impl Question {
             Before::Clipboard {
                 part: Some(part), ..
             } => Ok(part.clone()),
+            Before::Printed(text) => Ok(text.clone()),
             // Deleting a file is a change too.
             Before::Committed { .. }
                 if !self.open.contains_key(&self.file) && !self.file.exists() =>
@@ -237,6 +240,7 @@ impl Comparison {
             }
             Before::Clipboard { .. } => t!("{name}, copied text", name),
             Before::Saved => t!("{name}, unsaved changes", name),
+            Before::Printed(_) => t!("{name}, what it printed", name),
         }
     }
 
@@ -403,6 +407,7 @@ impl Comparison {
             }
             Before::Clipboard { .. } => t("From what you copied to what you had chosen").to_owned(),
             Before::Saved => t("What isn't saved yet").to_owned(),
+            Before::Printed(_) => t("From what was expected to what it printed").to_owned(),
         };
         let changes = match &self.shown {
             Shown::Changes(state, change) => Some((state.clone(), *change)),
@@ -487,7 +492,7 @@ impl Comparison {
                     },
                 )
             }),
-            Before::Clipboard { .. } | Before::Saved => bar,
+            Before::Clipboard { .. } | Before::Saved | Before::Printed(_) => bar,
         }
         .into_any_element()
     }
@@ -554,6 +559,7 @@ impl Render for Comparison {
                 Before::Other(_) => t("Both files have the same text.").into(),
                 Before::Clipboard { .. } => t("The text is the same as what you copied.").into(),
                 Before::Saved => t("Everything is saved.").into(),
+                Before::Printed(_) => t("It printed what was expected.").into(),
                 _ => t("The file is the same as in this version.").into(),
             }),
             Shown::OnlyOutputs => note(

@@ -142,6 +142,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 | A button beside each test in the code, which then says how it went                            | V C   | done  |
 | Tests that a CMake or Meson project lists itself                                              | V C   | done  |
 | New test, for the code in front, in the framework that the project uses                       | C     | done  |
+| Inputs for a program, with what it has to print                                               | new   | done  |
 | Coverage in the editor, for programs, tests and notebooks                                     | W V C | done  |
 | Profiler, with flame graph                                                                    | W C   | done  |
 | Profiler for memory: who asks for it, the peak, leaks, and a curve over time                  | V C   | done  |

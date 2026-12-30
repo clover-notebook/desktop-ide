@@ -54,6 +54,7 @@ mod glass_tests;
 mod hierarchy;
 mod hints;
 mod history_panel;
+mod input_form;
 mod libraries;
 mod library_about;
 mod library_page;

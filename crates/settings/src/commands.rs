@@ -225,6 +225,7 @@ commands! {
     FindUnused "build.find-unused" Build "Find functions that nothing uses" ["", "", ""];
     LookDeeper "build.look-deeper" Build "Look for deeper mistakes" ["", "", ""];
     NewTest "tests.new" Build "New test…" ["", "", ""];
+    NewInput "tests.new-input" Build "New input for a program…" ["", "", ""];
     RunTests "tests.run-all" Build "Run all tests" ["", "", ""];
     RunTestsCovered "tests.run-covered" Build "Run all tests with coverage" ["", "", ""];
     RunFailedTests "tests.run-failed" Build "Run the failed tests again" ["", "", ""];

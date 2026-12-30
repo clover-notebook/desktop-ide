@@ -5,6 +5,17 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Try many inputs at once",
+        text: "Write down what you type and what the program has to print. The Tests panel tries them all and shows what differs.",
+        details: &[
+            "Choose Build > Tests > New input for a program. Leave the output empty if you like, and accept it after the first run.",
+            "The inputs are plain files beside your code. In a terminal, clover test tries them too.",
+        ],
+        tone: Tone::Accent,
+        drawing: r#"<g transform="translate(0 4)"><path d="M44 16H96M44 36H82M44 56H90" opacity="0.6"/><path d="M106 16H136M94 36H136M102 56H136" stroke-dasharray="1 8" opacity="0.6"/><rect x="146" y="10" width="50" height="52" rx="10" fill="tone" fill-opacity="0.2"/><path d="M164 27L180 36L164 45Z" fill="tone"/><path d="M206 16H238M206 36H238M206 56H238" stroke-dasharray="1 8" opacity="0.6"/><path d="M252 16L258 22L269 10M252 36L258 42L269 30M254 50L266 62M266 50L254 62"/></g>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Bring your colors along",
         text: "Do you miss your theme from VS Code? The app finds the ones on your computer, and one click gives everything its colors.",
         details: &[

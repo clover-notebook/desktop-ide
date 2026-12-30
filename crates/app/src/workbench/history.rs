@@ -160,7 +160,8 @@ impl Workbench {
                     | (Before::Commit { .. }, Before::Commit { .. }) => true,
                     (Before::Version(_), Before::Version(_))
                     | (Before::Clipboard { .. }, Before::Clipboard { .. })
-                    | (Before::Saved, Before::Saved) => other.file == file,
+                    | (Before::Saved, Before::Saved)
+                    | (Before::Printed(_), Before::Printed(_)) => other.file == file,
                     (Before::Other(one), Before::Other(new)) => other.file == file && one == new,
                     _ => false,
                 };

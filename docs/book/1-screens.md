@@ -109,6 +109,10 @@ Beside each test in the code is a small Run button. A click runs only this test,
 
 A program with a name such as `list_test.c` that uses no test library counts too: it passes when it ends with 0.
 
+**Build > Tests > New input for a program** tries a program with something typed and compares what it prints with what you expect. Each input is up to three small files in a folder beside the source file, so they can go to Git and be written with any editor: for `tea.c`, `tea.inputs/shelf.in` is what the program reads, `shelf.out` what it has to print and `shelf.args` its arguments. A program that doesn't end within 10 seconds fails. When the output is new or changed on purpose, one click accepts it, and another shows both side by side. The debugger and coverage take these inputs too.
+
+![The inputs of a program in the Tests panel, and one whose output is different](../pictures/inputs.webp)
+
 Tests that a CMake project lists with `add_test`, or a Meson project with `test`, are there too, below the file that names them. They start with the arguments, folder and time limit of the project, also in the debugger.
 
 ![Tests of a CMake project, with the reason why two failed](../pictures/ctest.webp)

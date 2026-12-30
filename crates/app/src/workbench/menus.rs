@@ -305,7 +305,8 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
                 RunFailedTests,
                 RunTestsCovered,
                 Line,
-                NewTest
+                NewTest,
+                NewInput
             ]
         ),
         more(msg("Tasks"), entries![RunTask, RepeatTask, ChangeTask]),

@@ -173,7 +173,7 @@ fn needs(command: Command) -> &'static [Fact] {
         History => &[SavedFile],
         Outline | FoldAll | UnfoldAll => &[Text],
         Todo => &[Folder],
-        Tests | NewTest | RunTests | RunTestsCovered => &[Testable],
+        Tests | NewTest | NewInput | RunTests | RunTestsCovered => &[Testable],
         Command::Bookmarks | NextBookmark | PreviousBookmark => &[Fact::Bookmarks],
         Command::Coverage | ClearCoverage => &[Fact::Coverage],
         Profiler | ClearProfile => &[Profile],
