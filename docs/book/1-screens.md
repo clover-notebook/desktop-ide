@@ -688,7 +688,7 @@ tests/a.cpp:5: error: square(2) == 5
 1 failed, 1 passed (2.61 s)
 ```
 
-It doesn't run notebooks yet.
+It also runs all cells of a notebook: `clover run notes.ccnb`.
 
 ## Settings of a project
 
