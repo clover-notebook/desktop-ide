@@ -33,10 +33,13 @@ pub fn command(program: &std::path::Path) -> Command {
 /// `Ok(None)` means that it was stopped.
 pub fn run(mut command: Command, stop: &AtomicBool) -> io::Result<Option<Finished>> {
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+    // It gets no input. The usual way for that, `NUL`, looks like a terminal to programs
+    // on Windows, and some wait for keys there forever.
+    drop(child.stdin.take());
     // Both are read at the same time: a full pipe would stop the tool forever.
     let output = child.stdout.take().map(read_all);
     let errors = child.stderr.take().map(read_all);
