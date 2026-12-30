@@ -306,6 +306,13 @@ fn a_missing_program_is_an_error() {
 #[test]
 fn opens_the_users_shell() {
     let running = Running::start(&Command::shell(std::env::temp_dir()));
+    // A person also types once the shell is there. PowerShell now and then forgets what
+    // came before.
+    let start = Instant::now();
+    while running.terminal.all_text().trim().is_empty() {
+        assert!(start.elapsed() < PATIENCE, "the shell never said anything");
+        let _ = running.events.recv_timeout(Duration::from_millis(50));
+    }
     // The quotes are gone only in the answer, not in what we typed.
     running.terminal.write(b"echo clo''ver\r".to_vec());
     running.wait_for("clover");
