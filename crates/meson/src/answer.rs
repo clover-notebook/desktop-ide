@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use clover_cmake::model::{Configuration, Kind, Model, Target};
 use clover_toolchain::paths::joined;
+use clover_toolchain::wsl::Wsl;
 use clover_words::t;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -24,10 +25,15 @@ pub fn is_there(place: &Path) -> bool {
 }
 
 /// `kind` is the name for the way it is built.
-pub fn read(place: &Path, kind: &str) -> io::Result<Model> {
-    let targets: Vec<Found> = load(&place.join(TARGETS))?;
-    let files: Vec<String> = load(&place.join(FILES))?;
-    let mut commands: Vec<Value> = load(&place.join("compile_commands.json")).unwrap_or_default();
+/// With `wsl`, the Meson of that Linux wrote it.
+pub fn read(place: &Path, kind: &str, wsl: Option<&Wsl>) -> io::Result<Model> {
+    let targets: Vec<Found> = load(&place.join(TARGETS), wsl)?;
+    let files: Vec<String> = load(&place.join(FILES), wsl)?;
+    let list = load(&place.join("compile_commands.json"), None);
+    let mut commands: Vec<Value> = list.unwrap_or_default();
+    if let Some(wsl) = wsl {
+        wsl.commands_outside(&mut commands);
+    }
     for command in &mut commands {
         // They are written from the build folder, and everyone else asks with whole paths.
         if let Some(file) = command["file"].as_str() {
@@ -37,7 +43,7 @@ pub fn read(place: &Path, kind: &str) -> io::Result<Model> {
     let targets = targets.into_iter().map(|target| target.describe(place));
     let files: Vec<PathBuf> = files.iter().map(|file| joined(place, file)).collect();
     // Without them, everything else is still right.
-    let tests = load(&place.join(listed::TESTS)).unwrap_or_default();
+    let tests = load(&place.join(listed::TESTS), wsl).unwrap_or_default();
     Ok(Model {
         configurations: vec![Configuration {
             name: kind.to_owned(),
@@ -49,10 +55,14 @@ pub fn read(place: &Path, kind: &str) -> io::Result<Model> {
     })
 }
 
-fn load<T: DeserializeOwned>(path: &Path) -> io::Result<T> {
-    let text = fs::read(path)
+fn load<T: DeserializeOwned>(path: &Path, wsl: Option<&Wsl>) -> io::Result<T> {
+    let text = fs::read_to_string(path)
         .map_err(|_| io::Error::other(t("Meson didn't say what the project builds")))?;
-    Ok(serde_json::from_slice(&text)?)
+    let text = match wsl {
+        Some(wsl) => wsl.outside(&text),
+        None => text,
+    };
+    Ok(serde_json::from_str(&text)?)
 }
 
 #[derive(Deserialize)]

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clover_toolchain::paths::joined;
+use clover_toolchain::wsl::Wsl;
 use clover_words::t;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -169,40 +170,46 @@ pub fn ask(place: &Path) -> io::Result<()> {
 }
 
 /// The newest answer. `source` is the folder of the project.
-pub fn read(source: &Path, place: &Path) -> io::Result<Model> {
+/// With `wsl`, the CMake of that Linux wrote it.
+pub fn read(source: &Path, place: &Path, wsl: Option<&Wsl>) -> io::Result<Model> {
     let folder = place.join(".cmake/api/v1/reply");
     let index = newest_index(&folder)?;
-    let index: Index = load(&folder.join(index))?;
+    let index: Index = load(&folder.join(index), wsl)?;
     let answers = index.reply.get(CLIENT).cloned().unwrap_or_default();
     let file = |question: &str| {
         let name = answers.get(question)?.get("jsonFile")?.as_str()?;
         Some(folder.join(name))
     };
     let missing = || io::Error::other(t("CMake didn't say what the project builds"));
-    let code: CodeModel = load(&file(TARGETS).ok_or_else(missing)?)?;
-    let files: Inputs = load(&file(FILES).ok_or_else(missing)?)?;
+    let code: CodeModel = load(&file(TARGETS).ok_or_else(missing)?, wsl)?;
+    let files: Inputs = load(&file(FILES).ok_or_else(missing)?, wsl)?;
     let mut configurations = Vec::new();
     for one in code.configurations {
         let mut targets = Vec::new();
         for known in one.targets {
-            let target: FoundTarget = load(&folder.join(known.json_file))?;
+            let target: FoundTarget = load(&folder.join(known.json_file), wsl)?;
             if !target.is_generator_provided {
                 targets.push(target.describe(source, place));
             }
         }
         configurations.push(Configuration {
-            tests: listed::read(source, place, &one.name),
+            tests: listed::read(source, place, &one.name, wsl),
             name: one.name,
             targets,
         });
     }
     let own = files.inputs.into_iter();
     let own = own.filter(|input| !input.is_generated && !input.is_external && !input.is_cmake);
+    // Not every build tool writes this list.
+    let list = load(&place.join("compile_commands.json"), None);
+    let mut commands: Vec<Value> = list.unwrap_or_default();
+    if let Some(wsl) = wsl {
+        wsl.commands_outside(&mut commands);
+    }
     Ok(Model {
         configurations,
         files: own.map(|input| joined(source, &input.path)).collect(),
-        // Not every build tool writes this list.
-        commands: Arc::new(load(&place.join("compile_commands.json")).unwrap_or_default()),
+        commands: Arc::new(commands),
     })
 }
 
@@ -223,8 +230,11 @@ fn newest_index(folder: &Path) -> io::Result<String> {
     newest.ok_or_else(|| io::Error::other(t("CMake gave no answer")))
 }
 
-fn load<T: DeserializeOwned>(path: &Path) -> io::Result<T> {
-    Ok(serde_json::from_slice(&fs::read(path)?)?)
+fn load<T: DeserializeOwned>(path: &Path, wsl: Option<&Wsl>) -> io::Result<T> {
+    Ok(match wsl {
+        Some(wsl) => serde_json::from_str(&wsl.outside(&fs::read_to_string(path)?))?,
+        None => serde_json::from_slice(&fs::read(path)?)?,
+    })
 }
 
 #[derive(Deserialize)]

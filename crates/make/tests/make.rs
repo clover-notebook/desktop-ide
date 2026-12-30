@@ -1,5 +1,6 @@
 //! Reads and builds real projects with the Make of this computer.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -9,8 +10,9 @@ use std::time::{Duration, SystemTime};
 use clover_cmake::model::{Kind, Model};
 use clover_cmake::project::Outcome;
 use clover_make::{Setup, find_make};
-use clover_toolchain::compiler::find_all;
+use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::diagnostics::Severity;
+use clover_toolchain::wsl;
 
 /// With an accent and a space, as people have them.
 fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
@@ -26,6 +28,23 @@ fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
     folder
 }
 
+/// `CLOVER_WSL` says that these tests are about the compilers in WSL.
+fn in_linux() -> Option<Compiler> {
+    std::env::var_os("CLOVER_WSL")?;
+    let found = wsl::find(&std::env::temp_dir().join("clover-wsl.json"));
+    Some(found.into_iter().next().expect("WSL has no compiler"))
+}
+
+fn start(program: &Path) -> Command {
+    let Some(compiler) = in_linux() else {
+        return Command::new(program);
+    };
+    let (program, first) = compiler.launch(program, &BTreeMap::new());
+    let mut command = Command::new(program);
+    command.args(first);
+    command
+}
+
 /// Windows adds a beginning that people never have in a path, and that tools can't read.
 fn real(folder: &Path) -> PathBuf {
     let shown = folder
@@ -37,7 +56,12 @@ fn real(folder: &Path) -> PathBuf {
 }
 
 fn setup(folder: &Path) -> Option<Setup> {
-    let Some(make) = find_make() else {
+    let linux = in_linux();
+    let make = match &linux {
+        Some(compiler) => compiler.linux().unwrap().program("make"),
+        None => find_make(),
+    };
+    let Some(make) = make else {
         assert!(
             !cfg!(target_os = "linux") || std::env::var_os("CI").is_none(),
             "Make is missing"
@@ -53,9 +77,8 @@ fn setup(folder: &Path) -> Option<Setup> {
     Some(Setup {
         make,
         folder: real(folder),
-        compiler: compilers
-            .into_iter()
-            .find(|one| !one.boxed)
+        compiler: linux
+            .or_else(|| compilers.into_iter().find(|one| !one.boxed))
             .expect("this computer has no compiler"),
     })
 }
@@ -134,7 +157,7 @@ fn builds_and_runs_what_it_reads() {
     };
     assert_eq!(warnings.len(), 1, "{warnings:#?}");
     assert_eq!(warnings[0].file, main);
-    let said = Command::new(game.file.as_ref().unwrap()).output().unwrap();
+    let said = start(game.file.as_ref().unwrap()).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&said.stdout).trim(), "42");
     assert!(!setup.folder.join("tests").exists());
 
@@ -177,7 +200,7 @@ fn follows_makefiles_in_other_folders() {
         return;
     };
     // Its loop needs a shell.
-    if cfg!(windows) {
+    if cfg!(windows) && in_linux().is_none() {
         return;
     }
     let model = read(&setup);
@@ -186,7 +209,7 @@ fn follows_makefiles_in_other_folders() {
     assert_eq!(app.goal, "");
     let outcome = setup.build(&app.goal, &AtomicBool::new(false)).unwrap();
     assert!(matches!(outcome, Outcome::Done { .. }), "{outcome:#?}");
-    let status = Command::new(app.file.as_ref().unwrap()).status().unwrap();
+    let status = start(app.file.as_ref().unwrap()).status().unwrap();
     assert_eq!(status.code(), Some(3));
 }
 
@@ -225,6 +248,6 @@ fn builds_without_any_rule_for_the_program() {
     let hello = model.configurations[0].target("hello").unwrap();
     let outcome = setup.build(&hello.goal, &AtomicBool::new(false)).unwrap();
     assert!(matches!(outcome, Outcome::Done { .. }), "{outcome:#?}");
-    let status = Command::new(hello.file.as_ref().unwrap()).status().unwrap();
+    let status = start(hello.file.as_ref().unwrap()).status().unwrap();
     assert_eq!(status.code(), Some(5));
 }

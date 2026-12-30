@@ -1,12 +1,13 @@
 //! The projects that CMake, Meson or Make builds, and those of other IDEs: what they are
 //! made of, and building them.
 
+use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{LazyLock, RwLock};
+use std::sync::{LazyLock, Mutex, RwLock};
 
 use clover_cmake::model::{Model, Target};
 use clover_cmake::own;
@@ -21,7 +22,7 @@ use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::options::Options;
 use clover_vcpkg::Vcpkg;
-use clover_words::msg;
+use clover_words::{msg, t};
 use serde::{Deserialize, Serialize};
 
 use crate::places;
@@ -51,6 +52,28 @@ fn find_meson() -> Option<clover_meson::Tools> {
     found
 }
 
+/// The one of the computer, or that of the Linux where the compiler is.
+fn meson_for(compiler: &Compiler) -> Option<clover_meson::Tools> {
+    static KNOWN: Mutex<BTreeMap<String, clover_meson::Tools>> = Mutex::new(BTreeMap::new());
+    let Some(wsl) = compiler.linux() else {
+        return find_meson();
+    };
+    let mut known = KNOWN.lock().expect("no thread fails");
+    if let Some(tools) = known.get(&wsl.distribution) {
+        return Some(tools.clone());
+    }
+    let tools = clover_meson::find_in_linux(&wsl)?;
+    known.insert(wsl.distribution, tools.clone());
+    Some(tools)
+}
+
+fn make_for(compiler: &Compiler) -> Option<PathBuf> {
+    match compiler.linux() {
+        Some(wsl) => wsl.program("make"),
+        None => MAKE.clone(),
+    }
+}
+
 /// Our own tools are in another folder now, and Meson can use our Ninja.
 pub fn forget_tools() {
     *MESON.write().expect("no thread fails") = None;
@@ -70,15 +93,17 @@ pub enum System {
 
 impl System {
     /// Without Meson or Make on the computer, the app builds such a project by itself as
-    /// well as it can. CMake can be had with a button.
-    pub fn of(folder: &Path) -> Option<Self> {
+    /// well as it can. CMake can be had with a button. With a compiler in WSL, the tools
+    /// have to be there, and one line installs them.
+    pub fn of(folder: &Path, compiler: Option<&Compiler>) -> Option<Self> {
+        let in_linux = compiler.is_some_and(|it| it.wsl.is_some());
         if clover_cmake::is_project(folder) {
             return Some(Self::CMake);
         }
-        if clover_meson::is_project(folder) && find_meson().is_some() {
+        if clover_meson::is_project(folder) && (in_linux || find_meson().is_some()) {
             return Some(Self::Meson);
         }
-        if clover_make::is_project(folder) && MAKE.is_some() {
+        if clover_make::is_project(folder) && (in_linux || MAKE.is_some()) {
             return Some(Self::Make);
         }
         let ide = Ide::of(folder).map(Self::Other);
@@ -91,8 +116,8 @@ impl System {
     }
 
     /// The same, for what also knows the programs of the folder.
-    pub fn that_builds(folder: &Path) -> Option<Self> {
-        Self::of(folder).filter(|system| *system != Self::List)
+    pub fn that_builds(folder: &Path, compiler: Option<&Compiler>) -> Option<Self> {
+        Self::of(folder, compiler).filter(|system| *system != Self::List)
     }
 
     pub fn name(self) -> &'static str {
@@ -103,6 +128,24 @@ impl System {
             Self::Other(ide) => ide.name(),
             Self::List => "Clover Notebook",
         }
+    }
+
+    /// What to do when it is missing in the Linux where the compiler is.
+    pub fn missing_in_linux(self, compiler: &Compiler) -> Option<String> {
+        let linux = compiler.linux()?.distribution;
+        let packages = match self {
+            Self::CMake => "cmake ninja-build",
+            Self::Meson => "meson",
+            Self::Make => "make",
+            Self::Other(_) | Self::List => return None,
+        };
+        let command = format!("sudo apt install {packages}");
+        Some(t!(
+            "{name} is missing in {linux}. Install it there first, such as with {command}",
+            name = self.name(),
+            linux,
+            command
+        ))
     }
 
     pub fn is_part(self, file: &Path) -> bool {
@@ -334,14 +377,14 @@ pub fn kind_of(choice: &Choice) -> &str {
 
 fn make_setup(wanted: &Wanted) -> Option<clover_make::Setup> {
     Some(clover_make::Setup {
-        make: MAKE.clone()?,
+        make: make_for(&wanted.compiler)?,
         folder: wanted.folder.clone(),
         compiler: wanted.compiler.clone(),
     })
 }
 
 fn meson_setup(wanted: &Wanted, extra: Extra) -> Option<clover_meson::Setup> {
-    let tools = find_meson()?;
+    let tools = meson_for(&wanted.compiler)?;
     let place = place(wanted, extra, "meson", (&tools.meson, &tools.version));
     let (compile_flags, link_flags) = flags(wanted, extra, &place);
     Some(clover_meson::Setup {
@@ -433,9 +476,17 @@ pub fn find_tools() -> Option<Tools> {
     tools::find(&own_folders())
 }
 
+/// Those that can build with this compiler.
+pub fn find_tools_for(compiler: &Compiler) -> Option<Tools> {
+    match compiler.linux() {
+        Some(wsl) => tools::find_in_linux(&wsl).filter(Tools::can_build),
+        None => find_tools(),
+    }
+}
+
 /// Where nothing can be downloaded, CMake may still know a way.
-fn is_enough(tools: &Tools) -> bool {
-    own::missing(Some(tools)).is_empty()
+fn is_enough(tools: &Tools, compiler: &Compiler) -> bool {
+    compiler.wsl.is_some() || own::missing(Some(tools)).is_empty()
 }
 
 /// What the project built when it was read the last time, maybe days ago. With it,
@@ -443,7 +494,8 @@ fn is_enough(tools: &Tools) -> bool {
 pub fn known(wanted: &Wanted) -> Option<(Option<Tools>, Model)> {
     match wanted.system {
         System::CMake => {
-            let tools = find_tools().filter(is_enough)?;
+            let tools = find_tools_for(&wanted.compiler);
+            let tools = tools.filter(|tools| is_enough(tools, &wanted.compiler))?;
             let model = setup(wanted, tools.clone(), Extra::Nothing).model().ok()?;
             Some((Some(tools), model))
         }
@@ -472,6 +524,18 @@ pub fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answ
             });
         }
     };
+    let missing = |words| Answer {
+        tools: None,
+        presets: Vec::new(),
+        outcome: Some(Outcome::Failed {
+            problems: vec![Diagnostic::about_program(words)],
+            details: String::new(),
+        }),
+    };
+    let missing = wanted
+        .system
+        .missing_in_linux(&wanted.compiler)
+        .map(missing);
     if let Some(setup) = other {
         return Ok(Answer {
             tools: None,
@@ -480,12 +544,16 @@ pub fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answ
         });
     }
     let mut answer = Answer {
-        tools: find_tools(),
+        tools: match wanted.system {
+            System::CMake => find_tools_for(&wanted.compiler),
+            _ => None,
+        },
         presets: Vec::new(),
         outcome: None,
     };
-    let Some(tools) = answer.tools.clone().filter(is_enough) else {
-        return Ok(answer);
+    let tools = answer.tools.clone();
+    let Some(tools) = tools.filter(|tools| is_enough(tools, &wanted.compiler)) else {
+        return Ok(missing.unwrap_or(answer));
     };
     match presets::list(&tools, &wanted.folder)? {
         Ok(presets) => answer.presets = presets,

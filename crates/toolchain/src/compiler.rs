@@ -103,11 +103,6 @@ impl Compiler {
         self.wsl.as_ref().and_then(|_| Wsl::of(&self.c))
     }
 
-    /// Why CMake, Meson and Make can't build with it.
-    pub fn problem_with_build_tools(&self) -> Option<&'static str> {
-        self.wsl.is_some().then(|| t("Projects of CMake, Meson and Make can't be built in WSL yet. Choose another compiler in the menu beside Run or in Settings for this one."))
-    }
-
     /// Why the debugger can't look into its programs.
     pub fn problem_with_debugging(&self) -> Option<&'static str> {
         if self.boxed {
@@ -137,15 +132,8 @@ impl Compiler {
         program: &Path,
         environment: &BTreeMap<String, String>,
     ) -> (PathBuf, Vec<OsString>) {
-        if let Some(wsl) = self.linux() {
-            let mut variables = environment.clone();
-            // Without it, Linux writes other letters than those of English as signs.
-            let language = variables.entry("LANG".to_owned());
-            language.or_insert_with(|| "C.UTF-8".to_owned());
-            return wsl.start(program, variables);
-        }
         if !self.boxed {
-            return (program.to_owned(), Vec::new());
+            return self.launch_tool(program, environment);
         }
         let mut arguments = vec!["run".into()];
         for (name, value) in environment {
@@ -153,6 +141,22 @@ impl Compiler {
         }
         arguments.push(program.into());
         (self.c.clone(), arguments)
+    }
+
+    /// The same for a tool that starts programs, such as CTest.
+    pub fn launch_tool(
+        &self,
+        tool: &Path,
+        environment: &BTreeMap<String, String>,
+    ) -> (PathBuf, Vec<OsString>) {
+        let Some(wsl) = self.linux() else {
+            return (tool.to_owned(), Vec::new());
+        };
+        let mut variables = environment.clone();
+        // Without it, Linux writes other letters than those of English as signs.
+        let language = variables.entry("LANG".to_owned());
+        language.or_insert_with(|| "C.UTF-8".to_owned());
+        wsl.start(tool, variables)
     }
 
     pub fn for_language(&self, language: Language) -> &Path {

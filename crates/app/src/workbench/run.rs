@@ -473,7 +473,7 @@ impl Workbench {
 
     pub(super) fn run(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
         self.forget_debugged_test();
-        let target = match self.chosen_program() {
+        let target = match self.chosen_program(cx) {
             Ok(chosen) => chosen.or_else(|| self.open_program(cx)),
             Err(problem) => return failed(problem, window, cx),
         };

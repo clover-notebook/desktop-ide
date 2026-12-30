@@ -300,13 +300,16 @@ impl Workbench {
         note(Fact::BuildTool, has_tool);
         note(Fact::OwnBuild, !has_tool);
         let cells = self.open_program(cx).filter(|it| is_notebook(&it.main));
-        note(Fact::NotCells, self.has_chosen_program() || cells.is_none());
+        note(
+            Fact::NotCells,
+            self.has_chosen_program(cx) || cells.is_none(),
+        );
         note(Fact::SafeBox, self.safe_box().is_some());
         note(
             Fact::Program,
             has_tool
                 || state.is_some()
-                || self.has_chosen_program()
+                || self.has_chosen_program(cx)
                 || self.open_program(cx).is_some(),
         );
         note(

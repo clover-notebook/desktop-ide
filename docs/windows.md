@@ -16,7 +16,7 @@ If Smart App Control is on, it blocks the installer, and it has no exception for
 - **When Windows blocks your own program,** you aren’t stuck. The app says who blocked it, and the **safe box** still runs most programs that work in a terminal. [How it works](book/4-windows-blocking.md)
 - **Accents and signs of every language** show as you wrote them in the terminal, from Windows 11 24H2 on. Older versions show some of them wrong, as in every other terminal with their usual settings.
 - **Libraries built with Visual Studio** need its own headers and libraries. If it is installed with its tools for C++, choose **Clang with Visual Studio** in the menu beside Run.
-- **Compilers in WSL** are found by themselves, once one is installed there, such as with `sudo apt install g++`. Programs then run in that Linux. The debugger and projects of CMake need a compiler of Windows.
+- **Compilers in WSL** are found by themselves, once one is installed there, such as with `sudo apt install g++`. Programs then run in that Linux. Projects of CMake, Meson and Make are built with the tools there, which `sudo apt install cmake ninja-build meson make` gets. The debugger needs a compiler of Windows.
 
 ## Update or remove it
 

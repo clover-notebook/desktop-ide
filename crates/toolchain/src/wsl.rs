@@ -14,6 +14,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::compiler::{self, Compiler};
 use crate::language::Language;
@@ -27,6 +28,14 @@ const NOT_FOR_PEOPLE: [&str; 3] = ["docker-desktop", "rancher-desktop", "podman-
 const PLACES: [&str; 7] = [
     "/home/", "/root/", "/opt/", "/tmp/", "/srv/", "/var/", "/work/",
 ];
+
+/// Options that have the name of a file right behind them, such as `-Ifolder`.
+const GLUED: [&str; 4] = ["-I", "-L", "-o", "-B"];
+/// Runs a program and everything that it starts until its input ends. Windows can only stop
+/// what is its own. It is one line, so the shell knows all of it before it starts.
+const UNTIL_INPUT_ENDS: &str = "{ exec 3<&0; setsid \"$@\" </dev/null 3<&- & all=$!; \
+    (cat <&3; kill -TERM -$all; sleep 2; kill -KILL -$all) >/dev/null 2>&1 & guard=$!; \
+    wait $all; code=$?; kill $guard; exit $code; }\n";
 
 /// One Linux of this computer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,10 +88,50 @@ impl Wsl {
 
     /// The place in Windows of a file that Linux names, whatever it is.
     pub fn file(&self, inside: &str) -> PathBuf {
+        if is_place(inside) {
+            return inside.into();
+        }
         let known = self.outside(inside);
         match known.starts_with('/') && !known.starts_with("//") {
             true => self.path(&known),
             false => known.into(),
+        }
+    }
+
+    /// A program that is installed there, which `sudo apt install` puts in one of these.
+    pub fn program(&self, name: &str) -> Option<PathBuf> {
+        let mut places = self.programs().into_iter().map(|folder| folder.join(name));
+        places.find(|place| place.is_file())
+    }
+
+    /// The folders for programs that people install.
+    pub fn programs(&self) -> [PathBuf; 2] {
+        ["/usr/local/bin", "/usr/bin"].map(|folder| self.path(folder))
+    }
+
+    /// Changes a list in the form of `compile_commands.json` so that Windows finds its files.
+    pub fn commands_outside(&self, commands: &mut [Value]) {
+        for entry in commands {
+            for name in ["directory", "file", "output"] {
+                if let Some(path) = entry[name].as_str().filter(|path| path.starts_with('/')) {
+                    entry[name] = forward(&self.file(path)).into();
+                }
+            }
+            if let Some(command) = entry["command"].as_str() {
+                let words = split(command).into_iter();
+                let words: Vec<_> = words.map(|word| quoted(&self.option(&word))).collect();
+                entry["command"] = words.join(" ").into();
+            }
+        }
+    }
+
+    /// One word of such a command.
+    fn option(&self, word: &str) -> String {
+        let start = GLUED.iter().find(|start| word.starts_with(**start));
+        let (start, path) = word.split_at(start.map_or(0, |start| start.len()));
+        match path.starts_with('/') {
+            true => format!("{start}{}", forward(&self.file(path))),
+            false => word.to_owned(),
         }
     }
 
@@ -125,9 +174,7 @@ impl Wsl {
         let mut made = String::new();
         let mut rest = text;
         let mut before = None;
-        // In options such as `-Ifolder`.
-        let glued = ["-I", "-L", "-o", "-B"];
-        if let Some(start) = glued.iter().find(|start| text.starts_with(**start)) {
+        if let Some(start) = GLUED.iter().find(|start| text.starts_with(**start)) {
             made.push_str(start);
             rest = &text[start.len()..];
         }
@@ -220,6 +267,46 @@ impl Wsl {
     }
 }
 
+/// Compilers and CMake write these strokes, also on Windows.
+fn forward(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// The words of a command as a shell reads them.
+fn split(command: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    let mut letters = command.chars().peekable();
+    while let Some(letter) = letters.next() {
+        match (letter, quote) {
+            ('\'' | '"', None) => {
+                quote = Some(letter);
+                word.get_or_insert_default();
+            }
+            (_, Some(open)) if open == letter => quote = None,
+            ('\\', None) => word.get_or_insert_default().extend(letters.next()),
+            ('\\', Some('"')) => {
+                let next = letters.next_if(|next| matches!(next, '"' | '\\' | '$' | '`'));
+                word.get_or_insert_default().push(next.unwrap_or('\\'));
+            }
+            (_, None) if letter.is_whitespace() => words.extend(word.take()),
+            _ => word.get_or_insert_default().push(letter),
+        }
+    }
+    words.extend(word);
+    words
+}
+
+/// A word that Windows and a shell read in the same way.
+fn quoted(word: &str) -> String {
+    let is_plain = |letter: char| letter.is_alphanumeric() || "-_./:=+,@%~".contains(letter);
+    match !word.is_empty() && word.chars().all(is_plain) {
+        true => word.to_owned(),
+        false => format!("\"{}\"", word.replace('"', "\\\"")),
+    }
+}
+
 /// Windows puts `\\?\` before the real name of a file, and `\\?\UNC\` where that starts with
 /// two strokes.
 fn without_mark(path: &str) -> String {
@@ -291,18 +378,40 @@ fn drives(distribution: &str) -> String {
     drives
 }
 
+/// The same as `wrap` for a program that starts others, such as Ninja. All of them end when
+/// its input does, which has to begin with the text that comes back.
+pub fn wrap_with_all(command: Command) -> (Command, Option<(Wsl, &'static str)>) {
+    let (command, wsl) = wrap_behind(command, &["/bin/sh", "-s"]);
+    (command, wsl.map(|wsl| (wsl, UNTIL_INPUT_ENDS)))
+}
+
 /// Changes the start of a program in WSL so that Windows can do it. Every other command
 /// stays as it is.
 pub(crate) fn wrap(command: Command) -> (Command, Option<Wsl>) {
+    wrap_behind(command, &[])
+}
+
+/// `starter` is what starts the program there.
+fn wrap_behind(command: Command, starter: &[&str]) -> (Command, Option<Wsl>) {
     let Some(wsl) = Wsl::of(Path::new(command.get_program())) else {
         return (command, None);
     };
     let variables = command.get_envs().filter_map(|(name, value)| {
         let (name, value) = (name.to_str()?, value?.to_str()?);
         // The folders of Windows are of no use there.
-        (!name.eq_ignore_ascii_case("PATH")).then(|| (name.to_owned(), value.to_owned()))
+        let value = match name.ends_with("FLAGS") {
+            // These are lists of options.
+            true => {
+                let options = value.split(' ').map(|option| wsl.inside(option));
+                options.collect::<Vec<_>>().join(" ")
+            }
+            false => value.to_owned(),
+        };
+        (!name.eq_ignore_ascii_case("PATH")).then(|| (name.to_owned(), value))
     });
-    let (program, first) = wsl.start(Path::new(command.get_program()), variables);
+    let (program, mut first) = wsl.start(Path::new(command.get_program()), variables);
+    let last = first.len() - 1;
+    first.splice(last..last, starter.iter().map(Into::into));
     let mut wrapped = process::command(&program);
     wrapped.args(first);
     wrapped.args(command.get_args().map(|it| match it.to_str() {
@@ -509,6 +618,84 @@ mod tests {
         ] {
             assert_eq!(ubuntu().inside(windows), linux);
         }
+    }
+
+    #[test]
+    fn changes_what_a_build_tool_wrote() {
+        let mut commands = [serde_json::json!({
+            "directory": "/mnt/c/a b/build",
+            "command": "/usr/bin/cc -DNAME=\\\"x\\\" '-DT=a b' -I/opt/kit -I\"/mnt/c/a b\" -Iown -o m.o -c /mnt/c/a\\ b/m.c",
+            "file": "/mnt/c/a b/m.c",
+        })];
+        ubuntu().commands_outside(&mut commands);
+        // Once more changes nothing.
+        ubuntu().commands_outside(&mut commands);
+        assert_eq!(commands[0]["directory"], "C:/a b/build");
+        assert_eq!(commands[0]["file"], "C:/a b/m.c");
+        assert_eq!(
+            commands[0]["command"],
+            r#"//wsl.localhost/Ubuntu/usr/bin/cc "-DNAME=\"x\"" "-DT=a b" -I//wsl.localhost/Ubuntu/opt/kit "-IC:/a b" -Iown -o m.o -c "C:/a b/m.c""#
+        );
+    }
+
+    #[test]
+    fn starts_a_tool_with_all_that_belongs_to_it() {
+        let mut command = process::command(Path::new(r"\\wsl.localhost\Ubuntu\usr\bin\ninja"));
+        command.env("LDFLAGS", r"-pg C:\a\sampler.o").arg(r"C:\a b");
+        let (command, wsl) = wrap_with_all(command);
+        assert!(wsl.is_some());
+        let words: Vec<_> = command.get_args().map(|it| it.to_str().unwrap()).collect();
+        assert!(
+            words.contains(&"LDFLAGS=-pg /mnt/c/a/sampler.o"),
+            "{words:?}"
+        );
+        assert_eq!(
+            words[words.len() - 4..],
+            ["/bin/sh", "-s", "/usr/bin/ninja", "/mnt/c/a b"]
+        );
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn everything_ends_with_the_input() {
+        use std::io::{Read, Write};
+        use std::process::Stdio;
+        let start = |line: &str| {
+            let mut child = Command::new("/bin/sh")
+                .args(["-s", "/bin/sh", "-c", line, "x", "a \"b\" $HOME"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let mut input = child.stdin.take().unwrap();
+            input.write_all(UNTIL_INPUT_ENDS.as_bytes()).unwrap();
+            (child, input)
+        };
+        let (mut child, input) = start("echo \"$1\"; exit 7");
+        let mut said = String::new();
+        child
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_string(&mut said)
+            .unwrap();
+        assert_eq!(said, "a \"b\" $HOME\n");
+        assert_eq!(child.wait().unwrap().code(), Some(7));
+        drop(input);
+
+        let began = std::time::Instant::now();
+        let (mut child, input) = start("sleep 30 & sleep 30");
+        drop(input);
+        // The pipe is open until the last of them has ended.
+        child
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_string(&mut said)
+            .unwrap();
+        child.wait().unwrap();
+        assert!(began.elapsed().as_secs() < 20);
     }
 
     #[test]

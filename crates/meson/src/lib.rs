@@ -11,7 +11,7 @@ mod tools;
 use std::path::Path;
 
 pub use project::Setup;
-pub use tools::{Tools, find};
+pub use tools::{Tools, find, find_in_linux};
 
 pub const FILE_NAME: &str = "meson.build";
 /// The options that a project offers.

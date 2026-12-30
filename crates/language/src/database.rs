@@ -81,7 +81,8 @@ pub fn write(
         });
     // One after the other, because all entries of a large project need much memory.
     let mut text = String::from("[");
-    for entry in known.iter().map(Cow::Borrowed).chain(own.map(Cow::Owned)) {
+    let known = known.iter().map(|entry| in_linux(entry, compiler));
+    for entry in known.chain(own.map(Cow::Owned)) {
         if text.len() > 1 {
             text.push(',');
         }
@@ -95,6 +96,22 @@ pub fn write(
     std::fs::create_dir_all(place)?;
     clover_workspace::save::write(&list, text.as_bytes())?;
     Ok(true)
+}
+
+/// clangd can't ask a compiler in WSL for its headers, so the commands of a build tool there
+/// have to name them.
+fn in_linux<'a>(entry: &'a Value, compiler: &Compiler) -> Cow<'a, Value> {
+    let file = entry["file"].as_str().unwrap_or_default();
+    let language = language::of_source(Path::new(file));
+    let command = entry["command"].as_str().and_then(|it| it.split_once(' '));
+    let (Some(language), Some((program, rest)), true) = (language, command, compiler.wsl.is_some())
+    else {
+        return Cow::Borrowed(entry);
+    };
+    let flags = compiler.flags_for_clang(language).join(" ");
+    let mut entry = entry.clone();
+    entry["command"] = format!("{program} {flags} {rest}").into();
+    Cow::Owned(entry)
 }
 
 /// Tells a running clangd how a file is compiled that is on no list, because it isn't

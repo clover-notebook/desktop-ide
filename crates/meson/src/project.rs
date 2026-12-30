@@ -125,7 +125,7 @@ impl Setup {
 
     /// What Meson said the last time. A build can make it read the project again.
     pub fn model(&self) -> io::Result<Model> {
-        answer::read(&self.place, &self.kind)
+        answer::read(&self.place, &self.kind, self.compiler.linux().as_ref())
     }
 
     /// Builds one goal, or everything. `on_percent` gets how much of it is done.

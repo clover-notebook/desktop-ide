@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicBool;
 
 use clover_toolchain::compiler::is_only_an_installer;
 use clover_toolchain::process;
+use clover_toolchain::wsl::Wsl;
 
 /// Older ones can't say what a project builds, or don't listen to `CMAKE_GENERATOR`.
 const OLDEST: (u32, u32) = (3, 15);
@@ -30,8 +31,10 @@ impl Tools {
 
     /// It comes with CMake.
     pub fn ctest(&self) -> PathBuf {
-        let name = format!("ctest{}", env::consts::EXE_SUFFIX);
-        self.cmake.with_file_name(name)
+        match self.cmake.extension() {
+            Some(ending) => self.cmake.with_file_name("ctest").with_extension(ending),
+            None => self.cmake.with_file_name("ctest"),
+        }
     }
 
     /// CMake only says what to do. Another program starts the compilers.
@@ -50,6 +53,19 @@ pub fn find(own: &[PathBuf]) -> Option<Tools> {
         .chain(own.iter().cloned())
         .collect();
     find_in(&folders)
+}
+
+/// Those of a Linux in WSL. The app has none for it, but one command installs them there.
+pub fn find_in_linux(wsl: &Wsl) -> Option<Tools> {
+    let cmake = wsl.program("cmake")?;
+    let (version, number) = ask(&cmake)?;
+    (number >= OLDEST).then(|| Tools {
+        cmake,
+        version,
+        number,
+        ninja: wsl.program("ninja"),
+        has_make: wsl.program("make").is_some(),
+    })
 }
 
 pub(crate) fn find_in(folders: &[PathBuf]) -> Option<Tools> {

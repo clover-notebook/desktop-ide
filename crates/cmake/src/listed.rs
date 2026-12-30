@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use clover_toolchain::wsl::Wsl;
+
 use crate::FILE_NAME;
 use crate::script::{Argument, Script};
 
@@ -28,9 +30,9 @@ pub struct Listed {
 }
 
 /// The tests of one configuration, such as "Debug". `place` is where CMake writes.
-pub fn read(source: &Path, place: &Path, configuration: &str) -> Vec<Listed> {
+pub fn read(source: &Path, place: &Path, configuration: &str, wsl: Option<&Wsl>) -> Vec<Listed> {
     let mut found = Vec::new();
-    read_folder(source, place, configuration, 0, &mut found);
+    read_folder(source, place, configuration, wsl, 0, &mut found);
     // CMake can write the real folder behind a link, and nobody else knows that name.
     for given in [source, place] {
         let Some(real) = given.canonicalize().ok().filter(|real| real != given) else {
@@ -51,11 +53,16 @@ fn read_folder(
     source: &Path,
     place: &Path,
     configuration: &str,
+    wsl: Option<&Wsl>,
     depth: usize,
     found: &mut Vec<Listed>,
 ) {
     let Ok(text) = fs::read_to_string(place.join(LIST)) else {
         return;
+    };
+    let text = match wsl {
+        Some(wsl) => wsl.outside(&text),
+        None => text,
     };
     let folders = read_list(&text, source, place, configuration, found);
     if depth < DEEPEST {
@@ -66,6 +73,7 @@ fn read_folder(
                 &source,
                 &place.join(folder),
                 configuration,
+                wsl,
                 depth + 1,
                 found,
             );

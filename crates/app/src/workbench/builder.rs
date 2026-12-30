@@ -48,12 +48,8 @@ impl Workbench {
     /// follows.
     pub(super) fn follow_builder(&mut self, compiler: &Compiler, cx: &mut Context<Self>) {
         let folder = self.folder.clone();
-        // Another one can read the project too, for everything except building it.
-        let others = self.runner.compilers.iter().flatten();
-        let mut reading = std::iter::once(compiler).chain(others);
-        let reading = reading.find(|it| it.problem_with_build_tools().is_none());
-        let compiler = reading.unwrap_or(compiler);
-        let system = folder.as_deref().and_then(System::of);
+        let system = folder.as_deref();
+        let system = system.and_then(|folder| System::of(folder, Some(compiler)));
         let folder = folder.filter(|_| system.is_some());
         let is_trusted = folder
             .as_ref()
@@ -66,6 +62,11 @@ impl Workbench {
         });
         self.builder
             .update(cx, |builder, cx| builder.follow(wanted, is_trusted, cx));
+    }
+
+    /// What builds a folder with the chosen compiler.
+    pub(super) fn system_of(&self, folder: &Path, cx: &App) -> Option<System> {
+        System::that_builds(folder, self.compiler(cx))
     }
 
     pub(super) fn known_commands(&self, cx: &App) -> Arc<Vec<serde_json::Value>> {
@@ -134,7 +135,7 @@ impl Workbench {
         let folder = self
             .folder
             .clone()
-            .filter(|folder| System::that_builds(folder).is_some());
+            .filter(|folder| self.system_of(folder, cx).is_some());
         let Some(folder) = folder else {
             let words = t(
                 "This is only for folders with a CMakeLists.txt, a meson.build or a Makefile. Build compiles the program of the open file.",
@@ -145,11 +146,11 @@ impl Workbench {
     }
 
     /// What Run starts if someone chose a program of the project.
-    pub(super) fn chosen_target(&self) -> Option<Target> {
+    pub(super) fn chosen_target(&self, cx: &App) -> Option<Target> {
         let folder = self
             .folder
             .as_ref()
-            .filter(|folder| System::that_builds(folder).is_some())?;
+            .filter(|folder| self.system_of(folder, cx).is_some())?;
         Some(Target::of_tool(folder, &self.chosen_build().target?))
     }
 
@@ -424,6 +425,13 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let folder = self.folder.as_deref();
+        let system = folder.and_then(|folder| self.system_of(folder, cx));
+        let in_linux = system.zip(self.compiler(cx));
+        let in_linux = in_linux.and_then(|(system, compiler)| system.missing_in_linux(compiler));
+        if let Some(words) = in_linux {
+            return failed(words, window, cx);
+        }
         let packages = self.builder.read(cx).missing();
         let Some(first) = packages.first() else {
             return explain_missing(window, cx);
@@ -553,7 +561,10 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> bool {
         let folder = self.folder.as_deref();
-        if folder.and_then(System::that_builds).is_none() {
+        if folder
+            .and_then(|folder| self.system_of(folder, cx))
+            .is_none()
+        {
             return false;
         }
         if self.builder.read(cx).state == Reading::Missing {
@@ -626,12 +637,6 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(why) = self
-            .compiler(cx)
-            .and_then(Compiler::problem_with_build_tools)
-        {
-            return failed(why, window, cx);
-        }
         let name = target.built_as.clone().unwrap_or_default();
         let builder = self.builder.read(cx);
         let counts_lines = self.counts_lines(goal);
@@ -815,7 +820,8 @@ impl Workbench {
     ) -> PopupMenu {
         let builder = self.builder.read(cx);
         let read = |words: &'static str| menu_item(words).action(Box::new(Do(Command::ReadCMake)));
-        let Some(system) = self.folder.as_deref().and_then(System::that_builds) else {
+        let folder = self.folder.as_deref();
+        let Some(system) = folder.and_then(|folder| self.system_of(folder, cx)) else {
             return menu;
         };
         match builder.state {

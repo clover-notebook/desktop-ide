@@ -240,7 +240,7 @@ impl Workbench {
         let last = self.last_document.as_ref().and_then(WeakEntity::upgrade);
         let path = last.map(|document| document.read(cx).path.clone());
         let of_file = path.and_then(|path| self.cmake_target_of(&path, cx));
-        let chosen = || self.chosen_target()?.built_as;
+        let chosen = || self.chosen_target(cx)?.built_as;
         of_file.or_else(chosen).or_else(|| {
             let builder = self.builder.read(cx);
             self.likely_program(builder.configuration()?)

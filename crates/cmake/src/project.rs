@@ -111,6 +111,10 @@ impl Setup {
     }
 
     fn generator(&self) -> Option<OsString> {
+        if self.compiler.wsl.is_some() {
+            // Without a word, it takes the Make of Linux.
+            return self.tools.ninja.as_ref().map(|_| "Ninja".into());
+        }
         if let Some(chosen) = env::var_os("CMAKE_GENERATOR") {
             return Some(chosen);
         }
@@ -192,7 +196,7 @@ impl Setup {
 
     /// What CMake said the last time. A build can make it read the project again.
     pub fn model(&self) -> io::Result<Model> {
-        model::read(&self.source, &self.place)
+        model::read(&self.source, &self.place, self.compiler.linux().as_ref())
     }
 
     /// Builds one target, or all. `on_percent` gets how much of it is done.

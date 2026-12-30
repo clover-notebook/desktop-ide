@@ -65,6 +65,17 @@ pub struct Starter {
     pub configuration: String,
 }
 
+/// The one of the command, or that of the settings.
+pub fn compiler(choices: &Choices, settings: &Settings) -> Result<Compiler, String> {
+    if let Some(place) = &choices.compiler {
+        return compiler::at(place);
+    }
+    let all = compilers(&settings.build.own_compilers);
+    let compiler = chosen(&all, Path::new(&settings.build.compiler));
+    let missing = || t("There is no compiler on this computer.").to_owned();
+    compiler.cloned().ok_or_else(missing)
+}
+
 impl Job {
     /// Nothing if the code has mistakes. They are on the screen then.
     pub fn build(&self, system: Option<System>) -> Result<Option<Built>, String> {
@@ -97,13 +108,7 @@ impl Job {
     }
 
     pub fn compiler(&self) -> Result<Compiler, String> {
-        if let Some(place) = &self.choices.compiler {
-            return compiler::at(place);
-        }
-        let all = compilers(&self.settings.build.own_compilers);
-        let compiler = chosen(&all, Path::new(&self.settings.build.compiler));
-        let missing = || t("There is no compiler on this computer.").to_owned();
-        compiler.cloned().ok_or_else(missing)
+        compiler(&self.choices, &self.settings)
     }
 
     /// `known` is what a project of another IDE says about this program.
@@ -349,15 +354,15 @@ impl Job {
         {
             return Err(why.to_owned());
         }
-        if let Some(why) = wanted.compiler.problem_with_build_tools() {
-            return Err(why.to_owned());
-        }
-        let tools = system::find_tools();
+        let tools = system::find_tools_for(&wanted.compiler);
         let setup: Setup = wanted.setup(tools.as_ref(), extra).ok_or_else(|| {
-            t!(
-                "{name} isn't on this computer.",
-                name = wanted.system.name()
-            )
+            let in_linux = wanted.system.missing_in_linux(&wanted.compiler);
+            in_linux.unwrap_or_else(|| {
+                t!(
+                    "{name} isn't on this computer.",
+                    name = wanted.system.name()
+                )
+            })
         })?;
         let file = wanted.folder.join(clover_cmake::FILE_NAME);
         self.run_tasks(When::BeforeBuild, &file, None)?;

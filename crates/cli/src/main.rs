@@ -70,7 +70,14 @@ fn act_on(
         place = place.of_tests(&here);
     }
     let project = clover_project::load(&place.folder)?;
-    let system = system::System::that_builds(&place.folder);
+    // Only a compiler in WSL makes a difference, and to find it takes a moment.
+    let is_other =
+        clover_make::is_project(&place.folder) || clover_meson::is_project(&place.folder);
+    let compiler = match cfg!(windows) && is_other {
+        true => Some(build::compiler(&choices, &settings)?),
+        false => None,
+    };
+    let system = system::System::that_builds(&place.folder, compiler.as_ref());
     if act == Act::List && system.is_none() {
         let files = find::files_of(&place.folder);
         for name in find::own_names(&place, &project, &files) {

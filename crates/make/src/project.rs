@@ -6,6 +6,7 @@ use std::io::{self, Write};
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::thread;
 
@@ -139,6 +140,10 @@ impl Setup {
         };
         let mut model = steps::read(&finished.output, &self.folder, &goals);
         model.files.extend(file_of(&self.folder));
+        if let Some(wsl) = self.compiler.linux() {
+            let commands: &mut Vec<_> = Arc::make_mut(&mut model.commands);
+            wsl.commands_outside(commands);
+        }
         let warnings = self.mistake(&finished.output).into_iter().collect();
         Ok(Outcome::Done {
             result: model,
@@ -254,9 +259,11 @@ impl Setup {
 
     /// The Make of macOS is from 2006.
     fn can_sort(&self) -> bool {
-        let answer = process::command(&self.make).arg("--version").output();
-        let words = answer.map(|answer| answer.stdout).unwrap_or_default();
-        let words = String::from_utf8_lossy(&words);
+        let mut command = process::command(&self.make);
+        command.arg("--version");
+        let answer = process::run(command, &AtomicBool::new(false));
+        let words = answer.ok().flatten().map(|answer| answer.output);
+        let words = words.unwrap_or_default();
         let version = words
             .lines()
             .next()

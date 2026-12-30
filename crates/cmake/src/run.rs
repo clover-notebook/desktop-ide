@@ -1,20 +1,18 @@
 //! Runs CMake and everything that it starts, and gives its words line by line.
 
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
-#[cfg(unix)]
 use std::time::Instant;
 
-use clover_toolchain::words;
+use clover_toolchain::{words, wsl};
 
 /// How often to look whether someone wants to stop.
 const PAUSE: Duration = Duration::from_millis(50);
 /// How long everything gets to end by itself.
-#[cfg(unix)]
 const PATIENCE: Duration = Duration::from_secs(2);
 
 pub struct Finished {
@@ -24,10 +22,12 @@ pub struct Finished {
 
 /// `Ok(None)` means that it was stopped.
 pub fn run(
-    mut command: Command,
+    command: Command,
     stop: &AtomicBool,
     mut on_line: impl FnMut(&str),
 ) -> io::Result<Option<Finished>> {
+    #[allow(unused_mut)]
+    let (mut command, linux) = wsl::wrap_with_all(command);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -36,10 +36,18 @@ pub fn run(
         command.process_group(0);
     }
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(match linux {
+            Some(_) => Stdio::piped(),
+            None => Stdio::null(),
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+    // It stays open, because its end stops everything there.
+    let mut input = child.stdin.take();
+    if let Some(((_, start), pipe)) = linux.as_ref().zip(input.as_mut()) {
+        pipe.write_all(start.as_bytes())?;
+    }
     let (send, lines) = mpsc::channel();
     if let Some(pipe) = child.stdout.take() {
         read_lines(pipe, send.clone());
@@ -50,11 +58,18 @@ pub fn run(
     let mut output = String::new();
     loop {
         if stop.load(Ordering::Relaxed) {
+            if input.take().is_some() {
+                wait_for_last(&lines);
+            }
             end(&mut child, &lines);
             return Ok(None);
         }
         match lines.recv_timeout(PAUSE) {
             Ok(line) => {
+                let line = match &linux {
+                    Some((wsl, _)) => wsl.outside(&line),
+                    None => line,
+                };
                 on_line(&line);
                 output.push_str(&line);
                 output.push('\n');
@@ -84,6 +99,16 @@ fn read_lines(pipe: impl Read + Send + 'static, send: Sender<String>) {
     });
 }
 
+/// Waits until everything that could write has ended, but not for long.
+fn wait_for_last(lines: &Receiver<String>) {
+    let end = Instant::now() + PATIENCE;
+    while let Some(left) = end.checked_duration_since(Instant::now()) {
+        if let Err(RecvTimeoutError::Disconnected) = lines.recv_timeout(left) {
+            break;
+        }
+    }
+}
+
 #[cfg(unix)]
 fn end(child: &mut Child, lines: &Receiver<String>) {
     use rustix::process::{Pid, Signal, kill_process_group};
@@ -92,12 +117,7 @@ fn end(child: &mut Child, lines: &Receiver<String>) {
     // Ninja gives each compiler a group of its own, so only Ninja can end them. It does
     // that when it is asked politely. The lines end with the last of them.
     let _ = kill_process_group(group, Signal::TERM);
-    let end = Instant::now() + PATIENCE;
-    while let Some(left) = end.checked_duration_since(Instant::now()) {
-        if let Err(RecvTimeoutError::Disconnected) = lines.recv_timeout(left) {
-            break;
-        }
-    }
+    wait_for_last(lines);
     let _ = kill_process_group(group, Signal::KILL);
     let _ = child.wait();
 }

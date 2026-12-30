@@ -65,7 +65,7 @@ impl Workbench {
         if self.speed.is_running() || self.runner.is_building() {
             return;
         }
-        let target = match self.chosen_program() {
+        let target = match self.chosen_program(cx) {
             Ok(chosen) => chosen.or_else(|| self.open_program(cx)),
             Err(problem) => return failed(problem, window, cx),
         };
