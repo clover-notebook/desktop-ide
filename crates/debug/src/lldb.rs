@@ -12,6 +12,10 @@ const NAMES: [&str; 2] = ["lldb-dap", "lldb-vscode"];
 /// The one that belongs to the compiler if there is one, because it knows the
 /// newest things that this compiler writes.
 pub fn find(compiler: &Compiler) -> Option<PathBuf> {
+    if let Some(wsl) = compiler.linux() {
+        let known = NAMES.iter().find_map(|name| wsl.program(name));
+        return known.or_else(|| wsl.programs().iter().find_map(|it| newest_numbered(it)));
+    }
     let beside = |path: &Path| path.parent().map(Path::to_owned);
     // Linux keeps its tools beside the real compiler, away from the links to them.
     let real = compiler.c.canonicalize().ok();
@@ -29,7 +33,7 @@ pub fn find(compiler: &Compiler) -> Option<PathBuf> {
             .iter()
             .map(|name| folder.join(format!("{name}{}", env::consts::EXE_SUFFIX)))
             .find(|program| program.is_file())
-            .or_else(|| newest_numbered(folder))
+            .or_else(|| newest_numbered(folder).filter(|_| cfg!(target_os = "linux")))
     })
 }
 
@@ -50,9 +54,6 @@ fn usual_folders() -> Vec<PathBuf> {
 
 /// Debian and Ubuntu name it with its version, such as `lldb-dap-18`.
 fn newest_numbered(folder: &Path) -> Option<PathBuf> {
-    if !cfg!(target_os = "linux") {
-        return None;
-    }
     let found = fs::read_dir(folder).ok()?.flatten().filter_map(|entry| {
         let name = entry.file_name();
         let (base, number) = name.to_str()?.rsplit_once('-')?;

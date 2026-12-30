@@ -16,6 +16,7 @@ use clover_debug::session::{Event, Go, Launch, Session as Debugger, Stop};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Family, find_all};
 use clover_toolchain::options::{Options, Strictness};
+use clover_toolchain::wsl;
 
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -52,7 +53,11 @@ struct Run {
 /// without LLDB are fine.
 fn start(which: Which, past: &[Step], places: &[(usize, u32)]) -> Option<Run> {
     let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
-    let compilers = find_all(Path::new(&included), Path::new(""));
+    let compilers = match std::env::var_os("CLOVER_WSL").is_some() {
+        // These tests are about the compilers in WSL then.
+        true => wsl::find(&std::env::temp_dir().join("clover-wsl.json")),
+        false => find_all(Path::new(&included), Path::new("")),
+    };
     let compiler = compilers
         .into_iter()
         .find(|one| one.family == Family::Clang);
@@ -71,7 +76,11 @@ fn start(which: Which, past: &[Step], places: &[(usize, u32)]) -> Option<Run> {
     let folder = PathBuf::from(folder.to_str().unwrap().trim_start_matches(r"\\?\"));
     let notebook = folder.join("notes.ccnb");
     let mut plan = Plan::new(&steps(), which, Mode::Free, past, false).unwrap();
-    plan.for_debugger(&notebook);
+    let linux = compiler.linux();
+    plan.for_debugger(&notebook, |path| match &linux {
+        Some(linux) => linux.inside(path),
+        None => path.to_owned(),
+    });
     let gate = plan.gate();
     let (main, support) = (folder.join("notebook.c"), folder.join("clover-support.c"));
     fs::write(&main, &plan.source).unwrap();

@@ -2370,7 +2370,6 @@
   "The condition of a breakpoint can't be checked, so the program stopped there. The debug console says why.": "No se puede comprobar la condición de un punto de interrupción, así que el programa se detuvo ahí. La consola de depuración dice por qué.",
   "The conflict is decided": "El conflicto está decidido",
   "The current branch": "La rama actual",
-  "The debugger can't look into programs in WSL yet. Choose another compiler in the menu beside Run or in Settings to debug this one.": "El depurador aún no puede mirar dentro de los programas de WSL. Elige otro compilador en el menú junto a Ejecutar o en los ajustes para depurar este.",
   "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.": "El depurador no puede mirar dentro de la caja segura. Elige otro compilador en Ajustes para depurar este programa.",
   "The debugger can't look into {name}: {problem}.{why}": "El depurador no puede mirar dentro de {name}: {problem}.{why}",
   "The debugger can't start: {error}": "No se puede iniciar el depurador: {error}",

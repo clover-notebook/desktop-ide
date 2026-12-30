@@ -9,7 +9,7 @@ pub const NEWS: &[News] = &[
         text: "On Windows, the app now finds Visual Studio and the compilers in WSL by itself. Choose one beside Run, and that's all.",
         details: &[
             "Use libraries that were built with Visual Studio, and CMake projects that ask for its compiler.",
-            "Run programs in the Linux of WSL, with charts, checks and the profiler as always.",
+            "Run programs in the Linux of WSL, with the debugger, charts and checks as always.",
             "Very large projects open with much less memory, on every system.",
         ],
         tone: Tone::Keyword,

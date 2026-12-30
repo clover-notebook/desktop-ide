@@ -101,7 +101,8 @@ impl Wsl {
     /// A program that is installed there, which `sudo apt install` puts in one of these.
     pub fn program(&self, name: &str) -> Option<PathBuf> {
         let mut places = self.programs().into_iter().map(|folder| folder.join(name));
-        places.find(|place| place.is_file())
+        // Windows can't follow the links of Linux, but it sees that they are there.
+        places.find(|place| place.symlink_metadata().is_ok_and(|it| !it.is_dir()))
     }
 
     /// The folders for programs that people install.
@@ -387,7 +388,7 @@ pub fn wrap_with_all(command: Command) -> (Command, Option<(Wsl, &'static str)>)
 
 /// Changes the start of a program in WSL so that Windows can do it. Every other command
 /// stays as it is.
-pub(crate) fn wrap(command: Command) -> (Command, Option<Wsl>) {
+pub fn wrap(command: Command) -> (Command, Option<Wsl>) {
     wrap_behind(command, &[])
 }
 

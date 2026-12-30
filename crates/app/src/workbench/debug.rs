@@ -12,6 +12,7 @@ use clover_debug::{expression, lldb};
 use clover_run::terminal::Command as Start;
 use clover_settings::commands::Command;
 use clover_toolchain::compiler::Compiler;
+use clover_toolchain::wsl::Wsl;
 use clover_words::t;
 use gpui_kit::component::RopeExt;
 use gpui_kit::{prelude::*, *};
@@ -60,7 +61,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let Some(debugger) = lldb::find(&plan.compiler) else {
-            return explain_missing_debugger(window, cx);
+            return explain_missing_debugger(plan.compiler.linux(), window, cx);
         };
         plan.draw();
         let search = plan.library_folders();
@@ -106,7 +107,7 @@ impl Workbench {
         let view = started.view.clone();
         let Some(debugger) = lldb::find(&plan.compiler) else {
             view.update(cx, |view, cx| view.give_up(cx));
-            return explain_missing_debugger(window, cx);
+            return explain_missing_debugger(plan.compiler.linux(), window, cx);
         };
         let launch = Launch {
             program,
@@ -179,12 +180,17 @@ impl Workbench {
         if self.debugger.read(cx).is_active() {
             return tell(t("Stop debugging the other program first."), window, cx);
         }
-        let compiler = self.compiler(cx);
+        // The list has no programs of WSL, so another debugger looks into these.
+        let compiler = self.compiler(cx).filter(|it| it.wsl.is_none());
+        let compiler = compiler.or_else(|| {
+            let mut all = self.runner.compilers.iter().flatten();
+            all.find(|it| it.wsl.is_none() && !it.boxed)
+        });
         if let Some(why) = compiler.and_then(Compiler::problem_with_debugging) {
             return tell(why, window, cx);
         }
         let Some(debugger) = compiler.and_then(lldb::find) else {
-            return explain_missing_debugger(window, cx);
+            return explain_missing_debugger(None, window, cx);
         };
         self.debugged = Some(Debugged {
             program: Program::Elsewhere(program.name.clone()),
@@ -693,8 +699,17 @@ fn cant_join(name: &str, problem: &str) -> String {
     )
 }
 
-fn explain_missing_debugger(window: &mut Window, cx: &mut App) {
-    let detail = if cfg!(not(target_os = "linux")) {
+fn explain_missing_debugger(linux: Option<Wsl>, window: &mut Window, cx: &mut App) {
+    let missing;
+    let detail = if let Some(linux) = linux {
+        missing = t!(
+            "{name} is missing in {linux}. Install it there first, such as with {command}",
+            name = "LLDB",
+            linux = linux.distribution,
+            command = "sudo apt install lldb"
+        );
+        &missing
+    } else if cfg!(not(target_os = "linux")) {
         t("The debugger that belongs to the app is missing. Install Clover Notebook again.")
     } else {
         t(

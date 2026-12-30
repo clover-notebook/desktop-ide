@@ -2361,7 +2361,6 @@
   "The condition of a breakpoint can't be checked, so the program stopped there. The debug console says why.": "ブレークポイントの条件を確認できないため、プログラムをそこで止めました。理由はデバッグコンソールにあります。",
   "The conflict is decided": "競合への対応が決まりました",
   "The current branch": "現在のブランチ",
-  "The debugger can't look into programs in WSL yet. Choose another compiler in the menu beside Run or in Settings to debug this one.": "デバッガーはまだ WSL のプログラムの中を見られません。このプログラムをデバッグするには、「実行」の横のメニューか設定で別のコンパイラを選んでください。",
   "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.": "デバッガーはセーフボックスの中を見られません。このプログラムをデバッグするには、「設定」で別のコンパイラーを選んでください。",
   "The debugger can't look into {name}: {problem}.{why}": "デバッガーは {name} の中を見られません: {problem}。{why}",
   "The debugger can't start: {error}": "デバッガーを起動できません: {error}",

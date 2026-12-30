@@ -200,7 +200,11 @@ impl Workbench {
         options.coverage = goal == Goal::RunCovered;
         if options.debugged {
             note_memory(&path, &mut options, &compiler);
-            cells.for_debugger(&path);
+            let linux = compiler.linux();
+            cells.for_debugger(&path, |path| match &linux {
+                Some(linux) => linux.inside(path),
+                None => path.to_owned(),
+            });
             options.extra.insert(0, session::QUIET_LINE_0.to_owned());
         }
         if let Some(what) = goal.measures() {

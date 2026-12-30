@@ -2361,7 +2361,6 @@
   "The condition of a breakpoint can't be checked, so the program stopped there. The debug console says why.": "중단점의 조건을 확인할 수 없어 프로그램이 거기서 멈췄습니다. 이유는 디버그 콘솔에 있습니다.",
   "The conflict is decided": "충돌이 결정되었습니다",
   "The current branch": "현재 브랜치",
-  "The debugger can't look into programs in WSL yet. Choose another compiler in the menu beside Run or in Settings to debug this one.": "디버거는 아직 WSL의 프로그램 안을 볼 수 없습니다. 이 프로그램을 디버그하려면 실행 옆의 메뉴나 설정에서 다른 컴파일러를 선택하세요.",
   "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.": "디버거는 안전 상자 안을 볼 수 없습니다. 이 프로그램을 디버그하려면 설정에서 다른 컴파일러를 선택하세요.",
   "The debugger can't look into {name}: {problem}.{why}": "디버거가 {name} 안을 볼 수 없습니다: {problem}.{why}",
   "The debugger can't start: {error}": "디버거를 시작할 수 없습니다: {error}",

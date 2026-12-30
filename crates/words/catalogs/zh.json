@@ -2361,7 +2361,6 @@
   "The condition of a breakpoint can't be checked, so the program stopped there. The debug console says why.": "无法检查某个断点的条件，因此程序在那里停下。调试控制台中有原因。",
   "The conflict is decided": "冲突已决定",
   "The current branch": "当前分支",
-  "The debugger can't look into programs in WSL yet. Choose another compiler in the menu beside Run or in Settings to debug this one.": "调试器暂时还无法查看 WSL 中的程序。若要调试此程序，请在“运行”旁边的菜单或设置中选择其他编译器。",
   "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.": "调试器无法查看安全沙箱内部。若要调试此程序，请在“设置”中选择其他编译器。",
   "The debugger can't look into {name}: {problem}.{why}": "调试器无法查看 {name} 内部：{problem}。{why}",
   "The debugger can't start: {error}": "无法启动调试器：{error}",

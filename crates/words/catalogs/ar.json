@@ -2406,7 +2406,6 @@
   "The condition of a breakpoint can't be checked, so the program stopped there. The debug console says why.": "لا يمكن التحقق من شرط نقطة توقف، لذا توقف البرنامج هناك. تذكر وحدة تحكم التصحيح السبب.",
   "The conflict is decided": "حُسم التعارض",
   "The current branch": "الفرع الحالي",
-  "The debugger can't look into programs in WSL yet. Choose another compiler in the menu beside Run or in Settings to debug this one.": "لا يستطيع المصحح بعد النظر داخل البرامج في WSL. اختر مترجمًا آخر من القائمة بجانب «تشغيل» أو من الإعدادات لتصحيح هذا البرنامج.",
   "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.": "لا يستطيع المصحح النظر داخل الصندوق الآمن. اختر مصرّفًا آخر في الإعدادات لتصحيح هذا البرنامج.",
   "The debugger can't look into {name}: {problem}.{why}": "لا يستطيع المصحح النظر داخل {name}: {problem}.{why}",
   "The debugger can't start: {error}": "تعذّر بدء المصحح: {error}",

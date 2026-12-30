@@ -2388,7 +2388,6 @@
   "The condition of a breakpoint can't be checked, so the program stopped there. The debug console says why.": "Условие точки останова нельзя проверить, поэтому программа остановилась там. Причина — в консоли отладки.",
   "The conflict is decided": "По конфликту принято решение",
   "The current branch": "Текущая ветка",
-  "The debugger can't look into programs in WSL yet. Choose another compiler in the menu beside Run or in Settings to debug this one.": "Отладчик пока не может заглянуть в программы в WSL. Чтобы отладить эту, выберите другой компилятор в меню рядом с кнопкой запуска или в настройках.",
   "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.": "Отладчик не может заглянуть в безопасную среду. Чтобы отладить эту программу, выберите в настройках другой компилятор.",
   "The debugger can't look into {name}: {problem}.{why}": "Отладчик не может заглянуть в {name}: {problem}.{why}",
   "The debugger can't start: {error}": "Не удаётся запустить отладчик: {error}",

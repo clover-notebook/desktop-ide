@@ -15,6 +15,7 @@ use clover_run::terminal::{Command, Size, Terminal};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, Family, find_all};
 use clover_toolchain::options::Options;
+use clover_toolchain::wsl;
 
 const PATIENCE: Duration = Duration::from_secs(60);
 
@@ -61,7 +62,11 @@ struct Run {
 /// app promises it everywhere else.
 fn tools() -> Option<(Compiler, PathBuf)> {
     let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
-    let compilers = find_all(Path::new(&included), Path::new(""));
+    let compilers = match std::env::var_os("CLOVER_WSL").is_some() {
+        // These tests are about the compilers in WSL then.
+        true => wsl::find(&std::env::temp_dir().join("clover-wsl.json")),
+        false => find_all(Path::new(&included), Path::new("")),
+    };
     let compiler = compilers
         .into_iter()
         .find(|compiler| compiler.family == Family::Clang);
@@ -554,6 +559,10 @@ int main(void) {
 
 #[test]
 fn joins_a_program_that_runs_and_lets_it_go() {
+    if std::env::var_os("CLOVER_WSL").is_some() {
+        // The list of programs is only about Windows.
+        return;
+    }
     let Some(built) = prepare("main.c", WAITS) else {
         return;
     };

@@ -2370,7 +2370,6 @@
   "The condition of a breakpoint can't be checked, so the program stopped there. The debug console says why.": "Die Bedingung eines Haltepunkts kann nicht geprüft werden, daher hat das Programm dort angehalten. Die Debugkonsole nennt den Grund.",
   "The conflict is decided": "Der Konflikt ist entschieden",
   "The current branch": "Der aktuelle Branch",
-  "The debugger can't look into programs in WSL yet. Choose another compiler in the menu beside Run or in Settings to debug this one.": "Der Debugger kann noch nicht in Programme in WSL hineinsehen. Wählen Sie im Menü neben „Ausführen“ oder in den Einstellungen einen anderen Compiler, um dieses zu debuggen.",
   "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.": "Der Debugger kann nicht in die sichere Box hineinsehen. Wählen Sie in den Einstellungen einen anderen Compiler, um dieses Programm zu debuggen.",
   "The debugger can't look into {name}: {problem}.{why}": "Der Debugger kann nicht in {name} hineinsehen: {problem}.{why}",
   "The debugger can't start: {error}": "Der Debugger kann nicht gestartet werden: {error}",

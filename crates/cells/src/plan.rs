@@ -111,12 +111,13 @@ impl Plan {
     }
 
     /// Gives the cells their whole paths, such as `/project/notes.ccnb/cell-3.c`, so
-    /// that a debugger finds them.
-    pub fn for_debugger(&mut self, notebook: &Path) {
+    /// that a debugger finds them. `named` has the name that it knows for a
+    /// path, because one in WSL has others.
+    pub fn for_debugger(&mut self, notebook: &Path, named: impl Fn(&str) -> String) {
         let names = self.names.iter();
         let names: Vec<_> = names
             .map(|name| {
-                let path = notebook.join(name).to_string_lossy().into_owned();
+                let path = named(&notebook.join(name).to_string_lossy());
                 path.replace('\\', "\\\\").replace('"', "\\\"")
             })
             .collect();
@@ -347,7 +348,7 @@ mod tests {
         let past = [cells[1].clone(), cells[2].clone()];
         let mut plan = Plan::new(&cells, Which::One(3), Mode::Free, &past, false).unwrap();
         let notebook = Path::new("/my \"notes\"/a.ccnb");
-        plan.for_debugger(notebook);
+        plan.for_debugger(notebook, str::to_owned);
         // In a text of C, a backslash is written twice.
         let between = if cfg!(windows) { r"\\" } else { "/" };
         let line = format!(r#"#line 1 "/my \"notes\"/a.ccnb{between}cell-4.c""#);

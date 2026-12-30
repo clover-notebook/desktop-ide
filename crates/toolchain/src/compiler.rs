@@ -109,10 +109,6 @@ impl Compiler {
             Some(t(
                 "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.",
             ))
-        } else if self.wsl.is_some() {
-            Some(t(
-                "The debugger can't look into programs in WSL yet. Choose another compiler in the menu beside Run or in Settings to debug this one.",
-            ))
         } else {
             None
         }
