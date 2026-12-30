@@ -4,7 +4,7 @@ use super::{News, Tone};
 
 pub const NEWS: &[News] = &[
     News {
-        version: "0.3.0",
+        version: "0.4.0",
         title: "Code together, live",
         text: "Send a link, and others write in your project with you at the same time. In this app or in the browser, up to 15 guests, without an account.",
         details: &[
