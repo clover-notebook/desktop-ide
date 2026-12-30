@@ -31,8 +31,12 @@ jobs:
         system: ${{ fromJSON(inputs.mac && '["macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         # Each takes long, so they run beside each other.
         work: [examples, cmake]
+        # Which part of the libraries. GitHub has few Macs, so one does all of them.
+        part: ${{ fromJSON(inputs.mac && '["1/1"]' || '["1/3", "2/3", "3/3"]') }}
     runs-on: ${{ matrix.system }}
     timeout-minutes: 120
+    env:
+      CLOVER_LIBRARIES: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
@@ -71,8 +75,8 @@ jobs:
       - if: matrix.work == 'cmake'
         run: cargo test --locked -p clover-libraries --test cmake -- --ignored --nocapture
       # And libraries of the person there.
-      - if: matrix.work == 'cmake'
+      - if: matrix.work == 'cmake' && startsWith(matrix.part, '1/')
         run: cargo test --locked -p clover-libraries --test own -- --ignored --exact works_in_a_cmake_project
       # And some of vcpkg, with a program for each.
-      - if: matrix.work == 'cmake'
+      - if: matrix.work == 'cmake' && startsWith(matrix.part, '1/')
         run: cargo test --locked -p clover-vcpkg --test real -- --ignored --nocapture

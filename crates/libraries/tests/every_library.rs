@@ -3,7 +3,9 @@
 //!
 //!     cargo test --release -p clover-libraries --test every_library -- --ignored --nocapture
 //!
-//! `CLOVER_LIBRARIES=raylib,fmt` tries only some, and `CLOVER_SHELF` keeps the files.
+//! `CLOVER_LIBRARIES=raylib,fmt` tries only some, `2/3` a part of all, and `CLOVER_SHELF` keeps the files.
+
+mod chosen;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -13,7 +15,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use clover_libraries::recipe::{Recipe, all, find, included};
+use clover_libraries::recipe::{Recipe, find, included};
 use clover_libraries::{Problem, Shelf, Watch};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
@@ -136,16 +138,14 @@ fn every_library_works() {
     } else {
         kept
     });
-    let chosen = std::env::var("CLOVER_LIBRARIES").unwrap_or_default();
-    let is_chosen =
-        |recipe: &&Recipe| chosen.is_empty() || chosen.split(',').any(|id| id == recipe.id);
+    let recipes = chosen::recipes();
     let mut problems = Vec::new();
     let mut compilers = find_all(&folder("CLOVER_TOOLCHAIN"), &folder("CLOVER_SAFE_BOX"));
     assert!(!compilers.is_empty(), "this computer has no compiler");
     let headers = headers::unpack(temporary.path()).unwrap();
     for compiler in &mut compilers {
         compiler.headers = Some(headers.clone());
-        for recipe in all().iter().filter(is_chosen) {
+        for recipe in recipes.iter().copied() {
             let start = Instant::now();
             println!("== {} with {}", recipe.name, compiler.name());
             let shown = recipe.pictures().iter().map(|picture| picture.source);

@@ -3,7 +3,9 @@
 //!
 //!     cargo test -p clover-libraries --test cmake -- --ignored --nocapture
 //!
-//! `CLOVER_LIBRARIES=raylib,fmt` tries only some.
+//! `CLOVER_LIBRARIES=raylib,fmt` tries only some, and `2/3` a part of all.
+
+mod chosen;
 
 use std::fs;
 use std::path::Path;
@@ -14,7 +16,7 @@ use std::thread;
 use std::time::Duration;
 
 use clover_libraries::cmake;
-use clover_libraries::recipe::{Recipe, all, included};
+use clover_libraries::recipe::{Recipe, included};
 
 fn run(command: &mut Command) -> Result<(), String> {
     let output = command.output().map_err(|error| error.to_string())?;
@@ -119,11 +121,7 @@ fn attempt(recipe: &'static Recipe) -> Result<(), String> {
 #[test]
 #[ignore = "needs CMake, the network and some minutes"]
 fn every_library_works_with_cmake() {
-    let wanted = std::env::var("CLOVER_LIBRARIES").unwrap_or_default();
-    let is_wanted =
-        |recipe: &&Recipe| wanted.is_empty() || wanted.split(',').any(|id| id == recipe.id);
-    let recipes: Vec<&'static Recipe> = all().iter().filter(is_wanted).collect();
-    assert!(!recipes.is_empty());
+    let recipes = chosen::recipes();
     let (next, failed) = (AtomicUsize::new(0), Mutex::new(Vec::new()));
     thread::scope(|scope| {
         for _ in 0..3 {
