@@ -1,0 +1,49 @@
+{
+  "id": "implot3d",
+  "name": "ImPlot3D",
+  "version": "0.5",
+  "language": "cpp",
+  "category": "math",
+  "summary": "Charts in three dimensions that people can turn, inside Dear ImGui.",
+  "about": "ImPlot3D draws lines, points, surfaces and whole models in three dimensions into a window of Dear ImGui. People turn and zoom them with the mouse while your program keeps running. It works like ImPlot, and both fit together.",
+  "license": "MIT",
+  "documentation": "https://github.com/brenocq/implot3d#readme",
+  "headers": [
+    "implot3d.h",
+    "implot3d_internal.h"
+  ],
+  "words": [
+    "plot",
+    "graph",
+    "surface",
+    "3d"
+  ],
+  "needs": [
+    "imgui"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "brenocq/implot3d",
+    "commit": "dc53089543240d167bee1740604e32ed7061e8c6",
+    "keep": [
+      "LICENSE",
+      "*.h",
+      "*.cpp"
+    ],
+    "size": 128971,
+    "fingerprint": "44e00687607d879e6765716af98b4fa9f1a827f17b245d8473985eeee4931035"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "*.cpp"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

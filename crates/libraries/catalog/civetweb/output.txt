@@ -1,0 +1,2 @@
+The server is ready.
+It answers: <h1>Welcome aboard</h1>You asked for /deck and are visitor 1.

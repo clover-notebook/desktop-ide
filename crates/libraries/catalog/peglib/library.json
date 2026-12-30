@@ -1,0 +1,49 @@
+{
+  "id": "peglib",
+  "name": "cpp-peglib",
+  "version": "1.32.0",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Turns a description of a language into a parser.",
+  "about": "You write down how a language looks, such as the formulas of a calculator or your own settings file, and cpp-peglib reads texts in it. What each part means is a short function in C++. Mistakes come back with their line and column.",
+  "license": "MIT",
+  "documentation": "https://github.com/yhirose/cpp-peglib#readme",
+  "headers": [
+    "peglib.h"
+  ],
+  "words": [
+    "parser",
+    "grammar",
+    "peg",
+    "language",
+    "calculator"
+  ],
+  "source": {
+    "repository": "yhirose/cpp-peglib",
+    "commit": "aaf7076c18ae40ae399c71d94369ae398abbbd68",
+    "keep": [
+      "LICENSE",
+      "peglib.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "peglib.h"
+    ],
+    "size": 399962,
+    "fingerprint": "dc84bd054848bdd3a6cb548260f87b8193d9fb975d98a98800b478e0a0e87dbd"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {}
+  }
+}

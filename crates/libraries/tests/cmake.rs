@@ -14,7 +14,7 @@ use std::thread;
 use std::time::Duration;
 
 use clover_libraries::cmake;
-use clover_libraries::recipe::{Recipe, all};
+use clover_libraries::recipe::{Recipe, all, included};
 
 fn run(command: &mut Command) -> Result<(), String> {
     let output = command.output().map_err(|error| error.to_string())?;
@@ -60,23 +60,34 @@ fn attempt(recipe: &'static Recipe) -> Result<(), String> {
         fs::write(folder.join(name), text).map_err(|error| error.to_string())
     };
     fs::create_dir(folder.join("cmake")).map_err(|error| error.to_string())?;
-    for (name, text) in cmake::files(recipe) {
+    // Some examples use a second library, such as one that opens a window.
+    let mut used = included(recipe.example);
+    if used.iter().all(|other| other.id != recipe.id) {
+        used.push(recipe);
+    }
+    for (name, text) in used.iter().flat_map(|recipe| cmake::files(recipe)) {
         write(&format!("cmake/{name}"), &text)?;
     }
     write(&recipe.example_name(), recipe.example)?;
     // A library in C also has to work in a project that only knows C++.
     let has_only_cpp = recipe.is_cpp() || recipe.example.len().is_multiple_of(2);
-    let (language, id) = (if has_only_cpp { "CXX" } else { "C" }, &recipe.id);
+    let language = if has_only_cpp { "CXX" } else { "C" };
+    let ids: Vec<_> = used.iter().map(|recipe| recipe.id.as_str()).collect();
+    let includes: String = ids
+        .iter()
+        .map(|id| format!("include(cmake/{id}.cmake)\n"))
+        .collect();
     let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../libraries/clover");
     write(
         "CMakeLists.txt",
         &format!(
             "cmake_minimum_required(VERSION 3.18...4.0)\nproject(example LANGUAGES {language})\n\
-             set(CMAKE_CXX_STANDARD 20)\ninclude(cmake/{id}.cmake)\n\
-             add_executable(example {})\ntarget_link_libraries(example PRIVATE {id})\n\
+             set(CMAKE_CXX_STANDARD 20)\n{includes}\
+             add_executable(example {})\ntarget_link_libraries(example PRIVATE {})\n\
              # Some draw a chart with our own headers.\n\
              target_include_directories(example PRIVATE \"{}\")\n",
             recipe.example_name(),
+            ids.join(" "),
             ours.to_string_lossy().replace('\\', "/")
         ),
     )?;
@@ -99,7 +110,7 @@ fn attempt(recipe: &'static Recipe) -> Result<(), String> {
     }
     result?;
     run(command("cmake").arg("--build").arg(&built))?;
-    if recipe.opens_window {
+    if used.iter().any(|recipe| recipe.opens_window) {
         return Ok(());
     }
     run(command(built.join("example")).current_dir(folder))

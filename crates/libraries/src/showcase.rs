@@ -137,14 +137,23 @@ pictures! {
     "clay" {
         "example.webp" "example.c" msg("Cards that find their place again when the window changes its size");
     }
+    "glad" {
+        "example.webp" "example.c" msg("A triangle that turns, drawn with two small shaders");
+    }
+    "implot3d" {
+        "example.webp" "example.cpp" msg("A drop in the water. People turn the chart with the mouse");
+    }
+    "plutovg" {
+        "example.png" "example.c" msg("An evening that a program drew and saved as PNG");
+    }
 }
 
 outputs! {
-    "argparse" "asio" "benchmark" "catch2" "cereal" "cglm" "cgltf" "cjson" "cli11" "clipper2"
+    "argparse" "asio" "benchmark" "catch2" "cereal" "cglm" "cgltf" "civetweb" "cjson" "cli11" "clipper2"
     "concurrentqueue" "crow" "ctre" "cute_headers" "cxxopts" "doctest" "dr_libs" "eigen" "enet"
-    "entt" "fastnoiselite" "fmt" "freetype" "glm" "googletest" "harfbuzz" "httplib" "indicators"
-    "inih" "isocline" "json" "libsodium" "libuv" "lua" "lz4" "magic_enum" "mimalloc" "miniaudio"
-    "miniz" "monocypher" "mpack" "nanobench" "nanosvg" "pcre2" "pugixml" "qrcodegen" "quickjs"
+    "entt" "fastnoiselite" "fmt" "freetype" "glm" "googletest" "handmademath" "harfbuzz" "httplib" "indicators"
+    "inih" "inja" "isocline" "json" "libsodium" "libuv" "lua" "lz4" "magic_enum" "mimalloc" "miniaudio"
+    "miniz" "monocypher" "mpack" "nanobench" "nanosvg" "pcre2" "peglib" "pocketpy" "pugixml" "qrcodegen" "quickjs"
     "range-v3" "rapidcsv" "rapidjson" "sdl3_mixer" "spdlog" "sqlite" "sqlitecpp" "stc" "tabulate"
     "taskflow" "thread-pool" "tinyexpr" "tinyobjloader" "tinyxml2" "tomlplusplus" "unity"
     "unordered_dense" "utf8proc" "uthash" "wren" "xxhash" "yaml-cpp" "yyjson" "zlib" "zstd"

@@ -6,7 +6,7 @@ The second version of the Clover Notebook app for Windows, macOS and Linux. It i
 
 ## New since 0.1
 
-- **68 more libraries with one button**, each with a page that shows what it does, and thousands of others from vcpkg in the same search.
+- **76 more libraries with one button**, each with a page that shows what it does, and thousands of others from vcpkg in the same search.
 - **Calmer menus.** The app only shows what you can use now. The start page has your files, the tutorials and the news side by side.
 - **Git comes with one click** when your computer has none.
 - **Hand your program to a friend**: one command packs it with everything that it needs.

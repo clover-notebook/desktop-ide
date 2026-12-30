@@ -1,0 +1,83 @@
+{
+  "id": "civetweb",
+  "name": "CivetWeb",
+  "version": "1.16",
+  "language": "c",
+  "category": "internet",
+  "summary": "A web server inside your C program.",
+  "about": "CivetWeb answers requests from browsers, serves files of a folder and speaks WebSocket. A few lines of C are enough to give a tool a page in the browser. Every request gets a thread of a small pool, so slow ones don't stop the others.",
+  "license": "MIT",
+  "documentation": "https://github.com/civetweb/civetweb/tree/master/docs",
+  "headers": [
+    "civetweb.h"
+  ],
+  "words": [
+    "http",
+    "web",
+    "server",
+    "websocket",
+    "mongoose"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "civetweb/civetweb",
+    "commit": "d7ba35bbb649209c66e582d5a0244ba988a15159",
+    "keep": [
+      "LICENSE.md",
+      "include/civetweb.h",
+      "src/civetweb.c",
+      "src/*.inl"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE.md",
+      "include/civetweb.h",
+      "src/civetweb.c",
+      "src/handle_form.inl",
+      "src/http2.inl",
+      "src/match.inl",
+      "src/md5.inl",
+      "src/mod_duktape.inl",
+      "src/mod_lua.inl",
+      "src/mod_lua_shared.inl",
+      "src/mod_mbedtls.inl",
+      "src/mod_zlib.inl",
+      "src/openssl_dl.inl",
+      "src/response.inl",
+      "src/sha1.inl",
+      "src/sort.inl",
+      "src/timer.inl",
+      "src/wolfssl_extras.inl"
+    ],
+    "size": 990945,
+    "fingerprint": "53a1eb54dae9860224ca2dc860965bdc60c82936ca121cdf6b7e82f3e4aff171"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "inside": [
+      "src"
+    ],
+    "sources": [
+      "src/civetweb.c"
+    ],
+    "flags": [
+      "-DNO_SSL",
+      "-DNO_CGI",
+      "-DUSE_WEBSOCKET"
+    ],
+    "windows": {
+      "links": [
+        "-lws2_32"
+      ]
+    },
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {}
+  }
+}

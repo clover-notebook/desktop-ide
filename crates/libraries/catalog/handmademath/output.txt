@@ -1,0 +1,4 @@
+Month  1: the moon is at   6.9,  -6.0 and 9.2 from the sun
+Month  4: the moon is at  -6.0,  -6.9 and 9.2 from the sun
+Month  7: the moon is at  -6.9,   6.0 and 9.2 from the sun
+Month 10: the moon is at   6.0,   6.9 and 9.2 from the sun

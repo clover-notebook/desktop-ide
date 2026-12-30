@@ -342,6 +342,14 @@ catalog! {
     "isocline" "example.c";
     "mpack" "example.c";
     "cute_headers" "example.c";
+    "glad" "example.c";
+    "implot3d" "example.cpp";
+    "plutovg" "example.c";
+    "pocketpy" "example.c";
+    "handmademath" "example.c";
+    "civetweb" "example.c";
+    "peglib" "example.cpp";
+    "inja" "example.cpp";
 }
 
 static ALL: LazyLock<Vec<Recipe>> = LazyLock::new(|| {

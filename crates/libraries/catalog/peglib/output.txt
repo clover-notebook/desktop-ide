@@ -1,0 +1,6 @@
+2 + 3 * 4
+  = 14
+(2 + 3) * 4
+  = 20
+2 + * 4
+  at letter 5: syntax error, unexpected '*', expecting <Number>, '('.

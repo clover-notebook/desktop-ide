@@ -1,0 +1,61 @@
+{
+  "id": "pocketpy",
+  "name": "pocketpy",
+  "version": "2.2.1",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Python inside your program, without installing Python.",
+  "about": "pocketpy is a small Python for games and tools. Your program runs scripts in modern Python and gives them functions of its own, so that others can change rules or levels without a compiler. It knows classes, exceptions, match and the usual modules, but no packages from pip.",
+  "license": "MIT",
+  "documentation": "https://pocketpy.dev/c-api/",
+  "headers": [
+    "pocketpy.h"
+  ],
+  "words": [
+    "python",
+    "script",
+    "language",
+    "embedded",
+    "scripting"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "pocketpy/pocketpy",
+    "commit": "1f8d1cc1e31dd06d77884bfe4dba29e183a8fdf9",
+    "keep": [
+      "LICENSE",
+      "include/pocketpy.h",
+      "include/pocketpy/**/*.h",
+      "src/**/*.c"
+    ],
+    "size": 2671146,
+    "fingerprint": "45c2aa0c4fe7f758fe086136ddf4be244199b3be08c2b550ae60a872d963ee30"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "src/bindings/*.c",
+      "src/common/*.c",
+      "src/compiler/*.c",
+      "src/debugger/*.c",
+      "src/interpreter/*.c",
+      "src/modules/*.c",
+      "src/objects/*.c",
+      "src/public/*.c"
+    ],
+    "windows": {
+      "links": [
+        "-lws2_32"
+      ]
+    },
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}
