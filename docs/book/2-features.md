@@ -42,6 +42,7 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | Search and replace in all files, and search everything with Ctrl K                                                                     | W V C | done  |
 | The 13 themes, animation speed, plants and scenes                                                                                      | W     | done  |
 | Your own colors, 9 code fonts, ligatures, liquid glass with the transparency you like                                                  | W     | done  |
+| The colors of any VS Code theme, found on the computer or from a file                                                                  | V     | done  |
 | Automatic saving, recovery after a crash                                                                                               | W C   | done  |
 | Local history of every file, with a view to compare and go back                                                                        | W C   | done  |
 | Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets                                       | V C   | done  |

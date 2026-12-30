@@ -275,7 +275,7 @@ fn appearance(colors: Entity<ColorSettings>, cx: &App) -> SettingPage {
         .fold(theme, |group, (with_system, item)| {
             when(group, with_system == follows, item)
         });
-    let names = CHOICES.iter().map(|&(_, name)| t(name));
+    let names = CHOICES.iter().map(|&(_, name)| t(name)).chain(["VS Code"]);
     let colors = SettingGroup::new()
         .title(t("Your own colors"))
         .item(SettingItem::render(move |_, _, _| colors.clone()).keywords(names));

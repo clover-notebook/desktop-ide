@@ -43,6 +43,20 @@ impl Color {
         })
     }
 
+    /// How it looks on a background when it lets some of that through.
+    pub fn over(self, background: Self) -> Self {
+        let opacity = (self.0 & 0xff) as f32 / 255.;
+        Self(background.mix(self, opacity).0 | 0xff)
+    }
+
+    /// Whether it is more than a gray with a touch of color.
+    pub fn is_colorful(self) -> bool {
+        let parts = [24, 16, 8].map(|shift| self.0 >> shift & 0xff);
+        let (least, most) = (parts.iter().min(), parts.iter().max());
+        most.zip(least)
+            .is_some_and(|(most, least)| most - least > 48)
+    }
+
     /// Goes the same way as from one color to another.
     pub fn moved(self, from: Self, to: Self) -> Self {
         self.each(from, to, |this, from, to| this - from + to)

@@ -17,6 +17,7 @@ The second version of the Clover Notebook app for Windows, macOS and Linux. It i
 - **Point at `malloc`, `printf` or another usual function of C** and read what it does and what to watch out for, in your language.
 - **Notebooks change like programs**: extract, move and rename also work in cells.
 - **Projects of Code::Blocks and Visual Studio** open as they are, and `clover` builds and tests in any terminal.
+- **The colors of your VS Code theme**: the app finds the themes on your computer, or reads one that you downloaded.
 - **Your own keys, colors and movement.** Everything opens and closes smoothly, or not at all if you prefer.
 - **Files of the compiler and of libraries are locked**, so that a slip can't break every program.
 - Big projects stay quick: lists with thousands of files, uses and warnings.

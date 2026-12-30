@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Bring your colors along",
+        text: "Do you miss your theme from VS Code? The app finds the ones on your computer, and one click gives everything its colors.",
+        details: &[
+            "Open Settings > Appearance > Your own colors, then From a VS Code theme.",
+            "It also reads a theme that you downloaded, as a .vsix or .json file. You can still change every color, or go back.",
+            "Point at a function of C, such as malloc or printf, to read what it does and what to watch out for.",
+        ],
+        tone: Tone::Keyword,
+        drawing: r#"<rect x="34" y="14" width="78" height="26" rx="8" fill="tone" fill-opacity="0.15"/><rect x="34" y="48" width="78" height="26" rx="8" fill="tone" fill-opacity="0.45"/><g fill="tone" stroke="none"><circle cx="50" cy="27" r="5"/><circle cx="65" cy="27" r="5" opacity="0.7"/><circle cx="80" cy="27" r="5" opacity="0.4"/></g><g fill="surface" stroke="none"><circle cx="50" cy="61" r="5"/><circle cx="65" cy="61" r="5" opacity="0.7"/><circle cx="80" cy="61" r="5" opacity="0.4"/></g><path d="M122 61C146 61 144 44 168 44M160 37L168 44L160 51"/><rect x="184" y="14" width="104" height="60" rx="8" fill="tone" fill-opacity="0.45"/><path d="M184 28H288" opacity="0.5"/><path d="M196 40H222M230 40H258" stroke="surface" stroke-width="4"/><path d="M206 51H248M206 62H232" stroke="surface" stroke-width="4" opacity="0.6"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "One key finishes the line",
         text: "Press Alt+Shift+Enter anywhere in a line: it gets its brackets and its semicolon, and you go on below. Your hands stay put.",
         details: &[
