@@ -193,6 +193,8 @@ pub fn undefined_names(text: &str) -> Vec<String> {
 /// `area(int)` of `int __cdecl area(int)`, as linkers write it for Visual Studio.
 pub(crate) fn only_name(name: &str) -> &str {
     let before = [" __cdecl ", " __thiscall ", " __stdcall ", " __vectorcall "];
+    // It comes from a library of the system.
+    let name = name.strip_prefix("__declspec(dllimport) ").unwrap_or(name);
     let rest = before.iter().find_map(|word| name.split_once(word));
     rest.map_or(name, |(_, rest)| rest)
 }
@@ -366,10 +368,10 @@ LINK : fatal error LNK1120: 1 unresolved externals
         let lld = "ld.lld: error: undefined symbol: shape::area(int)\n>>> referenced by main.cpp:4";
         assert_eq!(undefined_names(lld), ["shape::area(int)"]);
         assert!(is_undefined(&undefined("area(int)")) && !is_undefined("expected ';'"));
-        let studio = "main.obj : error LNK2019: unresolved external symbol \"void __cdecl shape::draw(int)\" (?draw@shape@@YAXH@Z) referenced in function main\nb.obj : error LNK2001: unresolved external symbol area\nlld-link: error: undefined symbol: double __cdecl twice(double)";
+        let studio = "main.obj : error LNK2019: unresolved external symbol \"void __cdecl shape::draw(int)\" (?draw@shape@@YAXH@Z) referenced in function main\nb.obj : error LNK2001: unresolved external symbol area\nlld-link: error: undefined symbol: double __cdecl twice(double)\nlld-link: error: undefined symbol: __declspec(dllimport) OpenClipboard";
         assert_eq!(
             undefined_names(studio),
-            ["shape::draw(int)", "area", "twice(double)"]
+            ["shape::draw(int)", "area", "twice(double)", "OpenClipboard"]
         );
         let mac = "Undefined symbols for architecture arm64:\n  \"_area\", referenced from:\n      _main in main.o";
         assert_eq!(undefined_names(mac), ["area"]);

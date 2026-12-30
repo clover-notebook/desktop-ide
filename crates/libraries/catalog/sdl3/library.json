@@ -154,6 +154,10 @@
         "src/video/windows/*.c",
         "src/video/windows/*.cpp"
       ],
+      "written": {
+        "clover-sdl.h": "/* The files for GameInput, which only the headers of Visual Studio offer, are not here. */\n#ifdef _MSC_VER\n#include \"SDL_build_config_windows.h\"\n#undef HAVE_GAMEINPUT_H\n#undef SDL_JOYSTICK_GAMEINPUT\n#endif\n"
+      },
+      "flags": ["-include", "clover-sdl.h"],
       "links": [
         "-lsetupapi",
         "-lwinmm",

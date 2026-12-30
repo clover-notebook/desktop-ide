@@ -1,6 +1,7 @@
 //! What people choose about a build, in our words, and the compiler options
 //! that they stand for.
 
+use std::env;
 use std::iter;
 use std::path::{Path, PathBuf};
 
@@ -353,7 +354,7 @@ impl Options {
             flags.push("-lpthread".to_owned());
         }
         match compiler.visual_studio {
-            Some(_) => for_visual_studio(flags, !self.shared),
+            Some(_) => for_visual_studio(flags, !self.shared, helpers(compiler)),
             None => flags,
         }
     }
@@ -501,7 +502,7 @@ fn has_no_checks(compiler: &Compiler) -> bool {
 
 /// The options for the linker in the words of the one of Visual Studio, which LLD then
 /// speaks. Many come from projects and libraries that were written for GCC.
-fn for_visual_studio(flags: Vec<String>, has_names: bool) -> Vec<String> {
+fn for_visual_studio(flags: Vec<String>, has_names: bool, helpers: Option<PathBuf>) -> Vec<String> {
     let mut changed = vec!["-fuse-ld=lld".to_owned()];
     if has_names {
         changed.push("-Wl,-debug:dwarf".to_owned());
@@ -517,7 +518,28 @@ fn for_visual_studio(flags: Vec<String>, has_names: bool) -> Vec<String> {
             },
         }
     }
+    changed.extend(OF_WINDOWS.map(|name| format!("-l{name}")));
+    changed.extend(helpers.map(|it| it.display().to_string()));
     changed
+}
+
+/// The libraries of Windows that every project of Visual Studio gets, as compilers for MinGW
+/// give them too. A program only keeps those that it uses.
+const OF_WINDOWS: [&str; 10] = [
+    "kernel32", "user32", "gdi32", "winspool", "comdlg32", "advapi32", "shell32", "ole32",
+    "oleaut32", "uuid",
+];
+
+/// Clang's own functions for what no processor can do at once, such as dividing numbers of
+/// 128 bits. The libraries of Visual Studio don't have them.
+fn helpers(compiler: &Compiler) -> Option<PathBuf> {
+    let place = compiler.c.parent()?.parent()?;
+    let place = place.join(format!("lib/clang/{}/lib/windows", compiler.major));
+    let kind = env::consts::ARCH;
+    let names = ["libclang_rt.builtins-", "clang_rt.builtins-"];
+    let files = names.iter().zip([".a", ".lib"]);
+    let mut files = files.map(|(start, end)| place.join(format!("{start}{kind}{end}")));
+    files.find(|file| file.is_file())
 }
 
 /// Leaves out the names of functions, which only a debugger needs.
