@@ -193,6 +193,14 @@ impl Notebook {
         result
     }
 
+    pub fn language(&self) -> Option<&str> {
+        self.language.as_deref()
+    }
+
+    pub fn set_language(&mut self, language: Option<String>) {
+        self.language = language;
+    }
+
     pub fn is_cpp(&self, path: &Path) -> bool {
         path.extension()
             .is_some_and(|extension| extension == "cppcnb")
