@@ -308,7 +308,7 @@ A macro presses keys for you. Choose **Edit > Macros > Record a macro** (Ctrl Al
 ![Recording a macro](../pictures/macro.webp)
 
 - Escape stops a macro. It also stops by itself when you click somewhere else, such as in the terminal.
-- Before it plays several times, the history of the file keeps the text as it was.
+- One Undo takes back everything that it wrote in the file. Before it plays several times, the history of the file also keeps the text as it was.
 - Only keys count, not the mouse. Suggestions don't open by themselves meanwhile, so that it does the same every time.
 - The last macro stays until you close the app. It is never saved, because someone could type a password while recording.
 
