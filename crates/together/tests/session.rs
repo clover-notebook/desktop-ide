@@ -163,17 +163,16 @@ impl Group {
     fn step(&mut self) {
         let now = Instant::now();
         while let Ok(news) = self.news.try_recv() {
-            let happened = self.host.hear(news);
-            assert!(!happened.replaced);
-            self.host.files.receive();
+            if self.host.hear(news).files {
+                self.host.files.receive();
+            }
         }
         self.host.tick(now);
         for (guest, news) in &mut self.guests {
             while let Ok(news) = news.try_recv() {
-                if guest.hear(news).replaced {
-                    guest.files.receive_instead(Default::default());
+                if guest.hear(news).files {
+                    guest.files.receive();
                 }
-                guest.files.receive();
             }
             guest.tick(now);
         }

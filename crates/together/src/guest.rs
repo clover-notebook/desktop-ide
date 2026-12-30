@@ -180,9 +180,9 @@ impl Guest {
                 files.accept(&bytes, None)?;
                 self.changes.clear();
                 files.take_updates();
-                self.files = files;
+                self.files.become_these(files);
                 self.connect();
-                happened.replaced = true;
+                happened.files = true;
             }
             Message::Have(have) => {
                 self.changes.clear();

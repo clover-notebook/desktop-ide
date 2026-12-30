@@ -31,11 +31,9 @@ impl Person {
             Self::Host(it) => it.hear(news),
             Self::Guest(it) => it.hear(news),
         };
-        let files = self.files();
-        if happened.replaced {
-            files.receive_instead(BTreeMap::new())
-        } else {
-            files.receive()
+        match happened.files {
+            true => self.files().receive(),
+            false => Received::default(),
         }
     }
 

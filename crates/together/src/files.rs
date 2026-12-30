@@ -694,21 +694,21 @@ impl Files {
         received
     }
 
-    /// The same when the files were replaced: what the app had was `before`.
-    pub fn receive_instead(&mut self, before: BTreeMap<String, File>) -> Received {
+    /// Goes on with other files. The next `receive` tells how they differ from these.
+    pub(crate) fn become_these(&mut self, mut other: Self) {
         let ids: Vec<String> = {
-            let now = self.doc.transact();
-            self.files.keys(&now).map(str::to_owned).collect()
+            let now = other.doc.transact();
+            other.files.keys(&now).map(str::to_owned).collect()
         };
+        other.known = std::mem::take(&mut self.known);
         {
-            let mut noted = self.noted.borrow_mut();
+            let mut noted = other.noted.borrow_mut();
             noted.files.extend(ids);
-            noted.files.extend(before.keys().cloned());
+            noted.files.extend(other.known.keys().cloned());
             noted.texts.clear();
             noted.others = true;
         }
-        self.known = before;
-        self.receive()
+        *self = other;
     }
 
     fn read(&self, id: &str) -> Option<File> {

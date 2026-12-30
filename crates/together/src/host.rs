@@ -62,10 +62,8 @@ struct FromRelay {
 /// What changed for the window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Happened {
-    /// Someone else changed files: call `receive` now.
+    /// Someone else changed files: call `receive` before anything else.
     pub files: bool,
-    /// The files are others than before: call `receive_instead` now.
-    pub replaced: bool,
 }
 
 pub struct Host {
@@ -248,7 +246,6 @@ impl Host {
                 if self.files.accept(&change, Some(id)).is_err() {
                     // These files may be damaged now. Everyone gets the last good ones.
                     self.repair();
-                    happened.replaced = true;
                     return Err(Wrong);
                 }
                 happened.files = true;

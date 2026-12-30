@@ -1,6 +1,6 @@
 //! The files of a folder on this computer in the form in which they are shared, and back.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -15,7 +15,7 @@ use crate::files::{Cell, Content, File, Format, new_id};
 use crate::{MOST_BYTES, MOST_FILES};
 
 /// The web IDE can't open larger ones.
-const LARGEST: u64 = 4 * 1024 * 1024;
+pub const LARGEST: u64 = 4 * 1024 * 1024;
 /// A notebook can have large results, which aren't shared.
 const LARGEST_NOTEBOOK: u64 = 64 * 1024 * 1024;
 
@@ -317,6 +317,104 @@ pub fn to_bytes(file: &File, mine: Option<&[u8]>) -> Vec<u8> {
     }
 }
 
+/// What happened to the files on the disk since they were shared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Own {
+    /// A new file, another text or another name.
+    Put(String, File),
+    Removed(String),
+}
+
+/// Compares the disk with what is shared. `here` has the name that each shared file has on
+/// this disk. Files for which `is_busy` is true are between the two at this moment, so
+/// they say nothing.
+pub fn own_changes(
+    found: Found,
+    here: &HashMap<String, String>,
+    known: &BTreeMap<String, File>,
+    is_busy: impl Fn(&str) -> bool,
+) -> Vec<Own> {
+    let ids: HashMap<&str, &str> = here
+        .iter()
+        .map(|(id, name)| (name.as_str(), id.as_str()))
+        .collect();
+    let is_left_out = |name: &str| {
+        let mut parts = name.match_indices('/').map(|(at, _)| &name[..at]);
+        found.left_out.contains(name) || parts.any(|part| found.left_out.contains(part))
+    };
+    let mut gone: BTreeMap<&str, &File> = here
+        .iter()
+        .filter(|(_, name)| {
+            !found.files.contains_key(*name) && !is_busy(name) && !is_left_out(name)
+        })
+        .filter_map(|(id, _)| Some((id.as_str(), known.get(id)?)))
+        .collect();
+    let mut own = Vec::new();
+    for (name, file) in &found.files {
+        if is_busy(name) {
+            continue;
+        }
+        let mut file = file.clone();
+        let known_as = ids.get(name.as_str()).copied();
+        let id = known_as.or_else(|| {
+            // Another program gave it a new name. An empty file could be any.
+            let is_same = |old: &File| file.size() > 0 && has_same_content(old, &file);
+            let from = gone.iter().find(|(_, old)| is_same(old)).map(|(id, _)| *id);
+            from.inspect(|id| drop(gone.remove(id)))
+        });
+        let Some(before) = id.and_then(|id| known.get(id)) else {
+            own.push(Own::Put(new_id(), file));
+            continue;
+        };
+        keep_ids(&mut file, before);
+        // Each computer has line endings of its own.
+        file.format = before.format;
+        if file != *before {
+            own.push(Own::Put(id.unwrap_or_default().to_owned(), file));
+        }
+    }
+    let removed = gone.into_keys().map(|id| Own::Removed(id.to_owned()));
+    own.splice(0..0, removed);
+    own
+}
+
+fn has_same_content(one: &File, other: &File) -> bool {
+    let cells = |file: &File| match &file.content {
+        Content::Notebook { cells, .. } => Some(
+            cells
+                .iter()
+                .map(|cell| (cell.kind, cell.source.clone()))
+                .collect::<Vec<_>>(),
+        ),
+        _ => None,
+    };
+    match (cells(one), cells(other)) {
+        (Some(one), Some(other)) => one == other,
+        _ => one.content == other.content,
+    }
+}
+
+/// Whether a path stays in the folder on this disk too: a folder in it can be a link to
+/// another place.
+pub fn stays_inside(root: &Path, name: &str) -> bool {
+    let mut place = root.to_owned();
+    name.split('/').all(|part| {
+        place.push(part);
+        !place.is_symlink()
+    })
+}
+
+/// Another name beside one that is taken, such as "list (2).c".
+pub fn free_name(name: &str, is_taken: impl Fn(&str) -> bool) -> String {
+    let start = name.rfind('/').map_or(0, |at| at + 1);
+    let dot = name[start..].rfind('.').filter(|at| *at > 0);
+    let (stem, ending) = name.split_at(dot.map_or(name.len(), |at| start + at));
+    (2..)
+        .map(|number| format!("{stem} ({number}){ending}"))
+        .find(|name| !is_taken(name))
+        .expect("there is always another number")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -443,5 +541,73 @@ mod tests {
         let read = Notebook::read(&written).unwrap();
         assert_eq!(read.cells[0].output, None);
         assert_eq!(read.cells[1].output, notebook.cells[0].output);
+    }
+
+    #[test]
+    fn finds_out_what_happened_on_the_disk() {
+        let text = |name: &str, source: &str| from_bytes(name, source.as_bytes());
+        let known: BTreeMap<String, File> = [
+            ("a", text("a.c", "same")),
+            ("b", text("b.c", "moves")),
+            ("c", text("c.c", "old")),
+            ("d", text("d.c", "goes")),
+            ("e", text("e.c", "being written")),
+            ("f", text("big/f.c", "left out by now")),
+        ]
+        .map(|(id, file)| (id.to_owned(), file))
+        .into();
+        let here = known
+            .iter()
+            .map(|(id, file)| (id.clone(), file.name.clone()))
+            .collect();
+        let files = [
+            ("a.c", "same"),
+            ("src/b.c", "moves"),
+            ("c.c", "new"),
+            ("g.c", "is new"),
+        ];
+        let found = Found {
+            files: files
+                .map(|(name, source)| (name.to_owned(), text(name, source)))
+                .into(),
+            left_out: ["big".to_owned()].into(),
+            ..Found::default()
+        };
+        let mut own = own_changes(found, &here, &known, |name| name == "e.c");
+        let Some(Own::Put(_, new)) = own.pop() else {
+            panic!("{own:?}");
+        };
+        assert_eq!(new.name, "src/b.c");
+        let Some(Own::Put(id, new)) = own.pop() else {
+            panic!("{own:?}");
+        };
+        assert!(new.name == "g.c" && !known.contains_key(&id));
+        assert_eq!(
+            own,
+            [
+                Own::Removed("d".into()),
+                Own::Put("c".into(), text("c.c", "new"))
+            ]
+        );
+    }
+
+    #[test]
+    fn a_name_that_is_taken_gets_a_number() {
+        let taken = ["src/list.c", "src/list (2).c", ".gitignore", "Makefile"];
+        let is_taken = |name: &str| taken.contains(&name);
+        assert_eq!(free_name("src/list.c", is_taken), "src/list (3).c");
+        assert_eq!(free_name("a.b/Makefile", is_taken), "a.b/Makefile (2)");
+        assert_eq!(free_name(".gitignore", is_taken), ".gitignore (2)");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_lead_out_of_the_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::create_dir(folder.path().join("src")).unwrap();
+        std::os::unix::fs::symlink("/tmp", folder.path().join("out")).unwrap();
+        assert!(stays_inside(folder.path(), "src/new/a.c"));
+        assert!(!stays_inside(folder.path(), "out/a.c"));
+        assert!(!stays_inside(folder.path(), "out"));
     }
 }
