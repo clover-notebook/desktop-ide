@@ -107,19 +107,19 @@ Build steps such as `./configure` never run. Libraries that need one often work 
 
 **The popular ones, chosen and tried by us.** A test builds each on the three systems and runs its example:
 
-| For                  | Libraries now                                                                   | Later         |
-| -------------------- | ------------------------------------------------------------------------------- | ------------- |
-| Games and graphics   | raylib, SDL3 with its pictures, text and sound, GLFW, Box2D, Jolt Physics, EnTT | SFML          |
-| Windows with buttons | Dear ImGui, ImPlot, microui                                                     |               |
-| Math and science     | Eigen, GLM, KISS FFT                                                            | OpenBLAS      |
-| Data and files       | SQLite, nlohmann/json, cJSON, zlib, libpng, stb, pugixml                        |               |
-| Internet             | cpp-httplib, Asio                                                               | curl, OpenSSL |
-| Every day            | fmt, spdlog, CLI11                                                              | Boost         |
-| Neural networks      | KANN                                                                            | ONNX Runtime  |
-| Text                 | FreeType, HarfBuzz                                                              |               |
-| Sound                | miniaudio                                                                       | TinySoundFont |
-| Tests                | GoogleTest, Catch2, doctest, Unity                                              |               |
-| Ours                 | plot, picture, sound, stats                                                     | soundfont     |
+| For                  | Libraries now                                                                                              | Later         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------- | ------------- |
+| Games and graphics   | raylib, SDL3 with its pictures, text and sound, GLFW, Box2D, Chipmunk, Jolt Physics, EnTT, Flecs, cgltf    | SFML          |
+| Windows with buttons | Dear ImGui, ImPlot, microui, raygui, FTXUI for the terminal                                                |               |
+| Math and science     | Eigen, GLM, cglm, KISS FFT                                                                                 | OpenBLAS      |
+| Data and files       | SQLite, nlohmann/json, cJSON, yyjson, yaml-cpp, toml++, zlib, Zstandard, LZ4, xxHash, libpng, stb, pugixml |               |
+| Internet             | cpp-httplib, Asio, ENet                                                                                    | curl, OpenSSL |
+| Every day            | fmt, spdlog, CLI11, Lua, PCRE2, Taskflow, Magic Enum, uthash, utf8proc                                     | Boost         |
+| Neural networks      | KANN                                                                                                       | ONNX Runtime  |
+| Text                 | FreeType, HarfBuzz                                                                                         |               |
+| Sound                | miniaudio                                                                                                  | TinySoundFont |
+| Tests                | GoogleTest, Catch2, doctest, Unity, nanobench for speed                                                    |               |
+| Ours                 | plot, picture, sound, stats                                                                                | soundfont     |
 
 **The rest, through [vcpkg](https://vcpkg.io)**, Microsoft's open source collection of [more than 2,800 libraries](https://devblogs.microsoft.com/cppblog/whats-new-in-vcpkg-oct-2026/). These are compiled on your computer the first time, which can take minutes.
 

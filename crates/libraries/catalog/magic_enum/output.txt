@@ -1,0 +1,4 @@
+Today: rain
+All 4: sunny cloudy rain snow
+snow is number 3
+fog isn't a weather

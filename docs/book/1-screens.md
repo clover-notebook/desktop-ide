@@ -345,11 +345,13 @@ Clang does this for C and C++, GCC only for C and from version 13 on. When the c
 
 ## Libraries
 
-Tick the libraries that you want and install them together. They are downloaded and built once, and then every program on your computer can use them: it only has to include the header, in every project and without one. The **+** on a card notes a library in the project, so that others get it too, and writes the include. When a program includes one that is missing, Run offers to get it. In a CMake project, the same button adds the library to the CMake files, for the program that you are working on.
+Tick the libraries that you want and install them together. They are downloaded and built once, and then every program on your computer can use them: it only has to include the header, in every project and without one. The **+** on a card notes a library in the project, so that others get it too, and writes the include. When a program includes one that is missing, a line above the code offers to install it, and so does Run. In a CMake project, the same button adds the library to the CMake files, for the program that you are working on.
 
-A click on a library opens a tab about it: what it is for, how programs with it look or what they print, its code, its license, and the button to install it. Its example opens from there too, and gets what it needs by itself.
+A click on a library opens a tab about it: what it is for, how programs with it look or what they print, its code, its license, and the button to install it. Its example opens from there too, and gets what it needs by itself. Search everything finds each library by its name, its header or what it is for.
 
 ![The tab about raylib](../pictures/library-page.webp)
+
+![A program needs a library that isn’t there yet](../pictures/library-offer.webp)
 
 ![Two libraries are chosen, and three are ready to use](../pictures/libraries.webp)
 

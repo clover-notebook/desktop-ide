@@ -281,6 +281,26 @@ catalog! {
     "microui" "example.c";
     "kissfft" "example.c";
     "kann" "example.c";
+    "lua" "example.c";
+    "ftxui" "example.cpp";
+    "chipmunk" "example.c";
+    "raygui" "example.c";
+    "flecs" "example.c";
+    "cglm" "example.c";
+    "zstd" "example.c";
+    "lz4" "example.c";
+    "yaml-cpp" "example.cpp";
+    "tomlplusplus" "example.cpp";
+    "yyjson" "example.c";
+    "xxhash" "example.c";
+    "pcre2" "example.c";
+    "utf8proc" "example.c";
+    "uthash" "example.c";
+    "magic_enum" "example.cpp";
+    "taskflow" "example.cpp";
+    "enet" "example.c";
+    "cgltf" "example.c";
+    "nanobench" "example.cpp";
 }
 
 static ALL: LazyLock<Vec<Recipe>> = LazyLock::new(|| {
@@ -437,8 +457,8 @@ mod tests {
             let found = all().iter().filter(|recipe| recipe.matches(search));
             found.map(|recipe| recipe.id.as_str()).collect()
         };
-        assert_eq!(find("physics"), ["box2d", "jolt"]);
-        assert_eq!(find("  JSON c "), ["json", "cjson"]);
+        assert_eq!(find("physics"), ["box2d", "jolt", "chipmunk"]);
+        assert_eq!(find("  JSON c "), ["json", "cjson", "yyjson"]);
         assert_eq!(find("gtest.h"), ["googletest"]);
         assert_eq!(find("").len(), all().len());
     }

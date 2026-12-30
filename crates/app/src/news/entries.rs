@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Twenty more libraries",
+        text: "Lua for scripts, FTXUI for the terminal, Chipmunk for physics, YAML, TOML, Zstandard and many more. One click each.",
+        details: &[
+            "Games: Chipmunk, Flecs, raygui, ENet, cglm and cgltf.",
+            "Data and text: yaml-cpp, toml++, yyjson, Zstandard, LZ4, xxHash, PCRE2 and utf8proc.",
+            "For every program: Lua, FTXUI, Taskflow, uthash, Magic Enum and nanobench. If yours lacks one, a line above the code offers it.",
+        ],
+        tone: Tone::String,
+        drawing: r#"<path d="M48 68H272" opacity="0.5"/><g fill="surface"><rect x="62" y="22" width="16" height="46" rx="2"/><rect x="80" y="14" width="13" height="54" rx="2"/><rect x="95" y="28" width="18" height="40" rx="2"/><rect x="146" y="20" width="14" height="48" rx="2"/><rect x="162" y="30" width="19" height="38" rx="2"/><rect x="214" y="16" width="15" height="52" rx="2"/><rect x="231" y="26" width="18" height="42" rx="2"/></g><path d="M62 30H78M80 22H93M146 58H160M214 26H229M231 58H249" opacity="0.6"/><path d="M118 68L127 27L141 30L132 68Z" fill="tone" fill-opacity="0.3"/><path d="M185 68L190 22L204 24L199 68Z" fill="tone" fill-opacity="0.3"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Notebooks change like programs",
         text: "Turn lines of a cell into a function, give a value a name or change what a function takes. Every cell follows.",
         details: &[

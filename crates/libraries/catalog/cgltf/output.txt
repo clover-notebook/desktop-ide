@@ -1,0 +1,5 @@
+car at 0.0, 0.0, 0.0
+  front wheels at 0.0, 0.3, 1.2
+  back wheels at 0.0, 0.3, -1.1
+Material: red paint
+Material: rubber

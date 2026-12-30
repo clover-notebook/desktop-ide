@@ -435,10 +435,17 @@ fn sources(part: &Part, patterns: &[String], indent: &str) -> String {
     };
     let mut text = format!("{indent}file(GLOB {id}_files{between}{places}\n{indent})\n");
     for unwanted in &source.leave_out {
-        if !unwanted.contains('*') && kept.iter().any(|kept| fits(kept, unwanted)) {
-            let unwanted = inside(id, unwanted);
-            let _ = writeln!(text, "{indent}list(REMOVE_ITEM {id}_files {unwanted})");
+        if !kept.iter().any(|kept| fits(kept, unwanted)) {
+            continue;
         }
+        let place = inside(id, unwanted);
+        let unwanted = if unwanted.contains('*') {
+            let _ = writeln!(text, "{indent}file(GLOB {id}_unwanted {place})");
+            format!("${{{id}_unwanted}}")
+        } else {
+            place
+        };
+        let _ = writeln!(text, "{indent}list(REMOVE_ITEM {id}_files {unwanted})");
     }
     let _ = writeln!(text, "{indent}target_sources({id} PRIVATE ${{{id}_files}})");
     text
@@ -558,6 +565,11 @@ mod tests {
             text("libpng")
                 .contains("list(REMOVE_ITEM libpng_files ${libpng_SOURCE_DIR}/pngtest.c)")
         );
+        let ftxui = text("ftxui");
+        assert!(
+            ftxui.contains("file(GLOB ftxui_unwanted ${ftxui_SOURCE_DIR}/src/ftxui/*/*_test.cpp)")
+        );
+        assert!(ftxui.contains("list(REMOVE_ITEM ftxui_files ${ftxui_unwanted})"));
     }
 
     #[test]

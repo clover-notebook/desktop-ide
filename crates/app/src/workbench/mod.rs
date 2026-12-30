@@ -842,6 +842,7 @@ impl Workbench {
                     this.use_task(which, *is_change, window, cx);
                 }
                 PaletteEvent::Join(program) => this.join_program(program, window, cx),
+                PaletteEvent::Library(library) => this.open_library(library, window, cx),
                 PaletteEvent::Paste(words) => this.paste(words.clone(), window, cx),
                 PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {

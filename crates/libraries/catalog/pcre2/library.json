@@ -1,0 +1,69 @@
+{
+  "id": "pcre2",
+  "name": "PCRE2",
+  "version": "10.50",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Finds patterns in text, such as dates and addresses.",
+  "about": "PCRE2 finds what fits a pattern in a text: dates, addresses, names or anything else. It understands the regular expressions of Perl, which are the ones that most languages and editors have. PHP, Git and many other programs use it.",
+  "license": "BSD-3-Clause",
+  "documentation": "https://pcre2project.github.io/pcre2/doc/",
+  "headers": [
+    "pcre2.h"
+  ],
+  "words": [
+    "regex",
+    "regular expression",
+    "search",
+    "pattern"
+  ],
+  "source": {
+    "repository": "PCRE2Project/pcre2",
+    "commit": "0553d50c83f3862d5100518110f83ff7f7fe3e49",
+    "keep": [
+      "LICENCE.md",
+      "src/pcre2*.c",
+      "src/pcre2*.h",
+      "src/config.h.generic",
+      "src/pcre2.h.generic",
+      "src/pcre2_chartables.c.dist"
+    ],
+    "leave_out": [
+      "src/pcre2_dftables.c",
+      "src/pcre2_fuzzsupport.c",
+      "src/pcre2_jit_test.c",
+      "src/pcre2demo.c",
+      "src/pcre2grep.c",
+      "src/pcre2posix*",
+      "src/pcre2test*"
+    ],
+    "copies": {
+      "src/config.h": "src/config.h.generic",
+      "src/pcre2.h": "src/pcre2.h.generic",
+      "src/pcre2_chartables.c": "src/pcre2_chartables.c.dist"
+    },
+    "size": 6212735,
+    "fingerprint": "527632a5bf2a9939b4603f04d329038d71aac0be348ae7c077e4d7bebbf5a331"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "sources": [
+      "src/pcre2*.c"
+    ],
+    "defines": [
+      "PCRE2_STATIC",
+      "PCRE2_CODE_UNIT_WIDTH=8"
+    ],
+    "flags": [
+      "-DHAVE_CONFIG_H",
+      "-DSUPPORT_PCRE2_8",
+      "-DSUPPORT_UNICODE"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

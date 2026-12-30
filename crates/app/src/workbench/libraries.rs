@@ -1,6 +1,6 @@
 //! Adding libraries to the project, and which of them a program uses.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -17,9 +17,12 @@ use super::run::{Goal, Target};
 use super::{Tab, Workbench, cmake_libraries};
 use crate::ask::{Answer, ask, failed, tell};
 use crate::builder::System;
+use crate::document::Document;
 use crate::edits::Edit;
 use crate::library_about::LibraryAbout;
 use crate::library_page::{LibraryEvent, LibraryPage};
+use crate::look::{c, look, u};
+use crate::widgets::{icon, main_button, quiet_button, row, text};
 
 pub(super) const NO_COMPILER: &str = msg(
     "Libraries are built for a compiler, and there is none on this computer yet. Run a program first: Clover Notebook then says how to get one.",
@@ -84,7 +87,7 @@ impl Workbench {
     }
 
     /// The tab about one library.
-    fn open_library(
+    pub(super) fn open_library(
         &mut self,
         library: &'static Recipe,
         window: &mut Window,
@@ -212,6 +215,103 @@ impl Workbench {
         }
     }
 
+    /// Which libraries of the catalog this file or notebook includes and this computer
+    /// lacks. Only what clangd or the compiler didn't find counts, because a header can
+    /// also come from the system or from the project.
+    fn lacked_by(&self, path: &Path, cx: &App) -> Vec<&'static Recipe> {
+        if let Some(target) = self.target_with(path, cx)
+            && target != System::CMake
+        {
+            // Its file has to say where the library is, and we can only write that for CMake.
+            return Vec::new();
+        }
+        let is_boxed = self.compiler(cx).is_some_and(|compiler| compiler.boxed);
+        let mut lacked: Vec<&'static Recipe> = Vec::new();
+        for problem in self.problems(cx) {
+            // A message about a cell names it inside of its notebook.
+            let is_here = problem.file == path || problem.file.parent() == Some(path);
+            let library = missing_header(&problem.message).and_then(recipe::with_header);
+            let Some(library) = library.filter(|_| is_here) else {
+                continue;
+            };
+            let is_known = lacked.iter().any(|other| other.id == library.id);
+            if !is_known && !(is_boxed && library.needs_system) {
+                lacked.push(library);
+            }
+        }
+        lacked
+    }
+
+    /// What builds the program that a file belongs to, if it isn't the app itself.
+    fn target_with(&self, path: &Path, cx: &App) -> Option<System> {
+        let builder = self.builder.read(cx);
+        let system = builder.system().filter(|system| !system.is_only_read())?;
+        builder.configuration()?.target_of(path)?;
+        Some(system)
+    }
+
+    /// Offers what a file lacks above its code, before someone tries to run it.
+    pub(super) fn render_lacked(
+        &self,
+        pane: usize,
+        document: &Document,
+        cx: &Context<Self>,
+    ) -> Option<Div> {
+        let lacked = self.lacked_by(&document.path, cx);
+        let first = *lacked.first()?;
+        let look = look(cx).clone();
+        let names: Vec<&str> = lacked.iter().map(|it| it.name.as_str()).collect();
+        let words = t!("This program needs {name}", name = names.join(", "));
+        let path = document.path.clone();
+        let show = quiet_button(("show-lacked", pane), "", t("Show it"), cx)
+            .h(u(26.))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.open_library(first, window, cx);
+            }));
+        let install = main_button(("install-lacked", pane), "download", t("Install"), cx)
+            .h(u(26.))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.install_lacked(&path, lacked.clone(), window, cx);
+            }));
+        let bar = row()
+            .flex_none()
+            .px(u(16.))
+            .py(u(6.))
+            .gap(u(10.))
+            .bg(c(look.accent).opacity(0.1))
+            .child(icon("boxes", 14., look.accent))
+            .child(text(words, 12.5, look.fg).flex_1().min_w_0().truncate())
+            .children((names.len() == 1).then_some(show))
+            .child(install);
+        Some(bar)
+    }
+
+    fn install_lacked(
+        &mut self,
+        path: &Path,
+        lacked: Vec<&'static Recipe>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.target_with(path, cx) == Some(System::CMake) {
+            // Each one changes the CMake files, so they go one after the other. The line
+            // stays for the others.
+            let needs_it = self.cmake_target_of(path, cx);
+            if let Some(library) = lacked.first() {
+                let library = cmake_libraries::Library::Known(library);
+                self.add_cmake_library(library, needs_it, None, window, cx);
+            }
+            return;
+        }
+        let folder = self.folder.as_ref();
+        if folder.is_some_and(|folder| path.starts_with(folder)) {
+            self.add_libraries(lacked, None, window, cx);
+        } else {
+            // A file from elsewhere has nothing to do with the project.
+            self.install_libraries(lacked, window, cx);
+        }
+    }
+
     /// CMake keeps the libraries of a project for itself, and another compiler needs its
     /// own. An example is built by the app, so it gets what it lacks right away.
     fn get_missing(&mut self, source: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -311,7 +411,11 @@ impl Workbench {
                     Some((_, Goal::Test)) => this.run_failed_tests(window, cx),
                     Some((target, goal)) => this.run_target(target, goal, window, cx),
                     None if is_same => {
-                        for library in added {
+                        let document = this.last_document.as_ref().and_then(WeakEntity::upgrade);
+                        let source = document.map(|document| document.read(cx).source(cx));
+                        let included = recipe::included(&source.unwrap_or_default());
+                        let is_new = |it: &&Recipe| included.iter().all(|one| one.id != it.id);
+                        for library in added.into_iter().filter(is_new) {
                             let (name, line) = (&library.name, library.include_line());
                             this.include_library(name, line, library.is_cpp(), window, cx);
                         }

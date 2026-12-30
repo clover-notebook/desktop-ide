@@ -107,11 +107,25 @@ pictures! {
     "kann" {
         "example.webp" "example.c" msg("A network makes fewer mistakes after each round");
     }
+    "ftxui" {
+        "player.webp" "player.cpp" msg("A program in the terminal that works with the keys and the mouse");
+    }
+    "chipmunk" {
+        "bridge.webp" "bridge.c" msg("Things fall onto a bridge. Chipmunk moves them and raylib draws them");
+    }
+    "raygui" {
+        "example.webp" "example.c" msg("Sliders, boxes and a button that change a shape");
+    }
+    "flecs" {
+        "swarm.webp" "swarm.c" msg("Three thousand sparks around two suns. Flecs moves them and raylib draws them");
+    }
 }
 
 outputs! {
-    "asio" "catch2" "cjson" "cli11" "doctest" "eigen" "entt" "fmt" "freetype" "glm" "googletest"
-    "harfbuzz" "httplib" "json" "miniaudio" "pugixml" "sdl3_mixer" "spdlog" "sqlite" "unity" "zlib"
+    "asio" "catch2" "cglm" "cgltf" "cjson" "cli11" "doctest" "eigen" "enet" "entt" "fmt" "freetype"
+    "glm" "googletest" "harfbuzz" "httplib" "json" "lua" "lz4" "magic_enum" "miniaudio" "nanobench"
+    "pcre2" "pugixml" "sdl3_mixer" "spdlog" "sqlite" "taskflow" "tomlplusplus" "unity" "utf8proc"
+    "uthash" "xxhash" "yaml-cpp" "yyjson" "zlib" "zstd"
 }
 
 logos! {

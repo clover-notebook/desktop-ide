@@ -1,0 +1,56 @@
+{
+  "id": "chipmunk",
+  "name": "Chipmunk",
+  "version": "7.0.3",
+  "language": "c",
+  "category": "games",
+  "summary": "Fast and small physics for 2D games.",
+  "about": "Chipmunk moves things in a flat world: they fall, slide, hang on ropes and turn on joints. It is small, written in plain C and used in many mobile games. It draws nothing itself, so you combine it with a library such as raylib.",
+  "license": "MIT",
+  "documentation": "https://chipmunk-physics.net/release/ChipmunkLatest-Docs/",
+  "headers": [
+    "chipmunk/chipmunk.h",
+    "chipmunk/chipmunk_structs.h",
+    "chipmunk/chipmunk_unsafe.h"
+  ],
+  "words": [
+    "physics",
+    "game",
+    "joints"
+  ],
+  "source": {
+    "repository": "slembcke/Chipmunk2D",
+    "commit": "87340c216bf97554dc552371bbdecf283f7c540e",
+    "keep": [
+      "LICENSE.txt",
+      "include/chipmunk/*.h",
+      "src/*.c",
+      "src/*.h"
+    ],
+    "leave_out": [
+      "src/cpHastySpace.c"
+    ],
+    "size": 514504,
+    "fingerprint": "cec0cfb8dbaa5bf643dbebe316347384229bc3b013310edcb8ecc17a583b3e7d"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "src/*.c"
+    ],
+    "flags": [
+      "-DNDEBUG"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm",
+        "-lpthread"
+      ]
+    },
+    "boxed": {}
+  }
+}

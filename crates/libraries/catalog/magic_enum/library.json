@@ -1,0 +1,45 @@
+{
+  "id": "magic_enum",
+  "name": "Magic Enum",
+  "version": "0.10.0",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "The names of enum values as text, and back.",
+  "about": "Magic Enum gives you the names of the values of an enum as text and finds a value by its name. You write nothing twice and need no macros. It can also list all values, for example for a menu.",
+  "license": "MIT",
+  "documentation": "https://github.com/Neargye/magic_enum",
+  "headers": [
+    "magic_enum/magic_enum.hpp",
+    "magic_enum/magic_enum_all.hpp",
+    "magic_enum/magic_enum_flags.hpp",
+    "magic_enum/magic_enum_containers.hpp",
+    "magic_enum/magic_enum_format.hpp",
+    "magic_enum/magic_enum_iostream.hpp",
+    "magic_enum/magic_enum_switch.hpp",
+    "magic_enum/magic_enum_utility.hpp"
+  ],
+  "words": [
+    "enum",
+    "names",
+    "reflection"
+  ],
+  "source": {
+    "repository": "Neargye/magic_enum",
+    "commit": "8b69251a96d755dc9364fdf31c0f4056efdad365",
+    "keep": [
+      "LICENSE",
+      "include/**/*.hpp"
+    ],
+    "size": 247170,
+    "fingerprint": "6593df62e7934e369e9d7c4df24b63010c3f8bd7315ba3a7de081a2101cd5dea"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

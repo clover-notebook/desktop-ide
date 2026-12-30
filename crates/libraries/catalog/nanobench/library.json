@@ -1,0 +1,46 @@
+{
+  "id": "nanobench",
+  "name": "nanobench",
+  "version": "4.7.0",
+  "language": "cpp",
+  "category": "testing",
+  "summary": "Measures how long your code takes.",
+  "about": "nanobench measures how long small pieces of code take, and compares several ways to do the same. It repeats them until the result is reliable and prints a table. It is a single header.",
+  "license": "MIT",
+  "documentation": "https://nanobench.ankerl.com/",
+  "headers": [
+    "nanobench.h"
+  ],
+  "words": [
+    "benchmark",
+    "speed",
+    "measure"
+  ],
+  "source": {
+    "repository": "martinus/nanobench",
+    "commit": "d01770493c9a1df6a3cd7134c6e753ae5b228c68",
+    "keep": [
+      "LICENSE",
+      "src/include/nanobench.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "src/include/nanobench.h"
+    ],
+    "size": 240662,
+    "fingerprint": "5d3fec92fd71e64506e6145e83baeb5dae1bfa96309853006618d3907964eac4"
+  },
+  "build": {
+    "include": [
+      "src/include"
+    ],
+    "written": {
+      "nanobench.cpp": "#define ANKERL_NANOBENCH_IMPLEMENT\n#include \"nanobench.h\"\n"
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

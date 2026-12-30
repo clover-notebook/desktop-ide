@@ -29,8 +29,10 @@ jobs:
       fail-fast: false
       matrix:
         system: ${{ fromJSON(inputs.mac && '["macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+        # Each takes long, so they run beside each other.
+        work: [examples, cmake]
     runs-on: ${{ matrix.system }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
@@ -47,7 +49,7 @@ jobs:
         uses: ./.github/actions/mac-compiler
       # Its files are the same on every system, so one is enough.
       - name: Make the safe box
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.work == 'examples'
         run: |
           cargo build --locked -p clover-box
           ./scripts/safe-box.sh target/debug/clover-box safe-box
@@ -58,11 +60,15 @@ jobs:
         run: |
           cargo test --locked -p clover-libraries --no-run
           ./scripts/hide-apple-tools.sh
-      - run: cargo test --locked -p clover-libraries --test every_library -- --ignored --nocapture
+      - if: matrix.work == 'examples'
+        run: cargo test --locked -p clover-libraries --test every_library -- --ignored --nocapture
       # The same libraries, in projects that CMake builds.
       - name: Get Ninja
+        if: matrix.work == 'cmake'
         run: pipx install ninja==1.13.2
         shell: bash
-      - run: cargo test --locked -p clover-libraries --test cmake -- --ignored --nocapture
+      - if: matrix.work == 'cmake'
+        run: cargo test --locked -p clover-libraries --test cmake -- --ignored --nocapture
       # And libraries of the person there.
-      - run: cargo test --locked -p clover-libraries --test own -- --ignored --exact works_in_a_cmake_project
+      - if: matrix.work == 'cmake'
+        run: cargo test --locked -p clover-libraries --test own -- --ignored --exact works_in_a_cmake_project

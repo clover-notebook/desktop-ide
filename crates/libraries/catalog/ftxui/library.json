@@ -1,0 +1,72 @@
+{
+  "id": "ftxui",
+  "name": "FTXUI",
+  "version": "7.0.3",
+  "language": "cpp",
+  "category": "windows",
+  "summary": "Menus, tables and charts in the terminal.",
+  "about": "FTXUI draws whole interfaces in the terminal: frames, tables, charts, menus and buttons that also work with the mouse. You put small parts together, and they fit the size of the window. It is good for tools that people start from a terminal.",
+  "license": "MIT",
+  "documentation": "https://arthursonzogni.github.io/FTXUI/",
+  "headers": [
+    "ftxui/dom/elements.hpp",
+    "ftxui/component/component.hpp",
+    "ftxui/component/screen_interactive.hpp",
+    "ftxui/component/app.hpp",
+    "ftxui/component/event.hpp",
+    "ftxui/component/loop.hpp",
+    "ftxui/component/component_options.hpp",
+    "ftxui/dom/table.hpp",
+    "ftxui/dom/canvas.hpp",
+    "ftxui/dom/node.hpp",
+    "ftxui/screen/screen.hpp",
+    "ftxui/screen/color.hpp",
+    "ftxui/screen/terminal.hpp",
+    "ftxui/ftxui.hpp"
+  ],
+  "words": [
+    "tui",
+    "terminal",
+    "console",
+    "interface"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "ArthurSonzogni/FTXUI",
+    "commit": "f921fad208912747c17d129a8ef75ec7624b6eec",
+    "keep": [
+      "LICENSE",
+      "include/**/*.hpp",
+      "src/**/*.cpp",
+      "src/**/*.hpp"
+    ],
+    "leave_out": [
+      "src/ftxui/component/loop.cpp",
+      "src/ftxui/*/*_test.cpp",
+      "src/ftxui/*/*_fuzzer.cpp",
+      "src/ftxui/*/*benchmark*.cpp"
+    ],
+    "size": 362938,
+    "fingerprint": "b7ddbea0e282adb1719c842338163fda9d687cf5f3309767d51b48ac859842dc"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "inside": [
+      "src"
+    ],
+    "sources": [
+      "src/ftxui/*/*.cpp"
+    ],
+    "cpp_standard": "c++20",
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {}
+  }
+}

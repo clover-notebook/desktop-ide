@@ -1,0 +1,74 @@
+{
+  "id": "flecs",
+  "name": "Flecs",
+  "version": "4.2.0",
+  "language": "c",
+  "category": "games",
+  "summary": "Many things with parts, for games and simulations.",
+  "about": "Flecs is an entity component system: every thing in your game is a number, and you give it parts such as a position or a speed. Systems then change all things that have certain parts, which stays fast with many thousands. It works in C and has an interface of its own for C++.",
+  "license": "MIT",
+  "documentation": "https://www.flecs.dev/flecs/",
+  "headers": [
+    "flecs.h"
+  ],
+  "words": [
+    "ecs",
+    "entity",
+    "component",
+    "game"
+  ],
+  "source": {
+    "repository": "SanderMertens/flecs",
+    "commit": "6566d4b7bdc597d0b74d5e0a4104d4ae6ac49402",
+    "keep": [
+      "LICENSE",
+      "distr/flecs.c",
+      "distr/flecs.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "distr/flecs.c",
+      "distr/flecs.h"
+    ],
+    "size": 4882057,
+    "fingerprint": "c87fed812fdcc92e107487bb507087e98b768b9f11b1f18fea4ff06d0a52466e"
+  },
+  "build": {
+    "include": [
+      "distr"
+    ],
+    "sources": [
+      "distr/flecs.c"
+    ],
+    "defines": [
+      "flecs_STATIC"
+    ],
+    "flags": [
+      "-DNDEBUG"
+    ],
+    "windows": {
+      "links": [
+        "-lws2_32",
+        "-ldbghelp"
+      ]
+    },
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm",
+        "-lpthread",
+        "-lrt"
+      ]
+    },
+    "boxed": {
+      "written": {
+        "no_modules.c": "void *dlopen(const char *name, int how) { (void)name, (void)how; return 0; }\nvoid *dlsym(void *from, const char *name) { (void)from, (void)name; return 0; }\nint dlclose(void *what) { (void)what; return 0; }\n"
+      },
+      "flags": [
+        "-DFLECS_NO_HTTP",
+        "-DFLECS_NO_REST"
+      ]
+    }
+  }
+}

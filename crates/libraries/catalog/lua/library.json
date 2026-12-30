@@ -1,0 +1,70 @@
+{
+  "id": "lua",
+  "name": "Lua",
+  "version": "5.5.1",
+  "language": "c",
+  "category": "everyday",
+  "summary": "A small language that runs inside your program.",
+  "about": "Lua is a small, fast language made to live inside other programs. Your program can run scripts, call their functions and offer them its own, so parts of it change without building again. Many games and tools use it for that.",
+  "license": "MIT",
+  "documentation": "https://www.lua.org/manual/5.5/",
+  "headers": [
+    "lua.h",
+    "lauxlib.h",
+    "lualib.h"
+  ],
+  "words": [
+    "script",
+    "language",
+    "interpreter"
+  ],
+  "source": {
+    "repository": "lua/lua",
+    "commit": "7579fc9d7ed90240487251dfb69168f8e64e9294",
+    "keep": [
+      "*.c",
+      "*.h"
+    ],
+    "leave_out": [
+      "lua.c",
+      "onelua.c",
+      "ltests.*",
+      "testes/**"
+    ],
+    "size": 502084,
+    "fingerprint": "82ae4cb2d2597f77f39fd98a73c7159ab32f46c70a7dd31a1cb3ba7721a2e8c4"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "*.c"
+    ],
+    "c_linkage": [
+      "lua.h",
+      "lauxlib.h",
+      "lualib.h"
+    ],
+    "windows": {},
+    "macos": {
+      "flags": [
+        "-DLUA_USE_MACOSX"
+      ]
+    },
+    "linux": {
+      "flags": [
+        "-DLUA_USE_LINUX"
+      ],
+      "links": [
+        "-lm",
+        "-ldl"
+      ]
+    },
+    "boxed": {
+      "flags": [
+        "-Dl_system(cmd)=((cmd)?-1:0)"
+      ]
+    }
+  }
+}

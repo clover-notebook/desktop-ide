@@ -604,7 +604,10 @@ impl Workbench {
                     .child(icon("triangle-alert", 14., look.warn))
                     .child(text(words, 12.5, look.fg))
             }))
-            .children(self.render_waiting(pane, read, cx))
+            .children(match self.render_waiting(pane, read, cx) {
+                Some(waiting) => Some(waiting),
+                None => self.render_lacked(pane, read, cx),
+            })
             .child(div().flex_1().min_h_0().child(content))
             .into_any_element()
     }

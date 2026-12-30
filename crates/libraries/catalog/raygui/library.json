@@ -1,0 +1,55 @@
+{
+  "id": "raygui",
+  "name": "raygui",
+  "version": "5.0",
+  "language": "c",
+  "category": "windows",
+  "summary": "Buttons, sliders and lists for programs with raylib.",
+  "about": "raygui adds buttons, sliders, lists and text fields to programs with raylib. It is one small file by the maker of raylib, and good for tools and for the settings of a game. Whole styles change how everything looks.",
+  "license": "zlib",
+  "documentation": "https://github.com/raysan5/raygui",
+  "headers": [
+    "raygui.h"
+  ],
+  "words": [
+    "gui",
+    "interface",
+    "buttons"
+  ],
+  "needs": [
+    "raylib"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "raysan5/raygui",
+    "commit": "020a61bebcbe288b4414de3416e219ef40af847a",
+    "keep": [
+      "LICENSE",
+      "src/raygui.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "src/raygui.h"
+    ],
+    "size": 312264,
+    "fingerprint": "9fe50b4965cd329d544f253cb5f9681000e9847340f12e84978d04fe87080775"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "written": {
+      "raygui.c": "#define RAYGUI_IMPLEMENTATION\n#include \"raygui.h\"\n"
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

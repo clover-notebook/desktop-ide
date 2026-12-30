@@ -1,0 +1,39 @@
+{
+  "id": "tomlplusplus",
+  "name": "toml++",
+  "version": "3.5.3",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Reads and writes settings in TOML files.",
+  "about": "toml++ reads and writes TOML, a format for settings that is easy to write by hand. Cargo and Python projects use it. It is only headers and also writes the same data as JSON or YAML.",
+  "license": "MIT",
+  "documentation": "https://marzer.github.io/tomlplusplus/",
+  "headers": [
+    "toml++/toml.hpp",
+    "toml++/toml.h"
+  ],
+  "words": [
+    "toml",
+    "settings",
+    "configuration"
+  ],
+  "source": {
+    "repository": "marzer/tomlplusplus",
+    "commit": "e2d7b8950b9dc68600c9b4ff6ed0496ffd4d6abc",
+    "keep": [
+      "LICENSE",
+      "include/toml++/**"
+    ],
+    "size": 1601580,
+    "fingerprint": "419163c6b40d30b131c294ac3a06807e3be80ab7579067fcdcaf014b5c580af0"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

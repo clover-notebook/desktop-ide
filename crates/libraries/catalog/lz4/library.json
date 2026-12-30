@@ -1,0 +1,50 @@
+{
+  "id": "lz4",
+  "name": "LZ4",
+  "version": "1.12.0",
+  "language": "c",
+  "category": "data",
+  "summary": "Makes data smaller, extremely fast.",
+  "about": "LZ4 makes data smaller at an enormous speed, and gets it back even faster. Files stay a bit larger than with zlib or Zstandard, so it is best where time counts: in games, databases and for data that is sent. It also makes the .lz4 files of the command with the same name.",
+  "license": "BSD-2-Clause",
+  "documentation": "https://github.com/lz4/lz4/tree/dev/doc",
+  "headers": [
+    "lz4.h",
+    "lz4hc.h",
+    "lz4frame.h"
+  ],
+  "words": [
+    "compress",
+    "compression"
+  ],
+  "source": {
+    "repository": "lz4/lz4",
+    "commit": "36f36d0f3e59668936da3d2b3a48e85cd1613062",
+    "keep": [
+      "LICENSE",
+      "lib/LICENSE",
+      "lib/*.c",
+      "lib/*.h"
+    ],
+    "size": 621079,
+    "fingerprint": "ddba9e0bd0a78d8c2003741106ea23fa46a68cea56aaf0add96155a0a0f1856f"
+  },
+  "build": {
+    "include": [
+      "lib"
+    ],
+    "sources": [
+      "lib/lz4.c",
+      "lib/lz4hc.c",
+      "lib/lz4frame.c",
+      "lib/xxhash.c"
+    ],
+    "flags": [
+      "-DXXH_NAMESPACE=LZ4_"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

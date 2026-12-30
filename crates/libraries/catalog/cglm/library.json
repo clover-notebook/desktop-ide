@@ -1,0 +1,44 @@
+{
+  "id": "cglm",
+  "name": "cglm",
+  "version": "0.9.7",
+  "language": "c",
+  "category": "math",
+  "summary": "Vectors and matrices for 3D graphics in C.",
+  "about": "cglm has the math that 3D programs need: vectors, matrices, turning, cameras and curves. It is what GLM is for C++, made for C, and uses the fast instructions of your processor. It goes well with GLFW and other libraries that draw.",
+  "license": "MIT",
+  "documentation": "https://cglm.readthedocs.io/",
+  "headers": [
+    "cglm/cglm.h",
+    "cglm/struct.h"
+  ],
+  "words": [
+    "matrix",
+    "vector",
+    "opengl",
+    "3d"
+  ],
+  "source": {
+    "repository": "recp/cglm",
+    "commit": "888aca08d5bdf38e873ec23d6cac42d7f23a669c",
+    "keep": [
+      "LICENSE",
+      "include/**/*.h"
+    ],
+    "size": 720815,
+    "fingerprint": "f6f064fb65b9143efde93a8c307f79f71b400cfc8868f07ee49ac58eec700c56"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}
