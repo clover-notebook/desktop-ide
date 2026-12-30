@@ -1169,6 +1169,7 @@ impl PdfPage {
                     let color = if entry.depth == 0 { look.fg } else { look.soft };
                     row()
                         .id(number)
+                        .role(Role::Link)
                         .h(u(26.))
                         .w_full()
                         .pl(u(10. + 12. * entry.depth.min(6) as f32))

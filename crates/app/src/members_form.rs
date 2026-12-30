@@ -11,6 +11,7 @@ use gpui_kit::{prelude::*, *};
 use crate::code_form::option;
 use crate::look::{c, colored, look, u, zoom};
 use crate::repository_form::{buttons, part};
+use crate::spoken::spoken;
 use crate::widgets::{Reachable, Titled, column, hint, paragraph, quiet_button, row, text};
 
 /// More of the preview only makes it slow.
@@ -176,7 +177,10 @@ impl MembersForm {
             .whitespace_nowrap()
             .text_left()
             .text_color(c(look.fg))
-            .child(StyledText::new(code).with_highlights(colors))
+            .child(spoken(
+                &code.clone().into(),
+                StyledText::new(code).with_highlights(colors),
+            ))
     }
 }
 

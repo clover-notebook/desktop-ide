@@ -399,6 +399,8 @@ impl FoldersPage {
         };
         let line = row()
             .id(("file", index))
+            .role(Role::Button)
+            .aria_selected(is_chosen)
             .group(group.clone())
             .size_full()
             .px(u(10.))

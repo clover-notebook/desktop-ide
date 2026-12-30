@@ -14,6 +14,7 @@ use crate::look::{c, look, u};
 use crate::movement::glide;
 use crate::preferences::{Do, shortcut};
 use crate::sides::{Sides, flowing, is_right_to_left};
+use crate::spoken::spoken;
 
 /// How much of something is done, as a line.
 #[derive(IntoElement)]
@@ -81,22 +82,24 @@ pub fn code_icon(name: &str, size: f32, color: Color) -> Svg {
 }
 
 pub fn text(words: impl Into<SharedString>, size: f32, color: Color) -> Div {
+    let words = words.into();
     in_language(div())
         .text_size(u(size))
         .text_color(c(color))
         .whitespace_nowrap()
         // Menus and dialogs don't take this from the window.
         .text_start()
-        .child(words.into())
+        .child(spoken(&words, words.clone()))
 }
 
 /// Text that continues on the next line.
 pub fn paragraph(words: impl Into<SharedString>, size: f32, color: Color) -> Div {
+    let words = words.into();
     in_language(div())
         .text_size(u(size))
         .line_height(relative(1.5))
         .text_color(c(color))
-        .child(flowing(words.into()))
+        .child(spoken(&words, flowing(words.clone())))
 }
 
 /// How many lines a change added and removed, such as "+3 −1".

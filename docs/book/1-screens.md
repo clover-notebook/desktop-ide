@@ -49,6 +49,8 @@ Choose several files with `Shift` and `Ctrl`, or `Cmd` on a Mac. A right click c
 
 `Ctrl` `F6`, or `⌘` `F6` on a Mac, goes from one part of the window to the next: the code, the lower panel, the status bar, the menus, the left bar and the panel beside it. With `Shift` it goes back, and `Esc` goes straight to the code. `Tab` goes from button to button, and a line around one shows where the keyboard is. A list is one stop: the arrow keys choose a line, `Enter` does what a click does, and `Tab` then reaches the buttons of that line. In Git, the space bar takes a file into the next commit.
 
+Screen readers know every button, field and text of the window. What happens elsewhere is said too: the chosen suggestion, the number of results, whether a build failed, where the debugger stopped, and what a program prints and asks.
+
 ## Vim keys
 
 For those who know Vim, and off until someone turns them on in the settings. They work in files and in the cells of notebooks. The status bar shows the mode and what is typed after a colon or a slash.

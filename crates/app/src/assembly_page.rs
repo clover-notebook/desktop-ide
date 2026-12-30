@@ -220,6 +220,7 @@ impl AssemblyPage {
                         .px(u(12.))
                         .gap(u(12.))
                         .bg(c(look.side))
+                        .role(Role::Button)
                         .on_click(cx.listener(move |this, _, _, cx| this.open(source, cx)))
                         .child(
                             text(function.name.clone(), 12.5, look.func)

@@ -17,6 +17,7 @@ use crate::movement::{fade_in, glide, share};
 use crate::preferences::{Do, settings, shortcut};
 use crate::settings_view::Page;
 use crate::sides::{Sides, is_right_to_left};
+use crate::spoken::announced;
 use crate::tour::{Spot, mark};
 use crate::widgets::{Reachable, column, command_button, hint, icon, logo, main_button, row, text};
 
@@ -332,6 +333,23 @@ impl Workbench {
             (_, None) => t("No compiler").to_owned(),
         };
         let debugging = self.debugger.read(cx).status();
+        let said = match (&debugging, &self.runner.state) {
+            (Some((words, _)), _) => {
+                let stop = self.debugger.read(cx).picture();
+                let frame = stop.and_then(|it| it.frames.get(it.frame));
+                let line = frame.and_then(|it| it.place()).map(|(_, line)| line);
+                let line = line.map(|line| t!("line {line}", line));
+                let name = frame.map(|it| it.short_name().to_owned());
+                let parts = [Some(words.clone()), name, line];
+                parts.into_iter().flatten().collect::<Vec<_>>().join(", ")
+            }
+            // How a program ended is said where its output is.
+            (None, State::Done(words, false)) => {
+                let count = t!("Mistakes: {errors}, warnings: {warnings}", errors, warnings);
+                format!("{words}. {count}")
+            }
+            _ => String::new(),
+        };
         let libraries = self.libraries.read(cx).status();
         let is_idle = matches!(self.runner.state, State::Idle | State::Done(..));
         let can_get_tools =
@@ -418,7 +436,8 @@ impl Workbench {
                 let by_tool = self.known_standard(&document.path, cx);
                 let is_ours =
                     by_tool.is_none() && matches!(document.language, "c" | "cpp" | "notebook");
-                let language = word(by_tool.unwrap_or(language).to_owned());
+                let standard = by_tool.unwrap_or(language).to_owned();
+                let language = word(standard.clone());
                 let language = match is_ours {
                     false => language.into_any_element(),
                     true => row()
@@ -426,6 +445,7 @@ impl Workbench {
                         .role(Role::Button)
                         .reachable(cx)
                         .aria_label(t("Standard of the language"))
+                        .aria_description(standard)
                         .child(language)
                         .on_click(cx.listener(|this, _, window, cx| match this.folder {
                             Some(_) => this.project_settings(window, cx),
@@ -433,16 +453,18 @@ impl Workbench {
                         }))
                         .into_any_element(),
                 };
+                let cursor = t!(
+                    "Line {line}, column {character}",
+                    line = position.line + 1,
+                    character = position.character + 1
+                );
                 let place = row()
                     .id("place")
                     .role(Role::Button)
                     .reachable(cx)
                     .aria_label(t("Go to line"))
-                    .child(word(t!(
-                        "Line {line}, column {character}",
-                        line = position.line + 1,
-                        character = position.character + 1
-                    )))
+                    .aria_description(cursor.clone())
+                    .child(word(cursor))
                     .on_click(send(Command::GoToLine));
                 // Behind a table or a tree, nobody sees where the cursor is.
                 let is_seen = !document.shown().hides_text();
@@ -465,6 +487,7 @@ impl Workbench {
             .bg(c(look.bar))
             .border_t_1()
             .border_color(c(look.edge))
+            .children(announced("build-said", said))
             .children(
                 vim.as_ref()
                     .map(|status| self.render_vim_status(status, cx)),
@@ -478,6 +501,7 @@ impl Workbench {
                     .role(Role::Button)
                     .reachable(cx)
                     .aria_label(t("Compiler"))
+                    .aria_description(compiler.clone())
                     .gap(u(6.))
                     .child(icon("hammer", 12., look.muted))
                     .child(word(compiler))

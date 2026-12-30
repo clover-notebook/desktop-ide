@@ -605,6 +605,7 @@ impl Explorer {
                     .border_color(c(look(cx).accent))
                     .child(
                         Input::new(input)
+                            .aria_label(t("Name"))
                             .appearance(false)
                             .h(u(22.))
                             .py_0()

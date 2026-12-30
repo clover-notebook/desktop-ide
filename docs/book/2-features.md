@@ -200,7 +200,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 
 ## 0.8 and 0.9 Make it solid
 
-No large features. Screen readers, keyboard for everything (done), huge projects, slow computers, old computers, translations, security review, and what people report.
+No large features. Screen readers and keyboard for everything (done), huge projects, slow computers, old computers, translations, security review, and what people report.
 
 ## 1.0
 

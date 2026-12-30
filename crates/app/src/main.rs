@@ -103,6 +103,7 @@ mod snippets;
 mod sound;
 mod speed_panel;
 mod spelling;
+mod spoken;
 mod start_page;
 mod sticky;
 mod sync;

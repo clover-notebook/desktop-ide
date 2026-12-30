@@ -24,16 +24,46 @@ const ALL: [Part; 6] = [
     Part::Status,
 ];
 
+impl Part {
+    /// What screen readers call it.
+    fn name(self) -> &'static str {
+        match self {
+            Part::Title => t("Top bar"),
+            Part::Rail => t("Buttons for the side panels"),
+            Part::Side => t("Side panel"),
+            Part::Code => t("Code"),
+            Part::Panel => t("Lower panel"),
+            Part::Status => t("Status bar"),
+        }
+    }
+}
+
 /// What has the keyboard while nothing inside of a part has it.
-pub(super) struct Parts([FocusHandle; ALL.len()]);
+pub(super) struct Parts {
+    handles: [FocusHandle; ALL.len()],
+    /// What had the keyboard in the last picture, and whether that is new.
+    keyboard: Option<FocusHandle>,
+    has_moved: bool,
+}
 
 impl Parts {
     pub(super) fn new(cx: &App) -> Self {
-        Self(ALL.map(|_| cx.focus_handle()))
+        Self {
+            handles: ALL.map(|_| cx.focus_handle()),
+            keyboard: None,
+            has_moved: false,
+        }
     }
 
     pub(super) fn of(&self, part: Part) -> &FocusHandle {
-        &self.0[part as usize]
+        &self.handles[part as usize]
+    }
+
+    /// Each picture calls this.
+    pub(super) fn note_keyboard(&mut self, window: &Window, cx: &App) {
+        let now = window.focused(cx);
+        self.has_moved = now != self.keyboard;
+        self.keyboard = now;
     }
 }
 
@@ -47,8 +77,11 @@ fn beside(part: Part, forward: bool, is_shown: impl Fn(Part) -> bool) -> Part {
 
 impl Workbench {
     /// Goes around a part when it is drawn.
-    pub(super) fn part(&self, part: Part, content: Div, cx: &mut Context<Self>) -> Div {
+    pub(super) fn part(&self, part: Part, content: Div, cx: &mut Context<Self>) -> Stateful<Div> {
         content
+            .id(("part", part as usize))
+            .role(Role::Group)
+            .aria_label(part.name())
             .track_focus(self.parts.of(part))
             // A click beside everything leaves the keyboard where it was.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
@@ -68,7 +101,8 @@ impl Workbench {
     /// When a line or a button with the keyboard goes away, its part gets it, or no
     /// shortcut would work anymore.
     pub(super) fn keep_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if window.has_active_dialog(cx) {
+        // It can go to something that only the next picture has, such as a search field.
+        if self.parts.has_moved || window.has_active_dialog(cx) {
             return;
         }
         let Some(target) = window.focus_lost_restore_target(cx) else {

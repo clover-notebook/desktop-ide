@@ -273,7 +273,11 @@ impl Render for ProjectForm {
         let parent = self.parent.clone();
         let folder = row()
             .gap(u(8.))
-            .child(div().flex_1().child(Input::new(&self.parent)))
+            .child(
+                div()
+                    .flex_1()
+                    .child(Input::new(&self.parent).aria_label(t("In this folder"))),
+            )
             .child(
                 quiet_button("browse", "folder", t("Choose…"), cx)
                     .on_click(move |_, window, cx| browse(&parent, None, window, cx)),
@@ -298,7 +302,9 @@ impl Render for ProjectForm {
                 row()
                     .items_end()
                     .gap(u(12.))
-                    .child(part(t("Name"), Input::new(&self.name), cx).flex_1())
+                    .child(
+                        part(t("Name"), Input::new(&self.name).aria_label(t("Name")), cx).flex_1(),
+                    )
                     .child(part(t("Language"), self.languages(cx), cx).flex_none()),
             )
             .child(part(t("In this folder"), folder, cx))

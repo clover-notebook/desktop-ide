@@ -159,15 +159,15 @@ impl Render for SnippetForm {
             .child(
                 row()
                     .gap(u(12.))
-                    .child(part(t("Name"), Input::new(&self.name), cx).flex_1().min_w_0())
+                    .child(part(t("Name"), Input::new(&self.name).aria_label(t("Name")), cx).flex_1().min_w_0())
                     .child(
-                        part(t("Words to type"), Input::new(&self.words), cx)
+                        part(t("Words to type"), Input::new(&self.words).aria_label(t("Words to type")), cx)
                             .flex_1()
                             .min_w_0(),
                     ),
             )
             .child(part(t("For"), self.choices(cx), cx))
-            .child(part(t("Code"), code(Textarea::new(&self.body)), cx))
+            .child(part(t("Code"), code(Textarea::new(&self.body).aria_label(t("Code"))), cx))
             .child(paragraph(
                 t("$1, $2 and so on are the places to fill in, one after the other, and $0 is the last one. ${1:text} already has a text, and the same number twice changes together. $TM_SELECTED_TEXT stands for the lines to surround. Write \\$ for a dollar sign."),
                 12.5,

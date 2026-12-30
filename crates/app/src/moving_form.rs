@@ -227,7 +227,7 @@ impl Render for MovingForm {
                     cx,
                 ))
             })
-            .child(part(t("To"), Input::new(&self.to), cx))
+            .child(part(t("To"), Input::new(&self.to).aria_label(t("To")), cx))
             .when(!files.is_empty(), |form| {
                 form.child(row().flex_wrap().gap(u(6.)).children(files))
             })

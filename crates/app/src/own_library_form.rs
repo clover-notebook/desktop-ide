@@ -154,7 +154,7 @@ impl Render for Form {
                         t("Its code is copied, so you don't need the file anymore."),
                     )),
             )
-            .child(part(t("Or from GitHub"), Input::new(&self.address), cx))
+            .child(part(t("Or from GitHub"), Input::new(&self.address).aria_label(t("Or from GitHub")), cx))
             .children(self.has_problem.then(|| paragraph(problem, 12.5, look.bad)))
     }
 }

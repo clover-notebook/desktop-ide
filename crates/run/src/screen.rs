@@ -94,6 +94,37 @@ impl Screen {
             width > 0 && (run.column + width) as f32 > limit
         })
     }
+
+    /// The text of each line, without the empty ones at the end.
+    pub fn text_lines(&self) -> Vec<String> {
+        let lines = self.lines.iter().map(|runs| {
+            let mut line = String::new();
+            let mut column = 0;
+            for run in runs {
+                line.extend(std::iter::repeat_n(' ', run.column.saturating_sub(column)));
+                line += &run.text;
+                column = run.column + run.width;
+            }
+            line.trim_end().to_owned()
+        });
+        let mut lines: Vec<_> = lines.collect();
+        let count = lines.iter().rposition(|line| !line.is_empty());
+        lines.truncate(count.map_or(0, |last| last + 1));
+        lines
+    }
+
+    /// What is on the screen after this place. Lines count from the first one that the
+    /// terminal still knows.
+    pub fn text_since(&self, line: usize, column: usize) -> String {
+        let first = line.saturating_sub(self.history);
+        let mut lines = self.text_lines();
+        lines.drain(..first.min(lines.len()));
+        // Further up, all of the first line is new.
+        if let Some(start) = lines.first_mut().filter(|_| line >= self.history) {
+            *start = start.chars().skip(column).collect();
+        }
+        lines.join("\n").trim_matches('\n').to_owned()
+    }
 }
 
 impl Match {
@@ -340,6 +371,33 @@ pub fn fixed_color(index: u8) -> (u8, u8, u8) {
 #[cfg(test)]
 mod tests {
     use super::{Color, Run, Screen, Style, fixed_color};
+
+    #[test]
+    fn finds_what_is_new() {
+        let run = |column, text: &str| Run {
+            column,
+            width: text.len(),
+            text: text.to_owned(),
+            style: Style::default(),
+        };
+        let screen = Screen {
+            columns: 20,
+            lines: vec![
+                vec![run(0, "one "), run(6, "two  ")],
+                vec![run(0, "Number: 5")],
+                vec![run(0, "five")],
+                Vec::new(),
+            ],
+            history: 10,
+            ..Screen::default()
+        };
+        assert_eq!(screen.text_lines(), ["one   two", "Number: 5", "five"]);
+        assert_eq!(screen.text_since(0, 3), "one   two\nNumber: 5\nfive");
+        assert_eq!(screen.text_since(11, 9), "five");
+        assert_eq!(screen.text_since(12, 0), "five");
+        assert_eq!(screen.text_since(12, 4), "");
+        assert_eq!(screen.text_since(40, 0), "");
+    }
 
     #[test]
     fn knows_how_far_the_output_goes() {

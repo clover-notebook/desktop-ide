@@ -130,7 +130,11 @@ impl Render for NewForm {
         column()
             .gap(u(14.))
             .children(into)
-            .child(part(t("Title"), Input::new(&self.title), cx))
+            .child(part(
+                t("Title"),
+                Input::new(&self.title).aria_label(t("Title")),
+                cx,
+            ))
             .child(part(
                 if is_pull {
                     t("What changes, and why")

@@ -131,7 +131,11 @@ pub fn ask_words(
             .w(px(460. * zoom(cx)))
             .titled(title.clone())
             .child(paragraph(detail.clone(), 13.5, look.soft))
-            .child(div().pt(u(8.)).child(Input::new(&field)))
+            .child(
+                div()
+                    .pt(u(8.))
+                    .child(Input::new(&field).aria_label(title.clone())),
+            )
             .footer(
                 row()
                     .at_end()

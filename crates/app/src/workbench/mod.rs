@@ -1206,6 +1206,8 @@ impl Focusable for Workbench {
 
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::spoken::start_picture(window);
+        self.parts.note_keyboard(window, cx);
         let look = look(cx).clone();
         let zoom = zoom(cx);
         let facts = self.facts(cx);

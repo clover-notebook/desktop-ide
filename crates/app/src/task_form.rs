@@ -150,11 +150,11 @@ impl Render for TaskForm {
         let code = look.code_font.family.clone();
         column()
             .gap(u(16.))
-            .child(part(t("Name"), Input::new(&self.name), cx))
+            .child(part(t("Name"), Input::new(&self.name).aria_label(t("Name")), cx))
             .child(
                 part(
                     t("Command, as in a terminal"),
-                    Input::new(&self.command).font_family(code),
+                    Input::new(&self.command).aria_label(t("Command, as in a terminal")).font_family(code),
                     cx,
                 )
                 .child(paragraph(
@@ -167,7 +167,7 @@ impl Render for TaskForm {
                 part(t("When it runs"), self.choices(cx), cx)
                     .child(paragraph(explanation(self.task.when), 12., look.muted)),
             )
-            .child(part(t("In this folder"), Input::new(&self.place), cx))
+            .child(part(t("In this folder"), Input::new(&self.place).aria_label(t("In this folder")), cx))
             .child(paragraph(t!("Kept in {FILE_NAME}.", FILE_NAME), 12., look.hint))
             .children(
                 self.problem

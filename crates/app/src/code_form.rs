@@ -287,7 +287,9 @@ impl Render for CodeForm {
         let (has_header, has_source) = (self.kind.has_header(), self.kind.has_source());
         let has_targets = has_source && !self.around.targets.is_empty();
         let field = |words, field: &Entity<InputState>, cx: &App| {
-            part(words, Input::new(field), cx).flex_1().min_w_0()
+            part(words, Input::new(field).aria_label(words), cx)
+                .flex_1()
+                .min_w_0()
         };
         column()
             .gap(u(16.))

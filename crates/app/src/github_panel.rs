@@ -186,6 +186,8 @@ impl GitHubPanel {
                 .child(
                     column()
                         .id("account")
+                        .role(Role::Link)
+                        .reachable(cx)
                         .flex_1()
                         .min_w_0()
                         .cursor_pointer()

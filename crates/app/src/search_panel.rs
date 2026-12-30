@@ -17,6 +17,7 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{c, look, u};
 use crate::notebook::{cell_of, file_of, with_cells};
 use crate::sides::Sides;
+use crate::spoken::{announced, spoken};
 use crate::walk::Walk;
 use crate::widgets::{
     Reachable, column, file_icon, hint, icon, icon_button, paragraph, quiet_button, row, text,
@@ -326,7 +327,10 @@ impl SearchPanel {
                             .text_size(u(12.))
                             .text_color(c(look.soft))
                             .whitespace_nowrap()
-                            .child(StyledText::new(shown).with_highlights([(marked, style)])),
+                            .child(spoken(
+                                &shown.clone().into(),
+                                StyledText::new(shown).with_highlights([(marked, style)]),
+                            )),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.chosen = index;
@@ -439,6 +443,11 @@ impl Render for SearchPanel {
             look.muted
         };
         let count = lines.len();
+        let chosen = match lines.get(self.chosen) {
+            Some(&Line::Match(file, at)) => self.found[file].matches[at].preview.trim(),
+            _ => "",
+        };
+        let chosen = announced("search-chosen", chosen.to_owned());
         let list = uniform_list(
             "results",
             count,
@@ -483,6 +492,7 @@ impl Render for SearchPanel {
                 .when(total > 0, |line| line.child(replace))
         });
         let has_words = !status.is_empty();
+        let said = announced("search-status", status.clone());
         let place = self.place.clone();
         column()
             .id("search-panel")
@@ -525,6 +535,8 @@ impl Render for SearchPanel {
                     })),
             )
             .children(list)
+            .children(said)
+            .children(chosen)
     }
 }
 

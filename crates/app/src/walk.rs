@@ -17,6 +17,7 @@ pub struct Walk {
     /// as after someone scrolled it away.
     around: OnceCell<FocusHandle>,
     at: Rc<Cell<usize>>,
+    count: Cell<usize>,
     /// The list has to follow it.
     pub scroll: UniformListScrollHandle,
 }
@@ -32,6 +33,11 @@ impl Walk {
 
     /// Prepares one line, which already says what a click does.
     pub fn line(&self, index: usize, line: Stateful<Div>, cx: &App) -> Stateful<Div> {
+        // Its name comes from the texts in it, unless it has one of its own.
+        let line = line
+            .role(Role::Button)
+            .aria_position_in_set(index + 1)
+            .aria_size_of_set(self.count.get());
         if self.at.get() != index {
             return line;
         }
@@ -69,6 +75,7 @@ impl Walk {
         window: &mut Window,
         cx: &mut App,
     ) -> Div {
+        self.count.set(count);
         let (top, height) = seen(&self.scroll, count);
         let has_keyboard = self.has_keyboard(window, cx);
         // Tab only reaches a line that is drawn.

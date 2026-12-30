@@ -652,13 +652,31 @@ impl PrintForm {
                 cx,
             ))
             .child(part(t("Show"), checks, cx))
-            .child(part(t("Title"), Input::new(&self.title), cx))
+            .child(part(
+                t("Title"),
+                Input::new(&self.title).aria_label(t("Title")),
+                cx,
+            ))
             .when(options.title_page, |form| {
                 form.child(
                     row()
                         .gap(u(10.))
-                        .child(part(t("Subtitle"), Input::new(&self.subtitle), cx).flex_1())
-                        .child(part(t("Author"), Input::new(&self.author), cx).flex_1()),
+                        .child(
+                            part(
+                                t("Subtitle"),
+                                Input::new(&self.subtitle).aria_label(t("Subtitle")),
+                                cx,
+                            )
+                            .flex_1(),
+                        )
+                        .child(
+                            part(
+                                t("Author"),
+                                Input::new(&self.author).aria_label(t("Author")),
+                                cx,
+                            )
+                            .flex_1(),
+                        ),
                 )
             })
             .child(

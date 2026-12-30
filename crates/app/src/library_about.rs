@@ -10,6 +10,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::library_page::{LibraryPage, emblem};
 use crate::look::{c, colored, look, u, zoom};
+use crate::spoken::spoken;
 use crate::widgets::{
     Reachable, column, heading, icon, in_language, paragraph, quiet_button, row, text,
 };
@@ -248,7 +249,10 @@ impl LibraryAbout {
                     .whitespace_nowrap()
                     .text_left()
                     .text_color(c(look.fg))
-                    .child(StyledText::new(source).with_highlights(colors)),
+                    .child(spoken(
+                        &source.into(),
+                        StyledText::new(source).with_highlights(colors),
+                    )),
             )
     }
 

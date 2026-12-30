@@ -135,6 +135,7 @@ impl Workbench {
                 row()
                     .id(("tabs", pane))
                     .role(Role::TabList)
+                    .aria_label(t("Files"))
                     .h_full()
                     .flex_1()
                     .min_w_0()
@@ -343,6 +344,7 @@ impl Workbench {
             .role(Role::Tab)
             .reachable(cx)
             .aria_label(name.clone())
+            .aria_selected(active)
             .relative()
             .h_full()
             .flex_none()
@@ -680,19 +682,24 @@ impl Workbench {
                     cx.stop_propagation();
                     this.close_terminal(index, window, cx);
                 }));
-            self.panel_tab(("terminal-tab", index).into(), active, cx)
-                .child(icon(sign, 12., color))
-                .child(text(
-                    terminal.title.clone(),
-                    12.5,
-                    if active { look.fg } else { look.muted },
-                ))
-                .child(close)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.terminal = index;
-                    this.reveal_terminal(window, cx);
-                    cx.notify();
-                }))
+            self.panel_tab(
+                ("terminal-tab", index).into(),
+                terminal.title.clone(),
+                active,
+                cx,
+            )
+            .child(icon(sign, 12., color))
+            .child(text(
+                terminal.title.clone(),
+                12.5,
+                if active { look.fg } else { look.muted },
+            ))
+            .child(close)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.terminal = index;
+                this.reveal_terminal(window, cx);
+                cx.notify();
+            }))
         });
         row()
             .id("terminal-tabs")
@@ -712,7 +719,7 @@ impl Workbench {
         let active = panel == Some(Panel::Problems);
         let count = self.problems(cx).len();
         let problems = self
-            .panel_tab("problems-tab".into(), active, cx)
+            .panel_tab("problems-tab".into(), t("Problems"), active, cx)
             .child(text(
                 t("Problems"),
                 12.5,
@@ -728,7 +735,7 @@ impl Workbench {
             .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Problems, cx)));
         let uses = self.uses.as_ref().map(|_| {
             let active = panel == Some(Panel::Uses);
-            self.panel_tab("uses-tab".into(), active, cx)
+            self.panel_tab("uses-tab".into(), t("Uses"), active, cx)
                 .child(text(
                     t("Uses"),
                     12.5,
@@ -740,7 +747,7 @@ impl Workbench {
         let has_bookmarks = has_bookmarks || self.bookmarks.read(cx).has_listed();
         let bookmarks = has_bookmarks.then(|| {
             let active = panel == Some(Panel::Bookmarks);
-            self.panel_tab("bookmarks-tab".into(), active, cx)
+            self.panel_tab("bookmarks-tab".into(), t("Bookmarks"), active, cx)
                 .child(text(
                     t("Bookmarks"),
                     12.5,
@@ -751,7 +758,7 @@ impl Workbench {
         let has_hierarchy = !self.hierarchy.read(cx).is_empty();
         let hierarchy = has_hierarchy.then(|| {
             let active = panel == Some(Panel::Hierarchy);
-            self.panel_tab("hierarchy-tab".into(), active, cx)
+            self.panel_tab("hierarchy-tab".into(), t("Hierarchy"), active, cx)
                 .child(text(
                     t("Hierarchy"),
                     12.5,
@@ -762,7 +769,7 @@ impl Workbench {
         let layout = self.type_layout.read(cx).layout();
         let layout = layout.map(|layout| layout.name.clone()).map(|name| {
             let active = panel == Some(Panel::TypeLayout);
-            self.panel_tab("layout-tab".into(), active, cx)
+            self.panel_tab("layout-tab".into(), t("Type layout"), active, cx)
                 .child(text(
                     t("Type layout"),
                     12.5,
@@ -778,7 +785,7 @@ impl Workbench {
         let has_console = has_console || panel == Some(Panel::Console);
         let console = has_console.then(|| {
             let active = panel == Some(Panel::Console);
-            self.panel_tab("console-tab".into(), active, cx)
+            self.panel_tab("console-tab".into(), t("Debug console"), active, cx)
                 .child(text(
                     t("Debug console"),
                     12.5,
@@ -797,7 +804,7 @@ impl Workbench {
             let was_open = self.below_code.contains(&kind);
             (active || was_open && is_debugging).then(|| {
                 let color = if active { look.fg } else { look.muted };
-                self.panel_tab(id.into(), active, cx)
+                self.panel_tab(id.into(), name, active, cx)
                     .child(text(name, 12.5, color))
                     .on_click(cx.listener(move |this, _, _, cx| this.show_panel(kind, cx)))
             })
@@ -807,7 +814,7 @@ impl Workbench {
         let has_coverage = !covered.is_empty() || panel == Some(Panel::Coverage);
         let coverage = has_coverage.then(|| {
             let active = panel == Some(Panel::Coverage);
-            self.panel_tab("coverage-tab".into(), active, cx)
+            self.panel_tab("coverage-tab".into(), t("Coverage"), active, cx)
                 .child(text(
                     t("Coverage"),
                     12.5,
@@ -826,7 +833,7 @@ impl Workbench {
         let has_profile = !self.measured.read(cx).is_empty() || panel == Some(Panel::Profiler);
         let profiler = has_profile.then(|| {
             let active = panel == Some(Panel::Profiler);
-            self.panel_tab("profiler-tab".into(), active, cx)
+            self.panel_tab("profiler-tab".into(), t("Profiler"), active, cx)
                 .child(text(
                     t("Profiler"),
                     12.5,
@@ -837,7 +844,7 @@ impl Workbench {
         let has_speed = !self.speeds.read(cx).is_empty() || panel == Some(Panel::Speed);
         let speed = has_speed.then(|| {
             let active = panel == Some(Panel::Speed);
-            self.panel_tab("speed-tab".into(), active, cx)
+            self.panel_tab("speed-tab".into(), t("Speed"), active, cx)
                 .child(text(
                     t("Speed"),
                     12.5,
@@ -917,11 +924,19 @@ impl Workbench {
             .into_any_element()
     }
 
-    fn panel_tab(&self, id: ElementId, active: bool, cx: &App) -> Stateful<Div> {
+    fn panel_tab(
+        &self,
+        id: ElementId,
+        name: impl Into<SharedString>,
+        active: bool,
+        cx: &App,
+    ) -> Stateful<Div> {
         let look = look(cx);
         row()
             .id(id)
             .role(Role::Tab)
+            .aria_label(name)
+            .aria_selected(active)
             .reachable(cx)
             .relative()
             .h_full()

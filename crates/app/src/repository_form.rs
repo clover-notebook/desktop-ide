@@ -196,8 +196,14 @@ impl Render for NewForm {
                     cx,
                 ))
             })
-            .child(part(t("Name"), Input::new(&self.name), cx).children(other))
-            .child(part(t("Description"), Input::new(&self.description), cx))
+            .child(
+                part(t("Name"), Input::new(&self.name).aria_label(t("Name")), cx).children(other),
+            )
+            .child(part(
+                t("Description"),
+                Input::new(&self.description).aria_label(t("Description")),
+                cx,
+            ))
             .child(private)
             .children(
                 self.problem
@@ -321,7 +327,11 @@ pub fn place(
         let field =
             row()
                 .gap(u(8.))
-                .child(div().flex_1().child(Input::new(&read.folder)))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(&read.folder).aria_label(t("Into this new folder"))),
+                )
                 .child(quiet_button("browse", "folder", t("Choose…"), cx).on_click(
                     move |_, window, cx| browse(&browsed, Some(name.clone()), window, cx),
                 ));
