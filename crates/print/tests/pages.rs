@@ -8,7 +8,7 @@ use clover_settings::settings::{Design, Inks, Paper, Print};
 const REGULAR: &[u8] = include_bytes!("../../app/assets/fonts/JetBrainsMono-Regular.ttf");
 const BOLD: &[u8] = include_bytes!("../../app/assets/fonts/JetBrainsMono-Bold.ttf");
 const ITALIC: &[u8] = include_bytes!("../../app/assets/fonts/JetBrainsMono-Italic.ttf");
-const CODE: &str = include_str!("../../profile/src/sampler.c");
+const CODE: &str = include_str!("../../profile/src/stacks.c");
 const DESIGNS: [Design; 4] = [
     Design::Clover,
     Design::Simple,
