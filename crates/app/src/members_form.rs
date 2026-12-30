@@ -31,8 +31,6 @@ struct MembersForm {
     choices: Vec<Choice>,
     chosen: Vec<Choice>,
     fields: Vec<bool>,
-    /// Without it, Enter would belong to the first field.
-    focus: FocusHandle,
 }
 
 fn explain(choice: Choice, is_cpp: bool) -> &'static str {
@@ -49,7 +47,7 @@ fn explain(choice: Choice, is_cpp: bool) -> &'static str {
 }
 
 impl MembersForm {
-    fn new(it: Type, around: Around, focus: FocusHandle) -> Self {
+    fn new(it: Type, around: Around) -> Self {
         let choices: Vec<_> = Choice::ALL
             .into_iter()
             .filter(|choice| it.can(*choice))
@@ -60,7 +58,6 @@ impl MembersForm {
             choices,
             it,
             around,
-            focus,
         }
     }
 
@@ -202,7 +199,6 @@ impl Render for MembersForm {
             .child(text(t("With these fields"), 12.5, look.soft))
             .children(all);
         column()
-            .track_focus(&self.focus)
             .gap(u(16.))
             .child(part(t("Write"), self.render_choices(cx), cx))
             .child(
@@ -232,8 +228,10 @@ pub fn open(
 ) {
     let done = Rc::new(done);
     let title = clover_words::t!("Functions for {name}", name = it.name);
-    let form = cx.new(|cx| MembersForm::new(it, around, cx.focus_handle()));
-    let focus = form.read(cx).focus.clone();
+    let form = cx.new(|_| MembersForm::new(it, around));
+    // Without it, Enter would belong to the first field.
+    let focus = cx.focus_handle();
+    let first = focus.clone();
     window.open_dialog(cx, move |dialog, _, cx| {
         let act = {
             let (form, done) = (form.clone(), done.clone());
@@ -250,19 +248,21 @@ pub fn open(
         dialog
             .w(px(680. * zoom(cx)))
             .titled(title.clone())
-            .child(form.clone())
+            .child(div().track_focus(&focus).child(form.clone()))
             .footer(buttons(t("Write them"), act, cx))
             .on_ok(move |_, window, cx| enter(window, cx))
     });
-    window.defer(cx, move |window, cx| focus.focus(window, cx));
+    window.defer(cx, move |window, cx| first.focus(window, cx));
 }
 
 #[cfg(test)]
 mod tests {
+    use core::prelude::v1::test;
+
     use super::*;
 
-    #[gpui::test]
-    fn starts_with_something_useful(cx: &mut TestAppContext) {
+    #[test]
+    fn starts_with_something_useful() {
         let text = "struct P {\n  int x;\n  int list[2];\n};\n";
         let it = clover_members::read(text, 0, true).unwrap();
         let around = Around {
@@ -271,8 +271,7 @@ mod tests {
             is_header: false,
             indent: "  ".into(),
         };
-        let focus = cx.update(|cx| cx.focus_handle());
-        let mut form = MembersForm::new(it, around, focus);
+        let mut form = MembersForm::new(it, around);
         assert_eq!(form.written().unwrap().code, "explicit P(int x) : x(x) {}");
         assert!(form.takes_part(0) && !form.takes_part(1));
         form.toggle(Choice::Constructor);

@@ -56,6 +56,9 @@ impl Workbench {
         if self.explain_missing_panel(command, window, cx) {
             return;
         }
+        if command == Command::Find && self.find_in_terminal(window, cx) {
+            return;
+        }
         if self.run_apart(command, window, cx) {
             cx.notify();
             return;

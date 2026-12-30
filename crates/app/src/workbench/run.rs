@@ -1053,11 +1053,46 @@ impl Workbench {
         })
     }
 
+    /// Its window can be another one, while files are always in the main one.
+    fn open_from_terminal(
+        &mut self,
+        path: PathBuf,
+        line: Option<u32>,
+        column: Option<u32>,
+        cx: &mut Context<Self>,
+    ) {
+        let (main, this) = (self.window, cx.weak_entity());
+        cx.defer(move |cx| {
+            let _ = main.update(cx, |_, window, cx| {
+                window.activate_window();
+                let _ = this.update(cx, |this, cx| {
+                    let (line, column) = (line.unwrap_or(1), column.unwrap_or(1));
+                    this.go_to_place(&path, line, column, window, cx);
+                });
+            });
+        });
+    }
+
+    /// Whether the keyboard is in a terminal, whose output Find is about then.
+    pub(super) fn find_in_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let terminal = self.terminals.get(self.terminal).cloned();
+        let terminal = terminal.filter(|it| it.read(cx).has_keys(window, cx));
+        let Some(terminal) = terminal else {
+            return false;
+        };
+        terminal.update(cx, |terminal, cx| terminal.open_finder(window, cx));
+        true
+    }
+
     fn add_terminal(&mut self, title: String, is_program: bool, cx: &mut Context<Self>) {
         let terminal = cx.new(|cx| TerminalView::new(title, is_program, cx));
         cx.subscribe(&terminal, |this, terminal, event, cx| {
-            if matches!(event, TerminalEvent::Problems) {
-                return this.show_panel(Panel::Problems, cx);
+            match event {
+                TerminalEvent::Problems => return this.show_panel(Panel::Problems, cx),
+                TerminalEvent::Open(path, line, column) => {
+                    return this.open_from_terminal(path.clone(), *line, *column, cx);
+                }
+                TerminalEvent::Ended => {}
             }
             this.read_recording(terminal.entity_id(), cx);
             this.read_measured(terminal.entity_id(), cx);

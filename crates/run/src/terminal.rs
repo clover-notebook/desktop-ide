@@ -25,7 +25,7 @@ use crate::blocked::StartError;
 use crate::ending::Ending;
 use crate::input;
 use crate::keys::{self, Modifiers};
-use crate::screen::{self, Screen};
+use crate::screen::{self, Match, Row, Screen};
 
 /// How long the rest of the output may take to arrive after a program ended.
 const LAST_OUTPUT: Duration = Duration::from_millis(500);
@@ -220,6 +220,10 @@ fn send(writer: &Writer, bytes: Vec<u8>) {
     if let Some(sender) = &*lock(writer) {
         let _ = sender.send(bytes);
     }
+}
+
+fn history(term: &Term<Listener>) -> i32 {
+    -term.topmost_line().0
 }
 
 impl Terminal {
@@ -424,6 +428,38 @@ impl Terminal {
         let start = Point::new(term.topmost_line(), Column(0));
         let end = Point::new(term.bottommost_line(), term.last_column());
         term.bounds_to_string(start, end).trim_end().to_owned()
+    }
+
+    /// The whole line of output around a place on the screen, also where it was too long
+    /// for the window, and where each of its characters is.
+    pub fn line_at(&self, line: usize, column: usize) -> Row {
+        let term = lock(&self.term);
+        let point = point_at(&term, line, column);
+        let above = history(&term);
+        screen::rows(&term, Some(point.line))
+            .into_iter()
+            .find(|row| row.contains((point.line.0 + above) as usize))
+            .unwrap_or_default()
+    }
+
+    /// Where these words are, from the first line that it still knows.
+    pub fn find(&self, words: &str, match_case: bool) -> Vec<Match> {
+        let rows = screen::rows(&lock(&self.term), None);
+        rows.iter()
+            .flat_map(|row| row.find(words, match_case))
+            .collect()
+    }
+
+    /// Scrolls to a line, counted from the first one that it still knows.
+    pub fn show_line(&self, line: usize) {
+        let mut term = lock(&self.term);
+        let lines = term.screen_lines() as i32;
+        let (history, scrolled) = (history(&term), term.grid().display_offset() as i32);
+        let shown = line as i32 - history + scrolled;
+        if !(0..lines).contains(&shown) {
+            // In the middle, so that what is around it shows too.
+            term.scroll_display(Scroll::Delta(lines / 2 - shown));
+        }
     }
 
     /// Ends the program and everything it started.

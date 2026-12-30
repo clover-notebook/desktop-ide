@@ -570,6 +570,12 @@ In Arabic, everything is arranged from right to left, except for code:
 
 ![A program in the Arabic app](../pictures/arabic.webp)
 
+## The terminal
+
+**Ctrl+F** in a terminal finds words in everything that a program wrote, the last one first. On a Mac it is **Cmd+F**. A name such as `main.c:12:5` gets a line under the mouse, and a click opens the file there. Addresses of web pages open in the browser.
+
+![Words found in the output of a program](../pictures/terminal-find.webp)
+
 ## In a terminal
 
 `clover` builds, runs and tests programs without the window, with the compiler, the settings and the libraries of the app. It suits people who live in a terminal, scripts, and computers without a screen.

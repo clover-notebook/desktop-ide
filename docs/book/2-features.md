@@ -29,6 +29,7 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | Settings for each project: standard, warnings, speed, folders, macros and options                                                      | W C   | done  |
 | A real terminal with your own shell, in tabs                                                                                           | V C   | done  |
 | The terminal in its own window                                                                                                         | V C   | done  |
+| Find words in the output of a program, and open the files and pages that it names                                                      | V C   | done  |
 | Errors in the code after a build, with a plain explanation of who blocked a program                                                    | W N   | done  |
 | Mistakes shown while you type, what a name means under the pointer, corrections with one click                                         | W V C | done  |
 | Code that an `#if` leaves out is paler, with the options of now                                                                        | V C   | done  |

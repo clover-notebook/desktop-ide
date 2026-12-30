@@ -335,3 +335,45 @@ fn runs_a_line_as_a_shell_does() {
     let expected = if cfg!(windows) { "Windows_NT" } else { "[] 42" };
     assert!(text.contains(expected), "{text}");
 }
+
+#[test]
+fn finds_words_and_places_in_the_output() {
+    let source = r#"
+        #include <stdio.h>
+        int main(void) {
+            for (int i = 0; i < 100; i++) printf("Line %d\n", i);
+            puts("a long way to a/folder/with/a/long/name/that/does/not/fit/in/one/line/of/it/main.c:12:5: tea");
+            puts("日本 tea");
+        }"#;
+    let (running, _folder) = run(source);
+    running.ending();
+    running.wait_for("日本");
+    let terminal = &running.terminal;
+    assert_eq!(terminal.find("line 9", false).len(), 11);
+    assert_eq!(terminal.find("line 9", true).len(), 0);
+    assert_eq!(terminal.find("", true).len(), 0);
+    let first = terminal.find("Line 0", true)[0];
+    assert_eq!((first.from, first.to), ((0, 0), (0, 5)));
+    let tea = terminal.find("tea", true);
+    assert_eq!(tea.len(), 2);
+    // Two letters that are twice as wide are before it.
+    assert_eq!((tea[1].from.1, tea[1].to.1), (5, 7));
+
+    let columns = terminal.screen().columns;
+    let place = terminal.find("main.c:12", true)[0];
+    assert!(place.from.0 >= 100 && tea[0].from.0 > 100, "{place:?}");
+    terminal.show_line(place.from.0);
+    let screen = terminal.screen();
+    let line = place.from.0 + screen.scrolled - screen.history;
+    let row = terminal.line_at(line, place.from.1);
+    let at = row.offset(place.from.0, place.from.1).unwrap();
+    assert!(row.text.len() > columns && row.text[at..].starts_with("main.c:12:5"));
+    let whole = row.place(at..at + 6).unwrap();
+    assert_eq!(whole.from, place.from);
+    assert_eq!(row.offset(place.from.0, columns + 5), None);
+
+    terminal.show_line(0);
+    let screen = terminal.screen();
+    assert_eq!(screen.scrolled, screen.history);
+    assert_eq!(terminal.line_at(0, 3).text, "Line 0");
+}

@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Read your output, not scroll it",
+        text: "Find words in everything your program wrote, and click main.c:12 in the output to be at line 12.",
+        details: &[
+            "Press Ctrl+F in the terminal, or Cmd+F on a Mac. The last match comes first.",
+            "Addresses of web pages open in your browser.",
+            "Long lines that take several rows are found too.",
+        ],
+        tone: Tone::Function,
+        drawing: r#"<rect x="60" y="8" width="200" height="68" rx="8" fill="surface"/><path d="M76 24H130M76 38H112M142 38H170M76 52H96M76 65H150" opacity="0.6"/><rect x="100" y="46" width="52" height="12" rx="3" fill="tone" fill-opacity="0.35"/><path d="M106 52H146"/><circle cx="212" cy="36" r="13"/><path d="M221 46L233 58" stroke-width="4"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "The boring part writes itself",
         text: "Constructor, getters, setters, comparisons, printing: tick what your class needs and see the code before you take it.",
         details: &[
