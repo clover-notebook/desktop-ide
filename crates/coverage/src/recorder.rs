@@ -8,7 +8,8 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
 use clover_toolchain::compiler::{Compiler, Family};
-use clover_toolchain::{process, wsl};
+use clover_toolchain::process;
+use clover_toolchain::wsl::{self, Wsl};
 use clover_words::t;
 
 use crate::{Coverage, Lines, gcov, lcov};
@@ -65,11 +66,15 @@ impl Recorder {
     pub fn start(&self) -> io::Result<Vec<(String, String)>> {
         match &self.tools {
             // GCC would add this run to the one before.
-            Tools::Gcov(_) => {
+            Tools::Gcov(tool) => {
                 for file in files_with(&self.output, "gcda") {
                     fs::remove_file(file)?;
                 }
-                Ok(records_beside_objects(&self.output))
+                // In WSL, programs read their letters as they are.
+                match Wsl::of(tool) {
+                    Some(_) => Ok(Vec::new()),
+                    None => Ok(records_beside_objects(&self.output)),
+                }
             }
             Tools::Llvm { .. } => {
                 let folder = self.records();

@@ -241,8 +241,11 @@ fn adds_what_several_programs_did() {
         let programs = [built.program.clone(), program];
         let variables = built.recorder.start().unwrap();
         for program in &programs {
+            let known = variables.iter().cloned().collect();
+            let (program, first) = compiler.launch(program, &known);
             let mut command = Command::new(program);
-            command.envs(variables.clone()).status().unwrap();
+            command.args(first).envs(variables.clone());
+            command.status().unwrap();
         }
         let is_wanted = |path: &Path| path.starts_with(&built.code);
         let all = built.recorder.read(&programs, &is_wanted).unwrap().unwrap();
