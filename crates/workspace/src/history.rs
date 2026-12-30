@@ -192,13 +192,15 @@ impl History {
 pub(crate) fn stable_name(path: &Path) -> String {
     // On Windows, paths can have both kinds of slashes, and Git gives us such ones.
     let path: PathBuf = path.components().collect();
-    let hash = path
-        .as_os_str()
-        .as_encoded_bytes()
-        .iter()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
-        });
+    fingerprint(path.as_os_str().as_encoded_bytes())
+}
+
+/// Tells contents apart, but isn't safe against someone who wants two to look the same.
+pub(crate) fn fingerprint(contents: &[u8]) -> String {
+    let start = 0xcbf2_9ce4_8422_2325_u64;
+    let hash = contents.iter().fold(start, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+    });
     format!("{hash:016x}")
 }
 
