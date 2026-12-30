@@ -23,6 +23,7 @@ use crate::minimap::minimap;
 use crate::movement::{fade_in, grow};
 use crate::preferences::{Do, settings};
 use crate::profiler;
+use crate::ruler;
 use crate::sides::{Sides, is_right_to_left};
 use crate::sticky;
 use crate::test_signs;
@@ -499,6 +500,7 @@ impl Workbench {
                 let view = coverage::around(view, editor, path.clone(), is_debugged, cx);
                 let view = profiler::around(view, editor, path, is_debugged, cx);
                 let view = vim::around(view, editor, cx);
+                let view = ruler::around(view, editor, read.ruler(cx));
                 let view = match self.changes.get(&document.entity_id()) {
                     Some(marks) => change_marks::around(view, marks),
                     None => view,

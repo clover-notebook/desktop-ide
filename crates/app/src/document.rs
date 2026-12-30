@@ -123,6 +123,8 @@ pub struct Document {
     pub notice: Option<String>,
     /// It belongs to a compiler or a library, so nobody should change it by accident.
     is_locked: bool,
+    /// How long the project wants a line to be at most.
+    longest_line: Option<u16>,
     shown: Shown,
     /// Only while it is seen.
     page: Option<Page>,
@@ -316,6 +318,11 @@ impl Document {
         }
     }
 
+    /// The column of the line that shows how long one should be, or 0 for none.
+    pub fn ruler(&self, cx: &App) -> u16 {
+        self.longest_line.unwrap_or(settings(cx).editor.ruler)
+    }
+
     pub fn is_locked(&self) -> bool {
         self.is_locked
     }
@@ -361,6 +368,7 @@ impl Document {
     }
 
     fn empty(path: PathBuf, disk: OnDisk) -> Self {
+        let longest_line = editorconfig::wishes(&path).longest_line;
         Self {
             path,
             untitled: false,
@@ -372,6 +380,7 @@ impl Document {
             problems: Vec::new(),
             notice: None,
             is_locked: false,
+            longest_line,
             shown: Shown::Text,
             page: None,
             saved: Rope::default(),
@@ -864,6 +873,7 @@ impl Document {
     /// The file has another name now.
     pub fn moved(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.path = path;
+        self.longest_line = editorconfig::wishes(&self.path).longest_line;
         if let Some(view) = self.notebook().filter(|_| is_notebook(&self.path)) {
             let path = self.path.clone();
             view.clone().update(cx, |view, cx| view.moved(&path, cx));

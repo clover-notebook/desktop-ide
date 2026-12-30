@@ -189,6 +189,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 | What you copied earlier, to paste again. Done                              | C    |
 | `clover` in a terminal: builds, runs and tests without the window. Done    | N    |
 | `.editorconfig` files. Done                                                | V C  |
+| A line after the column where lines should end. Done                       | V C  |
 
 ## 0.8 and 0.9 Make it solid
 

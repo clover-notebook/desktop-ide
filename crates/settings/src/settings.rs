@@ -71,6 +71,8 @@ pub struct Editor {
     pub show_spaces: bool,
     /// The first lines of what is around the visible code stay at the top.
     pub sticky_lines: bool,
+    /// After which column a line is drawn, or 0 for none.
+    pub ruler: u16,
     pub minimap: bool,
     pub minimap_transparency: u8,
     pub completion: bool,
@@ -262,6 +264,7 @@ impl Default for Editor {
             indent_guides: true,
             show_spaces: false,
             sticky_lines: true,
+            ruler: 0,
             minimap: true,
             minimap_transparency: 20,
             completion: true,

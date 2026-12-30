@@ -458,6 +458,18 @@ fn editor(fonts: Entity<FontSettings>, cx: &App) -> SettingPage {
             |values| values.editor.indent_guides,
             |values, on| values.editor.indent_guides = on,
         ))
+        .item(choice(
+            t("Line after a column"),
+            t("Shows how long a line should be at most. If the project has an .editorconfig file with max_line_length, that counts."),
+            [0, 80, 100, 120, 140]
+                .map(|column: u16| match column {
+                    0 => (0, t("None||line").to_owned()),
+                    _ => (column, column.to_string()),
+                })
+                .to_vec(),
+            |values| values.editor.ruler,
+            |values, column| values.editor.ruler = column,
+        ))
         .item(switch(
             t("Show spaces and tabs"),
             "",

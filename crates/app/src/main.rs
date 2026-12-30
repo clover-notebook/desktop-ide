@@ -83,6 +83,7 @@ mod program_form;
 mod project_form;
 mod project_settings;
 mod repository_form;
+mod ruler;
 mod save_file;
 mod search_panel;
 mod session;

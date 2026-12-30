@@ -268,7 +268,7 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 
 **How files of tools are locked:** `is_of_tools` in `crates/build/src/places.rs` says whether a file belongs to a compiler, the system or a library. `open_file` locks such a one unless it is in the open folder. `Document::lock` keeps typing, commands, Vim and saving away from it, so anything new that changes a text of its own has to go through `Document::edit` or ask `is_locked`.
 
-**How `.editorconfig` works:** `editorconfig.rs` in `crates/workspace` reads these files from the folder of a file upwards. What they say comes before the settings of the person, for the indentation and when saving.
+**How `.editorconfig` works:** `editorconfig.rs` in `crates/workspace` reads these files from the folder of a file upwards. What they say comes before the settings of the person, for the indentation, the line after a column and when saving.
 
 **How people change shortcuts:** `shortcut_settings.rs` in the app is the list in the settings. It sees keys before everything else, but only while it asks for new ones and has the keyboard. `Shortcuts` in `crates/settings` turns them into the form of the file, which fits every system, refuses those that people need for writing, and takes them from the command that had them. What is as usual never gets into the file, so that it follows another set.
 
