@@ -1,8 +1,9 @@
+// Changed for Clover Notebook, see vendor/README.md: names its items for a search.
 use gpui_base::LogicalStyledExt as _;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement as _, IntoElement, ListAlignment, ListOffset,
+    AnyElement, App, ElementId, Entity, InteractiveElement as _, IntoElement, ListAlignment, ListOffset,
     ListState, ParentElement as _, SharedString, StyleRefinement, Styled, Window, div, list,
     prelude::FluentBuilder as _, px,
 };
@@ -156,6 +157,31 @@ impl SettingPage {
             .rev()
             .copied()
             .find(|&ix| self.groups[ix].title.is_some())
+    }
+
+    /// Gives each item an id that [`SettingsState::reveal_item`] finds, and
+    /// tells their names, so that the app can offer them somewhere else. An
+    /// item without a title goes by the one of its group.
+    pub fn name_items(&mut self) -> Vec<(SharedString, ElementId)> {
+        let mut all = Vec::new();
+        for (group_ix, group) in self.groups.iter_mut().enumerate() {
+            for (item_ix, item) in group.items.iter_mut().enumerate() {
+                let Some(name) = item.title().or_else(|| group.title.clone()) else {
+                    continue;
+                };
+                let id = match item.item_id() {
+                    Some(id) => id.clone(),
+                    None => {
+                        let id = format!("{}/{group_ix}/{item_ix}", self.title);
+                        let id = ElementId::from(SharedString::from(id));
+                        *item = item.clone().id(id.clone());
+                        id
+                    }
+                };
+                all.push((name, id));
+            }
+        }
+        all
     }
 
     /// Scroll to an item [`SettingsState::reveal_item`] put on this page, and

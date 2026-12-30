@@ -245,6 +245,10 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 
 **How `.editorconfig` works:** `editorconfig.rs` in `crates/workspace` reads these files from the folder of a file upwards. What they say comes before the settings of the person, for the indentation and when saving.
 
+**How people change shortcuts:** `shortcut_settings.rs` in the app is the list in the settings. It sees keys before everything else, but only while it asks for new ones and has the keyboard. `Shortcuts` in `crates/settings` turns them into the form of the file, which fits every system, refuses those that people need for writing, and takes them from the command that had them. What is as usual never gets into the file, so that it follows another set.
+
+**How Search everything finds a setting:** `SettingsView::all` makes the pages of the settings and asks each for the names on it, so a new setting is found by itself, in English too. Choosing one opens its page and lights it up.
+
 **How shortcuts with Shift work on Linux:** GPUI names the sign that Shift makes there, such as `~`, and leaves Shift out. `with_shifted_sign` in `crates/settings` adds this second name when the app binds the keys.
 
 **How designs for printed code work:** `crates/print` has no window. `text.rs` turns texts and their colors into lines, `pages.rs` divides them into pages by counting columns, and `drawing.rs` says what is on a page as a list of shapes and texts. `pdf.rs` and `web.rs` both write that list, so a PDF and a web page look the same, and pictures are drawn from the PDF. Decorations such as line numbers are marked in the PDF, so that copied code comes without them. `src/print` in the web IDE has the same designs and sizes: change both together. In the app, `print_form/` is the window. Its preview is the PDF that Save writes, shown by `PdfPage::preview`. The choices are in the settings (`Print`), and `workbench/printing.rs` says which files can be chosen.

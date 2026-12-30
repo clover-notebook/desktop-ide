@@ -541,6 +541,11 @@ impl Workbench {
     ) {
         self.settings_view
             .update(cx, |view, cx| view.show(page, cx));
+        self.show_settings(window, cx);
+    }
+
+    /// Opens the settings where they were.
+    pub(super) fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for (pane, tabs) in self.panes.iter().enumerate() {
             let found = tabs
                 .tabs

@@ -85,6 +85,7 @@ mod settings_view;
 mod second_view;
 mod setup;
 mod sheet;
+mod shortcut_settings;
 mod sides;
 mod signature_form;
 mod snippet_form;

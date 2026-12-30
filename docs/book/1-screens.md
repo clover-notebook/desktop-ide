@@ -15,7 +15,7 @@ What you can't use right now isn't there, so nothing leads nowhere: the debugger
 
 ## Editor
 
-The menus at the top are short: what you need often, and submenus for the rest. **Search everything** finds each command by its name. A line that can't do anything right now isn't shown, and what needs a GitHub account comes once you are signed in.
+The menus at the top are short: what you need often, and submenus for the rest. **Search everything** finds each command by its name, and every setting and library too. A line that can't do anything right now isn't shown, and what needs a GitHub account comes once you are signed in.
 
 Menus, tooltips and other small floating windows are liquid glass: they bend and soften what is behind them. **Settings > Appearance** has a switch for it and says how transparent it is, 45% at first. Dialogs and panels stay solid. This is drawn by the graphics card, with our own addition to the toolkit.
 
@@ -549,6 +549,10 @@ Groups on the left, search on top. Everything can also be edited as a text file 
 The whole app, its messages and both tutorials come in the 11 languages of the web IDE. At first it speaks the one of the system, and a choice in the settings counts at once. Code, the words of compilers and Git, and what the app writes into your files stay as they are. No native speaker has checked the translations yet.
 
 ![The languages in the settings](../pictures/languages.webp)
+
+**Settings > Shortcuts** has every command. Click one and press the keys that you want for it. If another command has them, the window says which one, and it only loses them once you agree. A field finds commands by their name or by their keys, and an arrow brings back the usual ones. The set of VS Code or CLion can still be the start, and what you changed stays yours.
+
+![Pressing new keys for a command](../pictures/shortcuts.webp)
 
 In Arabic, everything is arranged from right to left, except for code:
 

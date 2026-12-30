@@ -41,6 +41,7 @@ If GPUI gets glass or a blur of its own, use that and remove this folder.
 | `theme/motion.rs`, `root.rs`                           | Lets the app choose how long movements take. Without movement, everything is there at once. |
 | `menu/`, `popover.rs`, `tooltip.rs`, `notification.rs` | Opens and closes them softly, and moves the mark from one line of a menu to the next.       |
 | `input/popovers/completion_menu.rs`, `list/`           | Separates the names of the project from the others with a thin line. `OWN` marks them.      |
+| `setting/page.rs`                                      | Names every setting, so that Search everything can offer and show it.                       |
 | `input/popovers/diagnostic_popover.rs`                 | Gives the text of a mistake the glass of every other pop-up.                                |
 
 Every file that we changed says so at its top. To update it, do the same as for GPUI above, and look at menus, suggestions and a mistake in the code afterwards.

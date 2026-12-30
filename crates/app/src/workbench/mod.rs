@@ -815,7 +815,12 @@ impl Workbench {
         let facts = self.facts(cx);
         let commands = Command::ALL.iter().copied();
         let commands = commands.filter(|&command| facts.allows(command)).collect();
-        let palette = cx.new(|cx| Palette::new(mode, files, commands, finder, window, cx));
+        let settings = match mode {
+            Mode::Everything => self.settings_view.read(cx).all(cx),
+            _ => Vec::new(),
+        };
+        let palette =
+            cx.new(|cx| Palette::new(mode, files, commands, settings, finder, window, cx));
         let events = cx.subscribe_in(&palette, window, |this, _, event, window, cx| {
             // The event may open another search, so this one goes first.
             if let Some((palette, _)) = this.palette.take() {
@@ -843,6 +848,11 @@ impl Workbench {
                 }
                 PaletteEvent::Join(program) => this.join_program(program, window, cx),
                 PaletteEvent::Library(library) => this.open_library(library, window, cx),
+                PaletteEvent::Setting(setting) => {
+                    let view = this.settings_view.clone();
+                    view.update(cx, |view, cx| view.reveal(setting, cx));
+                    this.show_settings(window, cx);
+                }
                 PaletteEvent::Paste(words) => this.paste(words.clone(), window, cx),
                 PaletteEvent::Show(path, place) => this.show_symbol(path, *place, window, cx),
                 PaletteEvent::GoTo(line, column) => {

@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Pick your own keys",
+        text: "Click a command in Settings > Shortcuts, press the keys you like, done.",
+        details: &[
+            "If another command has these keys, you see which one before it loses them.",
+            "Look for a command by its name or by its keys, and bring back the usual ones at any time.",
+            "Search everything also finds settings now, and shows you where they are.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<g fill="surface"><rect x="66" y="18" width="58" height="30" rx="6"/><rect x="132" y="18" width="34" height="30" rx="6"/><rect x="174" y="22" width="34" height="30" rx="6" fill="tone" fill-opacity="0.25"/><rect x="216" y="18" width="34" height="30" rx="6"/><rect x="96" y="56" width="124" height="18" rx="6"/></g><path d="M78 34H100M144 33H154M228 33H238" opacity="0.6"/><path d="M186 42L191 32L196 42M188 39H194"/><path d="M191 6V14M180 9L183 15M202 9L199 15" opacity="0.7"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Twenty more libraries",
         text: "Lua for scripts, FTXUI for the terminal, Chipmunk for physics, YAML, TOML, Zstandard and many more. One click each.",
         details: &[
