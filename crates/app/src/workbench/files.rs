@@ -436,6 +436,11 @@ impl Workbench {
         }
         match Document::open(path, window, cx) {
             Ok(document) => {
+                let folder = self.folder.as_ref();
+                let is_own = folder.is_some_and(|folder| path.starts_with(folder));
+                if !is_own && places::is_of_tools(path) {
+                    document.update(cx, |document, cx| document.lock(true, cx));
+                }
                 self.session.opened_file(path);
                 self.add_document(document.clone(), window, cx);
                 Some(document)

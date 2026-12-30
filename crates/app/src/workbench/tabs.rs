@@ -28,7 +28,7 @@ use crate::sticky;
 use crate::test_signs;
 use crate::topics;
 use crate::vim;
-use crate::widgets::{ProgressLine, menu_item};
+use crate::widgets::{ProgressLine, menu_item, quiet_button};
 use crate::widgets::{
     carried, column, command_button, file_icon, hint, icon, icon_button, row, text,
 };
@@ -476,6 +476,7 @@ impl Workbench {
             Content::Text(editor) => {
                 let view = Editor::new(editor)
                     .appearance(false)
+                    .readonly(read.is_locked())
                     .bordered(false)
                     .font(look.code_font.clone())
                     .h_full()
@@ -610,6 +611,10 @@ impl Workbench {
                     .child(icon("triangle-alert", 14., look.warn))
                     .child(text(words, 12.5, look.fg))
             }))
+            .children(
+                read.is_locked()
+                    .then(|| render_lock(pane, document.clone(), cx)),
+            )
             .children(match self.render_waiting(pane, read, cx) {
                 Some(waiting) => Some(waiting),
                 None => self.render_lacked(pane, read, cx),
@@ -965,4 +970,24 @@ pub fn editor_menu(
         .menu(t("Copy"), Box::new(input::Copy))
         .menu(t("Paste"), Box::new(input::Paste))
         .menu(t("Select all"), Box::new(input::SelectAll))
+}
+
+/// Above a file of a compiler or a library.
+fn render_lock(pane: usize, document: Entity<Document>, cx: &App) -> Div {
+    let look = look(cx);
+    let words = t(
+        "This file belongs to a compiler or a library. It is locked, so that nothing breaks by accident.",
+    );
+    let open = quiet_button(("unlock", pane), "", t("Change it anyway"), cx)
+        .h(u(26.))
+        .on_click(move |_, _, cx| document.update(cx, |document, cx| document.lock(false, cx)));
+    row()
+        .flex_none()
+        .px(u(16.))
+        .py(u(6.))
+        .gap(u(10.))
+        .bg(c(look.hover))
+        .child(icon("lock", 14., look.muted))
+        .child(text(words, 12.5, look.fg).flex_1().min_w_0().truncate())
+        .child(open)
 }

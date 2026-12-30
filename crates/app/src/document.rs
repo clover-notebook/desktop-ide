@@ -121,6 +121,8 @@ pub struct Document {
     pub problems: Vec<Diagnostic>,
     /// Why it isn't shown as someone would expect.
     pub notice: Option<String>,
+    /// It belongs to a compiler or a library, so nobody should change it by accident.
+    is_locked: bool,
     shown: Shown,
     /// Only while it is seen.
     page: Option<Page>,
@@ -304,11 +306,36 @@ impl Document {
         self.tabs = first.tabs;
         self.saved = first.saved.clone();
         self.notice.clone_from(&first.notice);
-        let is_dirty = first.dirty;
+        let (is_dirty, is_locked) = (first.dirty, first.is_locked);
+        if self.is_locked != is_locked {
+            self.set_locked(is_locked, cx);
+        }
         if self.dirty != is_dirty {
             self.dirty = is_dirty;
             cx.notify();
         }
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.is_locked
+    }
+
+    /// Keeps the text as it is, or lets people change it from now on. Unsaved changes are
+    /// never locked in.
+    pub fn lock(&mut self, on: bool, cx: &mut Context<Self>) {
+        if let Some(first) = self.first() {
+            // This view follows it.
+            return first.update(cx, |first, cx| first.lock(on, cx));
+        }
+        self.set_locked(on && !self.dirty, cx);
+    }
+
+    fn set_locked(&mut self, is_locked: bool, cx: &mut Context<Self>) {
+        self.is_locked = is_locked && self.editor().is_some();
+        if let Some(editor) = self.editor().cloned() {
+            editor.update(cx, |editor, cx| editor.set_readonly(is_locked, cx));
+        }
+        cx.notify();
     }
 
     /// Every editor that shows its text.
@@ -344,6 +371,7 @@ impl Document {
             tabs: TabSize::default(),
             problems: Vec::new(),
             notice: None,
+            is_locked: false,
             shown: Shown::Text,
             page: None,
             saved: Rope::default(),
@@ -758,7 +786,7 @@ impl Document {
             cx.emit(DocumentEvent::SaveFailed(SaveError::Untitled));
             return Task::ready(false);
         }
-        if !self.has_text() || (!self.dirty && !over) {
+        if !self.has_text() || self.is_locked || (!self.dirty && !over) {
             return Task::ready(true);
         }
         let text = match &self.content {
@@ -827,6 +855,7 @@ impl Document {
         }
         let _ = cx.global::<Stores>().recovery.forget(&self.path);
         self.untitled = false;
+        self.lock(false, cx);
         self.moved(path, window, cx);
         self.dirty = true;
         self.save(true, cx)
@@ -915,11 +944,16 @@ impl Document {
 
     /// Puts in another text as an edit that can be undone.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.put(text, same_place, window, cx);
+        if !self.is_locked {
+            self.put(text, same_place, window, cx);
+        }
     }
 
     /// The same for text that only has other spaces and lines.
     pub fn set_layout(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_locked {
+            return;
+        }
         self.put(text, same_letter, window, cx);
         let tabs = tabs(&self.source(cx), &self.path, cx);
         self.tabs = tabs;
@@ -983,7 +1017,7 @@ impl Document {
         cx: &mut Context<Self>,
         make: impl FnOnce(&str, std::ops::Range<usize>) -> Option<Edit>,
     ) {
-        let Some(editor) = self.editor_in_use(cx) else {
+        let Some(editor) = self.editor_in_use(cx).filter(|_| !self.is_locked) else {
             return;
         };
         let source = editor.read(cx).text().to_string();

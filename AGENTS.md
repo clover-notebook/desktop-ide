@@ -264,6 +264,8 @@ cargo test -p clover-vim --test like_vim -- --ignored does_the_same_as_vim
 
 **How a file is seen twice:** `second_view.rs` makes a document of its own for the second pane, so that marks, folds and the cursor are its own. The first one alone reads, saves and recovers the file, and edits go from one editor to the other. `documents()` in the workbench has every file once, and `views()` also the second ones. `settle_second_views` in `workbench/second_view.rs` runs after tabs were closed or moved: the first document always stays. Undo starts in the editor where someone wrote last, because the other one has a step for each letter.
 
+**How files of tools are locked:** `is_of_tools` in `crates/build/src/places.rs` says whether a file belongs to a compiler, the system or a library. `open_file` locks such a one unless it is in the open folder. `Document::lock` keeps typing, commands, Vim and saving away from it, so anything new that changes a text of its own has to go through `Document::edit` or ask `is_locked`.
+
 **How `.editorconfig` works:** `editorconfig.rs` in `crates/workspace` reads these files from the folder of a file upwards. What they say comes before the settings of the person, for the indentation and when saving.
 
 **How people change shortcuts:** `shortcut_settings.rs` in the app is the list in the settings. It sees keys before everything else, but only while it asks for new ones and has the keyboard. `Shortcuts` in `crates/settings` turns them into the form of the file, which fits every system, refuses those that people need for writing, and takes them from the command that had them. What is as usual never gets into the file, so that it follows another set.

@@ -397,7 +397,8 @@ impl Kept {
             state.begin_undo_group();
             self.is_grouped = true;
         }
-        for edit in &outcome.edits {
+        let is_editable = state.is_editable();
+        for edit in outcome.edits.iter().filter(|_| is_editable) {
             state.set_selected_range(edit.range.clone(), cx);
             state.replace(edit.text.clone(), window, cx);
         }
