@@ -37,6 +37,9 @@
     "sources": [
       "bn_*.c"
     ],
+    "flags": [
+      "-O2"
+    ],
     "windows": {},
     "macos": {},
     "linux": {},

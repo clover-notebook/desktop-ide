@@ -29,7 +29,7 @@ cargo fmt --all
 cargo deny check licenses bans sources
 ```
 
-On Linux the window and the sound need `sudo apt install libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev mesa-vulkan-drivers`, or what these are called elsewhere. Libraries that open a window also need `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libxfixes-dev libgl-dev`.
+On Linux the window and the sound need `sudo apt install libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libasound2-dev mesa-vulkan-drivers`, or what these are called elsewhere. Libraries that open a window also need `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libxfixes-dev libgl-dev libglu1-mesa-dev`.
 
 `cargo run -p clover-notebook -- folder` opens the app. Set `CLOVER_NOTEBOOK_HOME` to an empty folder first, so that your tests don't touch the settings and unsaved text of your own app. Without a screen, use `Xvfb :11 -noreset`, `GPUI_X11_SCALE_FACTOR=2` and `xdotool`, and look at the screenshots.
 
@@ -106,7 +106,9 @@ Then fill in the empty lines of **every** catalog, with the words that it alread
 
 **How Arabic is arranged:** GPUI has a direction, but its `left` and `right` stay where they are. `sides.rs` in the app has `ps`, `pe`, `start`, `end`, `border_start` and others that follow the language, and `row()` in `widgets.rs` turns itself around. Use these, and `code_row()` for what is always read from the left, such as code. Text is drawn by `text()`, which also picks a font that has the letters. GPUI breaks long Arabic lines at the wrong end, so `flowing` and `in_lines` break them. Look at anything new in Arabic, and in German, which has long words.
 
-**How compilers are found:** `find_all` in `crates/toolchain/src/compiler.rs` has the usual ones, the best first, which the tests also use. `find_others` adds those with a version in their name and the places in the settings. Compare compilers by their real files, because one often has several names.
+**How compilers are found:** `find_all` in `crates/toolchain/src/compiler.rs` has the usual ones, the best first, which the tests also use. `find_others` adds those with a version in their name and the places in the settings. Compare compilers by `place`, because one often has several names, and one Clang can stand for several.
+
+**How Visual Studio is used:** `visual_studio.rs` in `crates/toolchain` finds it with its own `vswhere` and works out what its prompt would set. The compiler is then still our Clang, with other headers and libraries (`Compiler::visual_studio`), so options, messages and the debugger stay the same. `for_visual_studio` in `options.rs` turns the options for the linker into those that LLD takes then, for which `scripts/toolchain.sh` keeps a copy of it called `lld-link`. CMake and Meson get the compiler `cl` (`for_build_tools`), whose messages `diagnostics.rs` reads. It has other options than ours, so whatever adds some to such a build is refused (`problem_with_measuring`). GitHub's Windows has Visual Studio, and all tests that go through the compilers use it there.
 
 **How a project with several programs works:** `clover-project.json` lists them, with their arguments, input and folder. The menu beside Run (`workbench/programs.rs`) chooses one, and `program_form.rs` changes its options. Without a choice, Run starts the open file. When a file moves, `Project::moved` keeps the list right, `includes.rs` beside it repairs the `#include` lines that would not find it anymore, and `builds.rs` the names in CMake files, Makefiles and `meson.build`. That one never guesses: where a name can mean several files, the person gets a warning instead. A program that reads its input from a file is started through the shell of the system (`crates/run/src/input.rs`).
 

@@ -26,7 +26,11 @@ We leave out the programs of llvm-mingw under the GPL, such as BusyBox and Make,
 
 The installer is for one user and needs no administrator. An update replaces the app and its compiler, and removing it leaves your projects and settings.
 
-Its limit: ready-made C++ libraries that were built with Visual Studio don't fit it. Someone who needs those will be able to pick Visual Studio's compiler in a later version.
+Its limit: ready-made C++ libraries that were built with Visual Studio don't fit it. If Visual Studio or its build tools are on the computer, the app finds them, and people choose **Clang with Visual Studio** in the menu beside Run or in Settings:
+
+- Files and programs that the app builds itself still go through our Clang, so mistakes, corrections and the debugger work as always. But they use the C++ library, the Windows SDK and ATL of Visual Studio.
+- Projects of CMake and Meson get its compiler `cl` itself, because many of them ask for it by name.
+- The checks only stop the program at a mistake. Coverage and the libraries of vcpkg need the included compiler.
 
 ### macOS
 
