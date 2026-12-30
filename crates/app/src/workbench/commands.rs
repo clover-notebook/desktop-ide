@@ -200,6 +200,7 @@ impl Workbench {
             | Command::SelectEverywhere
             | Command::MatchingBracket
             | Command::DeleteLine
+            | Command::FinishLine
             | Command::JoinLines
             | Command::SortLines
             | Command::ChangeCase

@@ -138,6 +138,7 @@ commands! {
     MoveLineUp "edit.move-up" Selection "Move line up" ["alt-up", "alt-up", "alt-shift-up"];
     MoveLineDown "edit.move-down" Selection "Move line down" ["alt-down", "alt-down", "alt-shift-down"];
     DeleteLine "selection.delete-line" Selection "Delete line" ["mod-shift-k", "mod-shift-k", "mod-y"];
+    FinishLine "selection.finish-line" Selection "Finish the line" ["alt-shift-enter", "alt-shift-enter", "mod-shift-enter"];
     JoinLines "selection.join" Selection "Join lines" ["mod-shift-j", "", "mod-shift-j"];
     SortLines "selection.sort" Selection "Sort lines" ["", "", ""];
     ChangeCase "selection.case" Selection "Large or small letters" ["", "", "mod-shift-u"];

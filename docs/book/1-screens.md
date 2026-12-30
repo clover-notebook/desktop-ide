@@ -367,6 +367,8 @@ The program does the same afterwards. Where that isn't certain, nothing changes 
 
 ![Functions for a class, with the code that will be written](../pictures/members.webp)
 
+**Selection > Lines > Finish the line** (Alt Shift Enter, or Ctrl Shift Enter with the shortcuts of CLion) adds what the line lacks and goes on: `printf("hi` gets its quote, its parenthesis and its semicolon, `if (a` its braces, and `struct point` its braces and the semicolon after them. It works anywhere in the line.
+
 Headers of the compiler and of libraries open locked, so that a letter typed by accident can't break every program. **Change it anyway** above the code opens the lock.
 
 **Edit > Refactor > Move to another file…** moves the function, type or macro at the cursor, or all that are selected, with the comments above. Helpers that nothing else uses come along. Each file gets the `#include` lines that it needs. When code that stays behind calls a moved function, its declaration goes into the header with the name of the new file, or stays where the function was. The other file can be a new one, which CMake then builds too. When something would be missing afterwards, nothing changes and the window says what is in the way.

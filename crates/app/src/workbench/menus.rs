@@ -179,6 +179,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         more(
             msg("Lines"),
             entries![
+                FinishLine,
                 DuplicateLine,
                 MoveLineUp,
                 MoveLineDown,

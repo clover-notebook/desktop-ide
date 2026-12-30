@@ -7,7 +7,7 @@ use gpui_kit::component::input::{EditorState, RopeExt};
 use gpui_kit::*;
 
 use super::Workbench;
-use crate::{brackets, edits};
+use crate::{brackets, edits, finish};
 
 /// The selections before each one that was made larger, to go back.
 #[derive(Default)]
@@ -38,6 +38,14 @@ impl Workbench {
         let Some(editor) = document.editor_in_use(cx) else {
             return;
         };
+        let tabs = document.tabs_of(editor.read(cx).text(), cx);
+        let step = if tabs.hard_tabs {
+            "\t".to_owned()
+        } else {
+            " ".repeat(tabs.tab_size)
+        };
+        let ending = document.path.extension().and_then(|ending| ending.to_str());
+        let is_header = ending.is_some_and(|ending| ending.starts_with('h'));
         match command {
             Command::GrowSelection => self.grow_selection(&editor, sign, cx),
             Command::ShrinkSelection => self.shrink_selection(&editor, cx),
@@ -52,6 +60,9 @@ impl Workbench {
             }),
             Command::DeleteLine => self.edit(window, cx, |text, at| {
                 (!text.is_empty()).then(|| edits::delete_lines(text, at))
+            }),
+            Command::FinishLine => self.edit(window, cx, |text, at| {
+                Some(finish::finish(text, at, &step, is_header))
             }),
             Command::JoinLines => self.edit(window, cx, edits::join_lines),
             Command::SortLines => self.edit(window, cx, edits::sort_lines),
