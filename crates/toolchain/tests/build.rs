@@ -1,6 +1,5 @@
 //! Builds real programs with the compilers of this computer.
 
-use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,6 +13,7 @@ use clover_toolchain::diagnostics::Severity;
 use clover_toolchain::language::Language;
 use clover_toolchain::options::{CStandard, CppStandard, Options, Ready, Strictness};
 use clover_toolchain::reports::{Reporter, Reports};
+use clover_toolchain::wsl;
 
 struct Project {
     folder: tempfile::TempDir,
@@ -94,14 +94,18 @@ fn output(compiler: &Compiler, outcome: &Outcome) -> String {
 fn output_with(
     compiler: &Compiler,
     outcome: &Outcome,
-    environment: impl IntoIterator<Item = (impl AsRef<OsStr>, impl AsRef<OsStr>)>,
+    environment: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>,
 ) -> String {
     let Outcome::Built { program, .. } = outcome else {
         panic!("not built: {outcome:#?}")
     };
     let mut path = compiler.library_folders();
     path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
-    let (program, arguments) = compiler.launch(program, &Default::default());
+    let environment = environment.into_iter();
+    let environment = environment
+        .map(|(name, value)| (name.into(), value.into()))
+        .collect();
+    let (program, arguments) = compiler.launch(program, &environment);
     let run = Command::new(program)
         .args(arguments)
         .env("PATH", std::env::join_paths(path).unwrap())
@@ -119,6 +123,12 @@ fn output_with(
 fn compilers() -> Vec<Compiler> {
     let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
     let safe_box = std::env::var_os("CLOVER_SAFE_BOX").unwrap_or_default();
+    if std::env::var_os("CLOVER_WSL").is_some() {
+        // These tests are about the compilers in WSL then.
+        let found = wsl::find(&std::env::temp_dir().join("clover-wsl.json"));
+        assert!(!found.is_empty(), "WSL has no compiler");
+        return found;
+    }
     let found = find_all(Path::new(&included), Path::new(&safe_box));
     assert!(
         safe_box.is_empty() || found.iter().any(|compiler| compiler.boxed),
@@ -490,7 +500,7 @@ fn reports(
         panic!("not built: {outcome:#?}")
     };
     let known = options.environment(compiler);
-    let reporter = Reporter::new(program.parent().unwrap());
+    let reporter = Reporter::new(compiler, program.parent().unwrap());
     let find = |name: &str| {
         let known = known.iter().find(|(other, _)| *other == name);
         known.map(|(_, value)| value.to_string())

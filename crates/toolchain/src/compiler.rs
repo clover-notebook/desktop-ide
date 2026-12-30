@@ -14,6 +14,7 @@ use std::sync::atomic::AtomicBool;
 use crate::language::Language;
 use crate::process;
 use crate::visual_studio::{self, VisualStudio};
+use crate::wsl::{self, Wsl};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
@@ -41,6 +42,8 @@ pub struct Compiler {
     pub headers: Option<PathBuf>,
     /// Clang uses its headers and libraries instead of its own.
     pub visual_studio: Option<VisualStudio>,
+    /// It is in the Linux inside of Windows, and so are its programs.
+    pub wsl: Option<wsl::Inside>,
 }
 
 impl Compiler {
@@ -72,6 +75,14 @@ impl Compiler {
             .collect()
     }
 
+    /// The same for Clang and clangd when they read code as this compiler would.
+    pub fn flags_for_clang(&self, language: Language) -> Vec<String> {
+        match &self.wsl {
+            Some(inside) => inside.flags_for_clang(&self.target, language),
+            None => self.base_flags(),
+        }
+    }
+
     /// Variables that it needs. `command` has them already.
     pub fn environment(&self) -> Vec<(&'static str, OsString)> {
         let studio = self.visual_studio.as_ref();
@@ -87,6 +98,31 @@ impl Compiler {
         }
     }
 
+    /// The Linux inside of Windows that it belongs to.
+    pub fn linux(&self) -> Option<Wsl> {
+        self.wsl.as_ref().and_then(|_| Wsl::of(&self.c))
+    }
+
+    /// Why CMake, Meson and Make can't build with it.
+    pub fn problem_with_build_tools(&self) -> Option<&'static str> {
+        self.wsl.is_some().then(|| t("Projects of CMake, Meson and Make can't be built in WSL yet. Choose another compiler in the menu beside Run or in Settings for this one."))
+    }
+
+    /// Why the debugger can't look into its programs.
+    pub fn problem_with_debugging(&self) -> Option<&'static str> {
+        if self.boxed {
+            Some(t(
+                "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.",
+            ))
+        } else if self.wsl.is_some() {
+            Some(t(
+                "The debugger can't look into programs in WSL yet. Choose another compiler in the menu beside Run or in Settings to debug this one.",
+            ))
+        } else {
+            None
+        }
+    }
+
     /// Why a build of CMake or Meson can't look for mistakes or measure with it.
     pub fn problem_with_measuring(&self) -> Option<&'static str> {
         let is_known = self.visual_studio.is_none();
@@ -94,13 +130,20 @@ impl Compiler {
     }
 
     /// What to start to run a program that it built: a file, and what comes
-    /// before the program's own arguments. A program in the box only gets the
-    /// variables given here, none of the computer.
+    /// before the program's own arguments. A program in the box or in WSL only gets
+    /// the variables given here, none of the computer.
     pub fn launch(
         &self,
         program: &Path,
         environment: &BTreeMap<String, String>,
     ) -> (PathBuf, Vec<OsString>) {
+        if let Some(wsl) = self.linux() {
+            let mut variables = environment.clone();
+            // Without it, Linux writes other letters than those of English as signs.
+            let language = variables.entry("LANG".to_owned());
+            language.or_insert_with(|| "C.UTF-8".to_owned());
+            return wsl.start(program, variables);
+        }
         if !self.boxed {
             return (program.to_owned(), Vec::new());
         }
@@ -130,9 +173,10 @@ impl Compiler {
             ""
         };
         let name = format!("{family} {}{place}", self.version);
-        match &self.visual_studio {
-            Some(studio) => t!("{name} with {studio}", name, studio = studio.name),
-            None => name,
+        match (&self.visual_studio, &self.wsl) {
+            (Some(studio), _) => t!("{name} with {studio}", name, studio = studio.name),
+            (_, Some(wsl)) => t!("{name} in WSL ({system})", name, system = wsl.distribution),
+            _ => name,
         }
     }
 
@@ -174,6 +218,7 @@ impl Compiler {
             boxed: false,
             headers: None,
             visual_studio: None,
+            wsl: None,
         }
     }
 }
@@ -402,7 +447,7 @@ pub fn apple_tools_installed() -> bool {
         .is_some_and(|answer| answer.status.success())
 }
 
-fn describe(text: &str, c: PathBuf, cpp: PathBuf, included: bool) -> Option<Compiler> {
+pub(crate) fn describe(text: &str, c: PathBuf, cpp: PathBuf, included: bool) -> Option<Compiler> {
     // "Ubuntu clang version 18.1.3 (1)" or "gcc version 13.3.0 (Ubuntu 13.3.0)".
     let (family, line) = text.lines().find_map(|line| {
         if line.contains("clang version ") {
@@ -442,6 +487,7 @@ fn describe(text: &str, c: PathBuf, cpp: PathBuf, included: bool) -> Option<Comp
         boxed: false,
         headers: None,
         visual_studio: None,
+        wsl: None,
     })
 }
 

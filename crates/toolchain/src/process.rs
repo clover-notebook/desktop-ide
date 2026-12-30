@@ -1,12 +1,12 @@
 //! Runs a tool, keeps what it says and stops it when the user does.
 
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use crate::words;
+use crate::{words, wsl};
 
 pub struct Finished {
     pub status: ExitStatus,
@@ -31,15 +31,24 @@ pub fn command(program: &std::path::Path) -> Command {
 }
 
 /// `Ok(None)` means that it was stopped.
-pub fn run(mut command: Command, stop: &AtomicBool) -> io::Result<Option<Finished>> {
+pub fn run(command: Command, stop: &AtomicBool) -> io::Result<Option<Finished>> {
+    run_with(command, stop, b"")
+}
+
+/// The same with a short input.
+pub fn run_with(command: Command, stop: &AtomicBool, input: &[u8]) -> io::Result<Option<Finished>> {
+    let (mut command, wsl) = wsl::wrap(command);
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    // It gets no input. The usual way for that, `NUL`, looks like a terminal to programs
+    // Most get no input. The usual way for that, `NUL`, looks like a terminal to programs
     // on Windows, and some wait for keys there forever.
-    drop(child.stdin.take());
+    if let Some(mut pipe) = child.stdin.take() {
+        // One that ends before it reads everything says why by itself.
+        let _ = pipe.write_all(input);
+    }
     // Both are read at the same time: a full pipe would stop the tool forever.
     let output = child.stdout.take().map(read_all);
     let errors = child.stderr.take().map(read_all);
@@ -57,9 +66,12 @@ pub fn run(mut command: Command, stop: &AtomicBool) -> io::Result<Option<Finishe
         pause = (pause * 2).min(Duration::from_millis(20));
     };
     let text = |reader: Option<thread::JoinHandle<String>>| {
-        reader
-            .and_then(|reader| reader.join().ok())
-            .unwrap_or_default()
+        let text = reader.and_then(|reader| reader.join().ok());
+        let text = text.unwrap_or_default();
+        match &wsl {
+            Some(wsl) => wsl.outside(&text),
+            None => text,
+        }
     };
     Ok(Some(Finished {
         status,

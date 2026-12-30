@@ -48,6 +48,11 @@ impl Workbench {
     /// follows.
     pub(super) fn follow_builder(&mut self, compiler: &Compiler, cx: &mut Context<Self>) {
         let folder = self.folder.clone();
+        // Another one can read the project too, for everything except building it.
+        let others = self.runner.compilers.iter().flatten();
+        let mut reading = std::iter::once(compiler).chain(others);
+        let reading = reading.find(|it| it.problem_with_build_tools().is_none());
+        let compiler = reading.unwrap_or(compiler);
         let system = folder.as_deref().and_then(System::of);
         let folder = folder.filter(|_| system.is_some());
         let is_trusted = folder
@@ -621,6 +626,12 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(why) = self
+            .compiler(cx)
+            .and_then(Compiler::problem_with_build_tools)
+        {
+            return failed(why, window, cx);
+        }
         let name = target.built_as.clone().unwrap_or_default();
         let builder = self.builder.read(cx);
         let counts_lines = self.counts_lines(goal);
@@ -691,7 +702,7 @@ impl Workbench {
                 return failed(why, window, cx);
             }
             if checked.has_reports(setup.compiler()) {
-                plan.reporter = Some(Reporter::new(setup.place()));
+                plan.reporter = Some(Reporter::new(setup.compiler(), setup.place()));
             }
             for (name, value) in checked.environment(setup.compiler()) {
                 let value = value.to_owned();

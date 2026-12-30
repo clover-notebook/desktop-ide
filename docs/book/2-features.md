@@ -71,7 +71,7 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | --------------------------------------------------------------------- | ---- | ----- |
 | Open work from the web IDE, through your private repository on GitHub | N    | done  |
 | The headers, libraries and compiler of Visual Studio                  | V C  | done  |
-| The compilers in WSL                                                  | V C  | later |
+| The compilers in WSL, except for debugging and projects of CMake      | V C  | done  |
 
 ## 0.3 Debugger
 

@@ -402,7 +402,10 @@ impl Code {
             let compiler = setup.compiler.clone();
             let found = cx
                 .background_executor()
-                .spawn(async move { clangd::find(&compiler) })
+                .spawn(async move {
+                    let own = || clangd::in_folder(&places::toolchain().join("bin"));
+                    clangd::find(&compiler).or_else(own)
+                })
                 .await;
             let listed = listed.await;
             let _ = this.update(cx, |this, cx| {

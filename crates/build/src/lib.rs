@@ -15,6 +15,7 @@ use clover_toolchain::build::Turns;
 use clover_toolchain::compiler::{self, Compiler};
 use clover_toolchain::headers;
 use clover_toolchain::options::Options;
+use clover_toolchain::wsl;
 
 /// All compilers of this computer, the best first and the safe box last. `own` are places
 /// that the person added. It starts each of them, so it takes a moment.
@@ -22,7 +23,8 @@ pub fn compilers(own: &[String]) -> Vec<Compiler> {
     let mut found = compiler::find_all(&places::toolchain(), &places::safe_box());
     let own: Vec<_> = own.iter().map(PathBuf::from).collect();
     let place = found.iter().position(|compiler| compiler.boxed);
-    let others = compiler::find_others(&found, &own);
+    let mut others = compiler::find_others(&found, &own);
+    others.extend(wsl::find(&places::cache().join("wsl.json")));
     let place = place.unwrap_or(found.len());
     found.splice(place..place, others);
     // Without them, only programs that include one don't build.

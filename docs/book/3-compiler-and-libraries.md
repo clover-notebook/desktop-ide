@@ -32,6 +32,8 @@ Its limit: ready-made C++ libraries that were built with Visual Studio don't fit
 - Projects of CMake and Meson get its compiler `cl` itself, because many of them ask for it by name.
 - The checks only stop the program at a mistake. Coverage and the libraries of vcpkg need the included compiler.
 
+The compilers in WSL, the Linux in Windows, are on the same list. A program that is built with one runs in that Linux and uses the terminal, the checks, the profiler and coverage of the app like every other. It also has what no compiler for Windows can do: find threads that use the same memory without a lock, and memory that a program never gives back. Projects of CMake, Meson and Make and the debugger don't work there yet.
+
 ### macOS
 
 Complete too, for Apple and Intel processors, without Xcode or its Command Line Tools. Their license doesn't let an app include them, so `scripts/mac-toolchain.py` puts a compiler together from other parts:

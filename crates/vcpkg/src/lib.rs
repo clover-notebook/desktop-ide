@@ -117,9 +117,10 @@ impl Vcpkg {
     }
 
     /// Whether it can build for this compiler. Its libraries for Visual Studio would come
-    /// from the compiler `cl`, and what we describe to it is our own Clang.
+    /// from the compiler `cl`, and what we describe to it is our own Clang. In WSL it would
+    /// need the vcpkg for Linux.
     pub fn builds_with(compiler: &Compiler) -> bool {
-        !compiler.boxed && compiler.visual_studio.is_none()
+        !compiler.boxed && compiler.visual_studio.is_none() && compiler.wsl.is_none()
     }
 
     /// Everything on its list.

@@ -9,8 +9,10 @@ use clover_profile::{Memory, Node, Profile, Profiler, Read, What};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::options::Options;
+use clover_toolchain::wsl;
 
 struct Built {
+    compiler: Compiler,
     profiler: Profiler,
     program: PathBuf,
     code: PathBuf,
@@ -26,10 +28,25 @@ impl Built {
 
     fn read(&self, arguments: &[&str]) -> Option<Read> {
         let variables = self.profiler.start().unwrap();
-        let mut command = Command::new(&self.program);
-        command.args(arguments).envs(variables).status().unwrap();
+        let known = variables.iter().cloned().collect();
+        let (program, first) = self.compiler.launch(&self.program, &known);
+        let mut command = Command::new(program);
+        command
+            .args(first)
+            .args(arguments)
+            .envs(variables)
+            .status()
+            .unwrap();
         let is_own = |path: &Path| path.starts_with(&self.code);
         self.profiler.read(&is_own).unwrap()
+    }
+}
+
+/// `CLOVER_WSL` says that these tests are about the compilers in WSL.
+fn found(included: &Path, safe_box: &Path) -> Vec<Compiler> {
+    match std::env::var_os("CLOVER_WSL").is_some() {
+        true => wsl::find(&std::env::temp_dir().join("clover-wsl.json")),
+        false => find_all(included, safe_box),
     }
 }
 
@@ -40,7 +57,7 @@ fn with_every_compiler(files: &[(&str, &str)], check: impl Fn(&Compiler, &Built)
 fn measured(what: What, files: &[(&str, &str)], check: impl Fn(&Compiler, &Built)) {
     let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
     let mut tried = 0;
-    for compiler in find_all(Path::new(&included), Path::new("")) {
+    for compiler in found(Path::new(&included), Path::new("")) {
         // An accent and a space, as in many real folders.
         let folder = tempfile::Builder::new()
             .prefix("mesure été ")
@@ -78,6 +95,7 @@ fn measured(what: What, files: &[(&str, &str)], check: impl Fn(&Compiler, &Built
         };
         tried += 1;
         let built = Built {
+            compiler: compiler.clone(),
             profiler,
             program,
             code,

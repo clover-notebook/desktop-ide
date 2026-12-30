@@ -349,6 +349,9 @@ impl Job {
         {
             return Err(why.to_owned());
         }
+        if let Some(why) = wanted.compiler.problem_with_build_tools() {
+            return Err(why.to_owned());
+        }
         let tools = system::find_tools();
         let setup: Setup = wanted.setup(tools.as_ref(), extra).ok_or_else(|| {
             t!(

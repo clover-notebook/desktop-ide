@@ -54,6 +54,12 @@ pub fn find(compiler: &Compiler) -> Option<PathBuf> {
     places.into_iter().find(|place| place.is_file())
 }
 
+/// The one that came with the app, for compilers that have none.
+pub fn in_folder(folder: &Path) -> Option<PathBuf> {
+    let program = folder.join(format!("clangd{}", env::consts::EXE_SUFFIX));
+    program.is_file().then_some(program)
+}
+
 /// Starts it for the files of a folder. `place` has the list that `database` wrote.
 /// Files named `.clangd` can add options, so they only count in folders that are
 /// `trusted`. `advice` adds that of Clang-Tidy.

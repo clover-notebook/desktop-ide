@@ -58,3 +58,28 @@ jobs:
     needs: wanted
     if: needs.wanted.outputs.answer == 'yes'
     uses: ./.github/workflows/frameworks.yml
+
+  # The tests that need nothing of Windows besides WSL, with the compilers in an Ubuntu.
+  wsl:
+    needs: wanted
+    if: needs.wanted.outputs.answer == 'yes'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+      WSL_UTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: Get Ubuntu with its compilers
+        timeout-minutes: 20
+        run: |
+          wsl --version
+          wsl --install -d Ubuntu-24.04 --no-launch --web-download
+          wsl --list --verbose
+          wsl -d Ubuntu-24.04 --exec sh -c "apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -qy gcc g++ clang llvm libclang-rt-18-dev"
+          wsl -d Ubuntu-24.04 --exec gcc --version
+      - name: Build, run, measure and check programs there
+        env:
+          CLOVER_WSL: "yes"
+        run: cargo test --locked --no-fail-fast -p clover-toolchain -p clover-run -p clover-cells -p clover-coverage -p clover-profile --test build --test terminal --test run --test programs

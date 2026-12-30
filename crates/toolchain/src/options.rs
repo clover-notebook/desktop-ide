@@ -349,7 +349,7 @@ impl Options {
         flags.extend(self.libraries.iter().map(|library| format!("-l{library}")));
         // Threads are a library of their own on Windows and older Linux systems, and
         // nobody should have to know that. A program without threads takes nothing of it.
-        if !compiler.boxed && (compiler.for_windows || cfg!(target_os = "linux")) {
+        if !compiler.boxed && (compiler.for_windows || cfg!(not(target_os = "macos"))) {
             flags.push("-lpthread".to_owned());
         }
         match compiler.visual_studio {

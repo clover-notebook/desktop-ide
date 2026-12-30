@@ -11,6 +11,7 @@ use clover_debug::session::{Go, Launch};
 use clover_debug::{expression, lldb};
 use clover_run::terminal::Command as Start;
 use clover_settings::commands::Command;
+use clover_toolchain::compiler::Compiler;
 use clover_words::t;
 use gpui_kit::component::RopeExt;
 use gpui_kit::{prelude::*, *};
@@ -178,10 +179,11 @@ impl Workbench {
         if self.debugger.read(cx).is_active() {
             return tell(t("Stop debugging the other program first."), window, cx);
         }
-        let Some(compiler) = self.compiler(cx).filter(|compiler| !compiler.boxed) else {
-            return tell(t(super::run::NOT_BOXED), window, cx);
-        };
-        let Some(debugger) = lldb::find(compiler) else {
+        let compiler = self.compiler(cx);
+        if let Some(why) = compiler.and_then(Compiler::problem_with_debugging) {
+            return tell(why, window, cx);
+        }
+        let Some(debugger) = compiler.and_then(lldb::find) else {
             return explain_missing_debugger(window, cx);
         };
         self.debugged = Some(Debugged {

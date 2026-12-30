@@ -12,6 +12,7 @@ use clover_run::terminal::{Command, Event, Size, Terminal};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::options::Options;
+use clover_toolchain::wsl;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
@@ -20,7 +21,11 @@ fn compilers() -> &'static [Compiler] {
     COMPILERS.get_or_init(|| {
         let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
         let safe_box = std::env::var_os("CLOVER_SAFE_BOX").unwrap_or_default();
-        find_all(Path::new(&included), Path::new(&safe_box))
+        match std::env::var_os("CLOVER_WSL").is_some() {
+            // These tests are about the compilers in WSL then.
+            true => wsl::find(&std::env::temp_dir().join("clover-wsl.json")),
+            false => find_all(Path::new(&included), Path::new(&safe_box)),
+        }
     })
 }
 
@@ -28,8 +33,25 @@ fn compiler() -> &'static Compiler {
     compilers().first().expect("the tests need clang or gcc")
 }
 
-fn program(folder: &Path, source: &str) -> PathBuf {
-    program_of(compiler(), folder, source)
+/// What starts this program with arguments and variables.
+fn command(folder: &Path, source: &str, arguments: &[&str], variables: &[(&str, &str)]) -> Command {
+    let built = program_of(compiler(), folder, source);
+    let variables = variables.iter().copied();
+    let environment = variables
+        .clone()
+        .map(|(name, value)| (name.into(), value.into()));
+    let (program, mut all) = compiler().launch(&built, &environment.collect());
+    all.extend(arguments.iter().map(Into::into));
+    Command {
+        program,
+        arguments: all,
+        folder: folder.to_owned(),
+        environment: variables
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect(),
+        search: compiler().library_folders(),
+        ..Command::default()
+    }
 }
 
 fn program_of(compiler: &Compiler, folder: &Path, source: &str) -> PathBuf {
@@ -90,12 +112,7 @@ fn run(source: &str) -> (Running, tempfile::TempDir) {
         .prefix("dossier é ")
         .tempdir()
         .unwrap();
-    let command = Command {
-        program: program(folder.path(), source),
-        folder: folder.path().to_owned(),
-        search: compiler().library_folders(),
-        ..Command::default()
-    };
+    let command = command(folder.path(), source, &[], &[]);
     (Running::start(&command), folder)
 }
 
@@ -110,13 +127,8 @@ fn shows_all_output_however_quickly_a_program_ends() {
             printf("%s|%s|%s\n", arguments[1], arguments[2], getenv("CLOVER_TEST"));
             return 7;
         }"#;
-    let command = Command {
-        program: program(folder.path(), source),
-        arguments: vec!["one two".into(), "a\"b".into()],
-        folder: folder.path().to_owned(),
-        environment: vec![("CLOVER_TEST".into(), "set".into())],
-        ..Command::default()
-    };
+    let arguments = ["one two", "a\"b"];
+    let command = command(folder.path(), source, &arguments, &[("CLOVER_TEST", "set")]);
     for _ in 0..10 {
         let running = Running::start(&command);
         assert_eq!(running.ending().code, 7);
@@ -209,12 +221,8 @@ fn a_file_can_take_the_place_of_the_keyboard() {
     fs::write(&input, "20\n10\n12").unwrap();
     let arguments = ["a b", "", "say \"hi\" & > x | %PATH% ^ 100% !a!", "c:\\"];
     let command = Command {
-        program: program(folder.path(), source),
-        folder: folder.path().to_owned(),
-        search: compiler().library_folders(),
-        arguments: arguments.map(Into::into).to_vec(),
         input: Some(input),
-        ..Command::default()
+        ..command(folder.path(), source, &arguments, &[])
     };
     let running = Running::start(&command);
     let ending = running.ending();

@@ -99,10 +99,6 @@ impl Goal {
 
 pub(super) const NO_MAIN: &str = msg("Open the C or C++ file that has main, then run it.");
 
-pub(super) const NOT_BOXED: &str = msg(
-    "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.",
-);
-
 /// What to run: a file, or a program that the project describes.
 #[derive(Clone, PartialEq)]
 pub struct Target {
@@ -633,11 +629,16 @@ impl Workbench {
         let Some(compiler) = compiler.cloned() else {
             return self.explain_missing_compiler(goal, window, cx);
         };
-        if goal == Goal::Debug && compiler.boxed {
-            return failed(t(NOT_BOXED), window, cx);
+        if goal == Goal::Debug
+            && let Some(why) = compiler.problem_with_debugging()
+        {
+            return failed(why, window, cx);
         }
         if goal == Goal::Share && compiler.boxed {
             return failed(t(parcel::NOT_BOXED), window, cx);
+        }
+        if goal == Goal::Share && compiler.wsl.is_some() {
+            return failed(t(parcel::NOT_IN_WSL), window, cx);
         }
         let mut plan = match self.plan(target, compiler.clone()) {
             Ok(plan) => plan,
@@ -706,7 +707,7 @@ impl Workbench {
         }
         plan.reporter = options
             .has_reports(&compiler)
-            .then(|| Reporter::new(&output));
+            .then(|| Reporter::new(&compiler, &output));
         let started = std::time::Instant::now();
         let (built_main, folder) = (plan.target.main.clone(), plan.folder.clone());
         let source = fs::read_to_string(&plan.target.main).unwrap_or_default();

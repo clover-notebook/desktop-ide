@@ -128,7 +128,7 @@ pub fn tell_as(
 
 fn command(compiler: &Compiler, options: &Options, language: Language, file: &Path) -> Vec<String> {
     let mut command = vec![compiler.for_language(language).display().to_string()];
-    command.extend(compiler.base_flags());
+    command.extend(compiler.flags_for_clang(language));
     command.extend(options.compile_flags(compiler, language));
     if language::of_source(file).is_none() {
         let kind = match language {

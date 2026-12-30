@@ -9,6 +9,7 @@ use clover_coverage::{Coverage, Recorder, State};
 use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::options::{Optimization, Options};
+use clover_toolchain::wsl;
 
 const MAIN: &str = r#"#include <stdlib.h>
 #include "fleet.h"
@@ -38,6 +39,7 @@ int nobody(void) {
 const HEADER: &str = "int crew(int ships);\nint nobody(void);\nstatic inline int twice(int it) {\n    return it * 2;\n}\n";
 
 struct Built {
+    compiler: Compiler,
     recorder: Recorder,
     program: PathBuf,
     code: PathBuf,
@@ -46,8 +48,10 @@ struct Built {
 impl Built {
     fn run(&self, arguments: &[&str]) -> Option<Coverage> {
         let variables = self.recorder.start().unwrap();
-        let mut command = Command::new(&self.program);
-        command.args(arguments).envs(variables);
+        let known = variables.iter().cloned().collect();
+        let (program, first) = self.compiler.launch(&self.program, &known);
+        let mut command = Command::new(program);
+        command.args(first).args(arguments).envs(variables);
         command.status().unwrap();
         let is_wanted = |path: &Path| path.starts_with(&self.code);
         let programs = std::slice::from_ref(&self.program);
@@ -55,10 +59,18 @@ impl Built {
     }
 }
 
+/// `CLOVER_WSL` says that these tests are about the compilers in WSL.
+fn found(included: &Path, safe_box: &Path) -> Vec<Compiler> {
+    match std::env::var_os("CLOVER_WSL").is_some() {
+        true => wsl::find(&std::env::temp_dir().join("clover-wsl.json")),
+        false => find_all(included, safe_box),
+    }
+}
+
 fn with_every_compiler(files: &[(&str, &str)], check: impl Fn(&Compiler, &Built)) {
     let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
     let mut tried = 0;
-    for compiler in find_all(Path::new(&included), Path::new("")) {
+    for compiler in found(Path::new(&included), Path::new("")) {
         // An accent and a space, as in many real folders.
         let folder = tempfile::Builder::new()
             .prefix("flotte été ")
@@ -110,6 +122,7 @@ fn with_every_compiler(files: &[(&str, &str)], check: impl Fn(&Compiler, &Built)
         };
         tried += 1;
         let built = Built {
+            compiler: compiler.clone(),
             recorder,
             program,
             code,

@@ -22,6 +22,9 @@ use crate::save_file::file_name;
 pub(super) const NOT_BOXED: &str = msg(
     "Programs for the safe box only run in Clover Notebook. Choose another compiler in Settings to pack one for others.",
 );
+pub(super) const NOT_IN_WSL: &str = msg(
+    "Programs from WSL only start on Linux. Choose another compiler in the menu beside Run or in Settings to pack one for others.",
+);
 pub(super) const NO_NOTEBOOK: &str = msg(
     "A notebook runs in Clover Notebook. Save it as a source file from the Notebook menu, then pack that one.",
 );

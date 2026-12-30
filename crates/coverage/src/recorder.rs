@@ -224,7 +224,12 @@ fn llvm_tool(compiler: &Compiler, name: &str) -> Result<PathBuf, String> {
     let real = compiler.c.canonicalize().unwrap_or(compiler.c.clone());
     let version = compiler.major;
     let beside = [&real, &compiler.c].into_iter().flat_map(|path| {
-        [name.to_owned(), format!("{name}-{version}")].map(|name| path.with_file_name(file(&name)))
+        let ending = match compiler.wsl.is_some() {
+            true => "",
+            false => std::env::consts::EXE_SUFFIX,
+        };
+        [name.to_owned(), format!("{name}-{version}")]
+            .map(|name| path.with_file_name(format!("{name}{ending}")))
     });
     let mut places: Vec<_> = beside.collect();
     if cfg!(target_os = "macos") && compiler.c.starts_with("/usr/bin") {
@@ -235,7 +240,7 @@ fn llvm_tool(compiler: &Compiler, name: &str) -> Result<PathBuf, String> {
     }
     places.into_iter().find(|path| path.is_file()).ok_or_else(|| {
         let words = t!("Coverage needs {name}, which belongs to {compiler} but isn't beside it.", name, compiler = compiler.name());
-        match cfg!(target_os = "linux") {
+        match cfg!(target_os = "linux") || compiler.wsl.is_some() {
             true => t!("{words} On Ubuntu and Debian it is in the package llvm-{version}. GCC needs no other package.", words, version),
             false => words,
         }
@@ -258,8 +263,4 @@ fn gcov_tool(compiler: &Compiler) -> Result<PathBuf, String> {
             compiler = compiler.name()
         )
     })
-}
-
-fn file(name: &str) -> String {
-    format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }

@@ -404,7 +404,11 @@ fn compile(request: &Request, source: &Path) -> io::Result<Option<Compiled>> {
         }
         return Ok(Some(Compiled::Failed(problems)));
     }
-    let inputs: Vec<_> = read_dependencies(&fs::read_to_string(&dependencies).unwrap_or_default())
+    let mut list = fs::read_to_string(&dependencies).unwrap_or_default();
+    if let Some(wsl) = request.compiler.linux() {
+        list = wsl.outside(&list);
+    }
+    let inputs: Vec<_> = read_dependencies(&list)
         .into_iter()
         .map(|input| request.folder.join(input))
         .collect();
