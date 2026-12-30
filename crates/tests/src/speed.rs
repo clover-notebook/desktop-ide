@@ -118,7 +118,7 @@ fn round(
             thread::sleep(pause.clamp(Duration::from_micros(20), Duration::from_millis(5)));
         };
         let time = started.elapsed();
-        let ending = Ending::of(status.code(), signal(status));
+        let ending = Ending::of(status.code(), signal(&launch.program, status));
         if ending.is_success() {
             return Ok(Some(time));
         }

@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::io::{self, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -101,7 +101,7 @@ impl Running {
             let status = status.ok();
             let mut ending = Ending::of(
                 status.and_then(|status| status.code()),
-                status.and_then(signal),
+                status.and_then(|status| signal(&launch.program, status)),
             );
             ending.stopped = stop.load(Ordering::Acquire);
             lines.finish(ending);
@@ -184,11 +184,11 @@ fn read_in_background(mut pipe: impl Read + Send + 'static) -> mpsc::Receiver<Ve
 }
 
 #[cfg(unix)]
-pub(crate) fn signal(status: ExitStatus) -> Option<i32> {
+pub(crate) fn signal(_: &Path, status: ExitStatus) -> Option<i32> {
     std::os::unix::process::ExitStatusExt::signal(&status)
 }
 
 #[cfg(not(unix))]
-pub(crate) fn signal(_: ExitStatus) -> Option<i32> {
-    None
+pub(crate) fn signal(program: &Path, status: ExitStatus) -> Option<i32> {
+    clover_toolchain::wsl::signal(program, status.code())
 }

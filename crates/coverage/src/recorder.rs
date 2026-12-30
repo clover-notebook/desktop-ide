@@ -8,7 +8,7 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
 use clover_toolchain::compiler::{Compiler, Family};
-use clover_toolchain::process;
+use clover_toolchain::{process, wsl};
 use clover_words::t;
 
 use crate::{Coverage, Lines, gcov, lcov};
@@ -238,7 +238,7 @@ fn llvm_tool(compiler: &Compiler, name: &str) -> Result<PathBuf, String> {
         command.args(["--find", name]);
         places.extend(answer(command).map(|path| PathBuf::from(path.trim())));
     }
-    places.into_iter().find(|path| path.is_file()).ok_or_else(|| {
+    places.into_iter().find(|path| wsl::is_there(path)).ok_or_else(|| {
         let words = t!("Coverage needs {name}, which belongs to {compiler} but isn't beside it.", name, compiler = compiler.name());
         match cfg!(target_os = "linux") || compiler.wsl.is_some() {
             true => t!("{words} On Ubuntu and Debian it is in the package llvm-{version}. GCC needs no other package.", words, version),
@@ -256,7 +256,7 @@ fn gcov_tool(compiler: &Compiler) -> Result<PathBuf, String> {
         let is_gcc = name.contains("gcc");
         is_gcc.then(|| path.with_file_name(name.replacen("gcc", "gcov", 1)))
     });
-    let found = places.into_iter().find(|path| path.is_file());
+    let found = places.into_iter().find(|path| wsl::is_there(path));
     found.ok_or_else(|| {
         t!(
             "Coverage needs gcov, which belongs to {compiler} but isn't beside it.",

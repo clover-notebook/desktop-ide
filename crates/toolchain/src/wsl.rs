@@ -30,7 +30,7 @@ const PLACES: [&str; 7] = [
 ];
 
 /// Options that have the name of a file right behind them, such as `-Ifolder`.
-const GLUED: [&str; 4] = ["-I", "-L", "-o", "-B"];
+const GLUED: [&str; 7] = ["-I", "-L", "-o", "-B", "-iquote", "-isystem", "-idirafter"];
 /// Runs a program and everything that it starts until its input ends. Windows can only stop
 /// what is its own. It is one line, so the shell knows all of it before it starts.
 const UNTIL_INPUT_ENDS: &str = "{ exec 3<&0; setsid \"$@\" </dev/null 3<&- & all=$!; \
@@ -86,6 +86,21 @@ impl Wsl {
         })
     }
 
+    /// The one in which this command starts something, as [`Self::start`] makes it.
+    pub fn of_start(program: &Path, arguments: &[OsString]) -> Option<Self> {
+        let [option, distribution, ..] = arguments else {
+            return None;
+        };
+        let is_start = option == "-d" && program == program_of_windows();
+        is_start.then(|| {
+            Self::of(Path::new(&format!(
+                "{}{}",
+                ROOTS[0],
+                distribution.to_str()?
+            )))
+        })?
+    }
+
     /// The place in Windows of a file that Linux names, whatever it is.
     pub fn file(&self, inside: &str) -> PathBuf {
         if is_place(inside) {
@@ -101,8 +116,7 @@ impl Wsl {
     /// A program that is installed there, which `sudo apt install` puts in one of these.
     pub fn program(&self, name: &str) -> Option<PathBuf> {
         let mut places = self.programs().into_iter().map(|folder| folder.join(name));
-        // Windows can't follow the links of Linux, but it sees that they are there.
-        places.find(|place| place.symlink_metadata().is_ok_and(|it| !it.is_dir()))
+        places.find(|place| is_there(place))
     }
 
     /// The folders for programs that people install.
@@ -225,7 +239,7 @@ impl Wsl {
             // Addresses of files have one stroke more before a drive.
             let is_address = made.ends_with("file://");
             let can_start = is_address
-                || before.is_none_or(|it| it.is_whitespace() || "\"'`(<[=:,‘“".contains(it));
+                || before.is_none_or(|it| it.is_whitespace() || "\"'`(<[=:,;‘“".contains(it));
             let drive = rest.strip_prefix(&*self.drives).filter(|rest| {
                 let mut letters = rest.chars();
                 letters.next().is_some_and(|it| it.is_ascii_lowercase())
@@ -266,6 +280,19 @@ impl Wsl {
         arguments.push(self.inside(&program.to_string_lossy()).into());
         (program_of_windows(), arguments)
     }
+}
+
+/// Whether there is such a file. Windows can't follow the links of Linux, but it sees them.
+pub fn is_there(file: &Path) -> bool {
+    file.symlink_metadata().is_ok_and(|it| !it.is_dir())
+}
+
+/// The signal that ended a program in WSL, which only says it with its number.
+pub fn signal(starter: &Path, code: Option<i32>) -> Option<i32> {
+    let is_signal = |code: &i32| (129..160).contains(code);
+    let code = code.filter(is_signal)?;
+    let name = starter.file_name()?;
+    name.eq_ignore_ascii_case("wsl.exe").then_some(code - 128)
 }
 
 /// Compilers and CMake write these strokes, also on Windows.
@@ -577,6 +604,14 @@ mod tests {
     }
 
     #[test]
+    fn knows_what_ended_a_program() {
+        let starter = Path::new("wsl.exe");
+        assert_eq!(signal(starter, Some(139)), Some(11));
+        assert_eq!(signal(starter, Some(3)), None);
+        assert_eq!(signal(Path::new("app.exe"), Some(139)), None);
+    }
+
+    #[test]
     fn knows_what_is_in_wsl() {
         assert_eq!(ubuntu().distribution, "Ubuntu");
         assert_eq!(
@@ -600,6 +635,7 @@ mod tests {
             (r"\\?\D:\a.c", "/mnt/d/a.c"),
             (r"\\?\UNC\wsl.localhost\Ubuntu\home\a.c", "/home/a.c"),
             (r"-IC:\inc", "-I/mnt/c/inc"),
+            (r"-iquoteC:\a b", "-iquote/mnt/c/a b"),
             (r"-Iinclude", "-Iinclude"),
             (r"\\wsl.localhost\Ubuntu\home\me\a.c", "/home/me/a.c"),
             (r"//wsl$/ubuntu/home/me/a.c", "/home/me/a.c"),
@@ -704,6 +740,10 @@ mod tests {
         for (linux, windows) in [
             ("/mnt/c/a/m.c:3:1: error: x", "C:/a/m.c:3:1: error: x"),
             (
+                "\"/mnt/c/a.txt;8;add_test;/mnt/c/a.txt;0;\"",
+                "\"C:/a.txt;8;add_test;C:/a.txt;0;\"",
+            ),
+            (
                 "In file included from /mnt/c/a.c:1:",
                 "In file included from C:/a.c:1:",
             ),
@@ -754,6 +794,10 @@ mod tests {
         let (wrapped, wsl) = wrap(command);
         assert!(wsl.is_some());
         assert!(wrapped.get_program().to_string_lossy().ends_with("wsl.exe"));
+        let words: Vec<_> = wrapped.get_args().map(Into::into).collect();
+        let place = Path::new(wrapped.get_program());
+        assert_eq!(Wsl::of_start(place, &words), wsl);
+        assert_eq!(Wsl::of_start(Path::new("/bin/sh"), &words), None);
         let arguments: Vec<_> = wrapped.get_args().map(|it| it.to_string_lossy()).collect();
         assert_eq!(
             arguments,

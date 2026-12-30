@@ -293,6 +293,7 @@ impl Terminal {
             terminal.stopped.clone(),
             terminal.ended.clone(),
         );
+        let starter = command.program.clone();
         thread::spawn(move || {
             let status = wait_for_end(&mut *child, process);
             ended.store(true, Ordering::Release);
@@ -311,7 +312,7 @@ impl Terminal {
                     ..Ending::default()
                 },
             };
-            on_event(Event::Ended(ending));
+            on_event(Event::Ended(ending.with_signal_of(&starter)));
         });
         Ok(terminal)
     }

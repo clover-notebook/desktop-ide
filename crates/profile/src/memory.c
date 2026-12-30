@@ -427,7 +427,6 @@ void *__real_malloc(size_t);
 void *__real_calloc(size_t, size_t);
 void *__real_realloc(void *, size_t);
 void __real_free(void *);
-char *__real_strdup(const char *);
 
 #ifdef _MSC_VER
 /* The linker for Visual Studio only puts something in front of functions that the program
@@ -465,9 +464,12 @@ OURS void *__wrap_realloc(void *memory, size_t size) {
 }
 
 OURS char *__wrap_strdup(const char *text) {
-    char *copy = __real_strdup(text);
+    /* The one of the system can ask our malloc, which would count it twice. */
+    size_t size = strlen(text) + 1;
+    char *copy = __real_malloc(size);
     if (copy)
-        NOTE(copy, strlen(copy) + 1);
+        memcpy(copy, text, size);
+    NOTE(copy, size);
     return copy;
 }
 

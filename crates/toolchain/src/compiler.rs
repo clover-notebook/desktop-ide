@@ -16,6 +16,14 @@ use crate::process;
 use crate::visual_studio::{self, VisualStudio};
 use crate::wsl::{self, Wsl};
 
+/// Newer Linux systems spread the parts of a program further than the checks of older
+/// compilers can follow, which then crash at the start. Containers can forbid to change it.
+const AT_USUAL_PLACES: [&str; 3] = [
+    "-c",
+    r#"setarch -R true 2>/dev/null && exec setarch -R "$@"; exec "$@""#,
+    "sh",
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
     Clang,
@@ -145,14 +153,27 @@ impl Compiler {
         tool: &Path,
         environment: &BTreeMap<String, String>,
     ) -> (PathBuf, Vec<OsString>) {
+        let has_checks = environment.contains_key("TSAN_OPTIONS");
         let Some(wsl) = self.linux() else {
-            return (tool.to_owned(), Vec::new());
+            if !has_checks || !cfg!(target_os = "linux") {
+                return (tool.to_owned(), Vec::new());
+            }
+            let mut arguments: Vec<OsString> = AT_USUAL_PLACES.map(Into::into).into();
+            arguments.push(tool.into());
+            return ("/bin/sh".into(), arguments);
         };
         let mut variables = environment.clone();
         // Without it, Linux writes other letters than those of English as signs.
         let language = variables.entry("LANG".to_owned());
         language.or_insert_with(|| "C.UTF-8".to_owned());
-        wsl.start(tool, variables)
+        if !has_checks {
+            return wsl.start(tool, variables);
+        }
+        let (program, mut arguments) = wsl.start(tool, variables);
+        // The name of the tool is the last one. Quotes would get lost on the way there.
+        let at = arguments.len() - 1;
+        arguments.splice(at..at, ["setarch", "-R"].map(Into::into));
+        (program, arguments)
     }
 
     pub fn for_language(&self, language: Language) -> &Path {

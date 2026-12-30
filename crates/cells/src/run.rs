@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
@@ -187,7 +187,7 @@ impl Running {
                 refused: listener.refused.take(),
                 stopped: stop.load(Ordering::Acquire),
                 code: status.and_then(|status| status.code()),
-                signal: status.and_then(signal),
+                signal: status.and_then(|status| signal(&launch.program, status)),
                 input: lock(&typed).clone(),
                 times: std::mem::take(&mut listener.times),
             };
@@ -229,13 +229,16 @@ fn exists(_: u32) -> bool {
 }
 
 #[cfg(unix)]
-fn signal(status: ExitStatus) -> Option<i32> {
+fn signal(_: &Path, status: ExitStatus) -> Option<i32> {
     std::os::unix::process::ExitStatusExt::signal(&status)
 }
 
+/// WSL says with its own number which signal ended a program.
 #[cfg(not(unix))]
-fn signal(_: ExitStatus) -> Option<i32> {
-    None
+fn signal(program: &Path, status: ExitStatus) -> Option<i32> {
+    let is_linux = program.file_name()?.eq_ignore_ascii_case("wsl.exe");
+    let code = status.code().filter(|code| (129..160).contains(code));
+    code.filter(|_| is_linux).map(|code| code - 128)
 }
 
 fn read_in_background(mut pipe: impl Read + Send + 'static, sender: mpsc::Sender<Vec<u8>>) {

@@ -120,7 +120,8 @@ impl Setup {
                 details: details.join("\n"),
             });
         }
-        let goals = goals::read(&finished.output);
+        let mut goals = goals::read(&finished.output);
+        goals.for_linux = self.compiler.linux().is_some();
         let mut missing = Vec::new();
         let mut rounds = 0;
         let finished = loop {

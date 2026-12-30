@@ -49,6 +49,11 @@ fn line(program: &Path, arguments: &[OsString], file: &Path) -> String {
 /// As programs for Windows take their arguments apart.
 #[cfg(any(windows, test))]
 fn quoted(argument: &str) -> String {
+    // WSL takes `"-d"` for a word of its own shell and only knows `-d`.
+    let has_gap = argument.contains([' ', '\t', '"', '\n']);
+    if !has_gap && !argument.is_empty() {
+        return argument.to_owned();
+    }
     let mut text = String::from('"');
     let mut backslashes = 0;
     for char in argument.chars() {
@@ -101,7 +106,7 @@ mod tests {
         );
         assert_eq!(
             line,
-            r#""C:\my & app.exe" ^"a b^" ^"say \^"hi\^" ^& go^" ^"C:\x\\^" ^"^" < "in 1.txt""#
+            r#""C:\my & app.exe" ^"a b^" ^"say \^"hi\^" ^& go^" C:\x\ ^"^" < "in 1.txt""#
         );
     }
 }

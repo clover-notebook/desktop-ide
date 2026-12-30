@@ -322,6 +322,7 @@ fn uses_libraries_and_the_main_of_one() {
         let object = library.join(format!("{:?} {}.o", compiler.family, compiler.boxed));
         let mut command = compiler.command(Language::C);
         command.arg("-c").arg(&source).arg("-o").arg(&object);
+        let (mut command, _) = wsl::wrap(command);
         assert!(command.status().unwrap().success());
         let mut options = Options {
             ready: vec![Ready {
@@ -748,7 +749,9 @@ fn uses_what_visual_studio_brings() {
         .into_iter()
         .find(|it| it.visual_studio.is_some());
     let Some(compiler) = compiler else {
-        assert!(std::env::var_os("CI").is_none(), "Visual Studio is missing");
+        let is_needed =
+            std::env::var_os("CI").is_some() && std::env::var_os("CLOVER_WSL").is_none();
+        assert!(!is_needed, "Visual Studio is missing");
         return;
     };
     println!("{}", compiler.name());
