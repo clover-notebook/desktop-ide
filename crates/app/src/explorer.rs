@@ -39,6 +39,8 @@ pub enum ExplorerEvent {
     CompareBoth(PathBuf, PathBuf),
     /// Someone wants a link to this file.
     Link(PathBuf),
+    /// Someone misses a file that was deleted.
+    BringBack,
     Moved {
         from: PathBuf,
         to: PathBuf,
@@ -414,7 +416,12 @@ impl Explorer {
             .separator()
         });
         let Some(entry) = entry else {
-            return menu.when_some(paste, |menu, paste| menu.item(paste));
+            let back = item(t("Bring back a deleted file…"), |_, _, _, cx| {
+                cx.emit(ExplorerEvent::BringBack);
+            });
+            return menu
+                .when_some(paste, |menu, paste| menu.item(paste))
+                .item(back);
         };
         let are_files = chosen.iter().all(|path| !path.is_dir());
         let are_folders = chosen.iter().all(|path| path.is_dir());
