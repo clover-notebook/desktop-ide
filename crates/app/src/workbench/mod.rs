@@ -889,6 +889,7 @@ impl Workbench {
                 PaletteEvent::Task(which, is_change) => {
                     this.use_task(which, *is_change, window, cx);
                 }
+                PaletteEvent::BringBack(gone) => this.bring_back(gone, window, cx),
                 PaletteEvent::Join(program) => this.join_program(program, window, cx),
                 PaletteEvent::Library(library) => this.open_library(library, window, cx),
                 PaletteEvent::Setting(setting) => {

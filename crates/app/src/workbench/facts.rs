@@ -130,7 +130,7 @@ fn needs(command: Command) -> &'static [Fact] {
     match command {
         NewFile | NewNotebook | NewCppNotebook | NewProject | OpenFile | OpenFolder | OpenLink
         | OpenZip | Settings | Quit => &[],
-        NewCode | NewFolder | CloseFolder | SaveZip | CompareFolders => &[Folder],
+        NewCode | NewFolder | CloseFolder | BringBack | SaveZip | CompareFolders => &[Folder],
         Save | SaveAll | SaveAs => &[File],
         CloseTab | CloseAllTabs | PinTab | NextTab | PreviousTab => &[Tab],
         ReopenTab => &[ClosedTab],
@@ -172,7 +172,8 @@ fn needs(command: Command) -> &'static [Fact] {
         | ToggleMinimap
         | ZoomIn
         | ZoomOut
-        | ZoomReset => &[],
+        | ZoomReset
+        | FullScreen => &[],
         History => &[SavedFile],
         Outline | FoldAll | UnfoldAll => &[Text],
         Todo => &[Folder],

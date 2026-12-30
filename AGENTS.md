@@ -344,7 +344,7 @@ cargo test -p clover-tests --test real -- --ignored --nocapture
 
 **How the app knows who wrote a line:** `crates/git/src/authors.rs` asks Git once for each commit of a file that someone looks at. `app/src/line_authors.rs` follows its lines through the changes since then and shows the answers after the line of the cursor or in a column. `beside.rs` writes after the code, for the values of the debugger too.
 
-**How the history of a file works:** `crates/workspace/src/history.rs` keeps a version for each save, at most one a minute. Before anything replaces a text that someone may want back, record it with `keep`, which no later version pushes out. `app/src/history_panel.rs` lists the versions, `comparison.rs` shows one beside the text now, and `workbench/history.rs` goes back to one as an edit that can be undone.
+**How the history of a file works:** `crates/workspace/src/history.rs` keeps a version for each save, at most one a minute. Before anything replaces a text that someone may want back, record it with `keep`, which no later version pushes out. `app/src/history_panel.rs` lists the versions, `comparison.rs` shows one beside the text now, and `workbench/history.rs` goes back to one as an edit that can be undone. `gone` finds the files of a project that have versions but aren't on the disk anymore, whoever deleted them, and **Bring back a deleted file** writes one again.
 
 **How texts are compared:** everything that a file can be compared with is one kind of `Before` in `app/src/comparison.rs`: a version of the history, a commit, another file, the clipboard or the saved file. `Question` there finds both texts in the background, first those of open files. Notebooks are turned into Markdown for it (`as_markdown` in `crates/cells`).
 

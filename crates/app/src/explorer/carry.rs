@@ -8,6 +8,7 @@ use gpui_kit::*;
 
 use super::{Explorer, ExplorerEvent};
 use crate::ask::{Answer, ask, failed};
+use crate::document::Stores;
 
 /// What Copy or Cut took, until something else is copied.
 pub(super) struct Clip {
@@ -118,7 +119,10 @@ impl Explorer {
             Answer::new(t("Move to trash"), move |window, cx| {
                 this.update(cx, |this, cx| {
                     let mut problem = None;
+                    let history = cx.global::<Stores>().history.clone();
                     for path in &paths {
+                        // The trash has it too, so a full disk doesn't stop anyone.
+                        let _ = history.keep_before_deleting(path);
                         match trash::move_to_trash(path) {
                             Ok(()) => cx.emit(ExplorerEvent::Deleted(path.clone())),
                             Err(error) => problem = problem.or(Some((name_of(path), error))),

@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.3.0",
+        title: "Deleted by mistake? It's back",
+        text: "Choose a file that is gone, and it is where it was. It doesn't matter whether you, Git or a script deleted it.",
+        details: &[
+            "Choose File > Open from elsewhere > Bring back a deleted file.",
+            "It works for every file that you saved or deleted in the app during the last months.",
+            "New too: View > Size > Full screen.",
+        ],
+        tone: Tone::String,
+        drawing: r#"<g transform="translate(19 5) scale(0.88)"><path d="M136 12H166L182 28V68H136Z" fill="tone" fill-opacity="0.25"/><path d="M166 12V28H182"/><path d="M146 40H172M146 52H164" opacity="0.6"/><path d="M112 58A46 46 0 0 1 118 14" /><path d="M106 18L118 13L121 26"/><path d="M206 20A46 46 0 0 1 200 66"/><path d="M212 61L199 67L197 54"/><path d="M44 22H86M56 40H92M44 58H86M234 22H276M228 40H264M234 58H276" stroke-dasharray="1 9" opacity="0.6"/></g>"#,
+    },
+    News {
+        version: "0.3.0",
         title: "Snow, a teapot and big numbers",
         text: "Eight more libraries with one button: curses for the whole terminal, GLUT for older OpenGL programs, numbers of any length and more.",
         details: &[

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use clover_words::t;
 use clover_workspace::files::new_path;
-use clover_workspace::history::Version;
+use clover_workspace::history::{Gone, History, Version};
 use clover_workspace::text;
 use gpui_kit::{prelude::*, *};
 
@@ -14,6 +14,7 @@ use crate::ask::{failed, tell};
 use crate::comparison::{Before, Comparison, ComparisonEvent};
 use crate::document::Stores;
 use crate::history_panel::{HistoryEvent, HistoryPanel, Subject, clock, day};
+use crate::palette::Mode;
 
 impl Workbench {
     /// Keeps the panel about the file in front. Runs after every change here.
@@ -220,6 +221,48 @@ impl Workbench {
             window,
             cx,
         );
+    }
+
+    pub(super) fn choose_deleted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let history = cx.global::<Stores>().history.clone();
+        let project = folder.clone();
+        let gone = cx
+            .background_executor()
+            .spawn(async move { history.gone(&project) });
+        cx.spawn_in(window, async move |this, cx| {
+            let gone = gone.await;
+            let _ = this.update_in(cx, |this, window, cx| match gone.is_empty() {
+                false => this.open_palette(Mode::Gone(gone, folder), window, cx),
+                true => tell(
+                    t("No deleted files are known here. The history has those that you saved or deleted in Clover Notebook."),
+                    window,
+                    cx,
+                ),
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn bring_back(&mut self, gone: &Gone, window: &mut Window, cx: &mut Context<Self>) {
+        let name = gone.file.file_name().unwrap_or_default().to_string_lossy();
+        if let Err(error) = History::bring_back(gone) {
+            let message = t!("“{name}” can't be brought back: {error}", name, error);
+            return failed(message, window, cx);
+        }
+        self.explorer
+            .update(cx, |explorer, cx| explorer.refresh(cx));
+        self.open_file(&gone.file, window, cx);
+        let (day, time) = (day(gone.version.when), clock(gone.version.when));
+        let message = t!(
+            "“{name}” is back. Version from {day}, {time}.",
+            name,
+            day,
+            time
+        );
+        tell(message, window, cx);
     }
 
     /// Files keep their versions when they or their folder get another name, also

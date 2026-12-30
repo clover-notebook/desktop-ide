@@ -86,6 +86,7 @@ commands! {
     OpenFile "file.open" File "Open file…" ["mod-o", "mod-o", "mod-o"];
     OpenFolder "file.open-folder" File "Open folder…" ["mod-shift-o", "", "mod-shift-o"];
     OpenLink "file.open-link" File "Open a link…" ["", "", ""];
+    BringBack "file.bring-back" File "Bring back a deleted file…" ["", "", ""];
     OpenZip "file.open-zip" File "Open a ZIP file…" ["", "", ""];
     Save "file.save" File "Save" ["mod-s", "mod-s", "mod-s"];
     SaveAs "file.save-as" File "Save as…" ["mod-shift-s", "mod-shift-s", ""];
@@ -175,6 +176,7 @@ commands! {
     ShowPage "view.page" View "Preview" ["mod-shift-v", "mod-shift-v", ""];
     ShowBoth "view.page-beside" View "Preview beside the text" ["", "", ""];
     ShowBytes "view.bytes" View "Bytes of the file" ["", "", ""];
+    FullScreen "view.full-screen" View "Full screen" ["", "", ""];
     FocusMode "view.focus" View "Focus on the code" ["mod-shift-enter", "", "mod-shift-f12"];
 
     GoToFile "go.file" Go "Go to file…" ["mod-p", "mod-p", "mod-shift-n"];
