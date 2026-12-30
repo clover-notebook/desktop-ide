@@ -556,6 +556,9 @@ impl NotebookView {
             let words = plural(count, "{count} hidden cell", "{count} hidden cells", &[]);
             row()
                 .id(("hidden", id))
+                .role(Role::Button)
+                .aria_label(words.clone())
+                .reachable(cx)
                 .pt(u(6.))
                 .child(text(words, 12., look.accent))
                 .on_click(cx.listener(move |this, _, _, cx| this.close_chapter(id, cx)))
@@ -583,6 +586,9 @@ impl NotebookView {
         let words = plural(source.lines().count(), "{count} line", "{count} lines", &[]);
         row()
             .id(("folded", id))
+            .role(Role::Button)
+            .aria_label(words.clone())
+            .reachable(cx)
             .h(u(36.))
             .px(u(12.))
             .gap(u(8.))

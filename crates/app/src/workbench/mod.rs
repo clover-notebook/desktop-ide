@@ -88,8 +88,8 @@ use clover_settings::commands::Command;
 use clover_words::t;
 use clover_workspace::watch::Watch;
 use gpui_kit::base::apply_system_reduce_motion;
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input;
+use gpui_kit::component::{ActiveTheme, RevealFocused};
 use gpui_kit::{prelude::*, *};
 
 use crate::assembly_page::AssemblyPage;
@@ -431,6 +431,12 @@ impl Workbench {
         let vim = VimKeys::new(cx);
         let subscriptions = vec![
             cx.on_focus_lost(window, Self::keep_keyboard),
+            // Only what has the keyboard then knows this action.
+            cx.observe_keystrokes(|_, event, window, cx| {
+                if event.keystroke.key == "tab" {
+                    window.dispatch_action(Box::new(RevealFocused), cx);
+                }
+            }),
             cx.on_app_quit(|this, cx| {
                 this.code.update(cx, |code, _| code.end());
                 async {}
@@ -1227,7 +1233,7 @@ impl Render for Workbench {
         let work = column()
             .size_full()
             .child(
-                div()
+                self.part(parts::Part::Code, div(), cx)
                     .flex_1()
                     .min_h_0()
                     .w_full()

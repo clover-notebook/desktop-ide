@@ -13,7 +13,7 @@ use crate::look::{c, look, u, zoom};
 use crate::repository_form::{buttons, part};
 use crate::widgets::Titled;
 use crate::widgets::medium;
-use crate::widgets::{column, icon, paragraph, row, text};
+use crate::widgets::{Reachable, column, icon, paragraph, row, text};
 
 type Done = Rc<dyn Fn(From, &mut Window, &mut App)>;
 
@@ -109,7 +109,7 @@ impl Render for Form {
                 .id(title)
                 .role(Role::Button)
                 .aria_label(title)
-                .tab_index(0)
+                .reachable(cx)
                 .flex_1()
                 .min_w_0()
                 .gap(u(8.))

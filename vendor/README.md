@@ -42,6 +42,7 @@ If GPUI gets glass or a blur of its own, use that and remove this folder.
 | `menu/`, `popover.rs`, `tooltip.rs`, `notification.rs` | Opens and closes them softly, and moves the mark from one line of a menu to the next.       |
 | `input/popovers/completion_menu.rs`, `list/`           | Separates the names of the project from the others with a thin line. `OWN` marks them.      |
 | `setting/page.rs`                                      | Names every setting, so that Search everything can offer and show it.                       |
+| `reveal.rs`, `setting/item.rs`                         | Scrolls to what gets the keyboard, because GPUI leaves it out of view.                      |
 | `input/popovers/diagnostic_popover.rs`                 | Gives the text of a mistake the glass of every other pop-up.                                |
 
 Every file that we changed says so at its top. To update it, do the same as for GPUI above, and look at menus, suggestions and a mistake in the code afterwards.

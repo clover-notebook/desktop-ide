@@ -12,7 +12,7 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{c, look, u, zoom};
 use crate::repository_form::part;
 use crate::widgets::Titled;
-use crate::widgets::{column, main_button, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, main_button, paragraph, quiet_button, row, text};
 
 const CHOICES: &[(When, &str)] = &[
     (When::Asked, msg("Only when I ask")),
@@ -122,7 +122,7 @@ impl TaskForm {
                 .role(Role::RadioButton)
                 .aria_label(t(words))
                 .aria_selected(is_on)
-                .tab_index(0)
+                .reachable(cx)
                 .justify_center()
                 .h(u(32.))
                 .px(u(13.))

@@ -11,7 +11,7 @@ use crate::look::{c, look, u, zoom};
 use crate::repository_form::{buttons, part};
 use crate::snippets;
 use crate::widgets::Titled;
-use crate::widgets::{column, paragraph, row, text};
+use crate::widgets::{Reachable, column, paragraph, row, text};
 
 /// The files a snippet can be for. A snippet from elsewhere can have other ones.
 const CHOICES: &[(&str, &[&str])] = &[
@@ -112,7 +112,7 @@ impl SnippetForm {
             .role(Role::RadioButton)
             .aria_label(words)
             .aria_selected(is_on)
-            .tab_index(0)
+            .reachable(cx)
             .justify_center()
             .h(u(32.))
             .px(u(13.))

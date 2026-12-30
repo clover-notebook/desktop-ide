@@ -7,6 +7,7 @@ use clover_workspace::compare::Change;
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{Reveal as _, RevealFocused};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
@@ -256,6 +257,7 @@ pub trait Reachable {
 impl Reachable for Stateful<Div> {
     fn reachable(self, cx: &App) -> Self {
         self.tab_index(0)
+            .reveal()
             .focus_visible(ring(look(cx).accent))
             // A click leaves the keyboard where someone writes.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
@@ -267,6 +269,32 @@ impl Reachable for Stateful<Div> {
                 }
             })
     }
+}
+
+/// Up and Down go through a list that is short enough to be drawn as a whole. Each line
+/// is `reachable`.
+pub fn with_arrows<E: InteractiveElement>(list: E, cx: &App) -> E {
+    let around = cx.focus_handle();
+    let inside = around.clone();
+    list.track_focus(&around)
+        .on_key_down(move |event, window, cx| {
+            if event.keystroke.modifiers.modified() {
+                return;
+            }
+            let before = window.focused(cx);
+            match event.keystroke.key.as_str() {
+                "down" => window.focus_next(cx),
+                "up" => window.focus_prev(cx),
+                _ => return,
+            }
+            if !inside.contains_focused(window, cx)
+                && let Some(before) = before
+            {
+                window.focus(&before, cx);
+            }
+            window.dispatch_action(Box::new(RevealFocused), cx);
+            cx.stop_propagation();
+        })
 }
 
 /// Shows which button the keyboard is on.

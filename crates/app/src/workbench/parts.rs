@@ -50,7 +50,12 @@ impl Workbench {
     pub(super) fn part(&self, part: Part, content: Div, cx: &mut Context<Self>) -> Div {
         content
             .track_focus(self.parts.of(part))
+            // A click beside everything leaves the keyboard where it was.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                if part == Part::Code {
+                    return;
+                }
                 // A program in the terminal can want it.
                 let is_terminal = part == Part::Panel && this.panel == Some(Panel::Terminal);
                 if event.keystroke.key == "escape" && !is_terminal {
@@ -69,10 +74,10 @@ impl Workbench {
         let Some(target) = window.focus_lost_restore_target(cx) else {
             return;
         };
-        if self
-            .parts
-            .0
-            .iter()
+        // An editor out of view gets the keyboard back when it is seen again.
+        let parts = ALL.iter().filter(|part| **part != Part::Code);
+        if parts
+            .map(|part| self.parts.of(*part))
             .any(|part| part.contains(&target, window))
         {
             window.focus(&target, cx);

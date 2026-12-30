@@ -7,7 +7,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
 use crate::look::{c, look, u};
-use crate::widgets::{Reachable, column, icon, paragraph, row, text};
+use crate::widgets::{Reachable, column, icon, paragraph, row, text, with_arrows};
 
 /// So many are shown at once. Each can have several lines, and more would make the window
 /// slow.
@@ -67,7 +67,7 @@ impl Workbench {
                     .py(u(8.)),
             );
         }
-        list.into_any_element()
+        with_arrows(list, cx).into_any_element()
     }
 
     fn render_problem(
@@ -96,8 +96,11 @@ impl Workbench {
         // A rule of Clang-Tidy, and not an option of the compiler.
         let rule = problem.option.clone();
         if let Some((rule, page)) = rule.and_then(|rule| Some((rule.clone(), page(&rule)?))) {
-            let words = text(rule, 12., look.accent)
+            let words = text(rule.clone(), 12., look.accent)
                 .id(("rule", index))
+                .role(Role::Link)
+                .aria_label(rule.clone())
+                .reachable(cx)
                 .cursor_pointer();
             let words = words
                 .hover(|style| style.underline())
@@ -110,11 +113,16 @@ impl Workbench {
         for (step, note) in problem.notes.iter().enumerate() {
             let place = self.problem_place(&note.file, note.line) + "  ";
             let place = if note.line > 0 { place } else { String::new() };
-            let words = paragraph(format!("{place}{}", note.message), 12., look.muted);
+            let words = format!("{place}{}", note.message);
+            let label = words.clone();
+            let words = paragraph(words, 12., look.muted);
             let note = note.clone();
             lines = lines.child(
                 words
                     .id(format!("note-{index}-{step}"))
+                    .role(Role::Button)
+                    .aria_label(label)
+                    .reachable(cx)
                     .hover(|style| style.underline())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
@@ -125,6 +133,9 @@ impl Workbench {
         let shown = problem.clone();
         row()
             .id(("problem", index))
+            .role(Role::Button)
+            .aria_label(format!("{}, {place}", problem.message))
+            .reachable(cx)
             .items_start()
             .w_full()
             .px(u(16.))
