@@ -652,6 +652,11 @@ impl Workbench {
             Ok(plan) => plan,
             Err(problem) => return failed(problem, window, cx),
         };
+        plan.level = self
+            .chosen_build()
+            .preset
+            .clone()
+            .unwrap_or_else(|| self.chosen_build().kind().to_owned());
         plan.tool_place = Some(setup.place().to_owned());
         if counts_lines {
             match Recorder::new(setup.compiler(), setup.place()) {

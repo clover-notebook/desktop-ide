@@ -366,6 +366,8 @@ impl Workbench {
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
             Command::RunRaces => self.run(Goal::RunRaces, window, cx),
             Command::RunCovered => self.run(Goal::RunCovered, window, cx),
+            Command::RunTimed => self.run_timed(window, cx),
+            Command::CompareLevels => self.compare_levels(window, cx),
             Command::RunMemory => self.run(Goal::RunMemory, window, cx),
             Command::RunProfiled => self.run(Goal::RunProfiled, window, cx),
             Command::RunBoxed => self.run(Goal::RunBoxed, window, cx),

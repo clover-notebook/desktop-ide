@@ -12,6 +12,7 @@ mod meson;
 pub mod place;
 pub mod read;
 pub mod run;
+pub mod speed;
 mod words;
 pub mod write;
 mod xml;

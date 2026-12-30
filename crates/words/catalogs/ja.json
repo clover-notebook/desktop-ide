@@ -223,7 +223,9 @@
   "As a size": "サイズとして",
   "As another type": "別の型として",
   "As before": "今までどおり",
+  "As fast as before": "前と同じ速さ",
   "As fast as the settings say": "設定どおりの速さ",
+  "As fast as with {level}": "{level} と同じ速さ",
   "As in your settings: {value}": "自分の設定どおり: {value}",
   "As large as on paper": "紙と同じ大きさ",
   "As set": "設定どおり",
@@ -492,6 +494,7 @@
   "Commits of this file": "このファイルのコミット",
   "Committing": "コミット中",
   "Compare": "比較",
+  "Compare optimizations": "最適化を比較",
   "Compare side by side": "左右に並べて比較",
   "Compare the folder with another one…": "フォルダーをほかのフォルダーと比較…",
   "Compare the two": "二つを比較",
@@ -797,6 +800,7 @@
   "Forget it": "忘れる",
   "Forget the coverage": "カバレッジを消去",
   "Forget the variables. The outputs stay.": "変数を忘れます。出力は残ります。",
+  "Forget these times": "これらの時間を消去",
   "Forget what the profiler found": "プロファイラーの結果を消去",
   "Format C and C++": "C と C++ を整形",
   "Format code": "コードを整形",
@@ -1290,8 +1294,10 @@
   "Matrices, vectors and equations for science and engineering.": "科学や工学のための行列、ベクトル、方程式。",
   "May||in a date": "5月",
   "Mean, range, variance and standard deviation of many numbers.": "多数の数値の平均、範囲、分散、標準偏差。",
+  "Measure how fast it is": "速さを測る",
   "Measures how fast small parts of a program are.": "プログラムの小さな部分の速さを測ります。",
   "Measures how long your code takes.": "コードにかかる時間を測ります。",
+  "Measuring {title}, {level}: {runs}": "{title} を測定中、{level}: {runs}",
   "Memory": "メモリ",
   "Memory as a drawing": "メモリの図",
   "Memory for several values": "複数の値のためのメモリ",
@@ -2439,6 +2445,7 @@
   "The program can't be built: {error}": "プログラムをビルドできません: {error}",
   "The program can't go on: {problem}": "プログラムを続行できません: {problem}",
   "The program can't start": "プログラムを起動できません",
+  "The program can't start: {error}": "プログラムを開始できません: {error}",
   "The program can't stop when {name} changes: {problem}": "{name} の変更時にプログラムを停止できません: {problem}",
   "The program crashed: it calculated something impossible, such as a division by zero.": "プログラムがクラッシュしました。0 での割り算など、不可能な計算をしました。",
   "The program crashed: it used memory that isn't its own.": "プログラムがクラッシュしました。自分のものでないメモリを使いました。",
@@ -2530,6 +2537,7 @@
   "The text of these blocks isn't open anymore.": "これらのブロックのテキストは、もう開いていません。",
   "The text was changed elsewhere meanwhile. Undo it in the text.": "その間に別の場所でテキストが変更されました。テキスト側で元に戻してください。",
   "The time now, on most systems in seconds since 1970. Pass NULL if you only need the result.": "現在の時刻。多くのシステムでは1970年からの秒数です。結果だけが必要なら NULL を渡します。",
+  "The time of one run, from its start to its end. The program runs until its speed is known.": "1 回の実行にかかる、開始から終了までの時間です。速さが分かるまで、プログラムを繰り返し実行します。",
   "The time that the program has used so far. Divide a difference by CLOCKS_PER_SEC for seconds.": "プログラムがこれまでに使った時間。差を CLOCKS_PER_SEC で割ると秒になります。",
   "The two places given to {function} overlap.": "{function} に渡した 2 つの場所が重なっています。",
   "The type of its result isn't known, so the function can't be written yet.": "結果の型がわからないため、まだ関数を書けません。",
@@ -3438,6 +3446,9 @@
   "{count} hidden cells": {
     "other": "{count} 個のセルを非表示"
   },
+  "{count} inputs": {
+    "other": "{count} 個の入力"
+  },
   "{count} instructions": {
     "other": "{count} 個の命令"
   },
@@ -3487,6 +3498,9 @@
   "{count} return statements": "return 文 {count} 個",
   "{count} rows": {
     "other": "{count} 行"
+  },
+  "{count} runs": {
+    "other": "{count} 回の実行"
   },
   "{count} skipped": {
     "other": "{count} 件スキップ"
@@ -3638,6 +3652,7 @@
   "{reached} of {lines} lines": "{lines} 行中 {reached} 行",
   "{replace}, line {line}": "{replace}、{line} 行目",
   "{root} isn't there.": "{root} がありません。",
+  "{rounds}, from {shortest} to {longest}. Half of them took {from} to {to}.": "{rounds}、{shortest} から {longest}。その半分は {from} から {to} でした。",
   "{rows} don’t have {width}, first on line {line}": "{rows}が {width} ではありません（最初は {line} 行目）",
   "{rule} is off in {FILE_NAME}.": "{FILE_NAME} で {rule} をオフにしました。",
   "{seconds} s": "{seconds} 秒",
@@ -3653,6 +3668,10 @@
   "{system} doesn't build a program “{name}” in this project.": "このプロジェクトでは {system} は「{name}」というプログラムをビルドしません。",
   "{system} doesn't build “{name}” in this project anymore. Choose another program in the menu beside Run.": "{system} はこのプロジェクトで「{name}」をもうビルドしていません。「実行」の横のメニューで別のプログラムを選んでください。",
   "{target} uses {name} already, but the compiler doesn't find this header in it. The library may have another name for it now.": "{target} はすでに {name} を使っていますが、このヘッダーが見つかりません。ライブラリで名前が変わった可能性があります。",
+  "{times} times faster than before": "前より {times} 倍速い",
+  "{times} times faster than with {level}": "{level} より {times} 倍速い",
+  "{times} times slower than before": "前より {times} 倍遅い",
+  "{times} times slower than with {level}": "{level} より {times} 倍遅い",
   "{times}, {taken} of {ways} outcomes": "{times}、分岐 {ways} 通り中 {taken} 通り",
   "{title} after {took}": "{title}（{took}）",
   "{title} as blocks": "{title}（ブロック）",
@@ -3660,6 +3679,8 @@
   "{title} ended too soon to measure anything. Give it more to do, for example the same work many times.": "{title} はすぐに終わったため計測できませんでした。同じ処理を何度も繰り返すなど、もっと仕事をさせてください。",
   "{title} map": "{title} のマップ",
   "{title}, although no test failed.": "{title}。ただし、失敗したテストはありません。",
+  "{title}, with the input “{name}”. Only a program that ends well can be measured.": "{title}、入力「{name}」。正常に終了するプログラムだけを測定できます。",
+  "{title}. Only a program that ends well can be measured.": "{title}。正常に終了するプログラムだけを測定できます。",
   "{tool} builds it into": "{tool} でのビルド先",
   "{tool} decides how its programs are built. What you choose here is for files that belong to none of them.": "{tool} のプログラムのビルド方法は {tool} が決めます。ここでの選択は、どのプログラムにも属さないファイル用です。",
   "{total} results in {count} files": {

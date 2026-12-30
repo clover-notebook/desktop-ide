@@ -101,6 +101,7 @@ mod snippet_form;
 mod snippet_settings;
 mod snippets;
 mod sound;
+mod speed_panel;
 mod spelling;
 mod start_page;
 mod sticky;

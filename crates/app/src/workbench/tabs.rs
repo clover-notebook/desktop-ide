@@ -826,6 +826,17 @@ impl Workbench {
                 ))
                 .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Profiler, cx)))
         });
+        let has_speed = !self.speeds.read(cx).is_empty() || panel == Some(Panel::Speed);
+        let speed = has_speed.then(|| {
+            let active = panel == Some(Panel::Speed);
+            self.panel_tab("speed-tab".into(), active, cx)
+                .child(text(
+                    t("Speed"),
+                    12.5,
+                    if active { look.fg } else { look.muted },
+                ))
+                .on_click(cx.listener(|this, _, _, cx| this.show_panel(Panel::Speed, cx)))
+        });
         let hide = icon_button("hide-panel", "chevron-down", t("Hide this panel"), cx).on_click(
             cx.listener(|this, _, window, cx| {
                 this.panel = None;
@@ -859,6 +870,7 @@ impl Workbench {
             (Some(Panel::Hierarchy), _) => self.hierarchy.clone().into_any_element(),
             (Some(Panel::TypeLayout), _) => self.type_layout.clone().into_any_element(),
             (Some(Panel::Coverage), _) => self.covered.clone().into_any_element(),
+            (Some(Panel::Speed), _) => self.speeds.clone().into_any_element(),
             (Some(Panel::Profiler), _) => self.measured.clone().into_any_element(),
             (Some(Panel::Console), _) => self.debug_console.clone().into_any_element(),
             (Some(Panel::Memory), _) => self.memory.clone().into_any_element(),
@@ -887,6 +899,7 @@ impl Workbench {
                     .children(below.into_iter().flatten())
                     .children(coverage)
                     .children(profiler)
+                    .children(speed)
                     .children(terminals)
                     .child(div().flex_1())
                     .children(apart)

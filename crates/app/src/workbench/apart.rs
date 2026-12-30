@@ -47,6 +47,8 @@ fn stays(command: Command) -> bool {
             | RunCovered
             | RunProfiled
             | RunMemory
+            | RunTimed
+            | CompareLevels
             | RunBoxed
             | BuildOnly
             | CleanBuild

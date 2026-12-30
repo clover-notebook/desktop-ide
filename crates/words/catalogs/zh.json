@@ -223,7 +223,9 @@
   "As a size": "作为大小",
   "As another type": "转换为其他类型",
   "As before": "保持不变",
+  "As fast as before": "和之前一样快",
   "As fast as the settings say": "按设置中的速度",
+  "As fast as with {level}": "和 {level} 一样快",
   "As in your settings: {value}": "与您的设置相同：{value}",
   "As large as on paper": "与纸张同大",
   "As set": "按设置",
@@ -492,6 +494,7 @@
   "Commits of this file": "此文件的提交",
   "Committing": "正在提交",
   "Compare": "比较",
+  "Compare optimizations": "比较优化级别",
   "Compare side by side": "并排比较",
   "Compare the folder with another one…": "将文件夹与另一个比较…",
   "Compare the two": "比较这两个",
@@ -797,6 +800,7 @@
   "Forget it": "忘记它",
   "Forget the coverage": "清除覆盖率",
   "Forget the variables. The outputs stay.": "忘记变量。输出会保留。",
+  "Forget these times": "清除这些时间",
   "Forget what the profiler found": "清除性能分析器的结果",
   "Format C and C++": "格式化 C 和 C++",
   "Format code": "格式化代码",
@@ -1290,8 +1294,10 @@
   "Matrices, vectors and equations for science and engineering.": "用于科学和工程的矩阵、向量和方程。",
   "May||in a date": "5月",
   "Mean, range, variance and standard deviation of many numbers.": "大量数字的平均值、极差、方差和标准差。",
+  "Measure how fast it is": "测量运行速度",
   "Measures how fast small parts of a program are.": "测量程序中小部分代码的速度。",
   "Measures how long your code takes.": "测量您的代码需要多长时间。",
+  "Measuring {title}, {level}: {runs}": "正在测量 {title}，{level}：{runs}",
   "Memory": "内存",
   "Memory as a drawing": "内存图示",
   "Memory for several values": "存放多个值的内存",
@@ -2439,6 +2445,7 @@
   "The program can't be built: {error}": "无法构建程序：{error}",
   "The program can't go on: {problem}": "程序无法继续运行：{problem}",
   "The program can't start": "程序无法启动",
+  "The program can't start: {error}": "无法启动程序：{error}",
   "The program can't stop when {name} changes: {problem}": "无法在 {name} 更改时停止程序：{problem}",
   "The program crashed: it calculated something impossible, such as a division by zero.": "程序崩溃了：它进行了不可能的计算，例如除以零。",
   "The program crashed: it used memory that isn't its own.": "程序崩溃了：它使用了不属于自己的内存。",
@@ -2530,6 +2537,7 @@
   "The text of these blocks isn't open anymore.": "这些块对应的文本已不再打开。",
   "The text was changed elsewhere meanwhile. Undo it in the text.": "文本在此期间已在别处被更改。请在文本中撤销。",
   "The time now, on most systems in seconds since 1970. Pass NULL if you only need the result.": "当前时间，在大多数系统上是自 1970 年以来的秒数。如果只需要返回值，请传入 NULL。",
+  "The time of one run, from its start to its end. The program runs until its speed is known.": "一次运行从开始到结束的时间。程序会反复运行，直到得出它的速度。",
   "The time that the program has used so far. Divide a difference by CLOCKS_PER_SEC for seconds.": "程序到目前为止所用的时间。将差值除以 CLOCKS_PER_SEC 可得到秒数。",
   "The two places given to {function} overlap.": "传给 {function} 的两个位置重叠了。",
   "The type of its result isn't known, so the function can't be written yet.": "其结果的类型未知，因此还无法编写该函数。",
@@ -3438,6 +3446,9 @@
   "{count} hidden cells": {
     "other": "已隐藏 {count} 个单元格"
   },
+  "{count} inputs": {
+    "other": "{count} 个输入"
+  },
   "{count} instructions": {
     "other": "{count} 条指令"
   },
@@ -3487,6 +3498,9 @@
   "{count} return statements": "{count} 条 return 语句",
   "{count} rows": {
     "other": "{count} 行"
+  },
+  "{count} runs": {
+    "other": "{count} 次运行"
   },
   "{count} skipped": {
     "other": "{count} 个跳过"
@@ -3638,6 +3652,7 @@
   "{reached} of {lines} lines": "{reached} / {lines} 行",
   "{replace}, line {line}": "{replace}，第 {line} 行",
   "{root} isn't there.": "{root} 不存在。",
+  "{rounds}, from {shortest} to {longest}. Half of them took {from} to {to}.": "{rounds}，从 {shortest} 到 {longest}。其中一半用时 {from} 到 {to}。",
   "{rows} don’t have {width}, first on line {line}": "{rows}不是 {width}，首个在第 {line} 行",
   "{rule} is off in {FILE_NAME}.": "{rule} 已在 {FILE_NAME} 中关闭。",
   "{seconds} s": "{seconds} 秒",
@@ -3653,6 +3668,10 @@
   "{system} doesn't build a program “{name}” in this project.": "在此项目中，{system} 不构建名为“{name}”的程序。",
   "{system} doesn't build “{name}” in this project anymore. Choose another program in the menu beside Run.": "{system} 在此项目中不再构建“{name}”。请在“运行”旁的菜单中选择其他程序。",
   "{target} uses {name} already, but the compiler doesn't find this header in it. The library may have another name for it now.": "{target} 已在使用 {name}，但编译器在其中找不到此头文件。该库现在可能改用了其他名称。",
+  "{times} times faster than before": "速度是之前的 {times} 倍",
+  "{times} times faster than with {level}": "速度是 {level} 的 {times} 倍",
+  "{times} times slower than before": "用时是之前的 {times} 倍",
+  "{times} times slower than with {level}": "用时是 {level} 的 {times} 倍",
   "{times}, {taken} of {ways} outcomes": "{times}，{taken} / {ways} 种结果",
   "{title} after {took}": "{took} 后{title}",
   "{title} as blocks": "{title}（块）",
@@ -3660,6 +3679,8 @@
   "{title} ended too soon to measure anything. Give it more to do, for example the same work many times.": "{title} 结束得太快，无法测量。请让它做更多工作，例如多次重复同样的操作。",
   "{title} map": "{title} 的代码图",
   "{title}, although no test failed.": "{title}，尽管没有测试失败。",
+  "{title}, with the input “{name}”. Only a program that ends well can be measured.": "{title}，输入“{name}”。只有正常结束的程序才能测量。",
+  "{title}. Only a program that ends well can be measured.": "{title}。只有正常结束的程序才能测量。",
   "{tool} builds it into": "{tool} 将其构建到",
   "{tool} decides how its programs are built. What you choose here is for files that belong to none of them.": "{tool} 决定其程序的构建方式。您在此处的选择适用于不属于其中任何程序的文件。",
   "{total} results in {count} files": {

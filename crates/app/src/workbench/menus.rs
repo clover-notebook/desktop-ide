@@ -282,6 +282,8 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
                 RunCovered,
                 RunProfiled,
                 RunMemory,
+                RunTimed,
+                CompareLevels,
                 RunBoxed,
                 Line,
                 RunOnSave

@@ -61,6 +61,7 @@ mod second_view;
 mod selecting;
 mod signature;
 mod snippets;
+mod speed;
 mod sync;
 mod tabs;
 pub use tabs::editor_menu;
@@ -135,6 +136,7 @@ use crate::search_panel::{SearchEvent, SearchPanel};
 use crate::session::{Session, Side};
 use crate::settings_view::SettingsView;
 use crate::sides::{Sides, is_right_to_left};
+use crate::speed_panel::SpeedPanel;
 use crate::start_page::{StartEvent, StartPage};
 use crate::sticky::Sticky;
 use crate::sync::Sync;
@@ -251,6 +253,8 @@ enum Panel {
     Coverage,
     /// Where it spent its time.
     Profiler,
+    /// How long it takes.
+    Speed,
 }
 
 /// Where the cursor was, for going back.
@@ -328,6 +332,8 @@ pub struct Workbench {
     below_code: HashSet<Panel>,
     debugged: Option<debug::Debugged>,
     covered: Entity<Covered>,
+    speed: speed::Measuring,
+    speeds: Entity<SpeedPanel>,
     recorded: coverage::Recorded,
     measured: Entity<Measured>,
     /// What to read once the program in this terminal or notebook has ended.
@@ -410,6 +416,7 @@ impl Workbench {
         let memory = cx.new(|cx| MemoryView::new(debugger.clone(), window, cx));
         let machine = cx.new(|cx| MachineView::new(debugger.clone(), cx));
         let covered = cx.new(|_| Covered::default());
+        let speeds = cx.new(|_| SpeedPanel::default());
         crate::coverage::share(&covered, cx);
         let measured = cx.new(|_| Measured::default());
         crate::profiler::share(&measured, cx);
@@ -432,6 +439,7 @@ impl Workbench {
             cx.subscribe_in(&debug_panel, window, Self::on_debug_panel),
             cx.subscribe_in(&covered, window, Self::on_covered),
             cx.observe(&covered, |_, _, cx| cx.notify()),
+            cx.observe(&speeds, |_, _, cx| cx.notify()),
             cx.subscribe_in(&measured, window, Self::on_measured),
             cx.observe(&measured, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git, window, Self::on_git),
@@ -598,6 +606,8 @@ impl Workbench {
             below_code: HashSet::new(),
             debugged: None,
             covered,
+            speed: speed::Measuring::default(),
+            speeds,
             recorded: coverage::Recorded::default(),
             measured,
             measuring: None,

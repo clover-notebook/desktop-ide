@@ -226,7 +226,9 @@
   "As a size": "En taille",
   "As another type": "Dans un autre type",
   "As before": "Comme avant",
+  "As fast as before": "Aussi rapide qu’avant",
   "As fast as the settings say": "Aussi rapide que dans les réglages",
+  "As fast as with {level}": "Aussi rapide qu’avec {level}",
   "As in your settings: {value}": "Comme dans vos réglages : {value}",
   "As large as on paper": "Taille réelle sur papier",
   "As set": "Comme réglé",
@@ -498,6 +500,7 @@
   "Commits of this file": "Commits de ce fichier",
   "Committing": "Commit en cours",
   "Compare": "Comparer",
+  "Compare optimizations": "Comparer les optimisations",
   "Compare side by side": "Comparer côte à côte",
   "Compare the folder with another one…": "Comparer le dossier avec un autre…",
   "Compare the two": "Comparer les deux",
@@ -804,6 +807,7 @@
   "Forget it": "L’oublier",
   "Forget the coverage": "Oublier la couverture",
   "Forget the variables. The outputs stay.": "Oublier les variables. Les sorties restent.",
+  "Forget these times": "Oublier ces temps",
   "Forget what the profiler found": "Oublier ce que le profileur a trouvé",
   "Format C and C++": "Formater le C et le C++",
   "Format code": "Formater le code",
@@ -1298,8 +1302,10 @@
   "Matrices, vectors and equations for science and engineering.": "Des matrices, des vecteurs et des équations pour les sciences et l’ingénierie.",
   "May||in a date": "mai",
   "Mean, range, variance and standard deviation of many numbers.": "Moyenne, étendue, variance et écart type de nombreux nombres.",
+  "Measure how fast it is": "Mesurer sa vitesse",
   "Measures how fast small parts of a program are.": "Mesure la vitesse de petites parties d’un programme.",
   "Measures how long your code takes.": "Mesure le temps que prend votre code.",
+  "Measuring {title}, {level}: {runs}": "Mesure de {title}, {level} : {runs}",
   "Memory": "Mémoire",
   "Memory as a drawing": "Mémoire en dessin",
   "Memory for several values": "Mémoire pour plusieurs valeurs",
@@ -2448,6 +2454,7 @@
   "The program can't be built: {error}": "Le programme ne peut pas être compilé : {error}",
   "The program can't go on: {problem}": "Le programme ne peut pas continuer : {problem}",
   "The program can't start": "Le programme ne peut pas démarrer",
+  "The program can't start: {error}": "Le programme ne peut pas démarrer : {error}",
   "The program can't stop when {name} changes: {problem}": "Le programme ne peut pas s’arrêter quand {name} change : {problem}",
   "The program crashed: it calculated something impossible, such as a division by zero.": "Le programme a planté : il a calculé quelque chose d’impossible, comme une division par zéro.",
   "The program crashed: it used memory that isn't its own.": "Le programme a planté : il a utilisé de la mémoire qui n’est pas à lui.",
@@ -2539,6 +2546,7 @@
   "The text of these blocks isn't open anymore.": "Le texte de ces blocs n’est plus ouvert.",
   "The text was changed elsewhere meanwhile. Undo it in the text.": "Le texte a été modifié ailleurs entre-temps. Annulez dans le texte.",
   "The time now, on most systems in seconds since 1970. Pass NULL if you only need the result.": "L’heure actuelle, le plus souvent en secondes depuis 1970. Passez NULL si seul le résultat vous sert.",
+  "The time of one run, from its start to its end. The program runs until its speed is known.": "Le temps d’une exécution, du début à la fin. Le programme est exécuté plusieurs fois jusqu’à ce que sa vitesse soit connue.",
   "The time that the program has used so far. Divide a difference by CLOCKS_PER_SEC for seconds.": "Le temps que le programme a utilisé jusqu’ici. Divisez une différence par CLOCKS_PER_SEC pour avoir des secondes.",
   "The two places given to {function} overlap.": "Les deux emplacements donnés à {function} se chevauchent.",
   "The type of its result isn't known, so the function can't be written yet.": "Le type de son résultat est inconnu : la fonction ne peut donc pas encore être écrite.",
@@ -3475,6 +3483,10 @@
     "one": "{count} cellule masquée",
     "other": "{count} cellules masquées"
   },
+  "{count} inputs": {
+    "one": "{count} entrée",
+    "other": "{count} entrées"
+  },
   "{count} instructions": {
     "one": "{count} instruction",
     "other": "{count} instructions"
@@ -3540,6 +3552,10 @@
   "{count} rows": {
     "one": "{count} ligne",
     "other": "{count} lignes"
+  },
+  "{count} runs": {
+    "one": "{count} exécution",
+    "other": "{count} exécutions"
   },
   "{count} skipped": {
     "one": "{count} ignoré",
@@ -3699,6 +3715,7 @@
   "{reached} of {lines} lines": "{reached} lignes sur {lines}",
   "{replace}, line {line}": "{replace}, ligne {line}",
   "{root} isn't there.": "{root} n’est pas là.",
+  "{rounds}, from {shortest} to {longest}. Half of them took {from} to {to}.": "{rounds}, de {shortest} à {longest}. La moitié a pris de {from} à {to}.",
   "{rows} don’t have {width}, first on line {line}": "{rows} n’ont pas {width}, la première à la ligne {line}",
   "{rule} is off in {FILE_NAME}.": "{rule} est désactivée dans {FILE_NAME}.",
   "{seconds} s": "{seconds} s",
@@ -3714,6 +3731,10 @@
   "{system} doesn't build a program “{name}” in this project.": "{system} ne compile aucun programme « {name} » dans ce projet.",
   "{system} doesn't build “{name}” in this project anymore. Choose another program in the menu beside Run.": "{system} ne compile plus « {name} » dans ce projet. Choisissez un autre programme dans le menu à côté d’Exécuter.",
   "{target} uses {name} already, but the compiler doesn't find this header in it. The library may have another name for it now.": "{target} utilise déjà {name}, mais le compilateur n’y trouve pas cet en-tête. La bibliothèque lui donne peut-être un autre nom maintenant.",
+  "{times} times faster than before": "{times} fois plus rapide qu’avant",
+  "{times} times faster than with {level}": "{times} fois plus rapide qu’avec {level}",
+  "{times} times slower than before": "{times} fois plus lent qu’avant",
+  "{times} times slower than with {level}": "{times} fois plus lent qu’avec {level}",
   "{times}, {taken} of {ways} outcomes": "{times}, {taken} issues sur {ways}",
   "{title} after {took}": "{title} après {took}",
   "{title} as blocks": "{title} en blocs",
@@ -3721,6 +3742,8 @@
   "{title} ended too soon to measure anything. Give it more to do, for example the same work many times.": "{title} s’est terminé trop tôt pour mesurer quoi que ce soit. Donnez-lui plus à faire, par exemple le même travail de nombreuses fois.",
   "{title} map": "Carte de {title}",
   "{title}, although no test failed.": "{title}, bien qu’aucun test n’ait échoué.",
+  "{title}, with the input “{name}”. Only a program that ends well can be measured.": "{title}, avec l’entrée « {name} ». Seul un programme qui se termine bien peut être mesuré.",
+  "{title}. Only a program that ends well can be measured.": "{title}. Seul un programme qui se termine bien peut être mesuré.",
   "{tool} builds it into": "{tool} l’intègre à",
   "{tool} decides how its programs are built. What you choose here is for files that belong to none of them.": "{tool} décide de la compilation de ses programmes. Ce que vous choisissez ici vaut pour les fichiers qui n’appartiennent à aucun d’eux.",
   "{total} results in {count} files": {

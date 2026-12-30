@@ -223,7 +223,9 @@
   "As a size": "크기로",
   "As another type": "다른 타입으로",
   "As before": "이전과 같음",
+  "As fast as before": "이전과 같은 속도",
   "As fast as the settings say": "설정에 정한 속도로",
+  "As fast as with {level}": "{level}와 같은 속도",
   "As in your settings: {value}": "내 설정과 같음: {value}",
   "As large as on paper": "종이와 같은 크기",
   "As set": "설정대로",
@@ -492,6 +494,7 @@
   "Commits of this file": "이 파일의 커밋",
   "Committing": "커밋하는 중",
   "Compare": "비교",
+  "Compare optimizations": "최적화 비교",
   "Compare side by side": "나란히 비교",
   "Compare the folder with another one…": "폴더를 다른 폴더와 비교…",
   "Compare the two": "두 개 비교",
@@ -797,6 +800,7 @@
   "Forget it": "잊기",
   "Forget the coverage": "커버리지 지우기",
   "Forget the variables. The outputs stay.": "변수를 잊습니다. 출력은 남습니다.",
+  "Forget these times": "이 시간들 지우기",
   "Forget what the profiler found": "프로파일러 결과 지우기",
   "Format C and C++": "C와 C++ 서식 지정",
   "Format code": "코드 서식 정리",
@@ -1290,8 +1294,10 @@
   "Matrices, vectors and equations for science and engineering.": "과학과 공학을 위한 행렬, 벡터, 방정식.",
   "May||in a date": "5월",
   "Mean, range, variance and standard deviation of many numbers.": "많은 수의 평균, 범위, 분산, 표준 편차.",
+  "Measure how fast it is": "속도 측정",
   "Measures how fast small parts of a program are.": "프로그램의 작은 부분이 얼마나 빠른지 잽니다.",
   "Measures how long your code takes.": "코드가 얼마나 걸리는지 측정합니다.",
+  "Measuring {title}, {level}: {runs}": "{title} 측정 중, {level}: {runs}",
   "Memory": "메모리",
   "Memory as a drawing": "메모리 그림",
   "Memory for several values": "여러 값을 위한 메모리",
@@ -2439,6 +2445,7 @@
   "The program can't be built: {error}": "프로그램을 빌드할 수 없습니다: {error}",
   "The program can't go on: {problem}": "프로그램을 계속할 수 없습니다: {problem}",
   "The program can't start": "프로그램을 시작할 수 없습니다",
+  "The program can't start: {error}": "프로그램을 시작할 수 없습니다: {error}",
   "The program can't stop when {name} changes: {problem}": "{name}이(가) 바뀔 때 프로그램을 멈출 수 없습니다: {problem}",
   "The program crashed: it calculated something impossible, such as a division by zero.": "프로그램이 비정상 종료되었습니다. 0으로 나누기처럼 불가능한 계산을 했습니다.",
   "The program crashed: it used memory that isn't its own.": "프로그램이 비정상 종료되었습니다. 자기 것이 아닌 메모리를 사용했습니다.",
@@ -2530,6 +2537,7 @@
   "The text of these blocks isn't open anymore.": "이 블록의 텍스트가 더 이상 열려 있지 않습니다.",
   "The text was changed elsewhere meanwhile. Undo it in the text.": "그사이 다른 곳에서 텍스트가 변경되었습니다. 텍스트에서 실행 취소하세요.",
   "The time now, on most systems in seconds since 1970. Pass NULL if you only need the result.": "현재 시각이며, 대부분의 시스템에서 1970년부터의 초입니다. 결과만 필요하면 NULL을 전달하세요.",
+  "The time of one run, from its start to its end. The program runs until its speed is known.": "한 번 실행할 때 시작부터 끝까지 걸리는 시간입니다. 속도를 알 수 있을 때까지 프로그램을 반복해서 실행합니다.",
   "The time that the program has used so far. Divide a difference by CLOCKS_PER_SEC for seconds.": "프로그램이 지금까지 쓴 시간입니다. 차이를 CLOCKS_PER_SEC로 나누면 초가 됩니다.",
   "The two places given to {function} overlap.": "{function}에 준 두 위치가 겹칩니다.",
   "The type of its result isn't known, so the function can't be written yet.": "결과의 형식을 알 수 없어 아직 함수를 쓸 수 없습니다.",
@@ -3438,6 +3446,9 @@
   "{count} hidden cells": {
     "other": "숨긴 셀 {count}개"
   },
+  "{count} inputs": {
+    "other": "입력 {count}개"
+  },
   "{count} instructions": {
     "other": "명령 {count}개"
   },
@@ -3487,6 +3498,9 @@
   "{count} return statements": "return 문 {count}개",
   "{count} rows": {
     "other": "{count}개 행"
+  },
+  "{count} runs": {
+    "other": "실행 {count}회"
   },
   "{count} skipped": {
     "other": "{count}개 건너뜀"
@@ -3638,6 +3652,7 @@
   "{reached} of {lines} lines": "{lines}줄 중 {reached}줄",
   "{replace}, line {line}": "{replace}, {line}번째 줄",
   "{root} isn't there.": "{root}이(가) 없습니다.",
+  "{rounds}, from {shortest} to {longest}. Half of them took {from} to {to}.": "{rounds}, {shortest}에서 {longest}까지. 그중 절반은 {from}에서 {to}가 걸렸습니다.",
   "{rows} don’t have {width}, first on line {line}": "{rows}이(가) {width}이(가) 아닙니다. 첫 번째는 {line}번째 줄입니다",
   "{rule} is off in {FILE_NAME}.": "{FILE_NAME}에서 {rule}이(가) 꺼져 있습니다.",
   "{seconds} s": "{seconds}초",
@@ -3653,6 +3668,10 @@
   "{system} doesn't build a program “{name}” in this project.": "이 프로젝트에서 {system}은(는) “{name}” 프로그램을 빌드하지 않습니다.",
   "{system} doesn't build “{name}” in this project anymore. Choose another program in the menu beside Run.": "{system}이(가) 이 프로젝트에서 더 이상 “{name}”을(를) 빌드하지 않습니다. 실행 옆 메뉴에서 다른 프로그램을 선택하세요.",
   "{target} uses {name} already, but the compiler doesn't find this header in it. The library may have another name for it now.": "{target}은(는) 이미 {name}을(를) 사용하지만 컴파일러가 그 안에서 이 헤더를 찾지 못합니다. 라이브러리에서 이름이 바뀌었을 수 있습니다.",
+  "{times} times faster than before": "이전보다 {times}배 빠름",
+  "{times} times faster than with {level}": "{level}보다 {times}배 빠름",
+  "{times} times slower than before": "이전보다 {times}배 느림",
+  "{times} times slower than with {level}": "{level}보다 {times}배 느림",
   "{times}, {taken} of {ways} outcomes": "{times}, 결과 {ways}개 중 {taken}개",
   "{title} after {took}": "{took} 후 {title}",
   "{title} as blocks": "{title}(블록)",
@@ -3660,6 +3679,8 @@
   "{title} ended too soon to measure anything. Give it more to do, for example the same work many times.": "{title}이(가) 너무 빨리 끝나 측정할 수 없었습니다. 같은 일을 여러 번 하게 하는 등 할 일을 더 주세요.",
   "{title} map": "{title} 맵",
   "{title}, although no test failed.": "{title}. 다만 실패한 테스트는 없습니다.",
+  "{title}, with the input “{name}”. Only a program that ends well can be measured.": "{title}, 입력 “{name}”. 정상적으로 끝나는 프로그램만 측정할 수 있습니다.",
+  "{title}. Only a program that ends well can be measured.": "{title}. 정상적으로 끝나는 프로그램만 측정할 수 있습니다.",
   "{tool} builds it into": "{tool}가 빌드할 대상",
   "{tool} decides how its programs are built. What you choose here is for files that belong to none of them.": "{tool}의 프로그램을 빌드하는 방법은 {tool}이(가) 정합니다. 여기서 고르는 것은 어디에도 속하지 않는 파일용입니다.",
   "{total} results in {count} files": {

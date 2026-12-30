@@ -213,6 +213,8 @@ commands! {
     RunCovered "build.run-covered" Build "Run with coverage" ["", "", ""];
     RunProfiled "build.run-profiled" Build "Run with the profiler" ["", "", ""];
     RunMemory "build.run-memory" Build "Run and measure its memory" ["", "", ""];
+    RunTimed "build.run-timed" Build "Measure how fast it is" ["", "", ""];
+    CompareLevels "build.compare-levels" Build "Compare optimizations" ["", "", ""];
     RunBoxed "build.run-boxed" Build "Run in the safe box" ["", "", ""];
     RunOnSave "build.run-on-save" Build "Run again after each save" ["", "", ""];
     BuildOnly "build.build" Build "Build" ["f7", "mod-shift-b", "mod-f9"];

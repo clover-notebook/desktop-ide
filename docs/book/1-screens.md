@@ -351,6 +351,12 @@ Memory that a library asks for counts for the line of yours that called it, so `
 
 ![Which functions ask for memory](../pictures/memory-profiler.webp)
 
+**Build > Other ways to run > Measure how fast it is** tells how long a program takes. One run says little, because the computer does other things too, so the program runs for about three seconds, at least ten times, and the time in the middle counts. Slow programs run less often. If the program has inputs in a folder beside it, each round takes them all. A line in the panel **Speed** shows the time, how much the runs differ and with which optimization and compiler it was built, and says whether it is faster than the time before. Differences that chance could explain count as the same, so nobody has to guess whether a change helped.
+
+**Compare optimizations** beside it builds the program with -O0, -O1, -O2 and -O3 one after the other and measures each. What a program prints isn't shown meanwhile, and only one that ends well can be measured. A notebook can't.
+
+![The same program with four optimizations, the fastest more than six times as fast](../pictures/speed.webp)
+
 ## Checks
 
 ![A mistake with memory in the list of problems, with the lines where the memory was freed and requested](../pictures/checks.webp)

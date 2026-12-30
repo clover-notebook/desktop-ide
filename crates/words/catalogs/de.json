@@ -226,7 +226,9 @@
   "As a size": "Als Größe",
   "As another type": "Als anderer Typ",
   "As before": "Wie bisher",
+  "As fast as before": "So schnell wie vorher",
   "As fast as the settings say": "So schnell, wie es in den Einstellungen steht",
+  "As fast as with {level}": "So schnell wie mit {level}",
   "As in your settings: {value}": "Wie in Ihren Einstellungen: {value}",
   "As large as on paper": "So groß wie auf Papier",
   "As set": "Wie eingestellt",
@@ -498,6 +500,7 @@
   "Commits of this file": "Commits dieser Datei",
   "Committing": "Wird committet",
   "Compare": "Vergleichen",
+  "Compare optimizations": "Optimierungen vergleichen",
   "Compare side by side": "Nebeneinander vergleichen",
   "Compare the folder with another one…": "Ordner mit einem anderen vergleichen…",
   "Compare the two": "Die beiden vergleichen",
@@ -804,6 +807,7 @@
   "Forget it": "Vergessen",
   "Forget the coverage": "Abdeckung vergessen",
   "Forget the variables. The outputs stay.": "Variablen vergessen. Die Ausgaben bleiben.",
+  "Forget these times": "Diese Zeiten vergessen",
   "Forget what the profiler found": "Ergebnisse des Profilers vergessen",
   "Format C and C++": "C und C++ formatieren",
   "Format code": "Code formatieren",
@@ -1298,8 +1302,10 @@
   "Matrices, vectors and equations for science and engineering.": "Matrizen, Vektoren und Gleichungen für Wissenschaft und Technik.",
   "May||in a date": "Mai",
   "Mean, range, variance and standard deviation of many numbers.": "Mittelwert, Spannweite, Varianz und Standardabweichung vieler Zahlen.",
+  "Measure how fast it is": "Geschwindigkeit messen",
   "Measures how fast small parts of a program are.": "Misst, wie schnell kleine Teile eines Programms sind.",
   "Measures how long your code takes.": "Misst, wie lange Ihr Code braucht.",
+  "Measuring {title}, {level}: {runs}": "{title} wird gemessen, {level}: {runs}",
   "Memory": "Speicher",
   "Memory as a drawing": "Speicher als Zeichnung",
   "Memory for several values": "Speicher für mehrere Werte",
@@ -2448,6 +2454,7 @@
   "The program can't be built: {error}": "Das Programm kann nicht gebaut werden: {error}",
   "The program can't go on: {problem}": "Das Programm kann nicht weiterlaufen: {problem}",
   "The program can't start": "Das Programm kann nicht starten",
+  "The program can't start: {error}": "Das Programm kann nicht gestartet werden: {error}",
   "The program can't stop when {name} changes: {problem}": "Das Programm kann nicht anhalten, wenn sich {name} ändert: {problem}",
   "The program crashed: it calculated something impossible, such as a division by zero.": "Das Programm ist abgestürzt: Es hat etwas Unmögliches berechnet, etwa eine Division durch null.",
   "The program crashed: it used memory that isn't its own.": "Das Programm ist abgestürzt: Es hat Speicher benutzt, der ihm nicht gehört.",
@@ -2539,6 +2546,7 @@
   "The text of these blocks isn't open anymore.": "Der Text dieser Blöcke ist nicht mehr geöffnet.",
   "The text was changed elsewhere meanwhile. Undo it in the text.": "Der Text wurde inzwischen anderswo geändert. Machen Sie es im Text rückgängig.",
   "The time now, on most systems in seconds since 1970. Pass NULL if you only need the result.": "Die jetzige Zeit, meist in Sekunden seit 1970. NULL übergeben, wenn nur das Ergebnis gebraucht wird.",
+  "The time of one run, from its start to its end. The program runs until its speed is known.": "Die Zeit für einen Durchlauf, von Anfang bis Ende. Das Programm läuft so oft, bis seine Geschwindigkeit feststeht.",
   "The time that the program has used so far. Divide a difference by CLOCKS_PER_SEC for seconds.": "Die Zeit, die das Programm bisher gebraucht hat. Einen Unterschied durch CLOCKS_PER_SEC teilen, um Sekunden zu bekommen.",
   "The two places given to {function} overlap.": "Die beiden Stellen, die {function} bekommt, überlappen sich.",
   "The type of its result isn't known, so the function can't be written yet.": "Der Typ ihres Ergebnisses ist nicht bekannt, daher kann die Funktion noch nicht geschrieben werden.",
@@ -3475,6 +3483,10 @@
     "one": "{count} Zelle ausgeblendet",
     "other": "{count} Zellen ausgeblendet"
   },
+  "{count} inputs": {
+    "one": "{count} Eingabe",
+    "other": "{count} Eingaben"
+  },
   "{count} instructions": {
     "one": "{count} Befehl",
     "other": "{count} Befehle"
@@ -3540,6 +3552,10 @@
   "{count} rows": {
     "one": "{count} Zeile",
     "other": "{count} Zeilen"
+  },
+  "{count} runs": {
+    "one": "{count} Durchlauf",
+    "other": "{count} Durchläufe"
   },
   "{count} skipped": {
     "one": "{count} übersprungen",
@@ -3699,6 +3715,7 @@
   "{reached} of {lines} lines": "{reached} von {lines} Zeilen",
   "{replace}, line {line}": "{replace}, Zeile {line}",
   "{root} isn't there.": "{root} ist nicht da.",
+  "{rounds}, from {shortest} to {longest}. Half of them took {from} to {to}.": "{rounds}, von {shortest} bis {longest}. Die Hälfte davon dauerte {from} bis {to}.",
   "{rows} don’t have {width}, first on line {line}": "{rows} haben nicht {width}, zuerst Zeile {line}",
   "{rule} is off in {FILE_NAME}.": "{rule} ist in {FILE_NAME} ausgeschaltet.",
   "{seconds} s": "{seconds} s",
@@ -3714,6 +3731,10 @@
   "{system} doesn't build a program “{name}” in this project.": "{system} baut in diesem Projekt kein Programm „{name}“.",
   "{system} doesn't build “{name}” in this project anymore. Choose another program in the menu beside Run.": "{system} baut „{name}“ in diesem Projekt nicht mehr. Wählen Sie im Menü neben „Ausführen“ ein anderes Programm.",
   "{target} uses {name} already, but the compiler doesn't find this header in it. The library may have another name for it now.": "{target} verwendet {name} schon, aber der Compiler findet diesen Header darin nicht. Vielleicht heißt er in der Bibliothek jetzt anders.",
+  "{times} times faster than before": "{times}-mal so schnell wie vorher",
+  "{times} times faster than with {level}": "{times}-mal so schnell wie mit {level}",
+  "{times} times slower than before": "{times}-mal so langsam wie vorher",
+  "{times} times slower than with {level}": "{times}-mal so langsam wie mit {level}",
   "{times}, {taken} of {ways} outcomes": "{times}, {taken} von {ways} Ausgängen",
   "{title} after {took}": "{title} nach {took}",
   "{title} as blocks": "{title} als Blöcke",
@@ -3721,6 +3742,8 @@
   "{title} ended too soon to measure anything. Give it more to do, for example the same work many times.": "{title} endete zu früh, um etwas zu messen. Geben Sie ihm mehr zu tun, zum Beispiel dieselbe Arbeit viele Male.",
   "{title} map": "Übersicht von {title}",
   "{title}, although no test failed.": "{title}, obwohl kein Test fehlgeschlagen ist.",
+  "{title}, with the input “{name}”. Only a program that ends well can be measured.": "{title}, mit der Eingabe „{name}“. Nur ein Programm, das erfolgreich endet, kann gemessen werden.",
+  "{title}. Only a program that ends well can be measured.": "{title}. Nur ein Programm, das erfolgreich endet, kann gemessen werden.",
   "{tool} builds it into": "{tool} baut sie in",
   "{tool} decides how its programs are built. What you choose here is for files that belong to none of them.": "{tool} entscheidet, wie seine Programme gebaut werden. Was Sie hier wählen, gilt für Dateien, die zu keinem davon gehören.",
   "{total} results in {count} files": {
