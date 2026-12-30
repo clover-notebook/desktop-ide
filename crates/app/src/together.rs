@@ -249,11 +249,12 @@ pub struct Together {
     pub built_by: Option<(String, String)>,
 }
 
-/// Another relay to try things with, only in a build for development.
-fn relay() -> String {
+/// Where people meet. In a build for development it can be another relay, to try
+/// things with.
+pub fn relay() -> Option<String> {
     let other = std::env::var("CLOVER_RELAY").ok();
     let other = other.filter(|_| cfg!(debug_assertions));
-    other.unwrap_or_else(|| RELAY.to_owned())
+    other.or_else(|| RELAY.map(str::to_owned))
 }
 
 /// Where the copies of other people's folders are.
@@ -267,7 +268,7 @@ pub fn is_visit(path: &Path) -> bool {
 
 impl Together {
     pub fn share(&mut self, root: PathBuf, files: Files, name: &str) {
-        let (host, news) = Host::new(&relay(), files, name);
+        let (host, news) = Host::new(&relay().unwrap_or_default(), files, name);
         self.begin(Session::Host(Box::new(host)), news);
         self.root = Some(root);
         self.is_starting = false;
@@ -275,7 +276,7 @@ impl Together {
 
     pub fn join(&mut self, invitation: Invitation, name: &str) {
         self.invitation = Some(invitation.clone());
-        let (guest, news) = Guest::new(&relay(), invitation, name);
+        let (guest, news) = Guest::new(&relay().unwrap_or_default(), invitation, name);
         self.begin(Session::Guest(Box::new(guest)), news);
     }
 

@@ -9,6 +9,9 @@ use gpui_kit::*;
 
 use super::{Cell, NotebookView};
 
+/// Finds out what to change, from the text as it is then.
+type Edits = Box<dyn FnOnce(&str) -> Vec<(Range<usize>, String)>>;
+
 /// The text of a cell and the number that it has in this window.
 pub struct CellText {
     pub id: u64,
@@ -23,7 +26,7 @@ pub struct Wanted {
     pub kind: Kind,
     pub source: String,
     /// How its text here becomes the new one.
-    pub edits: Box<dyn FnOnce(&str) -> Vec<(Range<usize>, String)>>,
+    pub edits: Edits,
 }
 
 impl NotebookView {

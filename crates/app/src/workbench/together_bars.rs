@@ -13,6 +13,7 @@ use crate::look::{Look, c, look, u};
 use crate::movement::fade_in;
 use crate::preferences::Do;
 use crate::together::face;
+use crate::together::relay;
 use crate::together_form::{answers, asking_words, ending_words};
 use crate::widgets::{column, hint, icon, main_button, quiet_button, row, text};
 
@@ -24,7 +25,8 @@ impl Workbench {
     pub(super) fn render_together(&self, cx: &App) -> Option<AnyElement> {
         let together = self.together.read(cx);
         let is_on = together.is_on() || together.is_starting;
-        if !is_on && (self.folder.is_none() || together.visit.is_some()) {
+        let can_share = self.folder.is_some() && together.visit.is_none() && relay().is_some();
+        if !is_on && !can_share {
             return None;
         }
         let look = look(cx).clone();

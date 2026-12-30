@@ -15,6 +15,7 @@ use super::Workbench;
 use crate::ask::{ask_words, failed, tell, warn};
 use crate::repository_form::{self, Question};
 use crate::save_file::file_name;
+use crate::together::relay;
 
 const UNREAD_GIT: &str = msg(
     "Trust this folder first, under Git in the bar on the left. Then the app can find out where the file is on GitHub.",
@@ -111,7 +112,7 @@ impl Workbench {
     }
 
     fn open_link(&mut self, words: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if is_invitation(words) {
+        if is_invitation(words) && relay().is_some() {
             return self.show_together(Some(words.trim().to_owned()), window, cx);
         }
         match links::read(words) {
