@@ -251,6 +251,36 @@ impl Repository {
         finish(command, None, stop, None)
     }
 
+    /// Asks a server something that no person asked for, so nothing may open a window to
+    /// ask for a password.
+    pub(crate) fn run_silently<S: AsRef<OsStr>>(
+        &self,
+        arguments: &[S],
+        stop: &AtomicBool,
+    ) -> Result<Vec<u8>, Problem> {
+        let mut all: Vec<&OsStr> = [
+            "-c",
+            "core.askPass=",
+            "-c",
+            "http.lowSpeedLimit=1",
+            "-c",
+            "http.lowSpeedTime=20",
+        ]
+        .map(OsStr::new)
+        .to_vec();
+        all.extend(arguments.iter().map(AsRef::as_ref));
+        let mut command = command(&self.program, &self.root, &all);
+        if let Some(access) = self.door.as_ref().and_then(|door| door.access()) {
+            open_door(&mut command, &access);
+        }
+        command
+            // The usual keeper of passwords on Windows and macOS.
+            .env("GCM_INTERACTIVE", "never")
+            .env_remove("GIT_ASKPASS")
+            .env_remove("SSH_ASKPASS");
+        finish(command, None, stop, None)
+    }
+
     pub fn run_with<S: AsRef<OsStr>>(
         &self,
         arguments: &[S],

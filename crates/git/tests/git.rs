@@ -408,9 +408,20 @@ fn talks_to_a_server() {
     commit_all(&other, "From elsewhere");
     other.push(&other.status().unwrap(), &GO).unwrap();
 
+    // Asking changes nothing here.
+    let news = |place: &Place| place.git.newer_on_server(&place.status(), &GO).unwrap();
+    assert_eq!(news(&place), other.status().unwrap().commit);
+    assert_eq!((place.status().ahead, place.status().behind), (0, 0));
+
     place.git.fetch(&GO).unwrap();
     assert_eq!((place.status().ahead, place.status().behind), (0, 1));
+    assert_eq!(news(&place), None, "it is here now");
     place.git.pull(Join::Forward, &GO).unwrap();
+    place.git.new_branch("only-here").unwrap();
+    assert_eq!(news(&place), None, "a branch without a server");
+    let branches = place.git.branches().unwrap();
+    let main = branches.iter().find(|branch| branch.name == "main");
+    place.git.switch(main.unwrap()).unwrap();
     assert!(place.git.root.join("b.c").is_file());
 
     // Now both sides go on.

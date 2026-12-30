@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use clover_git::branches::{Branch, Join};
 use clover_git::program::{Problem, Repository, root_around};
@@ -28,6 +29,11 @@ use crate::widgets::{hint, icon, row, text};
 /// A hook can say very much. The terminal shows all of it.
 const LONGEST: usize = 700;
 
+/// How often the server is asked for newer commits, and how soon again when someone
+/// comes back to the window.
+const ASK_AGAIN: Duration = Duration::from_secs(5 * 60);
+const ASK_ON_RETURN: Duration = Duration::from_secs(60);
+
 /// What the last commit needs before it can be made.
 enum Committed {
     Done,
@@ -50,6 +56,34 @@ fn is_news(path: &Path) -> bool {
 }
 
 impl Workbench {
+    /// Asks the server now and then whether it has newer commits.
+    pub(super) fn ask_server_again(&self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(ASK_AGAIN).await;
+                let asked = this.update_in(cx, |this, window, cx| {
+                    if window.is_window_active() {
+                        this.ask_server(ASK_ON_RETURN, cx);
+                    }
+                });
+                if asked.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub(super) fn ask_server_on_return(&self, cx: &mut Context<Self>) {
+        self.ask_server(ASK_ON_RETURN, cx);
+    }
+
+    fn ask_server(&self, pause: Duration, cx: &mut Context<Self>) {
+        if settings(cx).files.look_for_commits {
+            self.git.update(cx, |git, cx| git.ask_server(pause, cx));
+        }
+    }
+
     /// Does something that needs Git. Without one, people can get it first, and then it
     /// goes on by itself.
     pub(super) fn with_git(
@@ -140,7 +174,14 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let GitEvent::Looked { other_commit } = event;
+        let GitEvent::Looked { other_commit } = event else {
+            let words = t(
+                "The server has newer commits for this branch. Choose Pull in the Git panel to get them.",
+            );
+            return tell(words, window, cx);
+        };
+        // The first time that the repository is known.
+        self.ask_server(Duration::MAX, cx);
         for comparison in self.comparisons() {
             let before = &comparison.read(cx).before;
             if before.is_committed() {
@@ -211,15 +252,24 @@ impl Workbench {
             Some(words) => format!("{words}…"),
             None => status.place(),
         };
+        // How many isn't known before they are here.
+        let has_news = git.has_news();
+        let news = (has_news && status.behind == 0).then(|| icon("arrow-down", 12., look.accent));
+        let about = if has_news {
+            t("Branches. The server has newer commits.")
+        } else {
+            t("Branches")
+        };
         let branch = row()
             .id("git-branch")
             .role(Role::Button)
             .aria_label(t!("Branch {place}", place = status.place()))
-            .tooltip(hint(t("Branches")))
+            .tooltip(hint(about))
             .max_w(u(260.))
             .gap(u(6.))
             .child(icon("git-branch", 12., look.muted))
             .child(word(words).truncate())
+            .children(news)
             .children(count("arrow-down", status.behind))
             .children(count("arrow-up", status.ahead))
             .on_click(cx.listener(|this, _, window, cx| this.show_branches(window, cx)));

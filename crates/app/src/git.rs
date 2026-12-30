@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use clover_build::system::shelf;
 use clover_git::branches::Branch;
@@ -59,6 +59,8 @@ pub struct Picture {
 pub enum GitEvent {
     /// There is a new picture. The flag says whether the last commit is another one.
     Looked { other_commit: bool },
+    /// The server has commits that aren't here, and nobody knew yet.
+    News,
 }
 
 struct Waiting {
@@ -79,6 +81,10 @@ pub struct Git {
     number: usize,
     queue: async_channel::Sender<Job>,
     looking: Option<Task<()>>,
+    /// A branch and its newest commit on the server, while that isn't here.
+    newer: Option<(String, String)>,
+    asking: Option<Task<()>>,
+    asked: Option<Instant>,
     look_again: bool,
     /// Lets Git into a server where the app is signed in.
     door: Option<Arc<dyn Door>>,
@@ -130,6 +136,9 @@ impl Git {
             number: 0,
             queue,
             looking: None,
+            newer: None,
+            asking: None,
+            asked: None,
             look_again: false,
             door: None,
             has_program: None,
@@ -226,6 +235,48 @@ impl Git {
         self.look_from_the_start(cx);
     }
 
+    /// Whether the server has commits for this branch that aren't even downloaded.
+    pub fn has_news(&self) -> bool {
+        let branch = &self.picture.status.branch;
+        (self.newer.as_ref()).is_some_and(|(news, _)| Some(news) == branch.as_ref())
+    }
+
+    /// Asks the server for its newest commit, unless it answered less than `pause` ago.
+    /// This runs beside everything else, because it changes nothing.
+    pub fn ask_server(&mut self, pause: Duration, cx: &mut Context<Self>) {
+        let is_early = self.asked.is_some_and(|asked| asked.elapsed() < pause);
+        let status = &self.picture.status;
+        if !self.is_ready() || self.asking.is_some() || is_early || status.upstream.is_none() {
+            return;
+        }
+        let Some((repository, branch)) = self.repository.clone().zip(status.branch.clone()) else {
+            return;
+        };
+        self.asked = Some(Instant::now());
+        let repository = repository.as_ref().clone().with_door(self.door.clone());
+        let status = status.clone();
+        let work = cx
+            .background_executor()
+            .spawn(async move { repository.newer_on_server(&status, &AtomicBool::new(false)) });
+        self.asking = Some(cx.spawn(async move |this, cx| {
+            let answer = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.asking = None;
+                // Without a connection it tries again later.
+                let Ok(newest) = answer else { return };
+                let newer = newest.map(|commit| (branch, commit));
+                if this.newer == newer {
+                    return;
+                }
+                this.newer = newer;
+                if this.has_news() {
+                    cx.emit(GitEvent::News);
+                }
+                cx.notify();
+            });
+        }));
+    }
+
     /// What Git is busy with, in words such as "Pushing".
     pub fn busy(&self) -> Option<&'static str> {
         self.tasks.first().map(|task| task.words)
@@ -259,6 +310,7 @@ impl Git {
         self.repository = None;
         self.picture = Arc::default();
         self.looking = None;
+        (self.newer, self.asking, self.asked) = (None, None, None);
         self.state = match &self.folder {
             None => State::NoFolder,
             Some(folder) => match root_around(folder) {
@@ -300,21 +352,29 @@ impl Git {
             return;
         };
         let (program, repository) = (self.program.clone(), self.repository.clone());
+        let newer = self.newer.clone();
         let work = cx.background_executor().spawn(async move {
             let Some(program) = program.or_else(|| find(&shelf())) else {
-                return (None, None, Ok(Picture::default()));
+                return (None, None, Ok(Picture::default()), None);
             };
             let repository =
                 repository.or_else(|| Repository::around(&program, &folder).map(Arc::new));
             let picture = repository
                 .as_ref()
                 .map_or_else(|| Err(cannot_read()), |repository| draw(repository));
-            (Some(program), repository, picture)
+            // A pull may have brought it.
+            let arrived = newer.filter(|(_, commit)| {
+                (repository.as_ref()).is_some_and(|repository| repository.has_commit(commit))
+            });
+            (Some(program), repository, picture, arrived)
         });
         self.looking = Some(cx.spawn(async move |this, cx| {
-            let (program, repository, picture) = work.await;
+            let (program, repository, picture, arrived) = work.await;
             let _ = this.update(cx, |this, cx| {
                 this.looking = None;
+                if arrived.is_some() && this.newer == arrived {
+                    this.newer = None;
+                }
                 let before = this.picture.status.commit.clone();
                 this.state = match picture {
                     _ if program.is_none() => State::NoGit,
