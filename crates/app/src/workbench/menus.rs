@@ -137,6 +137,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
                 ExtractVariable,
                 InlineVariable,
                 CreateFunction,
+                WriteMembers,
                 ChangeParameters,
                 MoveCode,
                 Line,

@@ -120,6 +120,7 @@ commands! {
     ExtractVariable "edit.extract-variable" Edit "Extract a variable…" ["", "", "mod-alt-v"];
     InlineVariable "edit.inline-variable" Edit "Inline the variable" ["", "", "mod-alt-n"];
     CreateFunction "edit.create-function" Edit "Create the missing function" ["", "", ""];
+    WriteMembers "edit.write-members" Edit "Write functions for the type…" ["", "", "alt-insert"];
     ChangeParameters "edit.change-parameters" Edit "Change the parameters…" ["", "", "mod-f6"];
     MoveCode "edit.move-code" Edit "Move to another file…" ["", "", "f6"];
     DocumentFunction "edit.document" Edit "Describe the function" ["", "", ""];

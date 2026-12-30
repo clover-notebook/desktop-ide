@@ -461,6 +461,7 @@ impl Workbench {
             Command::ExtractVariable => self.refactor(Change::Variable, window, cx),
             Command::InlineVariable => self.refactor(Change::Inline, window, cx),
             Command::ChangeParameters => self.change_parameters(window, cx),
+            Command::WriteMembers => self.write_members(window, cx),
             Command::MoveCode => self.move_code(window, cx),
             Command::CreateFunction => self.refactor(Change::Create, window, cx),
             Command::GoToDefinition => self.go_to_definition(Origin::Definition, window, cx),

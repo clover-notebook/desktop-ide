@@ -313,6 +313,12 @@ impl NotebookView {
         cells.any(|cell| cell.kind != Kind::Markdown && cell.editor.as_ref() == Some(editor))
     }
 
+    /// Whether the code of this cell is inside of `main`.
+    pub fn is_in_main(&self, editor: &Entity<EditorState>) -> bool {
+        let mut cells = self.cells.iter();
+        cells.any(|cell| cell.kind == Kind::Code && cell.editor.as_ref() == Some(editor))
+    }
+
     pub fn is_cpp(&self) -> bool {
         self.is_cpp
     }

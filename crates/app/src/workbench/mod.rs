@@ -35,6 +35,7 @@ mod history;
 mod libraries;
 mod links;
 pub mod macros;
+mod members;
 mod menus;
 mod moving;
 mod new_code;

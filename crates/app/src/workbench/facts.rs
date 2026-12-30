@@ -139,7 +139,9 @@ fn needs(command: Command) -> &'static [Fact] {
         Complete | Explain => &[Text],
         Format => &[Layout],
         ShowParameters | ShowFixes | Rename | ExtractFunction | ExtractVariable
-        | InlineVariable | CreateFunction | ChangeParameters | DocumentFunction => &[Code],
+        | InlineVariable | CreateFunction | ChangeParameters | WriteMembers | DocumentFunction => {
+            &[Code]
+        }
         MoveCode => &[Source],
         ToggleSpelling | ToggleVim => &[],
 

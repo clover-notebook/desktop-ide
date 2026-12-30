@@ -848,6 +848,16 @@ impl Code {
                 clover_build::notebook::set_options(&mut options, path, &folder);
                 let compiler = &setup.compiler;
                 database::tell(&server, compiler, &options, &folder, &open.place);
+            } else if language::is_header(path)
+                && let Some(setup) = &self.setup
+            {
+                let language = if cpp { Language::Cpp } else { Language::C };
+                let is_like = |file: &PathBuf| language::of_source(file) == Some(language);
+                if setup.commands.is_empty() && !self.files.iter().any(is_like) {
+                    let folder = setup.folder.clone().unwrap_or_else(places::home);
+                    let (compiler, options) = (&setup.compiler, &setup.options);
+                    database::tell_as(&server, compiler, options, &folder, path, language);
+                }
             }
             server.notify::<notification::DidOpenTextDocument>(DidOpenTextDocumentParams {
                 text_document: TextDocumentItem::new(
@@ -1781,7 +1791,11 @@ pub fn ask_changes(
 
 /// Our own changes that make sense here. Whether they are possible takes longer to
 /// find out, so that comes when someone chooses one.
-fn own_changes(range: lsp_types::Range, problems: &[lsp_types::Diagnostic]) -> Vec<CodeAction> {
+fn own_changes(
+    line: &str,
+    range: lsp_types::Range,
+    problems: &[lsp_types::Diagnostic],
+) -> Vec<CodeAction> {
     let mut found = Vec::new();
     let mut offer = |command: Command, title: String| {
         found.push(CodeAction {
@@ -1794,6 +1808,12 @@ fn own_changes(range: lsp_types::Range, problems: &[lsp_types::Diagnostic]) -> V
         for command in [Command::ExtractFunction, Command::ExtractVariable] {
             offer(command, command.label().to_owned());
         }
+    }
+    let line = line.trim();
+    let mut starts = ["struct ", "class ", "typedef struct"].into_iter();
+    if starts.any(|start| line.starts_with(start)) && !line.ends_with(';') {
+        let command = Command::WriteMembers;
+        offer(command, command.label().to_owned());
     }
     let here = |problem: &&lsp_types::Diagnostic| {
         problem.range.start <= range.start && range.start <= problem.range.end
@@ -1857,6 +1877,8 @@ impl CodeActionProvider for Helper {
         let Some(end) = asked.elsewhere(text.offset_to_position(range.end)) else {
             return Task::ready(Ok(Vec::new()));
         };
+        let row = text.offset_to_position(range.start).line as usize;
+        let line = text.slice_line(row).to_string();
         if let Ok(texts) = self.code.update(cx, |code, _| code.texts) {
             self.corrected.set(texts);
         }
@@ -1882,7 +1904,7 @@ impl CodeActionProvider for Helper {
             })
             .unwrap_or_default();
         let more = self.about_advice(&asked, &diagnostics, cx);
-        let own = own_changes(range, &diagnostics);
+        let own = own_changes(&line, range, &diagnostics);
         let whole = diagnostics.iter().fold(range, |range, problem| {
             lsp_types::Range::new(
                 range.start.min(problem.range.start),

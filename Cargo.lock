@@ -1517,6 +1517,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-members"
+version = "0.1.0"
+dependencies = [
+ "clover-toolchain",
+ "clover-words",
+ "tempfile",
+ "tree-sitter",
+ "tree-sitter-c",
+ "tree-sitter-cpp",
+]
+
+[[package]]
 name = "clover-meson"
 version = "0.1.0"
 dependencies = [
@@ -1552,6 +1564,7 @@ dependencies = [
  "clover-make",
  "clover-map",
  "clover-markdown",
+ "clover-members",
  "clover-meson",
  "clover-page",
  "clover-pdf",

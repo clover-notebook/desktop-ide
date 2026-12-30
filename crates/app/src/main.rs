@@ -83,6 +83,7 @@ mod search_panel;
 mod session;
 mod settings_view;
 
+mod members_form;
 mod second_view;
 mod setup;
 mod sheet;

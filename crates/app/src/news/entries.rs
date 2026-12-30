@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "The boring part writes itself",
+        text: "Constructor, getters, setters, comparisons, printing: tick what your class needs and see the code before you take it.",
+        details: &[
+            "Put the cursor in a class and choose Edit > Refactor > Write functions for the type.",
+            "It writes modern C++ if your project does, and follows the names that you already use.",
+            "Structures in C get functions too, which make, compare and print one.",
+        ],
+        tone: Tone::Type,
+        drawing: r#"<rect x="36" y="14" width="96" height="56" rx="7" fill="surface"/><path d="M48 28H84M48 41H108M48 54H96"/><path d="M144 42H172M164 35L172 42L164 49" opacity="0.7"/><rect x="184" y="6" width="104" height="72" rx="7" fill="tone" fill-opacity="0.16"/><path d="M196 20L200 24L207 16M196 36L200 40L207 32M196 52L200 56L207 48M196 67L200 71L207 63"/><path d="M216 21H272M216 37H256M216 53H266M216 68H248" opacity="0.7"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "What the processor really does",
         text: "See the machine code of your file beside its text, while you type and before you run anything.",
         details: &[
