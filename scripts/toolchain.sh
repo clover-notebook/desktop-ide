@@ -38,6 +38,8 @@ programs=(clang clang++ clang-23 clangd ld.lld llvm-ar llvm-cov llvm-profdata ll
   clang-scan-deps clang-scan-deps-real)
 libraries=(liblldb libpython3.14 libLLVM-23 libclang-cpp libc++ libunwind libwinpthread-1 libomp libclang_rt.asan_dynamic-x86_64)
 for program in "${programs[@]}"; do mv "$from/bin/$program.exe" "$folder/bin/"; done
+# With this name, LLD speaks like the linker of Visual Studio, whose libraries Clang can use.
+cp "$folder/bin/ld.lld.exe" "$folder/bin/lld-link.exe"
 for library in "${libraries[@]}"; do mv "$from/bin/$library.dll" "$folder/bin/"; done
 # The options that make Clang use its own libraries and linker.
 mv "$from"/bin/{mingw32-common,x86_64-w64-windows-gnu,x86_64-pc-windows-gnu}.cfg "$folder/bin/"

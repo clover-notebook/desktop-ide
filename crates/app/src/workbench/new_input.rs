@@ -27,7 +27,7 @@ impl Workbench {
             is_source.then(|| document.path.clone())
         });
         let source = active.filter(|path| has_main(path)).or_else(|| {
-            let target = self.chosen_program().ok().flatten()?;
+            let target = self.chosen_program(cx).ok().flatten()?;
             let main = match &target.built_as {
                 Some(name) => self.main_of(name, cx)?,
                 None => target.main,

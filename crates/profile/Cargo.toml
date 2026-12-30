@@ -14,6 +14,7 @@ workspace = true
 addr2line = "0.27.1"
 clover-toolchain.workspace = true
 clover-words.workspace = true
+msvc-demangler.workspace = true
 object.workspace = true
 
 [dev-dependencies]

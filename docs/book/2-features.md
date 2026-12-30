@@ -44,7 +44,7 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | Your own colors, 9 code fonts, ligatures, liquid glass with the transparency you like                                                  | W     | done  |
 | The colors of any VS Code theme, found on the computer or from a file                                                                  | V     | done  |
 | Automatic saving, recovery after a crash                                                                                               | W C   | done  |
-| Local history of every file, with a view to compare and go back                                                                        | W C   | done  |
+| Local history of every file, with a view to compare and go back, also for deleted files                                                | W C   | done  |
 | Settings with search, also as a text file. Shortcuts you can change, with VS Code and CLion sets                                       | V C   | done  |
 | Start page and the source file tutorial                                                                                                | W     | done  |
 | First-use setup, guided tour                                                                                                           | W     | done  |
@@ -70,7 +70,8 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | Feature                                                               | From | State |
 | --------------------------------------------------------------------- | ---- | ----- |
 | Open work from the web IDE, through your private repository on GitHub | N    | done  |
-| The compiler of Visual Studio, and the one in WSL                     | V C  | later |
+| The headers, libraries and compiler of Visual Studio                  | V C  | done  |
+| The compilers in WSL, its CMake, Meson and Make, and its debugger     | V C  | done  |
 
 ## 0.3 Debugger
 
@@ -145,12 +146,14 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 | Inputs for a program, with what it has to print                                               | new   | done  |
 | Coverage in the editor, for programs, tests and notebooks                                     | W V C | done  |
 | Profiler, with flame graph                                                                    | W C   | done  |
+| Speed of a program before and after a change, and at every optimization                       | C     | done  |
 | Profiler for memory: who asks for it, the peak, leaks, and a curve over time                  | V C   | done  |
 | Memory mistakes, races and undefined behavior, shown at the right line                        | C     | done  |
 | Clang-Tidy checks with quick fixes, and a check of the whole project                          | V C   | done  |
 | The slow Clang-Tidy checks, which follow every way through a program                          | V C   | done  |
 | Extract a function or a variable, inline one, create missing functions                        | V C   | done  |
 | Constructor, getters, setters, comparisons and printing for a class or structure              | C     | done  |
+| Names of an enum as texts and back, and a list of its values                                  | C     | done  |
 | Change the parameters of a function everywhere it is used                                     | V C   | done  |
 | Move code between files                                                                       | V C   | done  |
 | Tidy up the includes of a file                                                                | V C   | done  |
@@ -209,8 +212,8 @@ Everything the web IDE has, and a tool someone can use every day instead of CLio
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
 | **Extensions that can change the whole app**, kept apart from your files unless you allow it. The app is prepared for them from 0.1 ([chapter 5](5-architecture.md#extensions)) | V C  |
 | Work on another computer, in WSL or in a container                                                                                                                              | V C  |
-| Microcontrollers and other hardware                                                                                                                                             | V C  |
-| Working together in the same file                                                                                                                                               | V C  |
+| Arduino and other small boards, as something that people install when they want it, like a library                                                                              | V C  |
+| Writing live in the same file with several people                                                                                                                               | V C  |
 | CUDA and other special languages                                                                                                                                                | V C  |
 
 **"All of VS Code"** is honest only with extensions. VS Code itself is small, and most of what people love in it comes from its thousands of extensions, which are made for a web browser and can't run in a Rust app. We bring what C and C++ need ourselves, and our own extensions open the rest.

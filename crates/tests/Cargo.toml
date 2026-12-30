@@ -12,9 +12,9 @@ workspace = true
 
 [dependencies]
 clover-run.workspace = true
+clover-toolchain.workspace = true
 clover-words.workspace = true
 
 [dev-dependencies]
 clover-libraries.workspace = true
-clover-toolchain.workspace = true
 tempfile.workspace = true

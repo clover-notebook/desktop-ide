@@ -1,5 +1,6 @@
 //! Reads and builds real projects with the Meson of this computer.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -7,12 +8,13 @@ use std::sync::atomic::AtomicBool;
 
 use clover_cmake::model::{Kind, Model, Standard};
 use clover_cmake::project::Outcome;
-use clover_meson::{Setup, find};
+use clover_meson::{Setup, find, find_in_linux};
 use clover_tests::read::Event;
 use clover_tests::run::{Launch, Running, Told};
 use clover_tests::{Framework, Kind as TestKind, State, Test};
-use clover_toolchain::compiler::find_all;
+use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
+use clover_toolchain::wsl;
 
 const PROJECT: &str = "\
 project('stars', ['c', 'cpp'], default_options: ['c_std=c17', 'warning_level=2'])
@@ -58,6 +60,23 @@ fn project() -> tempfile::TempDir {
     folder
 }
 
+/// `CLOVER_WSL` says that these tests are about the compilers in WSL.
+fn in_linux() -> Option<Compiler> {
+    std::env::var_os("CLOVER_WSL")?;
+    let found = wsl::find(&std::env::temp_dir().join("clover-wsl.json"));
+    Some(found.into_iter().next().expect("WSL has no compiler"))
+}
+
+fn start(program: &Path) -> Command {
+    let Some(compiler) = in_linux() else {
+        return Command::new(program);
+    };
+    let (program, first) = compiler.launch(program, &BTreeMap::new());
+    let mut command = Command::new(program);
+    command.args(first);
+    command
+}
+
 /// Windows adds a beginning that people never have in a path, and that tools can't read.
 fn real(folder: &Path) -> PathBuf {
     let shown = folder
@@ -70,7 +89,12 @@ fn real(folder: &Path) -> PathBuf {
 
 fn setup(folder: &Path) -> Option<Setup> {
     let folder = real(folder);
-    let Some(tools) = find(&[]) else {
+    let linux = in_linux();
+    let tools = match &linux {
+        Some(compiler) => find_in_linux(&compiler.linux().unwrap()),
+        None => find(&[]),
+    };
+    let Some(tools) = tools else {
         assert!(std::env::var_os("CI").is_none(), "Meson is missing");
         return None;
     };
@@ -84,9 +108,8 @@ fn setup(folder: &Path) -> Option<Setup> {
         tools,
         source: folder.join("source"),
         place: folder.join("made"),
-        compiler: compilers
-            .into_iter()
-            .find(|one| !one.boxed)
+        compiler: linux
+            .or_else(|| compilers.into_iter().find(|one| !one.boxed))
             .expect("this computer has no compiler"),
         kind: "Debug".to_owned(),
         compile_flags: Vec::new(),
@@ -139,8 +162,8 @@ fn reads_builds_and_runs() {
     let ((), said) = go(built.unwrap());
     assert_eq!((said.len(), most), (1, 100), "{said:#?}");
     assert_eq!((&said[0].file, said[0].line), (&source("sky.c"), 2));
-    let mut program = Command::new(stars.file.as_ref().unwrap());
-    if cfg!(windows) {
+    let mut program = start(stars.file.as_ref().unwrap());
+    if cfg!(windows) && in_linux().is_none() {
         let mut folders = all.library_folders();
         folders.extend(setup.compiler.library_folders());
         program.env("PATH", std::env::join_paths(folders).unwrap());
@@ -232,11 +255,14 @@ test('other', deep)
     });
     let chosen: Vec<_> = chosen.collect();
     let arguments = Framework::Meson.arguments(Some(&chosen.iter().collect::<Vec<_>>()));
+    let environment = [("PYTHONIOENCODING".to_owned(), "utf-8".to_owned())].into();
+    let (program, mut first) = setup.compiler.launch_tool(&setup.tools.meson, &environment);
+    first.extend(arguments.into_iter().map(Into::into));
     let launch = Launch {
-        program: setup.tools.meson.clone(),
-        arguments: arguments.into_iter().map(Into::into).collect(),
+        program,
+        arguments: first,
         folder: setup.place.clone(),
-        environment: vec![("PYTHONIOENCODING".into(), "utf-8".into())],
+        environment: environment.into_iter().collect(),
         search: setup.compiler.library_folders(),
     };
     let (sender, told) = std::sync::mpsc::channel();

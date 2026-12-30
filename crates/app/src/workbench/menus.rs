@@ -89,7 +89,10 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         Line,
         OpenFile,
         OpenFolder,
-        more(msg("Open from elsewhere"), entries![OpenZip, OpenLink]),
+        more(
+            msg("Open from elsewhere"),
+            entries![OpenZip, OpenLink, BringBack]
+        ),
         CloseFolder,
         Line,
         Save,
@@ -236,7 +239,10 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
             msg("Editor"),
             entries![ToggleWrap, ToggleMinimap, FoldAll, UnfoldAll]
         ),
-        more(msg("Size"), entries![ZoomIn, ZoomOut, ZoomReset]),
+        more(
+            msg("Size"),
+            entries![ZoomIn, ZoomOut, ZoomReset, Line, FullScreen]
+        ),
     ];
     let go = entries![
         GoToFile,
@@ -282,6 +288,8 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
                 RunCovered,
                 RunProfiled,
                 RunMemory,
+                RunTimed,
+                CompareLevels,
                 RunBoxed,
                 Line,
                 RunOnSave

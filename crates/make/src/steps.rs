@@ -178,6 +178,8 @@ struct Found {
     /// Which source file an object file comes from.
     objects: HashMap<PathBuf, PathBuf>,
     made: BTreeMap<PathBuf, Made>,
+    /// Its programs get the ending of Windows.
+    for_windows: bool,
 }
 
 impl Found {
@@ -267,7 +269,7 @@ impl Found {
             return;
         }
         let program =
-            output.unwrap_or_else(|| folder.join(if cfg!(windows) { "a.exe" } else { "a.out" }));
+            output.unwrap_or_else(|| folder.join(if self.for_windows { "a.exe" } else { "a.out" }));
         let kind = match is_shared {
             true => Kind::Library,
             false => Kind::Program,
@@ -282,6 +284,14 @@ impl Found {
                 links,
             },
         );
+    }
+
+    /// On Windows, the compiler adds the ending that the Makefile leaves out.
+    fn on_disk(&self, file: &Path) -> PathBuf {
+        match self.for_windows && file.extension().is_none() {
+            true => file.with_extension("exe"),
+            false => file.to_owned(),
+        }
     }
 
     fn target(&self, root: &Path, file: &Path, made: &Made, goals: &Goals) -> Target {
@@ -299,7 +309,7 @@ impl Found {
         Target {
             name: String::new(),
             kind: made.kind,
-            file: Some(on_disk(file)),
+            file: Some(self.on_disk(file)),
             is_shared: made.is_shared,
             sources,
             is_own: true,
@@ -307,14 +317,6 @@ impl Found {
             links: made.links.clone(),
         }
     }
-}
-
-/// On Windows, the compiler adds the ending that the Makefile leaves out.
-fn on_disk(file: &Path) -> PathBuf {
-    if cfg!(windows) && file.extension().is_none() {
-        return file.with_extension("exe");
-    }
-    file.to_owned()
 }
 
 /// Files that are called alike get a longer name, so that people can choose one.
@@ -343,7 +345,10 @@ fn name_all(targets: &mut [Target], root: &Path) {
 
 /// `text` is what Make would run in this folder.
 pub fn read(text: &str, folder: &Path, goals: &Goals) -> Model {
-    let mut found = Found::default();
+    let mut found = Found {
+        for_windows: cfg!(windows) && !goals.for_linux,
+        ..Found::default()
+    };
     for step in steps(text, folder) {
         found.add(&step);
     }
@@ -375,6 +380,7 @@ mod tests {
         let goals = Goals {
             usual: Some("all".into()),
             files: vec!["bin/game".into()],
+            ..Goals::default()
         };
         let there = root().display().to_string();
         read(&text.replace("ROOT", &there), &root(), &goals)

@@ -10,6 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use clover_toolchain::process;
+use clover_toolchain::wsl::{self, Wsl};
 use clover_wire::{read, write};
 use clover_words::t;
 use serde::Deserialize;
@@ -234,7 +235,16 @@ impl Session {
         launch: &Launch,
         on_event: impl Fn(Event) + Send + 'static,
     ) -> io::Result<Self> {
-        Self::open(debugger, "launch", start_message(launch), on_event)
+        let is_in_linux = Wsl::of(debugger).is_some();
+        let mut start = start_message(launch, is_in_linux || cfg!(not(windows)));
+        if is_in_linux && !launch.environment.contains_key("LANG") {
+            // Without it, Linux writes other letters than those of English as signs.
+            let variables = start["env"].as_array_mut();
+            variables
+                .into_iter()
+                .for_each(|all| all.push("LANG=C.UTF-8".into()));
+        }
+        Self::open(debugger, "launch", start, on_event)
     }
 
     /// Looks at a program that already runs.
@@ -243,7 +253,7 @@ impl Session {
         process: u32,
         on_event: impl Fn(Event) + Send + 'static,
     ) -> io::Result<Self> {
-        let start = json!({ "pid": process, "enableAutoVariableSummaries": true, "preRunCommands": before_run() });
+        let start = json!({ "pid": process, "enableAutoVariableSummaries": true, "preRunCommands": before_run(cfg!(not(windows))) });
         Self::open(debugger, "attach", start, on_event)
     }
 
@@ -253,7 +263,8 @@ impl Session {
         start: Json,
         on_event: impl Fn(Event) + Send + 'static,
     ) -> io::Result<Self> {
-        let mut child = process::command(debugger)
+        let (mut command, linux) = wsl::wrap(process::command(debugger));
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -262,8 +273,12 @@ impl Session {
             return Err(io::Error::other(t("the debugger has no input or output")));
         };
         let (outgoing, messages) = mpsc::channel::<Json>();
+        let inside = linux.clone();
         thread::spawn(move || {
-            for message in messages {
+            for mut message in messages {
+                if let Some(linux) = &inside {
+                    name_inside(linux, &mut message["arguments"]);
+                }
                 if write(&mut input, &message).is_err() {
                     return;
                 }
@@ -293,6 +308,7 @@ impl Session {
                 "supportsRunInTerminalRequest": true,
             }),
         );
+        let debugger = debugger.to_owned();
         let (line, abilities) = (session.line.clone(), session.abilities.clone());
         let pausing = session.pausing.clone();
         let on_event = move |event| match event {
@@ -306,7 +322,13 @@ impl Session {
             let mut output = BufReader::new(output);
             let mut hello = Some(hello);
             let mut started = None;
-            while let Some(message) = read(&mut output) {
+            while let Some(mut message) = read(&mut output) {
+                if let Some(linux) = &linux {
+                    match message["type"].as_str() {
+                        Some("request") => start_inside(linux, &debugger, &mut message),
+                        _ => name_outside(linux, &mut message["body"]),
+                    }
+                }
                 receive(message, &line, &on_event);
                 if let Some(answer) = hello.as_ref().and_then(Answer::<Json>::now) {
                     hello = None;
@@ -543,7 +565,63 @@ impl Drop for Session {
     }
 }
 
-fn start_message(launch: &Launch) -> Json {
+/// The names that a debugger in WSL has for the files in a question.
+fn name_inside(linux: &Wsl, arguments: &mut Json) {
+    let change = |place: Option<&mut Json>| {
+        if let Some(place) = place
+            && let Some(name) = place.as_str()
+        {
+            *place = linux.inside(name).into();
+        }
+    };
+    for place in ["/program", "/cwd", "/source/path"] {
+        change(arguments.pointer_mut(place));
+    }
+    let variables = arguments.pointer_mut("/env").and_then(Json::as_array_mut);
+    for variable in variables.into_iter().flatten() {
+        change(Some(variable));
+    }
+}
+
+/// The names that Windows has for the files in an answer.
+fn name_outside(linux: &Wsl, answer: &mut Json) {
+    match answer {
+        Json::Array(all) => all.iter_mut().for_each(|one| name_outside(linux, one)),
+        Json::Object(all) => {
+            for (name, value) in all {
+                match value.as_str().filter(|path| path.starts_with('/')) {
+                    Some(path) if name == "path" => *value = json!(linux.file(path)),
+                    _ => name_outside(linux, value),
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// What has to start in our terminal, so that it starts in WSL.
+fn start_inside(linux: &Wsl, debugger: &Path, request: &mut Json) {
+    let wanted = &mut request["arguments"];
+    let Some(arguments) = wanted["args"].as_array_mut().filter(|all| !all.is_empty()) else {
+        return;
+    };
+    let text = |value: &Json| value.as_str().unwrap_or_default().to_owned();
+    // It is the debugger itself, which then becomes the program.
+    let first = arguments.remove(0);
+    let first = first.as_str().map_or(debugger, Path::new);
+    let variables = wanted["env"].as_object().into_iter().flatten();
+    let variables: Vec<_> = variables
+        .map(|(name, value)| (name.clone(), text(value)))
+        .collect();
+    let (starter, before) = linux.start(first, variables);
+    let mut all = vec![json!(starter)];
+    all.extend(before.iter().map(|it| it.to_string_lossy().into()));
+    all.append(wanted["args"].as_array_mut().unwrap_or(&mut Vec::new()));
+    wanted["args"] = all.into();
+    wanted["env"] = Json::Null;
+}
+
+fn start_message(launch: &Launch, has_signals: bool) -> Json {
     let environment: Vec<_> = launch
         .environment
         .iter()
@@ -561,13 +639,13 @@ fn start_message(launch: &Launch) -> Json {
         // need functions of the program, this runs none of its code.
         "enableAutoVariableSummaries": true,
         "stopOnEntry": false,
-        "preRunCommands": before_run(),
+        "preRunCommands": before_run(has_signals),
     })
 }
 
 /// Commands of LLDB before a program starts or is joined.
-fn before_run() -> &'static [&'static str] {
-    if cfg!(windows) {
+fn before_run(has_signals: bool) -> &'static [&'static str] {
+    if !has_signals {
         return &[];
     }
     // The program would stop each time its terminal gets another size. The question
@@ -756,6 +834,63 @@ fn clean(message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const IN_WSL: &str = r"\\wsl.localhost\Ubuntu\usr\bin\lldb-dap-18";
+
+    #[test]
+    fn names_files_as_a_debugger_in_wsl_does() {
+        let linux = Wsl::of(Path::new(IN_WSL)).unwrap();
+        let launch = Launch {
+            program: r"C:\my work\out\main".into(),
+            arguments: vec![r"C:\as it is".into()],
+            folder: r"\\wsl.localhost\Ubuntu\home\zoé".into(),
+            environment: [("DRAWN".to_owned(), r"C:\t\a".to_owned())].into(),
+        };
+        let mut start = start_message(&launch, true);
+        name_inside(&linux, &mut start);
+        assert_eq!(start["program"], "/mnt/c/my work/out/main");
+        assert_eq!(start["args"], json!([r"C:\as it is"]));
+        assert_eq!(start["cwd"], "/home/zoé");
+        assert_eq!(start["env"], json!(["DRAWN=/mnt/c/t/a"]));
+        let mut stops = json!({ "source": { "path": r"C:\my work\main.c" }, "breakpoints": [] });
+        name_inside(&linux, &mut stops);
+        assert_eq!(stops["source"]["path"], "/mnt/c/my work/main.c");
+
+        let mut answer = json!({ "stackFrames": [
+            { "line": 3, "source": { "path": "/mnt/c/my work/main.c" } },
+            { "line": 9, "name": "/not/a/path", "source": { "path": "/usr/include/stdio.h" } },
+        ] });
+        name_outside(&linux, &mut answer);
+        let frames = answer["stackFrames"].as_array().unwrap();
+        assert_eq!(frames[0]["source"]["path"], "C:/my work/main.c");
+        let system = r"//wsl.localhost/Ubuntu/usr/include/stdio.h";
+        assert_eq!(frames[1]["source"]["path"], system);
+        assert_eq!(frames[1]["name"], "/not/a/path");
+    }
+
+    #[test]
+    fn starts_programs_in_wsl_from_our_terminal() {
+        let linux = Wsl::of(Path::new(IN_WSL)).unwrap();
+        let mut request = json!({ "arguments": {
+            "args": ["/usr/bin/lldb-dap-18", "--launch-target", "/mnt/c/out/main", "a b"],
+            "env": { "LANG": "C.UTF-8" },
+        } });
+        start_inside(&linux, Path::new(IN_WSL), &mut request);
+        let Event::Terminal {
+            arguments,
+            environment,
+            ..
+        } = terminal(1, &request["arguments"])
+        else {
+            unreachable!();
+        };
+        assert!(arguments[0].ends_with("wsl.exe"), "{arguments:?}");
+        let rest = "-d Ubuntu --exec /usr/bin/env LANG=C.UTF-8 /usr/bin/lldb-dap-18 \
+                    --launch-target /mnt/c/out/main";
+        assert_eq!(arguments[1..arguments.len() - 1].join(" "), rest);
+        assert_eq!(arguments.last().unwrap(), "a b");
+        assert!(environment.is_empty());
+    }
 
     #[test]
     fn says_problems_without_a_file_that_nobody_has() {

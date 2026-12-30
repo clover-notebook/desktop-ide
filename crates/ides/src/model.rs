@@ -153,6 +153,7 @@ fn command(part: &Part, source: &Path, compiler: &Compiler) -> Value {
         Language::Cpp => &compiler.cpp,
     };
     let mut words = vec![program.to_string_lossy().into_owned()];
+    words.extend(compiler.base_flags());
     let options = part.options.iter();
     words.extend(options.filter(|option| is_for(option, language)).cloned());
     words.extend(["-c".to_owned(), source.to_string_lossy().into_owned()]);

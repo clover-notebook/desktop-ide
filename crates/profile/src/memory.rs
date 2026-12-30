@@ -4,6 +4,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use clover_toolchain::wsl::Wsl;
+
 use crate::Profile;
 use crate::places::Places;
 use crate::read::{self, FACTS, HEAD_WORDS, Sample, word};
@@ -45,9 +47,9 @@ pub struct Memory {
 }
 
 /// `None` if the program never asked for memory, or the file isn't complete.
-pub fn read(bytes: &[u8], is_own: &dyn Fn(&Path) -> bool) -> Option<Memory> {
+pub fn read(bytes: &[u8], wsl: Option<&Wsl>, is_own: &dyn Fn(&Path) -> bool) -> Option<Memory> {
     let modules = read::modules(bytes)?;
-    let mut places = Places::new(&modules);
+    let mut places = Places::new(&modules, wsl);
     let word = |at| word(bytes, at);
     let fact = |at| word(HEAD_WORDS + at);
     let (most, all, blocks, peaks) = (fact(1)?, fact(3)?, fact(4)?, fact(5)?);

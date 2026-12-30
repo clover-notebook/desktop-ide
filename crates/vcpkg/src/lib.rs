@@ -116,6 +116,13 @@ impl Vcpkg {
         tool().is_some()
     }
 
+    /// Whether it can build for this compiler. Its libraries for Visual Studio would come
+    /// from the compiler `cl`, and what we describe to it is our own Clang. In WSL it would
+    /// need the vcpkg for Linux.
+    pub fn builds_with(compiler: &Compiler) -> bool {
+        !compiler.boxed && compiler.visual_studio.is_none() && compiler.wsl.is_none()
+    }
+
     /// Everything on its list.
     pub fn ports(&self) -> io::Result<Vec<Port>> {
         Ok(serde_json::from_str(&fs::read_to_string(self.list())?)?)
@@ -196,7 +203,7 @@ impl Vcpkg {
 
     /// Where `find_package` of CMake finds them, if there are any.
     pub fn for_cmake(&self, compiler: &Compiler) -> Option<PathBuf> {
-        if compiler.boxed {
+        if !Self::builds_with(compiler) {
             return None;
         }
         let folder = self.built(compiler).join(Self::triplet(compiler));
@@ -231,7 +238,7 @@ impl Vcpkg {
     pub fn fits(port: &Port, compiler: &Compiler) -> bool {
         let facts = supports::facts(&compiler.target, compiler.for_windows);
         let expression = port.supports.as_deref();
-        !compiler.boxed && expression.is_none_or(|it| supports::is_true(it, &facts))
+        Self::builds_with(compiler) && expression.is_none_or(|it| supports::is_true(it, &facts))
     }
 
     /// Downloads and builds a library and all that it needs. `tools` are the folders with
@@ -243,9 +250,9 @@ impl Vcpkg {
         tools: &[PathBuf],
         watch: &Watch,
     ) -> Result<(), Failure> {
-        if compiler.boxed {
+        if !Self::builds_with(compiler) {
             return Err(Problem::NoLibrary(
-                t("Libraries from vcpkg can't be built for the safe box. Choose another compiler in Settings.")
+                t("Libraries from vcpkg can't be built for this compiler. Choose another one in Settings.")
                     .to_owned(),
             )
             .into());

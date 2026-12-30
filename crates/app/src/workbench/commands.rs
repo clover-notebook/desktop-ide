@@ -133,6 +133,8 @@ impl Workbench {
                 self.close_tab(pane, tab, window, cx);
             }
             Command::ReopenTab => self.reopen_tab(window, cx),
+            Command::BringBack => self.choose_deleted(window, cx),
+            Command::FullScreen => window.toggle_fullscreen(),
             Command::CloseFolder => self.close_folder(window, cx),
             Command::Settings => self.open_settings(Page::Appearance, window, cx),
             Command::Rename if self.explorer.focus_handle(cx).contains_focused(window, cx) => {
@@ -366,6 +368,8 @@ impl Workbench {
             Command::RunChecked => self.run(Goal::RunChecked, window, cx),
             Command::RunRaces => self.run(Goal::RunRaces, window, cx),
             Command::RunCovered => self.run(Goal::RunCovered, window, cx),
+            Command::RunTimed => self.run_timed(window, cx),
+            Command::CompareLevels => self.compare_levels(window, cx),
             Command::RunMemory => self.run(Goal::RunMemory, window, cx),
             Command::RunProfiled => self.run(Goal::RunProfiled, window, cx),
             Command::RunBoxed => self.run(Goal::RunBoxed, window, cx),

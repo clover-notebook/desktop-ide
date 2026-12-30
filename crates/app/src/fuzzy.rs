@@ -5,6 +5,12 @@ const WHOLE: i32 = 1 << 20;
 
 /// How well `name` fits, or `None` if a letter is missing. More is better.
 pub fn score(query: &str, name: &str) -> Option<i32> {
+    // Most names of a large project end here, after each letter that someone types.
+    let mut rest = name.chars().map(fold);
+    let mut wanted = query.chars().filter(|it| !it.is_whitespace()).map(fold);
+    if !wanted.all(|letter| rest.any(|it| it == letter)) {
+        return None;
+    }
     let letters: Vec<char> = name.chars().collect();
     let lower: Vec<char> = letters.iter().map(|&letter| fold(letter)).collect();
     let query: Vec<char> = query
@@ -35,6 +41,7 @@ pub fn score(query: &str, name: &str) -> Option<i32> {
 fn fold(letter: char) -> char {
     match letter {
         '\\' => '/',
+        letter if letter.is_ascii() => letter.to_ascii_lowercase(),
         letter => letter.to_lowercase().next().unwrap_or(letter),
     }
 }

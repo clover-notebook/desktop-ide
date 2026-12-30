@@ -8,6 +8,7 @@ mod find;
 mod notebook;
 mod start;
 mod test;
+mod time;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -69,12 +70,17 @@ fn act_on(
         place = place.of_tests(&here);
     }
     let project = clover_project::load(&place.folder)?;
-    let system = system::System::that_builds(&place.folder);
+    // Only a compiler in WSL makes a difference, and to find it takes a moment.
+    let is_other =
+        clover_make::is_project(&place.folder) || clover_meson::is_project(&place.folder);
+    let compiler = match cfg!(windows) && is_other {
+        true => Some(build::compiler(&choices, &settings)?),
+        false => None,
+    };
+    let system = system::System::that_builds(&place.folder, compiler.as_ref());
     if act == Act::List && system.is_none() {
         let files = find::files_of(&place.folder);
-        for name in find::own_names(&place, &project, &files) {
-            println!("{name}");
-        }
+        list(&find::own_names(&place, &project, &files));
         return Ok(ExitCode::SUCCESS);
     }
     let job = build::Job {
@@ -82,14 +88,12 @@ fn act_on(
         project,
         choices,
         settings,
-        must_run: matches!(act, Act::Run | Act::Test),
+        must_run: matches!(act, Act::Run | Act::Test | Act::Time),
         here,
         is_prepared: false.into(),
     };
     if act == Act::List {
-        for name in job.names_of_tool(system.expect("asked above"))? {
-            println!("{name}");
-        }
+        list(&job.names_of_tool(system.expect("asked above"))?);
         return Ok(ExitCode::SUCCESS);
     }
     if act == Act::Test {
@@ -98,7 +102,13 @@ fn act_on(
     if let Some(Named::File(path)) = &job.place.named
         && is_notebook(path)
     {
+        if act == Act::Time {
+            return Err(t("Only programs can be measured, not notebooks.").to_owned());
+        }
         return notebook::run(&job, path);
+    }
+    if act == Act::Time {
+        return time::run(job, system);
     }
     let Some(built) = job.build(system)? else {
         return Ok(ExitCode::FAILURE);
@@ -121,6 +131,10 @@ fn help() -> String {
         ("clover build [WHAT]", t("Build it")),
         ("clover run [WHAT] [-- ARGUMENTS]", t("Build it and run it")),
         ("clover test [WHAT]", t("Build the tests and run them")),
+        (
+            "clover time [WHAT] [-- ARGUMENTS]",
+            t("Build it and measure how fast it is"),
+        ),
         ("clover list", t("Show the programs of this folder")),
         ("", ""),
         (
@@ -136,6 +150,10 @@ fn help() -> String {
             t("Stop at the first mistake with memory or arithmetic"),
         ),
         ("--fast", t("Let the compiler make it fast")),
+        (
+            "--compare",
+            t("After “time”, measure it again with “--fast”"),
+        ),
         ("--compiler PLACE", t("Use this compiler")),
     ];
     let mut text = format!(
@@ -154,4 +172,14 @@ fn short(path: &Path) -> String {
     let here = std::env::current_dir().unwrap_or_default();
     let short = path.strip_prefix(here).unwrap_or(path);
     short.to_string_lossy().into_owned()
+}
+
+fn list(names: &[String]) {
+    for name in names {
+        println!("{name}");
+    }
+    if names.is_empty() {
+        // Not a name, so it stays out of what another program reads.
+        eprintln!("{}", t("This project has no program to run."));
+    }
 }

@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use clover_toolchain::wsl::Wsl;
+
 use crate::places::{Frame, Module, Places};
 use crate::{Function, Node, Profile};
 
@@ -229,8 +231,12 @@ struct Branch {
 
 type Key = (String, Option<PathBuf>, Option<String>);
 
-pub fn profile(record: &Record, is_own: &dyn Fn(&Path) -> bool) -> Option<Profile> {
-    let mut places = Places::new(&record.modules);
+pub fn profile(
+    record: &Record,
+    wsl: Option<&Wsl>,
+    is_own: &dyn Fn(&Path) -> bool,
+) -> Option<Profile> {
+    let mut places = Places::new(&record.modules, wsl);
     let profile = sorted(&record.samples, &mut places, is_own)?;
     Some(Profile {
         worked: record.worked,

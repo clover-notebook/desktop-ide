@@ -1,4 +1,4 @@
-//! Reads the messages of Clang, GCC and their linkers.
+//! Reads the messages of Clang, GCC, Visual Studio and their linkers.
 
 use clover_words::t;
 use std::path::{Path, PathBuf};
@@ -47,7 +47,9 @@ impl Diagnostic {
 pub fn read(text: &str, folder: &Path) -> Vec<Diagnostic> {
     let mut found: Vec<Diagnostic> = Vec::new();
     for line in text.lines() {
-        let Some(diagnostic) = read_line(line.trim_end(), folder) else {
+        let line = line.trim_end();
+        let read = read_line(line, folder).or_else(|| read_visual_studio(line, folder));
+        let Some(diagnostic) = read else {
             continue;
         };
         match (diagnostic.severity, found.last_mut()) {
@@ -119,6 +121,41 @@ fn read_line(line: &str, folder: &Path) -> Option<Diagnostic> {
     })
 }
 
+/// `C:\a b\main.c(3,5): error C2065: 'y': undeclared identifier`. The column is only there
+/// when a project asks for it.
+fn read_visual_studio(line: &str, folder: &Path) -> Option<Diagnostic> {
+    // Ninja and older versions leave a space before the first colon.
+    let (place, rest) = line.split_once("): ").or_else(|| line.split_once(") : "))?;
+    let (file, place) = place.rsplit_once('(')?;
+    let (row, column) = place.split_once(',').unwrap_or((place, "1"));
+    let (row, column) = (row.parse().ok()?, column.parse().ok()?);
+    let (kind, message) = rest.split_once(": ")?;
+    let mut words = kind.split_whitespace().rev().peekable();
+    let is_code = |word: &str| {
+        let number = word.trim_start_matches(|it: char| it.is_ascii_uppercase());
+        number.len() < word.len() && number.parse::<u32>().is_ok()
+    };
+    let code = words.next_if(|word| is_code(word));
+    let severity = match words.next()? {
+        "error" => Severity::Error,
+        "warning" => Severity::Warning,
+        "note" => Severity::Note,
+        _ => return None,
+    };
+    Some(Diagnostic {
+        severity,
+        file: joined(folder, file.trim_start()),
+        line: row,
+        column,
+        end: None,
+        message: message.to_owned(),
+        option: code
+            .filter(|_| severity == Severity::Warning)
+            .map(str::to_owned),
+        notes: Vec::new(),
+    })
+}
+
 fn pair(text: &str) -> Option<(u32, u32)> {
     let (line, column) = text.split_once(':')?;
     Some((line.parse().ok()?, column.parse().ok()?))
@@ -131,7 +168,14 @@ pub fn undefined_names(text: &str) -> Vec<String> {
         let name = if let Some((_, rest)) = line.split_once("undefined reference to ") {
             rest.trim_matches(['`', '\'', '"', ' '])
         } else if let Some((_, rest)) = line.split_once("undefined symbol: ") {
-            rest.trim()
+            only_name(rest.trim())
+        } else if let Some((_, rest)) = line.split_once("unresolved external symbol ") {
+            // `"int __cdecl area(int)" (?area@@YAHH@Z) referenced in function main`
+            let name = match rest.strip_prefix('"') {
+                Some(rest) => rest.split('"').next(),
+                None => rest.split(" referenced in ").next(),
+            };
+            only_name(name.unwrap_or(rest))
         } else if let Some((name, _)) = line.split_once(", referenced from:") {
             // The linker of macOS: `  "_area", referenced from:`
             let name = name.trim().trim_matches('"');
@@ -146,6 +190,15 @@ pub fn undefined_names(text: &str) -> Vec<String> {
     names
 }
 
+/// `area(int)` of `int __cdecl area(int)`, as linkers write it for Visual Studio.
+pub(crate) fn only_name(name: &str) -> &str {
+    let before = [" __cdecl ", " __thiscall ", " __stdcall ", " __vectorcall "];
+    // It comes from a library of the system.
+    let name = name.strip_prefix("__declspec(dllimport) ").unwrap_or(name);
+    let rest = before.iter().find_map(|word| name.split_once(word));
+    rest.map_or(name, |(_, rest)| rest)
+}
+
 /// What to say about a name that a linker didn't find.
 pub fn undefined(name: &str) -> String {
     let bare = name.split('(').next().unwrap_or(name);
@@ -153,6 +206,13 @@ pub fn undefined(name: &str) -> String {
         "\"{bare}\" is used, but no file of this project defines it.",
         bare
     )
+}
+
+/// Whether a message is one of these, in any language.
+pub fn is_undefined(message: &str) -> bool {
+    let example = undefined("\u{1}");
+    let (start, end) = example.split_once('\u{1}').unwrap_or_default();
+    !end.is_empty() && message.starts_with(start) && message.ends_with(end)
 }
 
 /// Some systems have the checks of a compiler in a package of their own.
@@ -255,6 +315,35 @@ main.c:9:1: fatal error: 'no.h' file not found
     }
 
     #[test]
+    fn reads_visual_studio() {
+        let text = "\
+main.c
+src\\main.c(7): error C2065: 'x': undeclared identifier
+list.h(4,9): warning C4101: 'abc': unreferenced local variable
+list.h(2): note: see declaration of 'abc'
+main.c(9): fatal error C1083: Cannot open include file: 'no.h': No such file or directory
+f(3): nothing: here
+LINK : fatal error LNK1120: 1 unresolved externals
+";
+        let found = read(text, Path::new("/p"));
+        let facts: Vec<_> = found
+            .iter()
+            .map(|it| (it.severity, it.line, it.column, it.option.as_deref()))
+            .collect();
+        assert_eq!(
+            facts,
+            [
+                (Severity::Error, 7, 1, None),
+                (Severity::Warning, 4, 9, Some("C4101")),
+                (Severity::Error, 9, 1, None),
+            ]
+        );
+        assert_eq!(found[0].message, "'x': undeclared identifier");
+        assert_eq!(found[1].notes[0].message, "see declaration of 'abc'");
+        assert!(found[2].message.contains("'no.h'"));
+    }
+
+    #[test]
     fn a_file_has_one_name_from_every_folder() {
         let text = "../src/./main.c:7:3: error: expected ';'\n";
         let found = read(text, Path::new("/p/build"));
@@ -278,6 +367,12 @@ main.c:9:1: fatal error: 'no.h' file not found
         assert_eq!(undefined_names(gnu), ["area"]);
         let lld = "ld.lld: error: undefined symbol: shape::area(int)\n>>> referenced by main.cpp:4";
         assert_eq!(undefined_names(lld), ["shape::area(int)"]);
+        assert!(is_undefined(&undefined("area(int)")) && !is_undefined("expected ';'"));
+        let studio = "main.obj : error LNK2019: unresolved external symbol \"void __cdecl shape::draw(int)\" (?draw@shape@@YAXH@Z) referenced in function main\nb.obj : error LNK2001: unresolved external symbol area\nlld-link: error: undefined symbol: double __cdecl twice(double)\nlld-link: error: undefined symbol: __declspec(dllimport) OpenClipboard";
+        assert_eq!(
+            undefined_names(studio),
+            ["shape::draw(int)", "area", "twice(double)", "OpenClipboard"]
+        );
         let mac = "Undefined symbols for architecture arm64:\n  \"_area\", referenced from:\n      _main in main.o";
         assert_eq!(undefined_names(mac), ["area"]);
     }

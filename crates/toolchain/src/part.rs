@@ -26,7 +26,9 @@ pub fn object(
     fs::write(&file, source).map_err(|error| error.to_string())?;
     let mut command = compiler.command(Language::C);
     command
-        .args(["-std=gnu11", "-O2", "-w", "-fPIC"])
+        .args(["-std=gnu11", "-O2", "-w"])
+        // Clang refuses it for Visual Studio, and Windows needs it nowhere.
+        .args(["-fPIC"].iter().filter(|_| !compiler.for_windows))
         .args(options)
         .arg("-c")
         .arg(&file)

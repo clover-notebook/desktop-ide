@@ -1,0 +1,4 @@
+Hello Ada!
+All: 14, the first two: 4
+300 doesn't fit into a byte
+Goodbye

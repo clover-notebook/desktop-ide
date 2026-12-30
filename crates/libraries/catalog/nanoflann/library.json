@@ -1,0 +1,45 @@
+{
+  "id": "nanoflann",
+  "name": "nanoflann",
+  "version": "1.10.0",
+  "language": "cpp",
+  "category": "math",
+  "summary": "Finds the nearest points among many.",
+  "about": "Which of a million points is closest to this one? nanoflann sorts the points into a tree once and then answers at once, in the plane, in space or with more dimensions. It works with your own list of points, without copying it.",
+  "license": "BSD-2-Clause",
+  "documentation": "https://jlblancoc.github.io/nanoflann/",
+  "headers": [
+    "nanoflann.hpp"
+  ],
+  "words": [
+    "nearest neighbor",
+    "k-d tree",
+    "point cloud",
+    "search",
+    "distance"
+  ],
+  "source": {
+    "repository": "jlblancoc/nanoflann",
+    "commit": "57d2d8c83c862b66f4689b082423e31314ad27ec",
+    "keep": [
+      "COPYING",
+      "include/nanoflann.hpp"
+    ],
+    "one_by_one": true,
+    "files": [
+      "COPYING",
+      "include/nanoflann.hpp"
+    ],
+    "size": 155864,
+    "fingerprint": "aaca3d9050e0162801d216f5653b246529c40c373ddd8a918c9d914593fe56f7"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

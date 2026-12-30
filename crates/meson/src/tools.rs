@@ -2,8 +2,10 @@
 
 use std::env;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 use clover_toolchain::process;
+use clover_toolchain::wsl::Wsl;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tools {
@@ -37,6 +39,16 @@ pub fn find(own: &[PathBuf]) -> Option<Tools> {
     })
 }
 
+/// Those of a Linux in WSL.
+pub fn find_in_linux(wsl: &Wsl) -> Option<Tools> {
+    let meson = wsl.program("meson")?;
+    Some(Tools {
+        version: ask(&meson)?,
+        meson,
+        ninja: wsl.program("ninja")?,
+    })
+}
+
 /// Programs opened from the desktop often get a shorter `PATH` than a terminal.
 fn usual_folders() -> Vec<PathBuf> {
     if cfg!(windows) {
@@ -57,8 +69,10 @@ fn usual_folders() -> Vec<PathBuf> {
 }
 
 fn ask(meson: &Path) -> Option<String> {
-    let answer = process::command(meson).arg("--version").output().ok()?;
-    let version = String::from_utf8_lossy(&answer.stdout).trim().to_owned();
+    let mut command = process::command(meson);
+    command.arg("--version");
+    let answer = process::run(command, &AtomicBool::new(false)).ok()??;
+    let version = answer.output.trim().to_owned();
     let is_version = version.starts_with(|it: char| it.is_ascii_digit());
     (answer.status.success() && is_version).then_some(version)
 }

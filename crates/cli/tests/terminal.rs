@@ -110,6 +110,31 @@ fn says_where_mistakes_are() {
 }
 
 #[test]
+fn measures_a_program() {
+    let slow = r#"#include <stdio.h>
+int main(void) {
+    int size = 0;
+    if (scanf("%d", &size) != 1) return 1;
+    volatile int sum = 0;
+    for (int i = 0; i < size * 1000; i++) sum += i % 7;
+    return 0;
+}
+"#;
+    let project = Try::new(&[("main.c", slow), ("main.inputs/small.in", "200\n")]);
+    let (code, output, errors) = project.run("", &["time", "main.c", "--compare"]);
+    assert_eq!(code, Some(0), "{errors}");
+    let lines: Vec<_> = output.lines().collect();
+    assert_eq!(lines.len(), 3, "{output}");
+    assert!(lines[0].contains("runs, from ") && lines[1].starts_with("--fast: "));
+    assert!(lines[2].contains("before"), "{output}");
+    // Without its input it ends with 1, which says nothing about its speed.
+    fs::remove_dir_all(project.root.path().join("my project/main.inputs")).unwrap();
+    let (code, output, errors) = project.run("", &["time", "main.c"]);
+    assert_eq!((code, output.as_str()), (Some(1), ""));
+    assert!(errors.contains("Only a program that ends well"), "{errors}");
+}
+
+#[test]
 fn runs_the_tasks_around_a_build() {
     let make = if cfg!(windows) {
         "echo int made = 7;> made.c"

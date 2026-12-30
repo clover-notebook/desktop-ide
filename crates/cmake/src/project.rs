@@ -13,6 +13,7 @@ use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::{self, Diagnostic, Severity};
 use clover_toolchain::missing;
 use clover_toolchain::process;
+use clover_toolchain::wsl;
 use clover_words::t;
 
 use crate::messages;
@@ -68,8 +69,9 @@ impl Setup {
         for name in ["CFLAGS", "CXXFLAGS", "LDFLAGS"] {
             command.env_remove(name);
         }
-        command.env("CC", &self.compiler.c);
-        command.env("CXX", &self.compiler.cpp);
+        let (c, cpp) = self.compiler.for_build_tools();
+        command.env("CC", c).env("CXX", cpp);
+        command.envs(self.compiler.environment());
         command.env("CMAKE_COLOR_DIAGNOSTICS", "OFF");
         command.env("CLICOLOR_FORCE", "0");
         command.env("NINJA_STATUS", "[%f/%t] ");
@@ -110,6 +112,10 @@ impl Setup {
     }
 
     fn generator(&self) -> Option<OsString> {
+        if self.compiler.wsl.is_some() {
+            // Without a word, it takes the Make of Linux.
+            return self.tools.ninja.as_ref().map(|_| "Ninja".into());
+        }
         if let Some(chosen) = env::var_os("CMAKE_GENERATOR") {
             return Some(chosen);
         }
@@ -137,9 +143,22 @@ impl Setup {
 
     /// From C++20 on, CMake has the compiler look for modules in every file. GCC stops
     /// there at each header whose path has a letter like é, also without any modules.
+    /// Clang has a tool of its own for it, which the packages of Linux often leave out.
     fn cannot_scan(&self) -> bool {
         let is_plain = |path: &Path| path.to_string_lossy().is_ascii();
-        self.compiler.family == Family::Gcc && !(is_plain(&self.source) && is_plain(&self.place))
+        match self.compiler.family {
+            Family::Gcc => !(is_plain(&self.source) && is_plain(&self.place)),
+            _ => self.compiler.wsl.is_some() && !self.has_scanner(),
+        }
+    }
+
+    fn has_scanner(&self) -> bool {
+        let name = "clang-scan-deps";
+        let names = [name.to_owned(), format!("{name}-{}", self.compiler.major)];
+        let mut places = names
+            .iter()
+            .map(|name| self.compiler.c.with_file_name(name));
+        places.any(|place| wsl::is_there(&place))
     }
 
     /// Whether CMake was here before and finished.
@@ -191,7 +210,7 @@ impl Setup {
 
     /// What CMake said the last time. A build can make it read the project again.
     pub fn model(&self) -> io::Result<Model> {
-        model::read(&self.source, &self.place)
+        model::read(&self.source, &self.place, self.compiler.linux().as_ref())
     }
 
     /// Builds one target, or all. `on_percent` gets how much of it is done.

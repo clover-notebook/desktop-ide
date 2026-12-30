@@ -36,8 +36,8 @@ use crate::{program_form, project_settings};
 const LONGEST: usize = 24;
 
 impl Workbench {
-    pub(super) fn has_chosen_program(&self) -> bool {
-        self.chosen_target().is_some() || self.chosen_name().is_some()
+    pub(super) fn has_chosen_program(&self, cx: &App) -> bool {
+        self.chosen_target(cx).is_some() || self.chosen_name().is_some()
     }
 
     fn chosen_name(&self) -> Option<&String> {
@@ -45,8 +45,8 @@ impl Workbench {
     }
 
     /// The program that someone chose beside Run, if the project still has it.
-    pub(super) fn chosen_program(&mut self) -> Result<Option<Target>, String> {
-        if let Some(target) = self.chosen_target() {
+    pub(super) fn chosen_program(&mut self, cx: &App) -> Result<Option<Target>, String> {
+        if let Some(target) = self.chosen_target(cx) {
             return Ok(Some(target));
         }
         let (Some(folder), Some(name)) = (self.folder.clone(), self.chosen_name().cloned()) else {
@@ -96,7 +96,7 @@ impl Workbench {
         let folder = self.folder.clone()?;
         let look = look(cx).clone();
         let chosen = self.chosen_name().cloned();
-        let target = self.chosen_target().and_then(|target| target.built_as);
+        let target = self.chosen_target(cx).and_then(|target| target.built_as);
         let is_file = chosen.is_none() && target.is_none();
         let words = target.or(chosen.clone()).or_else(|| {
             let open = self.open_program(cx)?;
@@ -163,7 +163,7 @@ impl Workbench {
 
     /// The options of what Run starts now.
     pub(super) fn program_options(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let target = match self.chosen_program() {
+        let target = match self.chosen_program(cx) {
             Ok(chosen) => chosen.or_else(|| self.open_program(cx)),
             Err(problem) => {
                 // The options are where a wrong path is repaired.

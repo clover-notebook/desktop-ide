@@ -45,6 +45,8 @@ pub struct Job {
 /// A program that is ready to start.
 pub struct Built {
     pub program: PathBuf,
+    /// The file with its function main, if that is known.
+    pub main: Option<PathBuf>,
     pub compiler: Compiler,
     pub arguments: Vec<std::ffi::OsString>,
     pub folder: PathBuf,
@@ -61,6 +63,17 @@ pub struct Starter {
     pub program: PathBuf,
     pub place: PathBuf,
     pub configuration: String,
+}
+
+/// The one of the command, or that of the settings.
+pub fn compiler(choices: &Choices, settings: &Settings) -> Result<Compiler, String> {
+    if let Some(place) = &choices.compiler {
+        return compiler::at(place);
+    }
+    let all = compilers(&settings.build.own_compilers);
+    let compiler = chosen(&all, Path::new(&settings.build.compiler));
+    let missing = || t("There is no compiler on this computer.").to_owned();
+    compiler.cloned().ok_or_else(missing)
 }
 
 impl Job {
@@ -95,13 +108,7 @@ impl Job {
     }
 
     pub fn compiler(&self) -> Result<Compiler, String> {
-        if let Some(place) = &self.choices.compiler {
-            return compiler::at(place);
-        }
-        let all = compilers(&self.settings.build.own_compilers);
-        let compiler = chosen(&all, Path::new(&self.settings.build.compiler));
-        let missing = || t("There is no compiler on this computer.").to_owned();
-        compiler.cloned().ok_or_else(missing)
+        compiler(&self.choices, &self.settings)
     }
 
     /// `known` is what a project of another IDE says about this program.
@@ -147,7 +154,8 @@ impl Job {
             .program
             .as_ref()
             .and_then(|name| self.project.program(name));
-        let built = self.ready(program, compiler, described, &options)?;
+        let mut built = self.ready(program, compiler, described, &options)?;
+        built.main = Some(own.main.clone());
         Ok(Some(built))
     }
 
@@ -230,6 +238,7 @@ impl Job {
         let mut built = Built {
             search: compiler.library_folders(),
             program,
+            main: None,
             arguments: Vec::new(),
             // Programs that nobody described start where the person is, as every other
             // program in a terminal does.
@@ -287,6 +296,10 @@ impl Job {
                 show(&problems, &details);
                 Err(t!("{name} can't read the project.", name))
             }
+            None if answer.tools.is_some() => Err(t!(
+                "This project needs a newer {name}. Open it in Clover Notebook once, which can download it.",
+                name
+            )),
             Some(Made::Stopped) | None => Err(t!(
                 "{name} isn't on this computer. Open the project in Clover Notebook once, which can download it.",
                 name
@@ -340,12 +353,20 @@ impl Job {
             )
             .to_owned());
         }
-        let tools = system::find_tools();
+        if extra == Extra::Checks
+            && let Some(why) = wanted.compiler.problem_with_measuring()
+        {
+            return Err(why.to_owned());
+        }
+        let tools = system::find_tools_for(wanted);
         let setup: Setup = wanted.setup(tools.as_ref(), extra).ok_or_else(|| {
-            t!(
-                "{name} isn't on this computer.",
-                name = wanted.system.name()
-            )
+            let in_linux = wanted.system.missing_in_linux(&wanted.compiler);
+            in_linux.unwrap_or_else(|| {
+                t!(
+                    "{name} isn't on this computer.",
+                    name = wanted.system.name()
+                )
+            })
         })?;
         let file = wanted.folder.join(clover_cmake::FILE_NAME);
         self.run_tasks(When::BeforeBuild, &file, None)?;
@@ -379,6 +400,7 @@ impl Job {
         };
         let compiler = setup.compiler().clone();
         let mut built = self.ready(program.unwrap_or_default(), compiler, described, &options)?;
+        built.main = target.and_then(system::main_of);
         built.search.extend(configuration.library_folders());
         built.starter = setup.test_starter().map(|program| Starter {
             program,

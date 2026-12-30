@@ -5,6 +5,8 @@
 pub struct Goals {
     pub usual: Option<String>,
     pub files: Vec<String>,
+    /// Make and the compiler are in WSL, whose programs have no ending.
+    pub for_linux: bool,
 }
 
 /// Endings of files that are only steps on the way to a program.

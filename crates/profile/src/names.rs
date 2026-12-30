@@ -51,6 +51,9 @@ const SIGNS: &[&str] = &[
 
 /// From the form that compilers use for names in C++.
 pub fn readable(name: &str) -> String {
+    if name.starts_with('?') {
+        return of_visual_studio(name).unwrap_or_else(|| name.to_owned());
+    }
     let demangled = |name: &str| addr2line::demangle_auto(name.into(), None).into_owned();
     let whole = demangled(name);
     if !whole.starts_with("_Z") {
@@ -62,6 +65,21 @@ pub fn readable(name: &str) -> String {
         .map(|(at, _)| demangled(&name[..at]));
     let mut ends = ends.filter(|name| !name.starts_with("_Z"));
     ends.next().unwrap_or(whole)
+}
+
+/// The compilers for Visual Studio have another form. What it says gets the look of the usual
+/// one: `twice(shop::Till const&)`.
+fn of_visual_studio(name: &str) -> Option<String> {
+    use msvc_demangler::DemangleFlags as Flags;
+    let flags = Flags::NO_FUNCTION_RETURNS
+        | Flags::NO_ACCESS_SPECIFIERS
+        | Flags::NO_MEMBER_TYPE
+        | Flags::NO_MS_KEYWORDS
+        | Flags::NO_CLASS_TYPE
+        | Flags::SPACE_AFTER_COMMA
+        | Flags::HUG_TYPE;
+    let name = msvc_demangler::demangle(name, flags).ok()?;
+    Some(name.trim().replace("(void)", "()"))
 }
 
 /// The name of an operator, whose signs aren't those of a list.
@@ -124,5 +142,31 @@ mod tests {
         assert_eq!(short(&readable(name)), "__gnu_cxx::operator==");
         assert_eq!(readable("main"), "main");
         assert_eq!(readable("_Z3sumi"), "sum(int)");
+    }
+
+    #[test]
+    fn reads_names_of_visual_studio() {
+        for (name, whole, shorter) in [
+            (
+                "?worth@Till@shop@@QEBAJXZ",
+                "shop::Till::worth() const",
+                "shop::Till::worth",
+            ),
+            (
+                "?twice@@YAJAEBUTill@shop@@@Z",
+                "twice(shop::Till const&)",
+                "twice",
+            ),
+            (
+                "??$total@N@@YANAEBV?$vector@NV?$allocator@N@std@@@std@@@Z",
+                "total<double>(std::vector<double, std::allocator<double> > const&)",
+                "total",
+            ),
+            ("??RWork@@QEAAXXZ", "Work::operator()()", "Work::operator()"),
+            ("?nothing", "?nothing", "?nothing"),
+        ] {
+            assert_eq!(readable(name), whole);
+            assert_eq!(short(&readable(name)), shorter);
+        }
     }
 }

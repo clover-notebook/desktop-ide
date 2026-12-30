@@ -97,12 +97,54 @@ fn follows_the_style_of_the_text() {
 }
 
 #[test]
+fn an_enum_gets_its_names() {
+    let text =
+        "#pragma once\n\nenum class Pet {\n  Dog, // barks\n  Cat\n};\nvoid feed(Pet pet);\n";
+    let new = fill(text, true, &[Choice::Name], &[0, 1]);
+    let expected = "#pragma once\n\nenum class Pet {\n  Dog, // barks\n  Cat\n};\n\ninline const char *to_string(Pet value) {\n  switch (value) {\n  case Pet::Dog: return \"Dog\";\n  case Pet::Cat: return \"Cat\";\n  }\n  return \"?\";\n}\n\nvoid feed(Pet pet);\n";
+    assert_eq!(new, expected);
+    let it = read(&new, 20, true).unwrap();
+    assert!(it.is_enum() && !it.can(Choice::Name) && it.can(Choice::Print));
+    // Another one can have a function of the same name in C++.
+    let two = new + "enum Size { Small };\n";
+    let it = read(&two, two.len() - 5, true).unwrap();
+    assert!(it.can(Choice::Name) && !it.can(Choice::Getters));
+    // The text decides on capitals.
+    let camel = "enum Size { Small };\nvoid setSize(Size size);\n";
+    let new = fill(camel, true, &[Choice::Print], &[0]);
+    assert!(new.contains("*toString(Size value)"), "{new}");
+    let list = fill("enum size { SMALL };\n", false, &[Choice::Values], &[0]);
+    let expected = "enum size { SMALL };\n\nstatic const enum size size_values[] = {SMALL};\n";
+    assert_eq!(list, expected);
+    let it = read(&list, 0, false).unwrap();
+    assert!(!it.can(Choice::Values) && it.can(Choice::FromName));
+}
+
+#[test]
+fn two_names_of_one_number_are_known() {
+    let text = "enum { A = 0x10, B = (A | 1), C, D = 022u, E = ~-18, F = sizeof(int), G } kind_t;";
+    let text = text.replace("enum", "typedef enum");
+    let it = read(&text, 0, false).unwrap();
+    let numbers: Vec<_> = it.fields.iter().map(|it| it.type_name.as_str()).collect();
+    assert_eq!(
+        numbers,
+        ["= 16", "= 17", "= 18", "= 18", "= 17", "= sizeof(int)", ""]
+    );
+    let repeated: Vec<_> = (0..7)
+        .filter(|it_is| !it.allows(Choice::Name, *it_is))
+        .collect();
+    assert_eq!(repeated, [3, 4]);
+}
+
+#[test]
 fn says_what_is_missing() {
     let problem = |text: &str, at: usize, is_cpp| read(text, at, is_cpp).unwrap_err();
     assert!(problem("int x;", 0, true).contains("Put the cursor in"));
     assert!(
         problem("struct A { int x; };\n\n\nstruct B { int x; };\n", 22, true).contains("cursor")
     );
+    assert!(problem("enum A {};", 0, true).contains("no names"));
+    assert!(problem("void f() { enum A { B }; }", 0, true).contains("Move the enum"));
     assert!(problem("struct A {};", 0, true).contains("no fields"));
     assert!(problem("struct A { int x y z; };", 0, true).contains("Correct it"));
     let local = "int main(void) { struct A { int x; }; }";
@@ -113,7 +155,7 @@ fn says_what_is_missing() {
 
 #[test]
 fn strange_texts_never_end_it() {
-    let text = "struct É { unsigned :3; int (*f)(int), *g[2][3], &&h; union { int a; }; const struct É *é; };";
+    let text = "struct É { unsigned :3; int (*f)(int), *g[2][3], &&h; union { int a; }; const struct É *é; }; enum Ü { Ä = 1 / 0, Ö = -Ä << 99, Q = 'é' };";
     for end in (0..text.len()).filter(|end| text.is_char_boundary(*end)) {
         for is_cpp in [false, true] {
             if let Ok(it) = read(&text[..end], end, is_cpp) {

@@ -8,6 +8,8 @@ use clover_toolchain::compiler::Compiler;
 use clover_toolchain::part;
 use clover_words::t;
 
+use clover_toolchain::wsl::Wsl;
+
 use crate::{Memory, Profile, memory, read};
 
 /// Both start with the same functions.
@@ -33,6 +35,8 @@ pub struct Profiler {
     /// To link into the program, see `Options::profiler` and `Options::memory`.
     pub object: PathBuf,
     record: PathBuf,
+    /// Where the program runs, if that isn't Windows itself.
+    wsl: Option<Wsl>,
 }
 
 impl Profiler {
@@ -55,6 +59,7 @@ impl Profiler {
             what,
             object: Self::object_in(output, what),
             record: folder.join("samples"),
+            wsl: compiler.linux(),
         };
         let (name, source) = match what {
             What::Time => ("sampler", SAMPLER),
@@ -91,9 +96,11 @@ impl Profiler {
         let _ = fs::remove_file(&self.record);
         Ok(match self.what {
             What::Time => read::record(&bytes)
-                .and_then(|record| read::profile(&record, is_own))
+                .and_then(|record| read::profile(&record, self.wsl.as_ref(), is_own))
                 .map(Read::Time),
-            What::Memory => memory::read(&bytes, is_own).map(|it| Read::Memory(Box::new(it))),
+            What::Memory => {
+                memory::read(&bytes, self.wsl.as_ref(), is_own).map(|it| Read::Memory(Box::new(it)))
+            }
         })
     }
 }

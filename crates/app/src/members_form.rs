@@ -1,4 +1,4 @@
-//! The window that writes the usual functions of a class or structure.
+//! The window that writes the usual functions of a class, structure or enum.
 
 use std::rc::Rc;
 
@@ -33,7 +33,7 @@ struct MembersForm {
     fields: Vec<bool>,
 }
 
-fn explain(choice: Choice, is_cpp: bool) -> &'static str {
+fn explain(choice: Choice, is_cpp: bool, is_enum: bool) -> &'static str {
     t(match (choice, is_cpp) {
         (Choice::Constructor, _) => msg("Takes a value for each chosen field."),
         (Choice::Empty, _) => msg("So that one can be made without any value."),
@@ -41,6 +41,10 @@ fn explain(choice: Choice, is_cpp: bool) -> &'static str {
         (Choice::Setters, _) => msg("A function for each field that changes its value."),
         (Choice::Equality, _) => msg("Two are equal if all chosen fields are."),
         (Choice::Order, _) => msg("Compares the first field, then the next. Sorting needs it."),
+        (Choice::Name, _) => msg("A text for each value, for output and messages."),
+        (Choice::FromName, _) => msg("Finds the value for a text, and says if there is none."),
+        (Choice::Values, _) => msg("An array with each value once, for loops."),
+        (Choice::Print, true) if is_enum => msg("Shows the name with std::cout and other streams."),
         (Choice::Print, true) => msg("Shows its fields with std::cout and other streams."),
         (Choice::Print, false) => msg("Shows its fields with printf."),
     })
@@ -93,7 +97,7 @@ impl MembersForm {
             let choice = *choice;
             let is_on = self.chosen.contains(&choice);
             let words = choice.label(self.it.is_cpp);
-            let tip = explain(choice, self.it.is_cpp);
+            let tip = explain(choice, self.it.is_cpp, self.it.is_enum());
             option(words, is_on, cx)
                 .role(Role::CheckBox)
                 .tooltip(hint(tip))
@@ -194,9 +198,13 @@ impl Render for MembersForm {
                 cx.notify();
             }))
         });
+        let with = match self.it.is_enum() {
+            true => t("With these values"),
+            false => t("With these fields"),
+        };
         let names = row()
             .justify_between()
-            .child(text(t("With these fields"), 12.5, look.soft))
+            .child(text(with, 12.5, look.soft))
             .children(all);
         column()
             .gap(u(16.))
@@ -210,7 +218,7 @@ impl Render for MembersForm {
             .child(match self.written() {
                 Some(written) => self.render_code(&written.code, cx).into_any_element(),
                 None => paragraph(
-                    t("Choose what to write and at least one field."),
+                    t("Choose what to write and what it is about."),
                     12.5,
                     look.muted,
                 )

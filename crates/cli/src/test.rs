@@ -256,11 +256,14 @@ fn launch(tests: &Tests, built: Built) -> Result<Launch, String> {
         // Colors would hide the results, and Python writes in the old letters of Windows.
         let plain = [("CLICOLOR_FORCE", "0"), ("PYTHONIOENCODING", "utf-8")];
         let plain = plain.map(|(name, value)| (name.to_owned(), value.to_owned()));
+        let environment = built.environment.into_iter().chain(plain).collect();
+        let (program, mut arguments) = built.compiler.launch_tool(&starter.program, &environment);
+        arguments.extend(of_framework.into_iter().map(Into::into));
         return Ok(Launch {
-            program: starter.program,
-            arguments: of_framework.into_iter().map(Into::into).collect(),
+            program,
+            arguments,
             folder: starter.place,
-            environment: built.environment.into_iter().chain(plain).collect(),
+            environment: environment.into_iter().collect(),
             search: built.search,
         });
     }

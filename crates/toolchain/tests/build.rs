@@ -1,6 +1,5 @@
 //! Builds real programs with the compilers of this computer.
 
-use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,6 +13,7 @@ use clover_toolchain::diagnostics::Severity;
 use clover_toolchain::language::Language;
 use clover_toolchain::options::{CStandard, CppStandard, Options, Ready, Strictness};
 use clover_toolchain::reports::{Reporter, Reports};
+use clover_toolchain::wsl;
 
 struct Project {
     folder: tempfile::TempDir,
@@ -94,14 +94,18 @@ fn output(compiler: &Compiler, outcome: &Outcome) -> String {
 fn output_with(
     compiler: &Compiler,
     outcome: &Outcome,
-    environment: impl IntoIterator<Item = (impl AsRef<OsStr>, impl AsRef<OsStr>)>,
+    environment: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>,
 ) -> String {
     let Outcome::Built { program, .. } = outcome else {
         panic!("not built: {outcome:#?}")
     };
     let mut path = compiler.library_folders();
     path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
-    let (program, arguments) = compiler.launch(program, &Default::default());
+    let environment = environment.into_iter();
+    let environment = environment
+        .map(|(name, value)| (name.into(), value.into()))
+        .collect();
+    let (program, arguments) = compiler.launch(program, &environment);
     let run = Command::new(program)
         .args(arguments)
         .env("PATH", std::env::join_paths(path).unwrap())
@@ -119,6 +123,12 @@ fn output_with(
 fn compilers() -> Vec<Compiler> {
     let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
     let safe_box = std::env::var_os("CLOVER_SAFE_BOX").unwrap_or_default();
+    if std::env::var_os("CLOVER_WSL").is_some() {
+        // These tests are about the compilers in WSL then.
+        let found = wsl::find(&std::env::temp_dir().join("clover-wsl.json"));
+        assert!(!found.is_empty(), "WSL has no compiler");
+        return found;
+    }
     let found = find_all(Path::new(&included), Path::new(&safe_box));
     assert!(
         safe_box.is_empty() || found.iter().any(|compiler| compiler.boxed),
@@ -312,6 +322,7 @@ fn uses_libraries_and_the_main_of_one() {
         let object = library.join(format!("{:?} {}.o", compiler.family, compiler.boxed));
         let mut command = compiler.command(Language::C);
         command.arg("-c").arg(&source).arg("-o").arg(&object);
+        let (mut command, _) = wsl::wrap(command);
         assert!(command.status().unwrap().success());
         let mut options = Options {
             ready: vec![Ready {
@@ -490,7 +501,7 @@ fn reports(
         panic!("not built: {outcome:#?}")
     };
     let known = options.environment(compiler);
-    let reporter = Reporter::new(program.parent().unwrap());
+    let reporter = Reporter::new(compiler, program.parent().unwrap());
     let find = |name: &str| {
         let known = known.iter().find(|(other, _)| *other == name);
         known.map(|(_, value)| value.to_string())
@@ -683,6 +694,10 @@ fn has_functions_of_the_system_in_every_standard() {
         "#define _USE_MATH_DEFINES\n#include <math.h>\n#include <string.h>\n#include <stdio.h>\n#include <unistd.h>\nint main(void) {\n  usleep(1);\n  printf(\"%.2f %s\", M_PI, strdup(\"ok\"));\n  return 0;\n}\n",
     )]);
     for compiler in compilers() {
+        if compiler.visual_studio.is_some() {
+            // Its library has no unistd.h.
+            continue;
+        }
         let outcome = project.build(&compiler, "main.c", &Options::default());
         assert!(
             matches!(&outcome, Outcome::Built { warnings, .. } if warnings.is_empty()),
@@ -724,4 +739,65 @@ fn the_examples_get_exactly_the_warnings_that_the_app_shows() {
             assert_eq!(found, shown, "{name}, {strictness:?}");
         }
     }
+}
+
+/// GitHub's Windows has Visual Studio. The other tests here use it too, as one more compiler.
+#[cfg(windows)]
+#[test]
+fn uses_what_visual_studio_brings() {
+    let compiler = compilers()
+        .into_iter()
+        .find(|it| it.visual_studio.is_some());
+    let Some(compiler) = compiler else {
+        let is_needed =
+            std::env::var_os("CI").is_some() && std::env::var_os("CLOVER_WSL").is_none();
+        assert!(!is_needed, "Visual Studio is missing");
+        return;
+    };
+    println!("{}", compiler.name());
+    let project = Project::new(&[
+        (
+            "main.cpp",
+            "#include <windows.h>\n#include <print>\n#include <vector>\n#include \"area.h\"\n\
+             #ifndef _MSC_VER\n#error \"not like Visual Studio\"\n#endif\n\
+             int main() {\n    std::vector<int> all{1, 2};\n    \
+             std::println(\"{} {}\", all.size(), shape::area(3));\n}\n",
+        ),
+        ("area.h", "namespace shape { int area(int side); }\n"),
+        (
+            "area.cpp",
+            "#include \"area.h\"\nint shape::area(int side) { return side * side; }\n",
+        ),
+        (
+            "window.c",
+            "#include <windows.h>\n#include <stdio.h>\n\
+             int main(void) { return GetConsoleWindow() != NULL; }\n",
+        ),
+        (
+            "alone.cpp",
+            "namespace shape { double width(int); }\n\
+             int main() {\n    return static_cast<int>(shape::width(2));\n}\n",
+        ),
+    ]);
+    let options = Options::default();
+    let built = project.build(&compiler, "main.cpp", &options);
+    assert_eq!(project.sources(&built), ["main.cpp", "area.cpp"]);
+    assert_eq!(output(&compiler, &built).trim(), "2 9");
+
+    let windowed = Options {
+        windowed: true,
+        ..Options::default()
+    };
+    let built = project.build(&compiler, "window.c", &windowed);
+    assert!(matches!(built, Outcome::Built { .. }), "{built:#?}");
+
+    let built = project.build(&compiler, "alone.cpp", &options);
+    let Outcome::Failed { problems, .. } = built else {
+        panic!("{built:#?}")
+    };
+    assert_eq!((problems.len(), problems[0].line), (1, 3), "{problems:#?}");
+    assert!(
+        problems[0].message.contains("shape::width"),
+        "{problems:#?}"
+    );
 }

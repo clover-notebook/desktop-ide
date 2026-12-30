@@ -324,6 +324,9 @@ impl Workbench {
         };
         let debugging = self.debugger.read(cx).status();
         let libraries = self.libraries.read(cx).status();
+        let is_idle = matches!(self.runner.state, State::Idle | State::Done(..));
+        let can_get_tools =
+            is_idle && debugging.is_none() && libraries.is_none() && self.lacks_tools(cx);
         let (state, color) = match &self.runner.state {
             _ if debugging.is_some() => {
                 let (words, good) = debugging.unwrap_or_default();
@@ -331,7 +334,7 @@ impl Workbench {
             }
             State::Idle | State::Done(..) if libraries.is_some() => (libraries, look.accent),
             State::Idle | State::Done(..) if self.builder_status(cx).is_some() => {
-                (self.builder_status(cx).map(str::to_owned), look.muted)
+                (self.builder_status(cx), look.muted)
             }
             State::Idle => (None, look.muted),
             State::Building => {
@@ -353,6 +356,16 @@ impl Workbench {
                 .aria_label(words.clone())
                 .child(word(words))
                 .on_click(cx.listener(|this, _, window, cx| this.explain_code(window, cx)))
+        });
+        let state = state.map(|words| match can_get_tools {
+            false => text(words, 12., color).into_any_element(),
+            true => row()
+                .id("get-tools")
+                .role(Role::Button)
+                .aria_label(words.clone())
+                .child(text(words, 12., color))
+                .on_click(cx.listener(|this, _, window, cx| this.offer_tools(None, window, cx)))
+                .into_any_element(),
         });
         let mut file = row().gap(u(16.));
         if let Some(document) = self.active_document() {
@@ -458,7 +471,7 @@ impl Workbench {
                         this.open_settings(Page::Building, window, cx);
                     })),
             )
-            .children(state.map(|words| text(words, 12., color)))
+            .children(state)
             .children(reading)
             .children(self.render_macro(cx))
             .children(self.render_rerun(cx))

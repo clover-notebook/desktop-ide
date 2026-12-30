@@ -288,15 +288,13 @@ impl Code {
     ) {
         let waited = std::mem::replace(&mut self.waiting, files.is_none());
         let files = files.unwrap_or_default();
-        let other_files = !Arc::ptr_eq(&self.files, &files);
+        // The list is read again after every save, and is mostly the same.
+        let other_files = self.files != files;
         self.files = files;
         if other_files {
             let (names, files) = (self.own_names.clone(), self.own_files(self.files.to_vec()));
             cx.background_executor()
-                .spawn(async move {
-                    names.keep(&files);
-                    names.read_files(&files);
-                })
+                .spawn(async move { names.read_project(&files) })
                 .detach();
         }
         if self.setup.as_ref() != Some(&setup) || (waited && !self.waiting) {
@@ -341,7 +339,8 @@ impl Code {
 
     fn place(setup: &Setup) -> PathBuf {
         let mut hasher = DefaultHasher::new();
-        (&setup.folder, &setup.compiler.c, &setup.compiler.version).hash(&mut hasher);
+        let compiler = &setup.compiler;
+        (&setup.folder, compiler.place(), &compiler.version).hash(&mut hasher);
         places::cache()
             .join("code")
             .join(format!("{:016x}", hasher.finish()))
@@ -403,7 +402,10 @@ impl Code {
             let compiler = setup.compiler.clone();
             let found = cx
                 .background_executor()
-                .spawn(async move { clangd::find(&compiler) })
+                .spawn(async move {
+                    let own = || clangd::in_folder(&places::toolchain().join("bin"));
+                    clangd::find(&compiler).or_else(own)
+                })
                 .await;
             let listed = listed.await;
             let _ = this.update(cx, |this, cx| {

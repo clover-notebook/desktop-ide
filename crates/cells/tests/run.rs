@@ -19,6 +19,7 @@ use clover_toolchain::build::{Outcome, Request, build};
 use clover_toolchain::compiler::{Compiler, find_all};
 use clover_toolchain::headers;
 use clover_toolchain::options::Options;
+use clover_toolchain::wsl;
 use clover_words::Language;
 
 struct Place {
@@ -45,7 +46,11 @@ fn places(is_cpp: bool, cells: &[(Kind, &str)]) -> Vec<Place> {
             .map(PathBuf::from)
             .unwrap_or_default()
     };
-    let found = find_all(&folder("CLOVER_TOOLCHAIN"), &folder("CLOVER_SAFE_BOX"));
+    let found = match std::env::var_os("CLOVER_WSL").is_some() {
+        // These tests are about the compilers in WSL then.
+        true => wsl::find(&std::env::temp_dir().join("clover-wsl.json")),
+        false => find_all(&folder("CLOVER_TOOLCHAIN"), &folder("CLOVER_SAFE_BOX")),
+    };
     assert!(!found.is_empty(), "this test needs a compiler");
     let make = |mut compiler: Compiler| {
         let holder = tempfile::tempdir().unwrap();

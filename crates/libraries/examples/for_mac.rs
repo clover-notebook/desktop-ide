@@ -51,7 +51,11 @@ fn main() {
             let files = fs::read_dir(shelf.files(recipe)).expect("it was downloaded");
             let license = files
                 .flatten()
-                .find(|file| file.file_name().to_string_lossy().starts_with("LICENSE"))
+                .find(|file| {
+                    let name = file.file_name();
+                    let name = name.to_string_lossy();
+                    name.starts_with("LICENSE") || name.starts_with("COPYING")
+                })
                 .expect("every library has its license");
             fs::copy(license.path(), place.join(format!("{name}-license.txt")))
                 .expect("it can be copied");

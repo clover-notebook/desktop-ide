@@ -2,7 +2,7 @@
 //! Each version is a plain file, so there is no index that could break.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -29,6 +29,18 @@ impl Version {
         fs::read(&self.path)
     }
 }
+
+/// A file that isn't on the disk anymore, but has versions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gone {
+    pub file: PathBuf,
+    /// The newest one.
+    pub version: Version,
+}
+
+/// Larger files aren't kept when someone deletes them: the trash has them too.
+const KEPT_SIZE: u64 = 4 * 1024 * 1024;
+const KEPT_AT_ONCE: usize = 500;
 
 impl History {
     /// `folder` belongs to the app and is not the user's project.
@@ -111,6 +123,51 @@ impl History {
             }
         }
         Ok(())
+    }
+
+    /// Keeps a file, or those in a folder, as they are before someone deletes them.
+    pub fn keep_before_deleting(&self, path: &Path) -> io::Result<()> {
+        let files = match path.is_dir() {
+            true => crate::files::all(path, KEPT_AT_ONCE),
+            false => vec![path.to_owned()],
+        };
+        for file in files {
+            if fs::metadata(&file)?.len() <= KEPT_SIZE {
+                self.keep(&file, &fs::read(&file)?)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The files of a project that were deleted, by the app or by anything else. The
+    /// newest first.
+    pub fn gone(&self, project: &Path) -> Vec<Gone> {
+        let Ok(folders) = fs::read_dir(&self.folder) else {
+            return Vec::new();
+        };
+        let mut gone: Vec<_> = folders
+            .filter_map(|folder| {
+                let name = fs::read_to_string(folder.ok()?.path().join("file.txt")).ok()?;
+                let file = PathBuf::from(name);
+                let is_gone = file.starts_with(project)
+                    && file != project
+                    && file.symlink_metadata().is_err();
+                let version = is_gone.then(|| self.versions(&file))?.into_iter().next()?;
+                Some(Gone { file, version })
+            })
+            .collect();
+        gone.sort_by_key(|gone| std::cmp::Reverse(gone.version.when));
+        gone
+    }
+
+    /// Writes a deleted file again. It never replaces one that is there.
+    pub fn bring_back(gone: &Gone) -> io::Result<()> {
+        let contents = gone.version.read()?;
+        if let Some(folder) = gone.file.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let mut file = fs::File::create_new(&gone.file)?;
+        file.write_all(&contents)
     }
 
     /// Keeps the history of a file that got a new name.
@@ -250,5 +307,33 @@ mod tests {
             texts(&history, file),
             ["old+", "mine", "old"].map(String::from)
         );
+    }
+
+    #[test]
+    fn brings_deleted_files_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let history = History::new(folder.path().join("history"));
+        let project = folder.path().join("projet été");
+        let file = project.join("src/engine.c");
+        fs::create_dir_all(project.join("src")).unwrap();
+        fs::write(&file, "int speed = 7;\n").unwrap();
+        fs::write(project.join("main.c"), "").unwrap();
+        history.keep(&project.join("main.c"), b"").unwrap();
+        assert_eq!(history.gone(&project), []);
+
+        history.keep_before_deleting(&project.join("src")).unwrap();
+        fs::remove_dir_all(project.join("src")).unwrap();
+        let gone = history.gone(&project);
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].file, file);
+        assert_eq!(history.gone(&folder.path().join("another")), []);
+
+        History::bring_back(&gone[0]).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "int speed = 7;\n");
+        assert_eq!(history.gone(&project), []);
+        // Whatever took its place stays as it is.
+        fs::write(&file, "new").unwrap();
+        History::bring_back(&gone[0]).unwrap_err();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
     }
 }

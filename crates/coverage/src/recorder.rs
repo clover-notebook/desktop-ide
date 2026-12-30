@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicBool;
 
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::process;
+use clover_toolchain::wsl::{self, Wsl};
 use clover_words::t;
 
 use crate::{Coverage, Lines, gcov, lcov};
@@ -38,6 +39,9 @@ impl Recorder {
         if compiler.boxed {
             return Err(t("The safe box can't count which lines run. Choose another compiler in the menu beside Run or in Settings.").to_owned());
         }
+        if compiler.visual_studio.is_some() {
+            return Err(t("A program with the libraries of Visual Studio can't count which lines run. Choose another compiler in the menu beside Run or in Settings.").to_owned());
+        }
         let tools = match compiler.family {
             Family::Clang => Tools::Llvm {
                 profdata: llvm_tool(compiler, "llvm-profdata")?,
@@ -62,11 +66,15 @@ impl Recorder {
     pub fn start(&self) -> io::Result<Vec<(String, String)>> {
         match &self.tools {
             // GCC would add this run to the one before.
-            Tools::Gcov(_) => {
+            Tools::Gcov(tool) => {
                 for file in files_with(&self.output, "gcda") {
                     fs::remove_file(file)?;
                 }
-                Ok(records_beside_objects(&self.output))
+                // In WSL, programs read their letters as they are.
+                match Wsl::of(tool) {
+                    Some(_) => Ok(Vec::new()),
+                    None => Ok(records_beside_objects(&self.output)),
+                }
             }
             Tools::Llvm { .. } => {
                 let folder = self.records();
@@ -221,7 +229,12 @@ fn llvm_tool(compiler: &Compiler, name: &str) -> Result<PathBuf, String> {
     let real = compiler.c.canonicalize().unwrap_or(compiler.c.clone());
     let version = compiler.major;
     let beside = [&real, &compiler.c].into_iter().flat_map(|path| {
-        [name.to_owned(), format!("{name}-{version}")].map(|name| path.with_file_name(file(&name)))
+        let ending = match compiler.wsl.is_some() {
+            true => "",
+            false => std::env::consts::EXE_SUFFIX,
+        };
+        [name.to_owned(), format!("{name}-{version}")]
+            .map(|name| path.with_file_name(format!("{name}{ending}")))
     });
     let mut places: Vec<_> = beside.collect();
     if cfg!(target_os = "macos") && compiler.c.starts_with("/usr/bin") {
@@ -230,9 +243,9 @@ fn llvm_tool(compiler: &Compiler, name: &str) -> Result<PathBuf, String> {
         command.args(["--find", name]);
         places.extend(answer(command).map(|path| PathBuf::from(path.trim())));
     }
-    places.into_iter().find(|path| path.is_file()).ok_or_else(|| {
+    places.into_iter().find(|path| wsl::is_there(path)).ok_or_else(|| {
         let words = t!("Coverage needs {name}, which belongs to {compiler} but isn't beside it.", name, compiler = compiler.name());
-        match cfg!(target_os = "linux") {
+        match cfg!(target_os = "linux") || compiler.wsl.is_some() {
             true => t!("{words} On Ubuntu and Debian it is in the package llvm-{version}. GCC needs no other package.", words, version),
             false => words,
         }
@@ -248,15 +261,11 @@ fn gcov_tool(compiler: &Compiler) -> Result<PathBuf, String> {
         let is_gcc = name.contains("gcc");
         is_gcc.then(|| path.with_file_name(name.replacen("gcc", "gcov", 1)))
     });
-    let found = places.into_iter().find(|path| path.is_file());
+    let found = places.into_iter().find(|path| wsl::is_there(path));
     found.ok_or_else(|| {
         t!(
             "Coverage needs gcov, which belongs to {compiler} but isn't beside it.",
             compiler = compiler.name()
         )
     })
-}
-
-fn file(name: &str) -> String {
-    format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }

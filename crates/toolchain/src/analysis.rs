@@ -122,7 +122,11 @@ pub fn look(question: &Question, stop: &AtomicBool) -> Result<Answer, String> {
         return Ok(Answer::Stopped);
     };
     let text = match compiler.family {
-        Family::Clang => fs::read_to_string(&file).unwrap_or_default(),
+        Family::Clang => {
+            let text = fs::read_to_string(&file).unwrap_or_default();
+            let linux = compiler.linux();
+            linux.map_or(text.clone(), |linux| linux.outside(&text))
+        }
         Family::Gcc if finished.status.success() => finished.errors,
         Family::Gcc => String::new(),
     };

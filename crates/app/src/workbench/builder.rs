@@ -48,7 +48,8 @@ impl Workbench {
     /// follows.
     pub(super) fn follow_builder(&mut self, compiler: &Compiler, cx: &mut Context<Self>) {
         let folder = self.folder.clone();
-        let system = folder.as_deref().and_then(System::of);
+        let system = folder.as_deref();
+        let system = system.and_then(|folder| System::of(folder, Some(compiler)));
         let folder = folder.filter(|_| system.is_some());
         let is_trusted = folder
             .as_ref()
@@ -61,6 +62,11 @@ impl Workbench {
         });
         self.builder
             .update(cx, |builder, cx| builder.follow(wanted, is_trusted, cx));
+    }
+
+    /// What builds a folder with the chosen compiler.
+    pub(super) fn system_of(&self, folder: &Path, cx: &App) -> Option<System> {
+        System::that_builds(folder, self.compiler(cx))
     }
 
     pub(super) fn known_commands(&self, cx: &App) -> Arc<Vec<serde_json::Value>> {
@@ -129,7 +135,7 @@ impl Workbench {
         let folder = self
             .folder
             .clone()
-            .filter(|folder| System::that_builds(folder).is_some());
+            .filter(|folder| self.system_of(folder, cx).is_some());
         let Some(folder) = folder else {
             let words = t(
                 "This is only for folders with a CMakeLists.txt, a meson.build or a Makefile. Build compiles the program of the open file.",
@@ -140,11 +146,11 @@ impl Workbench {
     }
 
     /// What Run starts if someone chose a program of the project.
-    pub(super) fn chosen_target(&self) -> Option<Target> {
+    pub(super) fn chosen_target(&self, cx: &App) -> Option<Target> {
         let folder = self
             .folder
             .as_ref()
-            .filter(|folder| System::that_builds(folder).is_some())?;
+            .filter(|folder| self.system_of(folder, cx).is_some())?;
         Some(Target::of_tool(folder, &self.chosen_build().target?))
     }
 
@@ -413,19 +419,32 @@ impl Workbench {
     }
 
     /// Asks before it downloads what this computer lacks. `waiting` runs afterwards.
-    fn offer_tools(
+    pub(super) fn offer_tools(
         &self,
         waiting: Option<(Target, Goal)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let folder = self.folder.as_deref();
+        let system = folder.and_then(|folder| self.system_of(folder, cx));
+        let in_linux = system.zip(self.compiler(cx));
+        let in_linux = in_linux.and_then(|(system, compiler)| system.missing_in_linux(compiler));
+        if let Some(words) = in_linux {
+            return failed(words, window, cx);
+        }
         let packages = self.builder.read(cx).missing();
         let Some(first) = packages.first() else {
             return explain_missing(window, cx);
         };
         let name = first.name;
         let size: u64 = packages.iter().map(|package| package.size).sum();
+        let old = self.builder.read(cx).too_old();
         let what = match packages.len() {
+            _ if let Some((needed, version)) = old.filter(|_| first.name == "CMake") => t!(
+                "This project needs CMake {needed} or newer, and this computer has {version}. Clover Notebook can download a newer one.",
+                needed,
+                version
+            ),
             1 => t("CMake is on this computer, but not a program that starts the compilers for it. Clover Notebook can download Ninja, which does.").to_owned(),
             _ => t("CMake says how this project is built, but it isn't on this computer. Clover Notebook can download it, together with Ninja, which starts the compilers.").to_owned(),
         };
@@ -548,7 +567,10 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> bool {
         let folder = self.folder.as_deref();
-        if folder.and_then(System::that_builds).is_none() {
+        if folder
+            .and_then(|folder| self.system_of(folder, cx))
+            .is_none()
+        {
             return false;
         }
         if self.builder.read(cx).state == Reading::Missing {
@@ -652,7 +674,21 @@ impl Workbench {
             Ok(plan) => plan,
             Err(problem) => return failed(problem, window, cx),
         };
+        plan.level = self
+            .chosen_build()
+            .preset
+            .clone()
+            .unwrap_or_else(|| self.chosen_build().kind().to_owned());
         plan.tool_place = Some(setup.place().to_owned());
+        let looks_inside = counts_lines
+            || goal.measures().is_some()
+            || matches!(goal, Goal::RunChecked | Goal::RunRaces);
+        if looks_inside
+            && !matches!(setup, Setup::Make(..))
+            && let Some(why) = setup.compiler().problem_with_measuring()
+        {
+            return failed(why, window, cx);
+        }
         if counts_lines {
             match Recorder::new(setup.compiler(), setup.place()) {
                 Ok(recorder) => plan.recorder = Some(recorder),
@@ -677,7 +713,7 @@ impl Workbench {
                 return failed(why, window, cx);
             }
             if checked.has_reports(setup.compiler()) {
-                plan.reporter = Some(Reporter::new(setup.place()));
+                plan.reporter = Some(Reporter::new(setup.compiler(), setup.place()));
             }
             for (name, value) in checked.environment(setup.compiler()) {
                 let value = value.to_owned();
@@ -790,7 +826,8 @@ impl Workbench {
     ) -> PopupMenu {
         let builder = self.builder.read(cx);
         let read = |words: &'static str| menu_item(words).action(Box::new(Do(Command::ReadCMake)));
-        let Some(system) = self.folder.as_deref().and_then(System::that_builds) else {
+        let folder = self.folder.as_deref();
+        let Some(system) = folder.and_then(|folder| self.system_of(folder, cx)) else {
             return menu;
         };
         match builder.state {
@@ -916,13 +953,25 @@ impl Workbench {
     }
 
     /// For the status bar.
-    pub(super) fn builder_status(&self, cx: &App) -> Option<&'static str> {
+    pub(super) fn builder_status(&self, cx: &App) -> Option<String> {
         let builder = self.builder.read(cx);
         match builder.state {
-            Reading::Reading => Some(t("Reading the project…")),
-            Reading::Missing => Some(t("This project needs CMake")),
+            Reading::Reading => Some(t("Reading the project…").to_owned()),
+            Reading::Missing => {
+                let packages = builder.missing();
+                let name = match (builder.too_old(), packages.first()) {
+                    (Some((needed, _)), _) => format!("CMake {needed}"),
+                    (None, Some(package)) => package.name.to_owned(),
+                    (None, None) => "CMake".to_owned(),
+                };
+                Some(t!("This project needs {name}", name))
+            }
             _ => None,
         }
+    }
+
+    pub(super) fn lacks_tools(&self, cx: &App) -> bool {
+        self.builder.read(cx).state == Reading::Missing
     }
 
     /// The file of a program with `main`, for the web IDE and for people who look.

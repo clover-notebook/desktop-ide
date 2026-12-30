@@ -49,6 +49,12 @@ fn run(compiler: &Compiler, language: Language, standard: &str, text: &str) -> S
     let program = folder.path().join("program.exe");
     let mut command = compiler.command(language);
     command.args(["-Wall", "-Wextra", "-Wconversion", "-Wpedantic", "-Werror"]);
+    let standard = match standard {
+        // Its library needs this one, which the app then takes too.
+        "c++11" if compiler.visual_studio.is_some() => "c++14",
+        _ => standard,
+    };
+    command.arg("-D_CRT_SECURE_NO_WARNINGS=");
     command.arg(format!("-std={standard}")).arg(&file);
     let output = command.arg("-o").arg(&program).output().unwrap();
     let name = compiler.name();
@@ -200,6 +206,81 @@ fn a_structure_in_c() {
             let start =
                 "thing {name: \"tea\", title: \"Dr\", color: 1, size: 1.5, id: 9, level: 4, next: ";
             assert!(thing.starts_with(start), "{thing}");
+        }
+    }
+}
+
+const CPP_ENUMS: &str = r#"#include <cassert>
+#include <iostream>
+
+namespace zoo {
+    enum class Color : unsigned char { Red, Green = 4, Blue, Last = Blue };
+
+    class Cat {
+        enum Mood { Calm = 1 << 0, Wild = 1 << 1 } mood = Wild;
+
+    public:
+        void show() const { std::cout << mood << '\n'; }
+    };
+}
+
+enum Plain { One = 'a', Two, Three = One + 1 };
+"#;
+
+#[test]
+fn an_enum_in_cpp() {
+    for compiler in compilers() {
+        for standard in ["c++11", "c++17", "c++23"] {
+            let text = fill(CPP_ENUMS, "Red", true, false, &[]);
+            let text = fill(&text, "Calm", true, false, &[]);
+            let text = fill(&text, "One =", true, false, &["Two"]);
+            let text = text
+                + r#"
+int main() {
+    zoo::Color color{};
+    assert(from_string("Blue", color) && color == zoo::Color::Blue);
+    assert(!from_string("blue", color));
+    for (zoo::Color one : zoo::color_values) std::cout << one << ' ';
+    std::cout << static_cast<zoo::Color>(9) << plain_values[0] << Two << '\n';
+    zoo::Cat().show();
+}
+"#;
+            let printed = run(&compiler, Language::Cpp, standard, &text);
+            assert_eq!(printed, "Red Green Blue ?One?\nWild\n");
+        }
+    }
+}
+
+const C_ENUMS: &str = r#"#include <stdio.h>
+
+typedef enum { RED, GREEN = 4, BLUE, LAST = BLUE } Color;
+
+struct cat {
+    enum mood { CALM, WILD } mood;
+};
+
+int main(void) {
+"#;
+
+#[test]
+fn an_enum_in_c() {
+    for compiler in compilers() {
+        for standard in ["c99", "c17"] {
+            let text = fill(C_ENUMS, "RED", false, false, &[]);
+            let text = fill(&text, "CALM", false, false, &[]);
+            let text = text
+                + r#"    Color color = RED;
+    if (!color_from_name("BLUE", &color) || color != BLUE) return 1;
+    if (color_from_name("PINK", &color)) return 1;
+    for (int i = 0; i < 3; i++) printf("%s ", color_name(color_values[i]));
+    enum mood mood = CALM;
+    if (!mood_from_name("WILD", &mood)) return 1;
+    printf("%s %d\n", mood_name(mood), (int)(sizeof mood_values / sizeof *mood_values));
+    return 0;
+}
+"#;
+            let printed = run(&compiler, Language::C, standard, &text);
+            assert_eq!(printed, "RED GREEN BLUE WILD 2\n");
         }
     }
 }

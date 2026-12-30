@@ -502,6 +502,13 @@ impl Reader {
 /// Such as `list.cc:12: Failure`, or `list.cc(12): error: …` with the compiler of
 /// Visual Studio. A test that is skipped says why in the same way.
 fn google_failure(text: &str) -> Option<Failure> {
+    if let Some(message) = text.strip_prefix("unknown file: error: ") {
+        return Some(Failure {
+            file: String::new(),
+            line: 0,
+            message: message.to_owned(),
+        });
+    }
     let ends = [": Failure", ": Skipped"];
     let (place, message) = match ends.iter().find_map(|end| text.strip_suffix(end)) {
         Some(place) => (place, ""),
@@ -665,6 +672,15 @@ mod tests {
         assert_eq!(reports[3].state, State::Failed);
         assert!(reports[3].failures[0].message.starts_with("Crashed. "));
         assert!(outside.contains("Note") && outside.contains("listed below"));
+
+        // As it says it when Visual Studio is used.
+        let text = "[ RUN      ] List.Ends\n\
+            unknown file: error: C++ exception with description \"broken\" thrown.\n\n\
+            [  FAILED  ] List.Ends (0 ms)\n";
+        let (reports, _) = read(Framework::GoogleTest, text, &Ending::of(Some(1), None));
+        let failure = &reports[0].failures[0];
+        assert_eq!((failure.file.as_str(), failure.line), ("", 0));
+        assert!(failure.message.contains("\"broken\""));
     }
 
     #[test]

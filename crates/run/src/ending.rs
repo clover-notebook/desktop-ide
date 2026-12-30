@@ -1,5 +1,6 @@
 //! What it means that a program ended the way it did.
 
+use std::path::Path;
 use std::time::Duration;
 
 use clover_words::{msg, t};
@@ -20,6 +21,17 @@ impl Ending {
             code: code.unwrap_or_default().cast_unsigned(),
             signal: signal.map(signal_name),
             stopped: false,
+        }
+    }
+
+    /// WSL has no other way to tell the signal that ended a program than its code.
+    pub fn with_signal_of(self, starter: &Path) -> Self {
+        match clover_toolchain::wsl::signal(starter, i32::try_from(self.code).ok()) {
+            Some(signal) => Self {
+                stopped: self.stopped,
+                ..Self::of(None, Some(signal))
+            },
+            None => self,
         }
     }
 

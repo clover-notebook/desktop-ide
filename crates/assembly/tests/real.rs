@@ -150,9 +150,11 @@ fn names_of_cpp_are_readable() {
         let speed = Some(Optimization::Fast);
         let functions = try_it(&compiler, Language::Cpp, CPP, speed).unwrap();
         let names: Vec<_> = functions.iter().map(|it| it.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["shop::Till::worth() const", "twice(shop::Till const&)"],
+        let expected = ["shop::Till::worth() const", "twice(shop::Till const&)"];
+        // Visual Studio has more functions of its headers in each program.
+        assert_eq!(names[..2], expected, "{name}");
+        assert!(
+            names.len() == 2 || compiler.visual_studio.is_some(),
             "{name}"
         );
         // The loop is in a header, but belongs to a line here.

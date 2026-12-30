@@ -14,6 +14,7 @@ use std::sync::atomic::AtomicBool;
 use crate::compiler::Compiler;
 use crate::diagnostics::{Diagnostic, Severity, unique};
 use crate::process;
+use crate::wsl::Wsl;
 
 /// A program can make the same mistake in many places. Nobody reads more.
 const MOST: usize = 100;
@@ -26,6 +27,8 @@ const LONGEST: u64 = 8 << 20;
 #[derive(Clone, Debug)]
 pub struct Reporter {
     folder: PathBuf,
+    /// Where the program runs, if that isn't Windows itself.
+    wsl: Option<Wsl>,
 }
 
 /// What a program did wrong.
@@ -51,8 +54,9 @@ pub fn gather_lines(compiler: &Compiler, program: &Path, stop: &AtomicBool) {
 
 impl Reporter {
     /// `output` is where the program was built.
-    pub fn new(output: &Path) -> Self {
+    pub fn new(compiler: &Compiler, output: &Path) -> Self {
         Self {
+            wsl: compiler.linux(),
             folder: output.join("reports"),
         }
     }
@@ -106,7 +110,10 @@ impl Reporter {
             fs::File::open(path)?
                 .take(LONGEST)
                 .read_to_end(&mut bytes)?;
-            let text = String::from_utf8_lossy(&bytes);
+            let mut text = String::from_utf8_lossy(&bytes);
+            if let Some(wsl) = &self.wsl {
+                text = wsl.outside(&text).into();
+            }
             reports.problems.extend(read(&text, own));
             reports.text.push_str(&readable(&text));
         }
@@ -663,6 +670,7 @@ impl Block {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiler::Family;
 
     fn own(path: &Path) -> Option<PathBuf> {
         let name = path.file_name()?.to_str()?;
@@ -915,7 +923,7 @@ SUMMARY: ThreadSanitizer: data race /p/main.c:4:53 in work()
     #[test]
     fn keeps_the_options_of_the_person() {
         let folder = tempfile::tempdir().unwrap();
-        let reporter = Reporter::new(folder.path());
+        let reporter = Reporter::new(&Compiler::for_tests(Family::Gcc, 13), folder.path());
         let known = |name: &str| (name == "ASAN_OPTIONS").then(|| "detect_leaks=0".to_owned());
         let options = reporter.start(known).unwrap();
         assert!(options[0].1.ends_with(":detect_leaks=0"), "{options:?}");

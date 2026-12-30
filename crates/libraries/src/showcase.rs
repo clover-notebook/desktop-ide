@@ -143,6 +143,12 @@ pictures! {
     "implot3d" {
         "example.webp" "example.cpp" msg("A drop in the water. People turn the chart with the mouse");
     }
+    "pdcurses" {
+        "example.webp" "example.c" msg("Snow falls in the terminal until someone presses a key");
+    }
+    "freeglut" {
+        "example.webp" "example.c" msg("The famous teapot turns in the light");
+    }
     "plutovg" {
         "example.png" "example.c" msg("An evening that a program drew and saved as PNG");
     }
@@ -156,6 +162,7 @@ outputs! {
     "miniz" "monocypher" "mpack" "nanobench" "nanosvg" "pcre2" "peglib" "pocketpy" "pugixml" "qrcodegen" "quickjs"
     "range-v3" "rapidcsv" "rapidjson" "sdl3_mixer" "spdlog" "sqlite" "sqlitecpp" "stc" "tabulate"
     "taskflow" "thread-pool" "tinyexpr" "tinyobjloader" "tinyxml2" "tomlplusplus" "unity"
+    "md4c" "gsl" "nanoflann" "lmdb" "recast" "libtommath"
     "unordered_dense" "utf8proc" "uthash" "wren" "xxhash" "yaml-cpp" "yyjson" "zlib" "zstd"
 }
 

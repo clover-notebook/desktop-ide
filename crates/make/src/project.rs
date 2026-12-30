@@ -3,8 +3,10 @@
 use std::env;
 use std::fs;
 use std::io::{self, Write};
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::thread;
 
@@ -82,8 +84,15 @@ impl Setup {
         for name in ["MAKEFLAGS", "MFLAGS", "MAKELEVEL"] {
             command.env_remove(name);
         }
-        command.env("CC", quoted(&self.compiler.c));
-        command.env("CXX", quoted(&self.compiler.cpp));
+        // Makefiles are written for options as Clang and GCC have them.
+        let with_flags = |program: &Path| {
+            let flags = self.compiler.base_flags().into_iter();
+            let words: Vec<_> = iter::once(quoted(program)).chain(flags).collect();
+            words.join(" ")
+        };
+        command.env("CC", with_flags(&self.compiler.c));
+        command.env("CXX", with_flags(&self.compiler.cpp));
+        command.envs(self.compiler.environment());
         // At the end, for a Makefile that asks for a compiler which isn't there.
         let before = env::var_os("PATH").unwrap_or_default();
         let own = self.compiler.c.parent().map(Path::to_owned);
@@ -111,7 +120,8 @@ impl Setup {
                 details: details.join("\n"),
             });
         }
-        let goals = goals::read(&finished.output);
+        let mut goals = goals::read(&finished.output);
+        goals.for_linux = self.compiler.linux().is_some();
         let mut missing = Vec::new();
         let mut rounds = 0;
         let finished = loop {
@@ -131,6 +141,10 @@ impl Setup {
         };
         let mut model = steps::read(&finished.output, &self.folder, &goals);
         model.files.extend(file_of(&self.folder));
+        if let Some(wsl) = self.compiler.linux() {
+            let commands: &mut Vec<_> = Arc::make_mut(&mut model.commands);
+            wsl.commands_outside(commands);
+        }
         let warnings = self.mistake(&finished.output).into_iter().collect();
         Ok(Outcome::Done {
             result: model,
@@ -246,9 +260,11 @@ impl Setup {
 
     /// The Make of macOS is from 2006.
     fn can_sort(&self) -> bool {
-        let answer = process::command(&self.make).arg("--version").output();
-        let words = answer.map(|answer| answer.stdout).unwrap_or_default();
-        let words = String::from_utf8_lossy(&words);
+        let mut command = process::command(&self.make);
+        command.arg("--version");
+        let answer = process::run(command, &AtomicBool::new(false));
+        let words = answer.ok().flatten().map(|answer| answer.output);
+        let words = words.unwrap_or_default();
         let version = words
             .lines()
             .next()

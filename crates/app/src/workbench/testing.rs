@@ -26,7 +26,7 @@ use super::coverage::Recording;
 use super::run::{Goal, Plan, Target};
 use super::{Panel, Side, Workbench};
 use crate::ask::{failed, tell};
-use crate::builder::{ALL, State as Reading, System};
+use crate::builder::{ALL, State as Reading};
 use crate::comparison::Before;
 use crate::debug_marks::Place;
 use crate::document::Document;
@@ -341,7 +341,8 @@ impl Workbench {
         }
         self.show_side(Side::Tests, cx);
         let files = self.tests.read(cx).files();
-        let is_built = self.folder.as_deref().and_then(System::that_builds);
+        let is_built = self.folder.as_deref();
+        let is_built = is_built.and_then(|folder| self.system_of(folder, cx));
         let first = match &which {
             Which::Of(file, _) => Some(file.clone()),
             _ => files.first().map(|(file, _)| file.clone()),
@@ -622,11 +623,14 @@ impl Workbench {
             ("PYTHONIOENCODING", "utf-8"),
         ];
         let plain = plain.map(|(name, value)| (name.to_owned(), value.to_owned()));
+        let environment = plan.environment.into_iter().chain(plain).collect();
+        let (program, mut first) = plan.compiler.launch_tool(&listed.starter, &environment);
+        first.extend(arguments.into_iter().map(Into::into));
         let launch = Launch {
-            program: listed.starter,
-            arguments: arguments.into_iter().map(Into::into).collect(),
+            program,
+            arguments: first,
             folder: listed.place,
-            environment: plan.environment.into_iter().chain(plain).collect(),
+            environment: environment.into_iter().collect(),
             search,
         };
         self.start_job(job, launch, window, cx);

@@ -61,6 +61,7 @@ mod second_view;
 mod selecting;
 mod signature;
 mod snippets;
+mod speed;
 mod sync;
 mod tabs;
 pub use tabs::editor_menu;
@@ -135,6 +136,7 @@ use crate::search_panel::{SearchEvent, SearchPanel};
 use crate::session::{Session, Side};
 use crate::settings_view::SettingsView;
 use crate::sides::{Sides, is_right_to_left};
+use crate::speed_panel::SpeedPanel;
 use crate::start_page::{StartEvent, StartPage};
 use crate::sticky::Sticky;
 use crate::sync::Sync;
@@ -251,6 +253,8 @@ enum Panel {
     Coverage,
     /// Where it spent its time.
     Profiler,
+    /// How long it takes.
+    Speed,
 }
 
 /// Where the cursor was, for going back.
@@ -328,6 +332,8 @@ pub struct Workbench {
     below_code: HashSet<Panel>,
     debugged: Option<debug::Debugged>,
     covered: Entity<Covered>,
+    speed: speed::Measuring,
+    speeds: Entity<SpeedPanel>,
     recorded: coverage::Recorded,
     measured: Entity<Measured>,
     /// What to read once the program in this terminal or notebook has ended.
@@ -410,6 +416,7 @@ impl Workbench {
         let memory = cx.new(|cx| MemoryView::new(debugger.clone(), window, cx));
         let machine = cx.new(|cx| MachineView::new(debugger.clone(), cx));
         let covered = cx.new(|_| Covered::default());
+        let speeds = cx.new(|_| SpeedPanel::default());
         crate::coverage::share(&covered, cx);
         let measured = cx.new(|_| Measured::default());
         crate::profiler::share(&measured, cx);
@@ -432,6 +439,7 @@ impl Workbench {
             cx.subscribe_in(&debug_panel, window, Self::on_debug_panel),
             cx.subscribe_in(&covered, window, Self::on_covered),
             cx.observe(&covered, |_, _, cx| cx.notify()),
+            cx.observe(&speeds, |_, _, cx| cx.notify()),
             cx.subscribe_in(&measured, window, Self::on_measured),
             cx.observe(&measured, |_, _, cx| cx.notify()),
             cx.subscribe_in(&git, window, Self::on_git),
@@ -598,6 +606,8 @@ impl Workbench {
             below_code: HashSet::new(),
             debugged: None,
             covered,
+            speed: speed::Measuring::default(),
+            speeds,
             recorded: coverage::Recorded::default(),
             measured,
             measuring: None,
@@ -879,6 +889,7 @@ impl Workbench {
                 PaletteEvent::Task(which, is_change) => {
                     this.use_task(which, *is_change, window, cx);
                 }
+                PaletteEvent::BringBack(gone) => this.bring_back(gone, window, cx),
                 PaletteEvent::Join(program) => this.join_program(program, window, cx),
                 PaletteEvent::Library(library) => this.open_library(library, window, cx),
                 PaletteEvent::Setting(setting) => {
@@ -928,6 +939,7 @@ impl Workbench {
             }
             ExplorerEvent::CompareBoth(one, other) => self.compare_files(one, other, window, cx),
             ExplorerEvent::Link(path) => self.copy_link(path.clone(), window, cx),
+            ExplorerEvent::BringBack => self.choose_deleted(window, cx),
             ExplorerEvent::Moved { from, to } => self.moved(from, to, window, cx),
             ExplorerEvent::Deleted(path) => self.deleted(path, window, cx),
         }
@@ -979,6 +991,34 @@ impl Workbench {
         }
     }
 
+    /// Moves the code when the search panel lies over what it found. A file that was just
+    /// opened has no place on the screen before it is drawn, so this looks a few times.
+    fn uncover_found(&mut self, tries: usize, window: &mut Window, cx: &mut Context<Self>) {
+        cx.on_next_frame(window, move |this, window, cx| {
+            let document = this.active_document();
+            let editor = document.and_then(|document| document.read(cx).editor().cloned());
+            let Some(editor) = editor else {
+                return;
+            };
+            let state = editor.read(cx);
+            let found = state.range_to_bounds(&state.selected_range());
+            let code = state.input_bounds();
+            let Some(found) = found.filter(|found| code.intersects(found)) else {
+                if tries > 0 {
+                    this.uncover_found(tries - 1, window, cx);
+                }
+                return;
+            };
+            if let Some(way) = this.search.read(cx).way_out(found, code) {
+                editor.update(cx, |editor, cx| {
+                    let top = editor.scroll_y_f64() + f64::from(f32::from(way));
+                    editor.set_scroll_y_f64(top.min(0.), cx);
+                });
+            }
+        });
+        cx.notify();
+    }
+
     fn on_search(
         &mut self,
         search: &Entity<SearchPanel>,
@@ -1001,7 +1041,10 @@ impl Workbench {
                 self.focus_editor(window, cx);
                 cx.notify();
             }
-            SearchEvent::Open(path, range) => self.open_range(path, range.clone(), window, cx),
+            SearchEvent::Open(path, range) => {
+                self.open_range(path, range.clone(), window, cx);
+                self.uncover_found(5, window, cx);
+            }
             SearchEvent::Replace {
                 query,
                 replacement,

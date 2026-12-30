@@ -42,8 +42,9 @@ impl Setup {
         for name in ["CFLAGS", "CXXFLAGS", "LDFLAGS"] {
             command.env_remove(name);
         }
-        command.env("CC", quoted(&self.compiler.c));
-        command.env("CXX", quoted(&self.compiler.cpp));
+        let (c, cpp) = self.compiler.for_build_tools();
+        command.env("CC", quoted(c)).env("CXX", quoted(cpp));
+        command.envs(self.compiler.environment());
         command.env("NINJA", &self.tools.ninja);
         // Python would write names of files in the old letters of Windows.
         command.env("PYTHONIOENCODING", "utf-8");
@@ -124,7 +125,7 @@ impl Setup {
 
     /// What Meson said the last time. A build can make it read the project again.
     pub fn model(&self) -> io::Result<Model> {
-        answer::read(&self.place, &self.kind)
+        answer::read(&self.place, &self.kind, self.compiler.linux().as_ref())
     }
 
     /// Builds one goal, or everything. `on_percent` gets how much of it is done.

@@ -1,0 +1,164 @@
+{
+  "id": "freeglut",
+  "name": "FreeGLUT",
+  "version": "3.8.0",
+  "language": "c",
+  "category": "games",
+  "summary": "The window for classic OpenGL programs.",
+  "about": "GLUT opens a window for OpenGL with a handful of functions, and even brings a teapot. Many books, courses and older projects start with glut.h. FreeGLUT is the version that is still cared for, so all of that code runs again.",
+  "license": "MIT",
+  "documentation": "https://freeglut.sourceforge.net/docs/api.php",
+  "headers": [
+    "GL/freeglut.h",
+    "GL/glut.h",
+    "GLUT/glut.h"
+  ],
+  "words": [
+    "glut",
+    "opengl",
+    "window",
+    "teapot",
+    "3d"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "freeglut/freeglut",
+    "commit": "3db1649ce1f5e42f1338b51e3fa14849be547d5d",
+    "keep": [
+      "COPYING",
+      "include/GL/*.h",
+      "src/*.c",
+      "src/*.h",
+      "src/mswin/*",
+      "src/x11/*",
+      "src/cocoa/*",
+      "src/util/*",
+      "src/egl/*.h"
+    ],
+    "size": 539723,
+    "fingerprint": "99b4730ce29388fa183532b6e934ec86608569309c01e30520acb30d4e59e63f"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "inside": [
+      "src"
+    ],
+    "sources": [
+      "src/fg_*.c"
+    ],
+    "defines": [
+      "FREEGLUT_STATIC",
+      "FREEGLUT_LIB_PRAGMAS=0"
+    ],
+    "forwards": {
+      "GL/freeglut.h": [
+        "GLUT/glut.h"
+      ]
+    },
+    "windows": {
+      "sources": [
+        "src/mswin/*.c",
+        "src/util/xparsegeometry_repl.c"
+      ],
+      "flags": [
+        "-D_WIN32_WINNT=0x0601",
+        "-DWINVER=0x0601",
+        "-DHAVE_STDINT_H",
+        "-DHAVE_VFPRINTF",
+        "-DHAVE_ERRNO_H",
+        "-DFREEGLUT_PRINT_ERRORS",
+        "-DNEED_XPARSEGEOMETRY_IMPL"
+      ],
+      "links": [
+        "-lopengl32",
+        "-lglu32",
+        "-lwinmm",
+        "-lgdi32"
+      ]
+    },
+    "macos": {
+      "sources": [
+        "src/cocoa/*.m",
+        "src/cocoa/*.c",
+        "src/util/xparsegeometry_repl.c"
+      ],
+      "defines": [
+        "GL_SILENCE_DEPRECATION"
+      ],
+      "flags": [
+        "-DTARGET_HOST_MACOS_COCOA=1",
+        "-Wno-deprecated-declarations",
+        "-DHAVE_SYS_TYPES_H",
+        "-DHAVE_UNISTD_H",
+        "-DHAVE_SYS_TIME_H",
+        "-DHAVE_STDBOOL_H",
+        "-DHAVE_SYS_PARAM_H",
+        "-DHAVE_SYS_IOCTL_H",
+        "-DHAVE_FCNTL_H",
+        "-DHAVE_ERRNO_H",
+        "-DHAVE_GETTIMEOFDAY",
+        "-DHAVE_VFPRINTF",
+        "-DHAVE_STDINT_H",
+        "-DHAVE_INTTYPES_H",
+        "-DFREEGLUT_PRINT_ERRORS",
+        "-DNEED_XPARSEGEOMETRY_IMPL"
+      ],
+      "links": [
+        "-framework",
+        "Cocoa",
+        "-framework",
+        "OpenGL",
+        "-framework",
+        "IOKit",
+        "-framework",
+        "CoreVideo"
+      ]
+    },
+    "linux": {
+      "sources": [
+        "src/x11/*.c"
+      ],
+      "flags": [
+        "-DHAVE_X11_EXTENSIONS_XRANDR_H",
+        "-DHAVE_X11_EXTENSIONS_XINPUT2_H",
+        "-DHAVE_SYS_TYPES_H",
+        "-DHAVE_UNISTD_H",
+        "-DHAVE_SYS_TIME_H",
+        "-DHAVE_STDBOOL_H",
+        "-DHAVE_SYS_PARAM_H",
+        "-DHAVE_SYS_IOCTL_H",
+        "-DHAVE_FCNTL_H",
+        "-DHAVE_ERRNO_H",
+        "-DHAVE_GETTIMEOFDAY",
+        "-DHAVE_VFPRINTF",
+        "-DHAVE_STDINT_H",
+        "-DHAVE_INTTYPES_H",
+        "-DFREEGLUT_PRINT_ERRORS"
+      ],
+      "links": [
+        "-lGLU",
+        "-lGL",
+        "-lX11",
+        "-lXrandr",
+        "-lXi",
+        "-lm"
+      ],
+      "headers": [
+        "X11/Xlib.h",
+        "X11/extensions/Xrandr.h",
+        "X11/extensions/XInput2.h",
+        "GL/glu.h"
+      ],
+      "packages": {
+        "apt": "libx11-dev libxrandr-dev libxi-dev libglu1-mesa-dev",
+        "dnf": "libX11-devel libXrandr-devel libXi-devel mesa-libGLU-devel",
+        "pacman": "libx11 libxrandr libxi glu",
+        "zypper": "libX11-devel libXrandr-devel libXi-devel glu-devel"
+      }
+    },
+    "boxed": {}
+  }
+}

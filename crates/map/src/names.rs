@@ -22,6 +22,15 @@ pub struct Names {
 
 impl Names {
     pub fn read(text: &str, is_cpp: bool) -> Self {
+        Self::of(text, is_cpp, true)
+    }
+
+    /// Only what other files can know, so without a look into the functions.
+    pub fn for_others(text: &str, is_cpp: bool) -> Self {
+        Self::of(text, is_cpp, false)
+    }
+
+    fn of(text: &str, is_cpp: bool, with_bodies: bool) -> Self {
         let mut names = Self::default();
         let language = match is_cpp {
             true => tree_sitter_cpp::LANGUAGE.into(),
@@ -32,7 +41,7 @@ impl Names {
             .set_language(&language)
             .expect("made for this version of Tree-sitter");
         if let Some(tree) = parser.parse(text, None) {
-            names.walk(tree.root_node(), text);
+            names.walk(tree.root_node(), text, with_bodies);
         }
         names
     }
@@ -46,12 +55,14 @@ impl Names {
             })
     }
 
-    fn walk(&mut self, root: Node, text: &str) {
+    fn walk(&mut self, root: Node, text: &str, with_bodies: bool) {
         // The part of the text that knows the names declared in a node.
         let mut open = vec![(root, None::<Range<usize>>, 0)];
+        let mut cursor = root.walk();
         while let Some((node, part, depth)) = open.pop() {
             self.note(node, part.as_ref(), text);
-            if depth > DEEPEST {
+            let is_body = node.kind() == "compound_statement";
+            if depth > DEEPEST || (is_body && !with_bodies) {
                 continue;
             }
             let part = match node.kind() {
@@ -65,7 +76,6 @@ impl Names {
                 "parameter_list" if part.is_none() => Some(node.byte_range()),
                 _ => part,
             };
-            let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
                 open.push((child, part.clone(), depth + 1));
             }
@@ -205,6 +215,18 @@ mod tests {
             assert!(!names.has(name, cursor), "{name}");
         }
         assert!(names.has("point", text.find("point; }").unwrap()));
+    }
+
+    #[test]
+    fn other_files_only_know_what_is_outside_of_functions() {
+        let text = "struct point { int x; };\nextern \"C\" {\nint area(int width);\n}\n\
+            namespace shapes {\nint count() {\n    struct near { int far; };\n    int left;\n    \
+            return 0;\n}\n}\n";
+        let names = Names::for_others(text, true);
+        let mut all: Vec<_> = names.everywhere.iter().map(String::as_str).collect();
+        all.sort_unstable();
+        assert_eq!(all, ["area", "count", "point", "shapes"]);
+        assert_eq!(names.members.iter().collect::<Vec<_>>(), ["x"]);
     }
 
     #[test]

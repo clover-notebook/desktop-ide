@@ -12,10 +12,12 @@ use clover_settings::commands::Command;
 use clover_settings::themes;
 use clover_snippets::Snippet;
 use clover_words::{plural, t};
+use clover_workspace::history::Gone;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::fuzzy;
+use crate::history_panel::{clock, day};
 use crate::library_page;
 use crate::look::{c, look, u};
 use crate::outline::{self, Symbol};
@@ -44,6 +46,8 @@ pub enum Mode {
     Tasks(Vec<Entry>, bool),
     /// Those that run on this computer.
     Programs(Vec<Running>),
+    /// Files that were deleted, with their folder.
+    Gone(Vec<Gone>, PathBuf),
     /// What was copied, the last first.
     Copies(Vec<String>),
 }
@@ -68,6 +72,7 @@ enum Item {
     Snippet(Snippet),
     Task(Entry),
     Program(Running),
+    Gone(Gone, String),
     Copy(String),
     Library(&'static Recipe),
     Setting(Setting),
@@ -91,6 +96,7 @@ pub enum PaletteEvent {
     Task(Which, bool),
     /// The debugger should look into it.
     Join(Running),
+    BringBack(Gone),
     Paste(String),
     Library(&'static Recipe),
     Setting(Setting),
@@ -227,6 +233,7 @@ impl Palette {
             Mode::Tasks(_, false) => t("Run a task"),
             Mode::Tasks(_, true) => t("Change a task"),
             Mode::Programs(_) => t("Debug a program that already runs"),
+            Mode::Gone(..) => t("Bring back a deleted file"),
             Mode::Copies(_) => t("Paste something that you copied earlier"),
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
@@ -388,6 +395,17 @@ impl Palette {
                 let all = number.chain(named).cloned();
                 all.map(Item::Program).collect()
             }
+            Mode::Gone(all, folder) => {
+                let name = |gone: &Gone| {
+                    let path = gone.file.strip_prefix(folder).unwrap_or(&gone.file);
+                    path.display().to_string()
+                };
+                let named: Vec<_> = all.iter().map(|gone| (name(gone), gone)).collect();
+                fuzzy::sort(query.trim(), named.iter(), |(name, _)| name)
+                    .into_iter()
+                    .map(|(name, gone)| Item::Gone((*gone).clone(), name.clone()))
+                    .collect()
+            }
             Mode::Copies(all) => {
                 let found = fuzzy::sort(query.trim(), all.iter(), |words| words.as_str());
                 found.into_iter().cloned().map(Item::Copy).collect()
@@ -450,6 +468,7 @@ impl Palette {
                 cx.emit(PaletteEvent::Task(entry.which, is_change));
             }
             Item::Program(program) => cx.emit(PaletteEvent::Join(program)),
+            Item::Gone(gone, _) => cx.emit(PaletteEvent::BringBack(gone)),
             Item::Copy(words) => cx.emit(PaletteEvent::Paste(words)),
             Item::Library(library) => cx.emit(PaletteEvent::Library(library)),
             Item::Setting(setting) => cx.emit(PaletteEvent::Setting(setting)),
@@ -547,6 +566,15 @@ impl Palette {
                 icon("app-window", 14., look.muted).into_any_element(),
                 program.name.clone(),
                 Some(program.detail()),
+            ),
+            Item::Gone(gone, name) => (
+                file_icon(name, 14., cx).into_any_element(),
+                name.clone(),
+                Some(format!(
+                    "{}, {}",
+                    day(gone.version.when),
+                    clock(gone.version.when)
+                )),
             ),
             Item::Copy(words) => {
                 let lines = words.lines().filter(|line| !line.trim().is_empty());

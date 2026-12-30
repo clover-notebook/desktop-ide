@@ -4,6 +4,65 @@ use super::{News, Tone};
 
 pub const NEWS: &[News] = &[
     News {
+        version: "0.3.0",
+        title: "Visual Studio and Linux join in",
+        text: "On Windows, the app now finds Visual Studio and the compilers in WSL by itself. Choose one beside Run, and that's all.",
+        details: &[
+            "Use libraries that were built with Visual Studio, and CMake projects that ask for its compiler.",
+            "Run programs in the Linux of WSL, with the debugger, charts and checks as always.",
+            "Very large projects open with much less memory, on every system.",
+        ],
+        tone: Tone::Keyword,
+        drawing: r#"<g fill="tone" fill-opacity="0.22"><rect x="40" y="14" width="92" height="52" rx="7"/><rect x="188" y="14" width="92" height="52" rx="7"/></g><path d="M40 28H132M188 28H280" opacity="0.6"/><g fill="tone" stroke="none"><circle cx="49" cy="21" r="2"/><circle cx="57" cy="21" r="2"/><circle cx="197" cy="21" r="2"/><circle cx="205" cy="21" r="2"/></g><path d="M76 38L66 47L76 56M96 38L106 47L96 56" stroke-width="4"/><path d="M212 40L221 47L212 54M228 56H246" stroke-width="4"/><path d="M142 34H178M171 27L178 34L171 41M178 50H142M149 43L142 50L149 57"/>"#,
+    },
+    News {
+        version: "0.3.0",
+        title: "Deleted by mistake? It's back",
+        text: "Choose a file that is gone, and it is where it was. It doesn't matter whether you, Git or a script deleted it.",
+        details: &[
+            "Choose File > Open from elsewhere > Bring back a deleted file.",
+            "It works for every file that you saved or deleted in the app during the last months.",
+            "New too: View > Size > Full screen.",
+        ],
+        tone: Tone::String,
+        drawing: r#"<g transform="translate(19 5) scale(0.88)"><path d="M136 12H166L182 28V68H136Z" fill="tone" fill-opacity="0.25"/><path d="M166 12V28H182"/><path d="M146 40H172M146 52H164" opacity="0.6"/><path d="M112 58A46 46 0 0 1 118 14" /><path d="M106 18L118 13L121 26"/><path d="M206 20A46 46 0 0 1 200 66"/><path d="M212 61L199 67L197 54"/><path d="M44 22H86M56 40H92M44 58H86M234 22H276M228 40H264M234 58H276" stroke-dasharray="1 9" opacity="0.6"/></g>"#,
+    },
+    News {
+        version: "0.3.0",
+        title: "Snow, a teapot and big numbers",
+        text: "Eight more libraries with one button: curses for the whole terminal, GLUT for older OpenGL programs, numbers of any length and more.",
+        details: &[
+            "Search for PDCursesMod, FreeGLUT, LibTomMath, LMDB, MD4C, GSL, nanoflann or Recast in Libraries.",
+            "Programs with curses.h or glut.h from books and older projects run on Windows, macOS and Linux.",
+            "The plants in the terminal make room for programs that fill it.",
+        ],
+        tone: Tone::Function,
+        drawing: r#"<g transform="translate(0 2)"><path d="M126 34C120 44 122 60 134 66H174C186 60 188 44 182 34Z" fill="tone" fill-opacity="0.3"/><path d="M130 34C134 22 174 22 178 34"/><circle cx="154" cy="20" r="4" fill="tone"/><path d="M125 40C108 32 104 56 125 57"/><path d="M185 52C198 50 198 36 210 32"/><g fill="tone" stroke="none"><circle cx="40" cy="18" r="3"/><circle cx="72" cy="30" r="2.5" opacity="0.6"/><circle cx="54" cy="48" r="3" opacity="0.8"/><circle cx="88" cy="60" r="3"/><circle cx="30" cy="66" r="2.5" opacity="0.6"/><circle cx="96" cy="14" r="2.5" opacity="0.7"/><circle cx="232" cy="20" r="3"/><circle cx="250" cy="44" r="2.5" opacity="0.6"/><circle cx="282" cy="28" r="3" opacity="0.8"/><circle cx="224" cy="60" r="3"/><circle cx="272" cy="64" r="2.5" opacity="0.7"/></g></g>"#,
+    },
+    News {
+        version: "0.3.0",
+        title: "Your enums learn their names",
+        text: "Print Hamster instead of 2. The app writes the function that turns each value of an enum into its name, and back again.",
+        details: &[
+            "Put the cursor in an enum and choose Edit > Refactor > Write functions for the type.",
+            "It also writes a list of all values, to go through them in a loop.",
+        ],
+        tone: Tone::Type,
+        drawing: r#"<g transform="translate(33 8) scale(0.8)"><g fill="tone" fill-opacity="0.18"><circle cx="70" cy="24" r="14"/><circle cx="70" cy="60" r="14"/></g><path d="M67 19L71 16V32M65 55C66 51 75 51 74 56C74 60 66 63 65 68H75"/><path d="M98 24H132M126 18L132 24L126 30M98 60H132M126 54L132 60L126 66" opacity="0.6"/><rect x="146" y="10" width="124" height="28" rx="8" fill="tone" fill-opacity="0.3"/><rect x="146" y="46" width="124" height="28" rx="8" fill="tone" fill-opacity="0.3"/><path d="M160 20V26M166 20V26M250 20V26M256 20V26M160 56V62M166 56V62M250 56V62M256 56V62" stroke-width="3"/><path d="M180 24H214M180 60H236" stroke-width="6"/></g>"#,
+    },
+    News {
+        version: "0.3.0",
+        title: "Is it really faster?",
+        text: "Measure a program before and after a change. It runs many times, so you see what your change did and not what chance did.",
+        details: &[
+            "Choose Build > Other ways to run > Measure how fast it is.",
+            "Compare optimizations builds it with -O0 to -O3 and shows what each one brings.",
+            "In a terminal, clover time does the same.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<path d="M112 66A48 48 0 0 1 208 66" stroke-width="5" opacity="0.35"/><path d="M112 66A48 48 0 0 1 184 24" stroke-width="5"/><path d="M160 66L180 34" stroke-width="4"/><circle cx="160" cy="66" r="6" fill="tone"/><path d="M34 26H84M50 44H92M34 62H88" opacity="0.6" stroke-dasharray="26 7"/><path d="M228 26H286" stroke-width="7" opacity="0.35"/><path d="M228 44H264" stroke-width="7" opacity="0.6"/><path d="M228 62H242" stroke-width="7"/>"#,
+    },
+    News {
         version: "0.2.0",
         title: "Try many inputs at once",
         text: "Write down what you type and what the program has to print. The Tests panel tries them all and shows what differs.",

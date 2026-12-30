@@ -1,6 +1,7 @@
 //! Real projects, read and built by the CMake of this computer. Without one, these tests
 //! have nothing to try. GitHub's machines have it.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,9 +12,10 @@ use std::time::{Duration, Instant};
 use clover_cmake::model::{Kind, Model, Standard};
 use clover_cmake::project::{Choice, Outcome, Setup};
 use clover_cmake::{presets, tools};
-use clover_toolchain::compiler::{self, Family};
+use clover_toolchain::compiler::{self, Compiler, Family};
 use clover_toolchain::diagnostics::{Diagnostic, Severity};
 use clover_toolchain::options::Options;
+use clover_toolchain::wsl;
 use tempfile::TempDir;
 
 struct Place {
@@ -21,9 +23,31 @@ struct Place {
     setup: Setup,
 }
 
+/// `CLOVER_WSL` says that these tests are about the compilers in WSL.
+fn in_linux() -> Option<Compiler> {
+    std::env::var_os("CLOVER_WSL")?;
+    let found = wsl::find(&std::env::temp_dir().join("clover-wsl.json"));
+    Some(found.into_iter().next().expect("WSL has no compiler"))
+}
+
+fn start(program: &Path) -> Command {
+    let Some(compiler) = in_linux() else {
+        return Command::new(program);
+    };
+    let (program, first) = compiler.launch(program, &BTreeMap::new());
+    let mut command = Command::new(program);
+    command.args(first);
+    command
+}
+
 /// With an accent and a space, as people have them.
 fn place(files: &[(&str, &str)]) -> Option<Place> {
-    let Some(tools) = tools::find(&[]) else {
+    let linux = in_linux();
+    let tools = match &linux {
+        Some(compiler) => tools::find_in_linux(&compiler.linux().unwrap()),
+        None => tools::find(&[], None),
+    };
+    let Some(tools) = tools else {
         assert!(std::env::var_os("CI").is_none(), "CMake is missing");
         return None;
     };
@@ -35,12 +59,13 @@ fn place(files: &[(&str, &str)]) -> Option<Place> {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
     }
-    let compiler = compiler::find_all(Path::new("/nowhere"), Path::new("/nowhere"));
+    let mut found = compiler::find_all(Path::new("/nowhere"), Path::new("/nowhere")).into_iter();
+    let compiler = linux.or_else(|| found.next());
     let setup = Setup {
         tools,
         source,
         place: folder.path().join("made here"),
-        compiler: compiler.into_iter().next().expect("needs a compiler"),
+        compiler: compiler.expect("needs a compiler"),
         choice: Choice::Kind("Debug".into()),
         compile_flags: Vec::new(),
         link_flags: Vec::new(),
@@ -71,7 +96,7 @@ fn output(program: &Path, model: &Model) -> String {
     let mut folders = model.configurations[0].library_folders();
     let before = std::env::var_os("PATH").unwrap_or_default();
     folders.extend(std::env::split_paths(&before));
-    let answer = Command::new(program)
+    let answer = start(program)
         .env("PATH", std::env::join_paths(folders).unwrap())
         .output()
         .unwrap();
@@ -374,7 +399,7 @@ add_subdirectory(deep)
     check(&model);
     done(place.setup.build("Debug", None, &go(), |_| {}));
     check(&place.setup.model().unwrap());
-    let ctest = Command::new(place.setup.tools.ctest())
+    let ctest = start(&place.setup.tools.ctest())
         .args(["-R", "^(floats)$", "-C", "Debug"])
         .current_dir(&place.setup.place)
         .output()
@@ -404,6 +429,9 @@ fn builds_modern_cpp_in_a_folder_with_accents() {
     let mut compilers = compiler::find_all(nowhere, nowhere);
     compilers.extend(compiler::find_others(&compilers, &[]));
     let first = place.setup.compiler.clone();
+    if in_linux().is_some() {
+        compilers = vec![first.clone()];
+    }
     compilers.retain(|compiler| compiler.family == Family::Gcc || *compiler == first);
     for (index, compiler) in compilers.into_iter().enumerate() {
         println!("{} {}", compiler.cpp.display(), compiler.version);
@@ -413,4 +441,52 @@ fn builds_modern_cpp_in_a_folder_with_accents() {
         assert_eq!(warnings, []);
         done(place.setup.build("", Some("app"), &go(), |_| {}));
     }
+}
+
+/// GitHub's Windows has Visual Studio. The compiler `cl` itself builds the project then.
+#[cfg(windows)]
+#[test]
+fn builds_with_the_compiler_of_visual_studio() {
+    let Some(mut place) = place(&[
+        (
+            "CMakeLists.txt",
+            "cmake_minimum_required(VERSION 3.15)\nproject(app CXX)\n\
+             if(NOT MSVC)\n  message(FATAL_ERROR \"another compiler\")\nendif()\n\
+             add_executable(app main.cpp)\n\
+             add_executable(wrong wrong.cpp)\nadd_executable(alone alone.cpp)\n",
+        ),
+        (
+            "main.cpp",
+            "#include <windows.h>\n#include <iostream>\nint main() { std::cout << _MSC_VER / 100; }\n",
+        ),
+        ("wrong.cpp", "int main() {\n    return nobody;\n}\n"),
+        (
+            "alone.cpp",
+            "int area(int);\nint main() {\n    return area(2);\n}\n",
+        ),
+    ]) else {
+        return;
+    };
+    let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
+    let compilers = compiler::find_all(Path::new(&included), Path::new(""));
+    let compiler = compilers.into_iter().find(|it| it.visual_studio.is_some());
+    let Some(compiler) = compiler else {
+        let is_needed =
+            std::env::var_os("CI").is_some() && std::env::var_os("CLOVER_WSL").is_none();
+        assert!(!is_needed, "Visual Studio is missing");
+        return;
+    };
+    println!("{}", compiler.name());
+    place.setup.compiler = compiler;
+    let (model, _) = done(place.setup.read(&go()));
+    done(place.setup.build("", Some("app"), &go(), |_| {}));
+    let app = model.configurations[0].target("app").unwrap();
+    assert_eq!(output(app.file.as_deref().unwrap(), &model), "19");
+
+    let found = problems(place.setup.build("", Some("wrong"), &go(), |_| {}));
+    let place_of = |it: &Diagnostic| (it.file.file_name().unwrap().to_owned(), it.line);
+    assert_eq!(place_of(&found[0]), ("wrong.cpp".into(), 2), "{found:#?}");
+    assert!(found[0].message.contains("nobody"), "{found:#?}");
+    let found = problems(place.setup.build("", Some("alone"), &go(), |_| {}));
+    assert_eq!(place_of(&found[0]), ("alone.cpp".into(), 3), "{found:#?}");
 }

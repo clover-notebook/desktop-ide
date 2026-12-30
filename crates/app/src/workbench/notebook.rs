@@ -25,7 +25,7 @@ use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
-use super::run::{Goal, NOT_BOXED, Plan, State, note_memory, profiler_for};
+use super::run::{Goal, Plan, State, note_memory, profiler_for};
 use crate::ask::{failed, tell};
 use crate::document::Document;
 use crate::notebook::NotebookView;
@@ -181,8 +181,10 @@ impl Workbench {
             self.explain_missing_compiler(goal, window, cx);
             return Err(String::new());
         };
-        if goal == Goal::Debug && compiler.boxed {
-            return Err(t(NOT_BOXED).into());
+        if goal == Goal::Debug
+            && let Some(why) = compiler.problem_with_debugging()
+        {
+            return Err(why.into());
         }
         let mut plan = self.plan(path.clone().into(), compiler.clone())?;
         let project = clover_project::load(&plan.folder)?;
@@ -198,7 +200,11 @@ impl Workbench {
         options.coverage = goal == Goal::RunCovered;
         if options.debugged {
             note_memory(&path, &mut options, &compiler);
-            cells.for_debugger(&path);
+            let linux = compiler.linux();
+            cells.for_debugger(&path, |path| match &linux {
+                Some(linux) => linux.inside(path),
+                None => path.to_owned(),
+            });
             options.extra.insert(0, session::QUIET_LINE_0.to_owned());
         }
         if let Some(what) = goal.measures() {
@@ -210,7 +216,7 @@ impl Workbench {
         }
         plan.reporter = options
             .has_reports(&compiler)
-            .then(|| Reporter::new(&output));
+            .then(|| Reporter::new(&compiler, &output));
         options.defines.extend(session::definitions(compiler.boxed));
         set_options(&mut options, &path, &plan.folder);
         for (name, value) in options.environment(&compiler) {

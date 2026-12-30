@@ -41,7 +41,7 @@ While you type, the names of your own project come first. A thin line separates 
 
 ## Files
 
-Choose several files with `Shift` and `Ctrl`, or `Cmd` on a Mac. A right click copies, cuts, duplicates or deletes all of them, and the mouse moves them to another folder. What is deleted goes to the trash.
+Choose several files with `Shift` and `Ctrl`, or `Cmd` on a Mac. A right click copies, cuts, duplicates or deletes all of them, and the mouse moves them to another folder. What is deleted goes to the trash. A right click on the empty space below also brings a deleted file back.
 
 ![Several files are chosen, with the menu of a right click](../pictures/several-files.webp)
 
@@ -308,7 +308,7 @@ A macro presses keys for you. Choose **Edit > Macros > Record a macro** (Ctrl Al
 ![Recording a macro](../pictures/macro.webp)
 
 - Escape stops a macro. It also stops by itself when you click somewhere else, such as in the terminal.
-- Before it plays several times, the history of the file keeps the text as it was.
+- One Undo takes back everything that it wrote in the file. Before it plays several times, the history of the file also keeps the text as it was.
 - Only keys count, not the mouse. Suggestions don't open by themselves meanwhile, so that it does the same every time.
 - The last macro stays until you close the app. It is never saved, because someone could type a password while recording.
 
@@ -351,6 +351,12 @@ Memory that a library asks for counts for the line of yours that called it, so `
 
 ![Which functions ask for memory](../pictures/memory-profiler.webp)
 
+**Build > Other ways to run > Measure how fast it is** tells how long a program takes. One run says little, because the computer does other things too, so the program runs for about three seconds, at least ten times, and the time in the middle counts. Slow programs run less often. If the program has inputs in a folder beside it, each round takes them all. A line in the panel **Speed** shows the time, how much the runs differ and with which optimization and compiler it was built, and says whether it is faster than the time before. Differences that chance could explain count as the same, so nobody has to guess whether a change helped.
+
+**Compare optimizations** beside it builds the program with -O0, -O1, -O2 and -O3 one after the other and measures each. What a program prints isn't shown meanwhile, and only one that ends well can be measured. A notebook can't.
+
+![The same program with four optimizations, the fastest more than six times as fast](../pictures/speed.webp)
+
 ## Checks
 
 ![A mistake with memory in the list of problems, with the lines where the memory was freed and requested](../pictures/checks.webp)
@@ -372,6 +378,10 @@ The program does the same afterwards. Where that isn't certain, nothing changes 
 ![The parameters of a function, with a new one](../pictures/parameters.webp)
 
 **Edit > Refactor > Write functions for the type…** writes what nearly every class needs: a constructor, getters and setters, comparisons and a way to print it. For a structure in C, it writes functions that make, compare and print one. Choose what and with which fields, and the code below changes at once. Only what fits is offered, and what the type already has stays as it is.
+
+With the cursor in an `enum`, it writes a function that gives the name of a value as a text, one that finds the value for a name, a list of all values, and in C++ a way to print them. Two names for the same number, which a `switch` can't have, are found before the compiler complains.
+
+![The name of a value of an enum as a text](../pictures/enum.webp)
 
 ![Functions for a class, with the code that will be written](../pictures/members.webp)
 
@@ -521,7 +531,7 @@ While you write a CMake file, the app suggests commands, their words, variables,
 
 ![Suggestions in a CMake file](../pictures/cmake-help.webp)
 
-CMake comes with the app on Windows and macOS. Where neither the app nor the computer has it, one button gets it, and then the program runs.
+CMake comes with the app on Windows and macOS. Where neither the app nor the computer has it, one button gets it, and then the program runs. The same happens when a project asks for a newer CMake than the one there is.
 
 ![The question whether to download CMake](../pictures/get-cmake.webp)
 
@@ -654,6 +664,8 @@ In Arabic, everything is arranged from right to left, except for code:
 | `clover build server`                  | Only builds. `server` is a program of the project                  |
 | `clover test`                          | Builds the tests and runs them                                     |
 | `clover test parser`                   | Only tests with this word in their name, or in this folder or file |
+| `clover time main.c`                   | Measures how fast a program is                                     |
+| `clover time --compare`                | Measures it again with `--fast`, and says what that brings         |
 | `clover list`                          | Shows the programs that it finds                                   |
 | `clover run --checks`                  | Stops at the first mistake with memory or arithmetic               |
 | `clover build --fast`                  | Lets the compiler make the program fast                            |
@@ -676,7 +688,7 @@ tests/a.cpp:5: error: square(2) == 5
 1 failed, 1 passed (2.61 s)
 ```
 
-It doesn't run notebooks yet.
+It also runs all cells of a notebook: `clover run notes.ccnb`.
 
 ## Settings of a project
 

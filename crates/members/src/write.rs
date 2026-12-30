@@ -22,7 +22,10 @@ pub fn write(it: &Type, wish: &Wish) -> Option<Written> {
             continue;
         }
         let is_there = choice == Choice::Constructor && it.constructors.contains(&fields.len());
-        if it.is_cpp && !is_there {
+        if let Some(cases) = &it.cases {
+            let functions = it.write_case(cases, choice, &fields, wish, &mut includes);
+            parts.push((choice, functions));
+        } else if it.is_cpp && !is_there {
             let functions = it.write_cpp(choice, &fields, wish, &mut includes);
             if !functions.is_empty() {
                 parts.push((choice, functions));

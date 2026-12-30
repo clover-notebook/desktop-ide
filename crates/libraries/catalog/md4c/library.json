@@ -1,0 +1,47 @@
+{
+  "id": "md4c",
+  "name": "MD4C",
+  "version": "0.6.0",
+  "language": "c",
+  "category": "data",
+  "summary": "Reads Markdown and turns it into HTML.",
+  "about": "MD4C reads Markdown exactly as the CommonMark standard says, with the tables and task lists of GitHub if you like. It tells your program about each heading, word and link as it comes, or writes HTML by itself. It is small and very fast.",
+  "license": "MIT",
+  "documentation": "https://github.com/mity/md4c/wiki",
+  "headers": [
+    "md4c-html.h",
+    "md4c.h"
+  ],
+  "words": [
+    "markdown",
+    "html",
+    "commonmark",
+    "parser"
+  ],
+  "source": {
+    "repository": "mity/md4c",
+    "commit": "7fc1815a5eeba2af7d6120a76202bf59f3b6e6e4",
+    "keep": [
+      "LICENSE.md",
+      "src/*.c",
+      "src/*.h"
+    ],
+    "size": 268954,
+    "fingerprint": "13a62b0f0c2ead5217a3681f7a755e7ebf7393e58a85b07c27cacdaa0cc7a5f3"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "sources": [
+      "src/*.c"
+    ],
+    "flags": [
+      "-DMD4C_USE_UTF8"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

@@ -88,19 +88,29 @@ fn is_word(char: char) -> bool {
     char.is_alphanumeric() || matches!(char, '_' | '.' | '$' | '?')
 }
 
-/// Each word of an operand and what is between the words.
+/// Names of numbers that programs for Visual Studio share.
+const NUMBERS: [&str; 3] = ["__real", "__xmm", "__ymm"];
+
+/// Each word of an operand and what is between the words. Names in quotes are one word.
 fn words(text: &str) -> Vec<&str> {
     let mut all = Vec::new();
-    let mut start = 0;
-    let mut was_word = None;
-    for (at, char) in text.char_indices() {
-        if was_word.is_some_and(|was| was != is_word(char)) {
-            all.push(&text[start..at]);
-            start = at;
+    let mut rest = text;
+    while let Some(first) = rest.chars().next() {
+        if let Some((name, after)) = rest.strip_prefix('"').and_then(|it| it.split_once('"')) {
+            all.push(name);
+            rest = after;
+            continue;
         }
-        was_word = Some(is_word(char));
+        let is_other = |char: char| is_word(char) != is_word(first) || char == '"';
+        let end = rest[first.len_utf8()..].find(is_other);
+        let mut end = end.map_or(rest.len(), |end| end + first.len_utf8());
+        if NUMBERS.contains(&&rest[..end]) && rest[end..].starts_with('@') {
+            let after = &rest[end + 1..];
+            end += 1 + after.find(|char| !is_word(char)).unwrap_or(after.len());
+        }
+        all.push(&rest[..end]);
+        rest = &rest[end..];
     }
-    all.push(&text[start..]);
     all
 }
 
@@ -158,7 +168,8 @@ pub fn read(text: &str, file: &Path) -> Vec<Function> {
         // A label can have something behind it in the same line.
         if let Some((label, rest)) = code.split_once(':')
             && !label.is_empty()
-            && (label.chars().all(is_word) || label.starts_with('"') && label.ends_with('"'))
+            && (label.chars().all(|char| is_word(char) || char == '@')
+                || label.starts_with('"') && label.ends_with('"'))
         {
             let label = label.trim_matches('"');
             code = rest.trim();
@@ -261,7 +272,11 @@ fn known(name: &str) -> String {
     // Macs put one more line in front of every name.
     let inner = name.strip_prefix('_').filter(|rest| rest.starts_with("_Z"));
     let name = inner.unwrap_or(name);
-    match name.starts_with("_Z") {
+    if name.starts_with("??_C@") {
+        // The name of a text has the text in it, with signs that nobody can read.
+        return "text".to_owned();
+    }
+    match name.starts_with("_Z") || name.starts_with('?') {
         true => short(&names::readable(name)),
         false => name.to_owned(),
     }
@@ -381,6 +396,42 @@ mod tests {
         assert_eq!(short(nested), "g(std::map<int, a::B, std::less<int>>)");
         assert_eq!(short("operator<(A, B)"), "operator<(A, B)");
         assert_eq!(short("a::operator >(A, B)"), "a::operator>(A, B)");
+    }
+
+    const VISUAL_STUDIO: &str = r#"
+	.globl	__real@4000000000000000         # -- Begin function ?twice@@YANAEBUTill@shop@@@Z
+	.section	.rdata,"dr",discard,__real@4000000000000000
+__real@4000000000000000:
+	.quad	0x4000000000000000              # double 2
+	.text
+"?twice@@YANAEBUTill@shop@@@Z":         # @"?twice@@YANAEBUTill@shop@@@Z"
+.Lfunc_begin1:
+	.file	1 "C:/un été" "code.cpp"
+	.loc	1 4 0 is_stmt 1                 # code.cpp:4:0
+.seh_proc "?twice@@YANAEBUTill@shop@@@Z"
+	lea	rcx, [rip + "??_C@_02DPKJAMEF@?$CFd?$AA@"]
+	call	"?worth@Till@shop@@QEBANXZ"
+	movsd	xmm1, qword ptr [rip + __real@4000000000000000] # xmm1 = [2.0E+0,0.0E+0]
+	ret
+	.section	.rdata,"dr",discard,"??_C@_02DPKJAMEF@?$CFd?$AA@"
+"??_C@_02DPKJAMEF@?$CFd?$AA@":          # @"??_C@_02DPKJAMEF@?$CFd?$AA@"
+	.asciz	"%d"
+"#;
+
+    #[test]
+    fn reads_the_form_of_visual_studio() {
+        let functions = read(VISUAL_STUDIO, Path::new("/x/code.cpp"));
+        let names: Vec<_> = functions.iter().map(|it| it.name.as_str()).collect();
+        assert_eq!(names, ["twice(shop::Till const&)"]);
+        let shown = functions[0].lines.iter().filter_map(|line| match line {
+            Line::Instruction { parts, note, .. } => Some((parts.as_str(), note.as_str())),
+            Line::Label { .. } => None,
+        });
+        let shown: Vec<_> = shown.collect();
+        assert_eq!(shown[0], ("rcx, [rip + text]", "\"%d\""));
+        assert_eq!(shown[1], ("shop::Till::worth() const", ""));
+        assert_eq!(shown[2].1, "2");
+        assert_eq!(shown.len(), 4);
     }
 
     const MAC: &str = r#"

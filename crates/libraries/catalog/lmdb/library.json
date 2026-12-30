@@ -1,0 +1,56 @@
+{
+  "id": "lmdb",
+  "name": "LMDB",
+  "version": "1.0.2",
+  "language": "c",
+  "category": "data",
+  "summary": "A tiny, very fast database of keys and values.",
+  "about": "LMDB keeps pairs of a key and a value in a file that survives crashes. Reading takes no copies, and many programs can read while one writes. It is a good place for settings, caches and lists that are too long for a text file.",
+  "license": "OLDAP-2.8",
+  "documentation": "http://www.lmdb.tech/doc/",
+  "headers": [
+    "lmdb.h"
+  ],
+  "words": [
+    "database",
+    "key value",
+    "storage",
+    "transactions"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "LMDB/lmdb",
+    "commit": "c279e0477c713076893e8c2b1a6337e421c15867",
+    "keep": [
+      "libraries/liblmdb/LICENSE",
+      "libraries/liblmdb/COPYRIGHT",
+      "libraries/liblmdb/lmdb.h",
+      "libraries/liblmdb/mdb.c",
+      "libraries/liblmdb/midl.c",
+      "libraries/liblmdb/midl.h"
+    ],
+    "size": 179169,
+    "fingerprint": "cae6715a9fa0c7c2dde8ebecc3e4252ab1e1654f7fb82681f9828108b447ed75"
+  },
+  "build": {
+    "include": [
+      "libraries/liblmdb"
+    ],
+    "sources": [
+      "libraries/liblmdb/mdb.c",
+      "libraries/liblmdb/midl.c"
+    ],
+    "windows": {
+      "links": [
+        "-ladvapi32"
+      ]
+    },
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lpthread"
+      ]
+    },
+    "boxed": {}
+  }
+}

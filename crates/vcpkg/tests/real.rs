@@ -50,7 +50,7 @@ const PROGRAMS: &[(&str, &str, &str, &str)] = &[
 ];
 
 fn tools() -> Vec<PathBuf> {
-    let found = tools::find(&[]).expect("CMake is needed");
+    let found = tools::find(&[], None).expect("CMake is needed");
     let git = clover_git::program::find(Path::new("/")).expect("Git is needed");
     let ninja = found.ninja.clone();
     let programs = [Some(found.cmake), ninja, Some(git)];
@@ -108,7 +108,8 @@ fn builds_real_libraries() {
 
     let wanted = env::var("CLOVER_PORTS").ok();
     let included = env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
-    let compilers = find_all(Path::new(&included), Path::new(""));
+    let mut compilers = find_all(Path::new(&included), Path::new(""));
+    compilers.retain(Vcpkg::builds_with);
     assert!(!compilers.is_empty(), "this computer has no compiler");
     for compiler in compilers {
         println!("== {} {}", compiler.name(), compiler.target);

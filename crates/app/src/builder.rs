@@ -13,7 +13,7 @@ use clover_cmake::model::{Configuration, Model};
 use clover_cmake::own::{self, Package};
 use clover_cmake::presets::Preset;
 use clover_cmake::project::Outcome;
-use clover_cmake::tools::Tools;
+use clover_cmake::tools::{self, Tools};
 use clover_toolchain::build::Turns;
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_words::t;
@@ -221,7 +221,19 @@ impl Builder {
 
     /// What has to be downloaded first. Only for the state `Missing`.
     pub fn missing(&self) -> Vec<&'static Package> {
-        own::missing(self.tools.as_ref())
+        own::missing(self.tools.as_ref(), self.needed())
+    }
+
+    /// The version of CMake that the project asks for.
+    fn needed(&self) -> Option<(u32, u32)> {
+        tools::needed(&self.wanted.as_ref()?.folder)
+    }
+
+    /// The version that it needs, and the older one that is here.
+    pub fn too_old(&self) -> Option<(String, &str)> {
+        let (tools, (first, second)) = (self.tools.as_ref()?, self.needed()?);
+        let is_enough = tools.is_enough_for(Some((first, second)));
+        (!is_enough).then(|| (format!("{first}.{second}"), tools.version.as_str()))
     }
 
     /// What is built now, of a project that knows several ways.

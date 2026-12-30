@@ -211,7 +211,7 @@ fn try_case(launch: &Launch, case: &Case, stop: &Arc<AtomicBool>) -> Report {
         }
         End::TooMuch => fail(&mut report, t("It wrote without end.").to_owned()),
         End::Alone(status) => {
-            let ending = Ending::of(status.code(), signal(status));
+            let ending = Ending::of(status.code(), signal(&launch.program, status));
             // A program can end with another number on purpose, for a wrong input. Without
             // the right output, nobody said so.
             if ending.reason().is_some() || ending.signal.is_some() {

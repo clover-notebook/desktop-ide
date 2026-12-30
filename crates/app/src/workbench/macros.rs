@@ -9,6 +9,7 @@ use clover_settings::commands::Command;
 use clover_settings::shortcuts::for_system;
 use clover_words::{msg, t};
 use gpui_kit::component::WindowExt;
+use gpui_kit::component::input::EditorState;
 use gpui_kit::{prelude::*, *};
 
 use super::Workbench;
@@ -38,6 +39,8 @@ enum State {
     Playing {
         /// The key that is pressed now comes from the macro.
         is_sending: bool,
+        /// Everything it writes here is one step for Undo.
+        editor: Option<Entity<EditorState>>,
         _work: Task<()>,
     },
 }
@@ -141,8 +144,8 @@ impl Workbench {
                 .any(|place| place.contains("Input"))
     }
 
-    /// Undo goes back key by key, which is no way back from hundreds of macros. So the
-    /// history gets the text as it was.
+    /// Undo forgets everything once the file is closed. The history keeps the text as it was
+    /// before so many changes.
     fn keep_before_macro(&self, window: &mut Window, cx: &mut App) -> bool {
         let Some(document) = self.active_document() else {
             return false;
@@ -223,7 +226,7 @@ impl Workbench {
                     cx.global_mut::<Macros>().last = keys;
                 }
             }
-            State::Playing { .. } => {}
+            playing @ State::Playing { .. } => macros.state = playing,
         }
         cx.notify();
     }
@@ -272,6 +275,11 @@ impl Workbench {
             return;
         }
         self.focus_editor(window, cx);
+        let editor = self.active_document();
+        let editor = editor.and_then(|document| document.read(cx).editor_in_use(cx));
+        if let Some(editor) = &editor {
+            editor.update(cx, |editor, _| editor.begin_undo_group());
+        }
         let keys = cx.global::<Macros>().last.clone();
         let work = cx.spawn_in(window, async move |this, cx| {
             // The window has to know first that the file has the keys again.
@@ -316,13 +324,21 @@ impl Workbench {
         });
         cx.global_mut::<Macros>().state = State::Playing {
             is_sending: false,
+            editor,
             _work: work,
         };
         cx.notify();
     }
 
     fn stop_macro(&mut self, cx: &mut Context<Self>) {
-        cx.global_mut::<Macros>().state = State::Idle;
+        let state = std::mem::take(&mut cx.global_mut::<Macros>().state);
+        if let State::Playing {
+            editor: Some(editor),
+            ..
+        } = state
+        {
+            editor.update(cx, |editor, _| editor.end_undo_group());
+        }
         cx.notify();
     }
 

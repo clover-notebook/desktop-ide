@@ -95,11 +95,11 @@ impl CompilerSettings {
     fn keep(&mut self, new: &Compiler, cx: &mut Context<Self>) {
         let is_same = |known: &Compiler| {
             let real = |path: &Path| path.canonicalize().ok();
-            known.c == new.c || real(&known.c) == real(&new.c)
+            known.place() == new.place() || real(known.place()) == real(new.place())
         };
         let known = self.found.iter().find(|known| is_same(known));
         let is_known = known.is_some();
-        let path = known.unwrap_or(new).c.to_string_lossy().into_owned();
+        let path = known.unwrap_or(new).place().to_string_lossy().into_owned();
         change(cx, |values| {
             let own = &mut values.build.own_compilers;
             if !is_known && !own.contains(&path) {
@@ -189,7 +189,7 @@ impl Render for CompilerSettings {
         let paths: Vec<String> = self
             .found
             .iter()
-            .map(|compiler| compiler.c.to_string_lossy().into_owned())
+            .map(|compiler| compiler.place().to_string_lossy().into_owned())
             .collect();
         let best = match self.found.first() {
             Some(best) => t!("Now {name}", name = best.name()),

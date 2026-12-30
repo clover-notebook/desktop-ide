@@ -1,0 +1,60 @@
+{
+  "id": "recast",
+  "name": "Recast Navigation",
+  "version": "1.6.0",
+  "language": "cpp",
+  "category": "games",
+  "summary": "Finds the way through a level.",
+  "about": "Recast looks at the ground and walls of a level and works out where someone can walk. Detour then finds the way from one place to another, around every corner. Many well-known games lead their characters with it.",
+  "license": "zlib",
+  "documentation": "https://recastnav.com/",
+  "headers": [
+    "Recast.h",
+    "DetourNavMesh.h",
+    "DetourNavMeshQuery.h",
+    "DetourNavMeshBuilder.h",
+    "DetourCrowd.h"
+  ],
+  "words": [
+    "pathfinding",
+    "navigation mesh",
+    "navmesh",
+    "route",
+    "enemies"
+  ],
+  "source": {
+    "repository": "recastnavigation/recastnavigation",
+    "commit": "6dc1667f580357e8a2154c28b7867bea7e8ad3a7",
+    "keep": [
+      "License.txt",
+      "Recast/Include/*.h",
+      "Recast/Source/*.cpp",
+      "Detour/Include/*.h",
+      "Detour/Source/*.cpp",
+      "DetourCrowd/Include/*.h",
+      "DetourCrowd/Source/*.cpp",
+      "DetourTileCache/Include/*.h",
+      "DetourTileCache/Source/*.cpp"
+    ],
+    "size": 1280923,
+    "fingerprint": "c15f6fd89010f12c5671378d6b93cd7be36ffccce09c80cba188fba87610d8a7"
+  },
+  "build": {
+    "include": [
+      "Recast/Include",
+      "Detour/Include",
+      "DetourCrowd/Include",
+      "DetourTileCache/Include"
+    ],
+    "sources": [
+      "Recast/Source/*.cpp",
+      "Detour/Source/*.cpp",
+      "DetourCrowd/Source/*.cpp",
+      "DetourTileCache/Source/*.cpp"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

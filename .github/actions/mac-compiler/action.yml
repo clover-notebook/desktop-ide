@@ -8,7 +8,7 @@ runs:
       uses: actions/cache@v5
       with:
         path: toolchain
-        key: mac-compiler-${{ hashFiles('scripts/mac-*', 'packaging/macos/apple-public-source-license.txt', 'crates/libraries/catalog/glfw/**', 'crates/libraries/catalog/imgui/**', 'crates/libraries/catalog/miniaudio/**', 'crates/libraries/catalog/raylib/**', 'crates/libraries/catalog/sdl3/**', 'crates/libraries/src/make.rs', 'crates/libraries/examples/for_mac.rs') }}
+        key: mac-compiler-${{ hashFiles('scripts/mac-*', 'packaging/macos/apple-public-source-license.txt', 'crates/libraries/catalog/freeglut/**', 'crates/libraries/catalog/glfw/**', 'crates/libraries/catalog/imgui/**', 'crates/libraries/catalog/miniaudio/**', 'crates/libraries/catalog/raylib/**', 'crates/libraries/catalog/sdl3/**', 'crates/libraries/src/make.rs', 'crates/libraries/examples/for_mac.rs') }}
     # LLDB takes most of the time and changes least.
     - if: steps.cache.outputs.cache-hit != 'true'
       uses: ./.github/actions/mac-lldb

@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn reads_the_cmake_of_this_computer() {
-        let Some(tools) = crate::tools::find(&[]) else {
+        let Some(tools) = crate::tools::find(&[], None) else {
             assert!(
                 std::env::var_os("CI").is_none(),
                 "GitHub's machines have CMake"

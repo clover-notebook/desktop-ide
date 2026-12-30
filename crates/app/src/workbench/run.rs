@@ -77,6 +77,8 @@ pub enum Goal {
     RunBoxed,
     /// Step by step.
     Debug,
+    /// Again and again, to know how long it takes.
+    Time,
     /// Its tests, without a terminal.
     Test,
     Build,
@@ -95,9 +97,7 @@ impl Goal {
     }
 }
 
-pub(super) const NOT_BOXED: &str = msg(
-    "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.",
-);
+pub(super) const NO_MAIN: &str = msg("Open the C or C++ file that has main, then run it.");
 
 /// What to run: a file, or a program that the project describes.
 #[derive(Clone, PartialEq)]
@@ -205,6 +205,8 @@ pub(super) struct Plan {
     pub place: PathBuf,
     pub environment: BTreeMap<String, String>,
     pub input: Option<PathBuf>,
+    /// How much it is optimized, in the words of its compiler or of its project.
+    pub level: String,
     pub compiler: Compiler,
     /// Folders with libraries of the project, for `PATH` on Windows.
     pub search: Vec<PathBuf>,
@@ -243,6 +245,7 @@ impl Plan {
             arguments: Vec::new(),
             environment: BTreeMap::new(),
             input: None,
+            level: String::new(),
             compiler,
             search: Vec::new(),
             recorder: None,
@@ -470,7 +473,7 @@ impl Workbench {
 
     pub(super) fn run(&mut self, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
         self.forget_debugged_test();
-        let target = match self.chosen_program() {
+        let target = match self.chosen_program(cx) {
             Ok(chosen) => chosen.or_else(|| self.open_program(cx)),
             Err(problem) => return failed(problem, window, cx),
         };
@@ -478,11 +481,7 @@ impl Workbench {
             if self.run_some_target(goal, window, cx) {
                 return;
             }
-            return tell(
-                t("Open the C or C++ file that has main, then run it."),
-                window,
-                cx,
-            );
+            return tell(t(NO_MAIN), window, cx);
         };
         self.run_target(target, goal, window, cx);
     }
@@ -520,8 +519,10 @@ impl Workbench {
             return;
         }
         if is_notebook(&target.main) {
-            if goal == Goal::Share {
-                return tell(t(NO_NOTEBOOK), window, cx);
+            match goal {
+                Goal::Share => return tell(t(NO_NOTEBOOK), window, cx),
+                Goal::Time => return tell(t(NO_MAIN), window, cx),
+                _ => {}
             }
             if let Some(document) = self.open_file(&target.main, window, cx)
                 && document.read(cx).notebook().is_some()
@@ -628,11 +629,16 @@ impl Workbench {
         let Some(compiler) = compiler.cloned() else {
             return self.explain_missing_compiler(goal, window, cx);
         };
-        if goal == Goal::Debug && compiler.boxed {
-            return failed(t(NOT_BOXED), window, cx);
+        if goal == Goal::Debug
+            && let Some(why) = compiler.problem_with_debugging()
+        {
+            return failed(why, window, cx);
         }
         if goal == Goal::Share && compiler.boxed {
             return failed(t(parcel::NOT_BOXED), window, cx);
+        }
+        if goal == Goal::Share && compiler.wsl.is_some() {
+            return failed(t(parcel::NOT_IN_WSL), window, cx);
         }
         let mut plan = match self.plan(target, compiler.clone()) {
             Ok(plan) => plan,
@@ -657,6 +663,10 @@ impl Workbench {
         }
         options.coverage = self.counts_lines(goal);
         options.shared = goal == Goal::Share;
+        if goal == Goal::Time {
+            self.speed.set_level(&mut options);
+        }
+        plan.level = format!("-O{}", options.optimization.id());
         if let Some(what) = goal.measures() {
             match profiler_for(&plan.target.main, &mut options, &compiler, what) {
                 Ok(profiler) => plan.profiler = Some(profiler),
@@ -665,7 +675,7 @@ impl Workbench {
         }
         options.drawings = drawings_for(&compiler);
         plan.draws = options.drawings.is_some();
-        if goal == Goal::Test {
+        if matches!(goal, Goal::Test | Goal::Time) {
             // Tests have no place for it, and need no words about that.
             let name = alone::VARIABLE.to_owned();
             plan.environment.entry(name).or_default();
@@ -697,7 +707,7 @@ impl Workbench {
         }
         plan.reporter = options
             .has_reports(&compiler)
-            .then(|| Reporter::new(&output));
+            .then(|| Reporter::new(&compiler, &output));
         let started = std::time::Instant::now();
         let (built_main, folder) = (plan.target.main.clone(), plan.folder.clone());
         let source = fs::read_to_string(&plan.target.main).unwrap_or_default();
@@ -885,6 +895,7 @@ impl Workbench {
                 self.take_debugged_test(&mut plan);
                 self.start_debugging(program, plan, window, cx);
             }
+            Goal::Time => self.measure_speed(program, plan, window, cx),
             Goal::Test => self.tests_built(program, plan, window, cx),
             _ => self.start_program(program, plan, window, cx),
         }
@@ -1233,12 +1244,14 @@ impl Workbench {
         self.running_program(cx).is_some()
             || self.running_notebook(cx).is_some()
             || self.testing.is_running()
+            || self.speed.is_running()
     }
 
     pub(super) fn stop(&mut self, cx: &mut Context<Self>) {
         self.runner.stop();
         self.runner.waiting_for_tool = None;
         self.stop_tests(cx);
+        self.stop_measuring(cx);
         if let Some(notebook) = self.running_notebook(cx) {
             notebook.update(cx, |notebook, _| notebook.stop());
         }

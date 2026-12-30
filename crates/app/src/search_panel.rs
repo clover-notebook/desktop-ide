@@ -1,8 +1,10 @@
 //! Search and replace in all files of the folder, in a small panel over the code.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -56,6 +58,8 @@ pub struct SearchPanel {
     scroll: UniformListScrollHandle,
     problem: Option<String>,
     running: Option<(Arc<AtomicBool>, Task<()>)>,
+    /// Where it is in the window.
+    place: Rc<Cell<Bounds<Pixels>>>,
     _events: [Subscription; 2],
 }
 
@@ -100,6 +104,7 @@ impl SearchPanel {
             scroll: UniformListScrollHandle::new(),
             problem: None,
             running: None,
+            place: Rc::default(),
             _events: events,
         }
     }
@@ -159,6 +164,11 @@ impl SearchPanel {
         });
         self.running = Some((stop, task));
         cx.notify();
+    }
+
+    /// How far the code has to go down to show this place of it, if the panel covers it.
+    pub fn way_out(&self, found: Bounds<Pixels>, code: Bounds<Pixels>) -> Option<Pixels> {
+        way_out(found, self.place.get(), code)
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
@@ -325,6 +335,13 @@ impl SearchPanel {
 }
 
 /// Leaves out the indentation and, before a match far to the right, the start.
+fn way_out(found: Bounds<Pixels>, panel: Bounds<Pixels>, code: Bounds<Pixels>) -> Option<Pixels> {
+    // A line above it stays in sight too.
+    let below = panel.bottom() + found.size.height;
+    let has_room = below + found.size.height * 2. <= code.bottom();
+    (panel.intersects(&found) && has_room).then(|| below - found.top())
+}
+
 fn shorten(line: &str, found: Range<usize>) -> (String, Range<usize>) {
     let mut start = line.len() - line.trim_start().len();
     let mut dots = "";
@@ -459,9 +476,15 @@ impl Render for SearchPanel {
                 .when(total > 0, |line| line.child(replace))
         });
         let has_words = !status.is_empty();
+        let place = self.place.clone();
         column()
             .id("search-panel")
             .occlude()
+            .child(
+                canvas(move |bounds, _, _| place.set(bounds), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
             .w_full()
             .rounded(u(12.))
             .bg(look.floating())
@@ -502,6 +525,21 @@ impl Render for SearchPanel {
 mod tests {
     use super::*;
     use core::prelude::v1::test;
+
+    #[test]
+    fn moves_only_what_the_panel_covers() {
+        let area = |x: f32, y: f32, width: f32, height: f32| {
+            Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
+        };
+        let panel = area(500., 50., 400., 300.);
+        let code = area(0., 40., 920., 600.);
+        let covered = area(600., 100., 40., 20.);
+        assert_eq!(way_out(covered, panel, code), Some(px(270.)));
+        assert_eq!(way_out(area(100., 100., 40., 20.), panel, code), None);
+        assert_eq!(way_out(area(600., 400., 40., 20.), panel, code), None);
+        // Nothing is gained in a window that is too low.
+        assert_eq!(way_out(covered, panel, area(0., 40., 920., 330.)), None);
+    }
 
     #[test]
     fn shortens_long_lines() {

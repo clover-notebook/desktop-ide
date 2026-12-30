@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use addr2line::Loader;
 use object::{Object, ObjectSegment, ObjectSymbol, ObjectSymbolTable, RelocationTarget};
 
+use clover_toolchain::wsl::Wsl;
+
 use crate::names::{readable, short};
 
 /// The program or a library in it.
@@ -38,15 +40,18 @@ enum Known {
 
 pub struct Places<'a> {
     modules: &'a [Module],
+    /// Where the program ran, if that isn't this system itself.
+    wsl: Option<&'a Wsl>,
     known: HashMap<usize, Known>,
     frames: HashMap<u64, Vec<Frame>>,
     called: HashMap<u64, Option<String>>,
 }
 
 impl<'a> Places<'a> {
-    pub fn new(modules: &'a [Module]) -> Self {
+    pub fn new(modules: &'a [Module], wsl: Option<&'a Wsl>) -> Self {
         Self {
             modules,
+            wsl,
             known: HashMap::new(),
             frames: HashMap::new(),
             called: HashMap::new(),
@@ -58,13 +63,16 @@ impl<'a> Places<'a> {
         if let Some(frames) = self.frames.get(&address) {
             return frames.clone();
         }
-        let frames = self.find(address);
+        let mut frames = self.find(address);
+        for (file, _) in frames.iter_mut().filter_map(|frame| frame.place.as_mut()) {
+            *file = file_of(file, self.wsl);
+        }
         self.frames.insert(address, frames.clone());
         frames
     }
 
     fn known(&mut self, address: u64) -> Option<(&'a Module, &Known)> {
-        let modules = self.modules;
+        let (modules, wsl) = (self.modules, self.wsl);
         let index = modules
             .iter()
             .position(|module| (module.start..module.end).contains(&address))?;
@@ -72,11 +80,11 @@ impl<'a> Places<'a> {
         let known = self.known.entry(index).or_insert_with(|| {
             // Libraries of the system have no lines, and some are huge.
             let loader = (index == 0 || !is_of_system(&module.path))
-                .then(|| Loader::new(&module.path).ok())
+                .then(|| Loader::new(file_of(&module.path, wsl)).ok())
                 .flatten();
             match loader {
                 Some(loader) => Known::Lines(Box::new(loader)),
-                None => Known::Names(names(&module.path)),
+                None => Known::Names(names(&file_of(&module.path, wsl))),
             }
         });
         Some((module, known))
@@ -127,12 +135,12 @@ impl<'a> Places<'a> {
     /// often have several versions of one, for different processors, whose own names are
     /// secret, such as that of `pow`.
     pub fn called(&mut self, address: u64) -> Option<String> {
-        let modules = self.modules;
+        let (modules, wsl) = (self.modules, self.wsl);
         let called = self.called.entry(address);
         let name = called.or_insert_with(|| {
             let is_inside = |module: &&Module| (module.start..module.end).contains(&address);
             let module = modules.iter().find(is_inside)?;
-            called_through(&module.path, address - module.slide)
+            called_through(&file_of(&module.path, wsl), address - module.slide)
         });
         name.clone()
     }
@@ -146,6 +154,14 @@ impl<'a> Places<'a> {
         let moved = module.slide.wrapping_sub(loader.relative_address_base());
         let symbol = loader.find_symbol_info(address.wrapping_sub(moved))?;
         Some(symbol.address().wrapping_add(moved))
+    }
+}
+
+/// The file as this system names it.
+fn file_of(path: &Path, wsl: Option<&Wsl>) -> PathBuf {
+    match wsl {
+        Some(wsl) => wsl.file(&path.to_string_lossy()),
+        None => path.to_owned(),
     }
 }
 

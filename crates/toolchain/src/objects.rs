@@ -126,6 +126,9 @@ fn is_shared(file: &object::File, symbol: &object::Symbol) -> bool {
 /// itself. Symbols of the C++ library give nothing, because no file of a
 /// project defines them.
 pub fn written_names(symbol: &str) -> Vec<&str> {
+    if let Some(rest) = symbol.strip_prefix('?') {
+        return names_of_visual_studio(rest);
+    }
     let Some(mut rest) = symbol.strip_prefix("_Z") else {
         return vec![symbol];
     };
@@ -163,6 +166,37 @@ pub fn written_names(symbol: &str) -> Vec<&str> {
     names
 }
 
+/// `?draw@shape@@YAXH@Z` is `shape::draw`: its names from the inside out, and then its type.
+fn names_of_visual_studio(symbol: &str) -> Vec<&str> {
+    let whole = symbol.split("@@").next().unwrap_or_default();
+    let is_template = whole.starts_with("?$");
+    let inside = match whole.strip_prefix('?') {
+        // `??2` and `??3` ask for memory, and those with `_` are made by the compiler.
+        Some(rest) if rest.starts_with(['2', '3', '_']) => return Vec::new(),
+        Some(rest) if is_template => &rest[1..],
+        // A constructor, or an operator with one letter.
+        Some(rest) => rest.get(1..).unwrap_or_default(),
+        None => whole,
+    };
+    let mut names: Vec<_> = inside.split('@').collect();
+    if is_template {
+        // What follows is what the template is made for.
+        names.truncate(1);
+    }
+    if names.last() == Some(&"std") || symbol.contains("@std@@Y") {
+        return Vec::new();
+    }
+    names.retain(|name| {
+        let mut letters = name.chars();
+        letters
+            .next()
+            .is_some_and(|it| it.is_alphabetic() || it == '_')
+            && letters.all(|it| it.is_alphanumeric() || it == '_')
+    });
+    names.reverse();
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::written_names;
@@ -178,5 +212,16 @@ mod tests {
         assert_eq!(written_names("_ZNSt6vectorIiE4sizeEv"), Vec::<&str>::new());
         assert_eq!(written_names("_Z3fooS0_"), ["foo"]);
         assert_eq!(written_names("_Z9999x"), Vec::<&str>::new());
+        assert_eq!(written_names("?area@@YANN@Z"), ["area"]);
+        assert_eq!(
+            written_names("?draw@Shape@world@@QEAAXH@Z"),
+            ["world", "Shape", "draw"]
+        );
+        assert_eq!(written_names("??0Shape@@QEAA@XZ"), ["Shape"]);
+        assert_eq!(written_names("??HShape@@QEAA?AV0@AEBV0@@Z"), ["Shape"]);
+        assert_eq!(written_names("??$twice@H@@YAHH@Z"), ["twice"]);
+        for own in ["??2@YAPEAX_K@Z", "?_Xlength_error@std@@YAXPEBD@Z"] {
+            assert_eq!(written_names(own), Vec::<&str>::new(), "{own}");
+        }
     }
 }

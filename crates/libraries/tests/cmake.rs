@@ -119,7 +119,10 @@ fn attempt(recipe: &'static Recipe) -> Result<(), String> {
     }
     result?;
     run(command("cmake").arg("--build").arg(&built))?;
-    if used.iter().any(|recipe| recipe.opens_window) {
+    if used
+        .iter()
+        .any(|recipe| recipe.opens_window || recipe.needs_terminal)
+    {
         return Ok(());
     }
     run(command(built.join("example")).current_dir(folder))

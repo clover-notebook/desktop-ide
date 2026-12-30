@@ -101,7 +101,7 @@ fn attempt(
         other => return Err(format!("{other:#?}")),
     };
     // The programs of the pictures go on until someone closes them.
-    if opens_window || source != recipe.example {
+    if opens_window || recipe.needs_terminal || source != recipe.example {
         return Ok(());
     }
     let (start, arguments) = compiler.launch(&program, &BTreeMap::new());

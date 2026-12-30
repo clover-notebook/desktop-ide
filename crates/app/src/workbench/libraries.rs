@@ -8,7 +8,7 @@ use clover_libraries::Problem;
 use clover_libraries::recipe::{self, Recipe};
 use clover_project::includes::insertion;
 use clover_toolchain::build::Outcome;
-use clover_toolchain::diagnostics::{Diagnostic, Severity};
+use clover_toolchain::diagnostics::{self, Diagnostic, Severity};
 use clover_toolchain::language::{self, Language};
 use clover_words::{msg, t};
 use gpui_kit::{prelude::*, *};
@@ -234,9 +234,11 @@ impl Workbench {
         }
         let is_boxed = self.compiler(cx).is_some_and(|compiler| compiler.boxed);
         let mut lacked: Vec<&'static Recipe> = Vec::new();
+        let mut is_undefined = false;
         for problem in self.problems(cx) {
             // A message about a cell names it inside of its notebook.
             let is_here = problem.file == path || problem.file.parent() == Some(path);
+            is_undefined |= is_here && diagnostics::is_undefined(&problem.message);
             let library = missing_header(&problem.message).and_then(recipe::with_header);
             let Some(library) = library.filter(|_| is_here) else {
                 continue;
@@ -246,7 +248,32 @@ impl Workbench {
                 lacked.push(library);
             }
         }
+        if is_undefined && lacked.is_empty() && self.builder.read(cx).system().is_none() {
+            // Linux can have a header without the rest of its library in the program. With
+            // our own library, it gets both.
+            lacked = self.only_with_header(path, cx);
+            lacked.retain(|library| !(is_boxed && library.needs_system));
+        }
         lacked
+    }
+
+    /// Libraries of the catalog that a file includes from the system, and not from ours or
+    /// from the project.
+    fn only_with_header(&self, path: &Path, cx: &App) -> Vec<&'static Recipe> {
+        let document = self.documents().into_iter();
+        let document = document.map(|it| it.read(cx)).find(|it| it.path == path);
+        let Some((document, compiler)) = document.zip(self.compiler(cx)) else {
+            return Vec::new();
+        };
+        let mut found = self
+            .libraries
+            .read(cx)
+            .missing_for(&document.source(cx), compiler);
+        found.retain(|library| {
+            let mut headers = library.headers.iter();
+            !headers.any(|header| self.files.iter().any(|file| file.ends_with(header)))
+        });
+        found
     }
 
     /// What builds the program that a file belongs to, if it isn't the app itself.

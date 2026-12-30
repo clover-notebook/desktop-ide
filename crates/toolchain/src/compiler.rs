@@ -13,6 +13,16 @@ use std::sync::atomic::AtomicBool;
 
 use crate::language::Language;
 use crate::process;
+use crate::visual_studio::{self, VisualStudio};
+use crate::wsl::{self, Wsl};
+
+/// Newer Linux systems spread the parts of a program further than the checks of older
+/// compilers can follow, which then crash at the start. Containers can forbid to change it.
+const AT_USUAL_PLACES: [&str; 3] = [
+    "-c",
+    r#"setarch -R true 2>/dev/null && exec setarch -R "$@"; exec "$@""#,
+    "sh",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
@@ -38,12 +48,17 @@ pub struct Compiler {
     pub boxed: bool,
     /// A folder with the libraries that every program can use, see `headers.rs`.
     pub headers: Option<PathBuf>,
+    /// Clang uses its headers and libraries instead of its own.
+    pub visual_studio: Option<VisualStudio>,
+    /// It is in the Linux inside of Windows, and so are its programs.
+    pub wsl: Option<wsl::Inside>,
 }
 
 impl Compiler {
     /// Starts it without options.
     pub fn command(&self, language: Language) -> Command {
         let mut command = process::command(self.for_language(language));
+        command.args(self.base_flags()).envs(self.environment());
         if self.boxed {
             // One program that is both compilers.
             command.arg(match language {
@@ -54,16 +69,75 @@ impl Compiler {
         command
     }
 
+    /// Where it is, which also tells it from all others.
+    pub fn place(&self) -> &Path {
+        let of_studio = self.visual_studio.as_ref().map(|it| &*it.folder);
+        of_studio.unwrap_or(&self.c)
+    }
+
+    /// The options that it needs each time. `command` has them already.
+    pub fn base_flags(&self) -> Vec<String> {
+        let studio = self.visual_studio.iter();
+        studio
+            .flat_map(|it| it.flags_for_clang(&self.target))
+            .collect()
+    }
+
+    /// The same for Clang and clangd when they read code as this compiler would.
+    pub fn flags_for_clang(&self, language: Language) -> Vec<String> {
+        match &self.wsl {
+            Some(inside) => inside.flags_for_clang(&self.target, language),
+            None => self.base_flags(),
+        }
+    }
+
+    /// Variables that it needs. `command` has them already.
+    pub fn environment(&self) -> Vec<(&'static str, OsString)> {
+        let studio = self.visual_studio.as_ref();
+        studio.map(VisualStudio::environment).unwrap_or_default()
+    }
+
+    /// The programs for CMake and Meson. A project for Visual Studio asks which compiler it
+    /// gets, and only knows what to do with the usual one.
+    pub fn for_build_tools(&self) -> (&Path, &Path) {
+        match &self.visual_studio {
+            Some(studio) => (&studio.program, &studio.program),
+            None => (&self.c, &self.cpp),
+        }
+    }
+
+    /// The Linux inside of Windows that it belongs to.
+    pub fn linux(&self) -> Option<Wsl> {
+        self.wsl.as_ref().and_then(|_| Wsl::of(&self.c))
+    }
+
+    /// Why the debugger can't look into its programs.
+    pub fn problem_with_debugging(&self) -> Option<&'static str> {
+        if self.boxed {
+            Some(t(
+                "The debugger can't look into the safe box. Choose another compiler in Settings to debug this program.",
+            ))
+        } else {
+            None
+        }
+    }
+
+    /// Why a build of CMake or Meson can't look for mistakes or measure with it.
+    pub fn problem_with_measuring(&self) -> Option<&'static str> {
+        let is_known = self.visual_studio.is_none();
+        (!is_known).then(|| t("CMake and Meson use the compiler of Visual Studio itself here, which can't do this. Choose another compiler in the menu beside Run or in Settings."))
+    }
+
     /// What to start to run a program that it built: a file, and what comes
-    /// before the program's own arguments. A program in the box only gets the
-    /// variables given here, none of the computer.
+    /// before the program's own arguments. A program in the box or in WSL only gets
+    /// the variables given here, none of the computer.
     pub fn launch(
         &self,
         program: &Path,
         environment: &BTreeMap<String, String>,
     ) -> (PathBuf, Vec<OsString>) {
         if !self.boxed {
-            return (program.to_owned(), Vec::new());
+            return self.launch_tool(program, environment);
         }
         let mut arguments = vec!["run".into()];
         for (name, value) in environment {
@@ -71,6 +145,35 @@ impl Compiler {
         }
         arguments.push(program.into());
         (self.c.clone(), arguments)
+    }
+
+    /// The same for a tool that starts programs, such as CTest.
+    pub fn launch_tool(
+        &self,
+        tool: &Path,
+        environment: &BTreeMap<String, String>,
+    ) -> (PathBuf, Vec<OsString>) {
+        let has_checks = environment.contains_key("TSAN_OPTIONS");
+        let Some(wsl) = self.linux() else {
+            if !has_checks || !cfg!(target_os = "linux") {
+                return (tool.to_owned(), Vec::new());
+            }
+            let mut arguments: Vec<OsString> = AT_USUAL_PLACES.map(Into::into).into();
+            arguments.push(tool.into());
+            return ("/bin/sh".into(), arguments);
+        };
+        let mut variables = environment.clone();
+        // Without it, Linux writes other letters than those of English as signs.
+        let language = variables.entry("LANG".to_owned());
+        language.or_insert_with(|| "C.UTF-8".to_owned());
+        if !has_checks {
+            return wsl.start(tool, variables);
+        }
+        let (program, mut arguments) = wsl.start(tool, variables);
+        // The name of the tool is the last one. Quotes would get lost on the way there.
+        let at = arguments.len() - 1;
+        arguments.splice(at..at, ["setarch", "-R"].map(Into::into));
+        (program, arguments)
     }
 
     pub fn for_language(&self, language: Language) -> &Path {
@@ -90,7 +193,12 @@ impl Compiler {
         } else {
             ""
         };
-        format!("{family} {}{place}", self.version)
+        let name = format!("{family} {}{place}", self.version);
+        match (&self.visual_studio, &self.wsl) {
+            (Some(studio), _) => t!("{name} with {studio}", name, studio = studio.name),
+            (_, Some(wsl)) => t!("{name} in WSL ({system})", name, system = wsl.distribution),
+            _ => name,
+        }
     }
 
     /// Folders that programs need in `PATH` to find libraries of the compiler.
@@ -98,6 +206,9 @@ impl Compiler {
         let Some(bin) = self.c.parent().filter(|_| self.for_windows) else {
             return Vec::new();
         };
+        if let Some(studio) = &self.visual_studio {
+            return studio.programs.clone();
+        }
         let mut folders = vec![bin.to_owned()];
         if let Some(root) = bin.parent() {
             let architecture = self.target.split('-').next().unwrap_or_default();
@@ -127,6 +238,8 @@ impl Compiler {
             for_windows: false,
             boxed: false,
             headers: None,
+            visual_studio: None,
+            wsl: None,
         }
     }
 }
@@ -157,6 +270,11 @@ pub fn find_all(included: &Path, safe_box: &Path) -> Vec<Compiler> {
     }
     // Within what the computer has, Clang explains mistakes the way we show them.
     found.sort_by_key(|compiler| (!compiler.included, compiler.family == Family::Gcc));
+    let clang = found.iter().find(|one| one.family == Family::Clang);
+    if let Some(clang) = clang.filter(|one| one.for_windows).cloned() {
+        let all = visual_studio::find().into_iter();
+        found.extend(all.map(|studio| studio.with(&clang)));
+    }
     found.extend(find_box(safe_box));
     found
 }
@@ -250,7 +368,7 @@ pub fn at(path: &Path) -> Result<Compiler, String> {
         t!("{shown} is not a compiler that Clover Notebook knows. It needs Clang or GCC, with the ones for C and C++ side by side, such as gcc and g++.", shown)
     })?;
     let compiler = ask(c, cpp, false).ok_or_else(|| {
-        t!("{shown} doesn't answer like Clang or GCC. The compiler of Visual Studio can't be used yet.", shown)
+        t!("{shown} doesn't answer like Clang or GCC. Visual Studio is found by itself when it has its tools for C++.", shown)
     })?;
     if !makes_programs_for_here(&compiler) {
         return Err(t!(
@@ -350,7 +468,7 @@ pub fn apple_tools_installed() -> bool {
         .is_some_and(|answer| answer.status.success())
 }
 
-fn describe(text: &str, c: PathBuf, cpp: PathBuf, included: bool) -> Option<Compiler> {
+pub(crate) fn describe(text: &str, c: PathBuf, cpp: PathBuf, included: bool) -> Option<Compiler> {
     // "Ubuntu clang version 18.1.3 (1)" or "gcc version 13.3.0 (Ubuntu 13.3.0)".
     let (family, line) = text.lines().find_map(|line| {
         if line.contains("clang version ") {
@@ -389,6 +507,8 @@ fn describe(text: &str, c: PathBuf, cpp: PathBuf, included: bool) -> Option<Comp
         target,
         boxed: false,
         headers: None,
+        visual_studio: None,
+        wsl: None,
     })
 }
 

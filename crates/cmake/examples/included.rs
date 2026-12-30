@@ -10,7 +10,7 @@ use clover_cmake::own;
 fn main() {
     let shelf = std::env::args_os().nth(1).map(PathBuf::from);
     let shelf = shelf.expect("the folder comes after the name");
-    let packages = own::missing(None);
+    let packages = own::missing(None, None);
     assert!(!packages.is_empty(), "there are none for this system");
     if let Err(problem) = own::get(&packages, &shelf, &AtomicBool::new(false), |_| {}) {
         panic!("{problem}");

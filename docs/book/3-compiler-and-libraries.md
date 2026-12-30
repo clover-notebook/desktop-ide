@@ -26,7 +26,14 @@ We leave out the programs of llvm-mingw under the GPL, such as BusyBox and Make,
 
 The installer is for one user and needs no administrator. An update replaces the app and its compiler, and removing it leaves your projects and settings.
 
-Its limit: ready-made C++ libraries that were built with Visual Studio don't fit it. Someone who needs those will be able to pick Visual Studio's compiler in a later version.
+Its limit: ready-made C++ libraries that were built with Visual Studio don't fit it. If Visual Studio or its build tools are on the computer, the app finds them, and people choose **Clang with Visual Studio** in the menu beside Run or in Settings:
+
+- Files and programs that the app builds itself still go through our Clang, so mistakes, corrections and the debugger work as always. But they use the C++ library, the Windows SDK and ATL of Visual Studio.
+- Projects of CMake and Meson get its compiler `cl` itself, because many of them ask for it by name.
+- Its C++ library needs C++14, so a program with an older standard is built as C++14.
+- The checks only stop the program at a mistake. Coverage and the libraries of vcpkg need the included compiler.
+
+The compilers in WSL, the Linux in Windows, are on the same list. A program that is built with one runs in that Linux and uses the terminal, the checks, the profiler and coverage of the app like every other. It also has what no compiler for Windows can do: find threads that use the same memory without a lock, and memory that a program never gives back. Projects of CMake, Meson and Make are built with the tools of that Linux. The debugger is LLDB in that Linux, and the app says how to get it when it is missing.
 
 ### macOS
 
@@ -38,7 +45,7 @@ Complete too, for Apple and Intel processors, without Xcode or its Command Line 
 - **Lists of the names in the system's libraries**, which the linker needs. They are made from these headers.
 - **libc++**, which becomes a part of each program. So the newest C++ also works on an older macOS.
 
-raylib, SDL3, GLFW, Dear ImGui and miniaudio need more of Xcode to be compiled, so they come compiled with the app.
+raylib, SDL3, GLFW, FreeGLUT, Dear ImGui and miniaudio need more of Xcode to be compiled, so they come compiled with the app.
 
 What stays out: programs that open windows with Apple's own Cocoa or Metal, and Git and Make, which macOS only has with Apple's tools. The Git panel opens their installer with one button. Whoever has Xcode can choose its compiler in the settings.
 
@@ -79,7 +86,7 @@ Today even CLion asks you to [set up vcpkg and edit the CMake file yourself](htt
 4. Every program on the computer can use it now, as soon as it includes its header. **+** notes it in `clover-project.json` too and adds the include.
 5. **Remove from the project** takes it out again, and the bin deletes it from the computer.
 
-If a program includes a library that isn't there yet, **Run** says so and offers to get it and to note it in the project. A header of the project with the same name always wins.
+If a program includes a library that isn't there yet, **Run** says so and offers to get it and to note it in the project. The same happens on Linux when the system only has the header of a library and not the library itself. A header of the project with the same name always wins.
 
 **In a CMake project**, the library goes into the files of the project, because CMake doesn't know ours. The app writes `cmake/fmt.cmake`, includes it in the main `CMakeLists.txt` and adds `fmt` to the program that needs it. CMake then downloads the same files with the same fingerprint, so the project also builds without this app, and on a server. The files belong to you, and removing the library takes all of it out again. Make and Meson have no common way for this, so there the app says what is missing and opens the page of the library.
 
@@ -107,19 +114,19 @@ Build steps such as `./configure` never run. Libraries that need one often work 
 
 **The popular ones, chosen and tried by us.** A test builds each on the three systems and runs its example:
 
-| For                  | Libraries now                                                                                                                                                                                                                                                                   | Later         |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| Games and graphics   | raylib, SDL3 with its pictures, text and sound, GLFW, Box2D, Chipmunk, Jolt Physics, EnTT, Flecs, cgltf, raylib-cpp, tinyobjloader, glad for OpenGL, NanoSVG, PlutoVG, FastNoise Lite, cute headers                                                                             | SFML          |
-| Windows with buttons | Dear ImGui, ImPlot, microui, raygui, Nuklear, Clay, ImGuizmo, ImNodes, rlImGui for raylib, ImPlot3D, FTXUI and Isocline for the terminal                                                                                                                                        |               |
-| Math and science     | Eigen, GLM, cglm, HandmadeMath, KISS FFT, Clipper2, TinyExpr                                                                                                                                                                                                                    | OpenBLAS      |
-| Data and files       | SQLite, nlohmann/json, cJSON, yyjson, yaml-cpp, toml++, zlib, Zstandard, LZ4, xxHash, libpng, stb, pugixml, TinyXML-2, cereal, miniz, inih, rapidcsv, RapidJSON, MPack, SQLiteC++, cpp-peglib, Inja                                                                             |               |
-| Internet             | cpp-httplib, Asio, ENet, libuv, Crow, CivetWeb                                                                                                                                                                                                                                  | curl, OpenSSL |
-| Every day            | fmt, spdlog, CLI11, Lua, PCRE2, Taskflow, Magic Enum, uthash, utf8proc, QuickJS, cxxopts, range-v3, ConcurrentQueue, tabulate, argparse, CTRE, indicators, unordered_dense, STC, Wren, mimalloc, thread-pool, QR Code generator, pocketpy, libsodium and Monocypher for secrets | Boost         |
-| Neural networks      | KANN                                                                                                                                                                                                                                                                            | ONNX Runtime  |
-| Text                 | FreeType, HarfBuzz                                                                                                                                                                                                                                                              |               |
-| Sound                | miniaudio, dr_libs for its files                                                                                                                                                                                                                                                | TinySoundFont |
-| Tests                | GoogleTest, Catch2, doctest, Unity, nanobench and Google Benchmark for speed                                                                                                                                                                                                    |               |
-| Ours                 | plot, picture, sound, stats                                                                                                                                                                                                                                                     | soundfont     |
+| For                  | Libraries now                                                                                                                                                                                                                                                                        | Later         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| Games and graphics   | raylib, SDL3 with its pictures, text and sound, GLFW, Box2D, Chipmunk, Jolt Physics, EnTT, Flecs, cgltf, raylib-cpp, tinyobjloader, glad and FreeGLUT for OpenGL, Recast Navigation, NanoSVG, PlutoVG, FastNoise Lite, cute headers                                                  | SFML          |
+| Windows with buttons | Dear ImGui, ImPlot, microui, raygui, Nuklear, Clay, ImGuizmo, ImNodes, rlImGui for raylib, ImPlot3D, FTXUI, Isocline and PDCursesMod for the terminal                                                                                                                                |               |
+| Math and science     | Eigen, GLM, cglm, HandmadeMath, KISS FFT, Clipper2, TinyExpr, LibTomMath, nanoflann                                                                                                                                                                                                  | OpenBLAS      |
+| Data and files       | SQLite, nlohmann/json, cJSON, yyjson, yaml-cpp, toml++, zlib, Zstandard, LZ4, xxHash, libpng, stb, pugixml, TinyXML-2, cereal, miniz, inih, rapidcsv, RapidJSON, MPack, SQLiteC++, cpp-peglib, Inja, LMDB, MD4C                                                                      |               |
+| Internet             | cpp-httplib, Asio, ENet, libuv, Crow, CivetWeb                                                                                                                                                                                                                                       | curl, OpenSSL |
+| Every day            | fmt, spdlog, CLI11, Lua, PCRE2, Taskflow, Magic Enum, uthash, utf8proc, QuickJS, cxxopts, range-v3, ConcurrentQueue, tabulate, argparse, CTRE, indicators, unordered_dense, STC, Wren, mimalloc, thread-pool, QR Code generator, pocketpy, GSL, libsodium and Monocypher for secrets | Boost         |
+| Neural networks      | KANN                                                                                                                                                                                                                                                                                 | ONNX Runtime  |
+| Text                 | FreeType, HarfBuzz                                                                                                                                                                                                                                                                   |               |
+| Sound                | miniaudio, dr_libs for its files                                                                                                                                                                                                                                                     | TinySoundFont |
+| Tests                | GoogleTest, Catch2, doctest, Unity, nanobench and Google Benchmark for speed                                                                                                                                                                                                         |               |
+| Ours                 | plot, picture, sound, stats                                                                                                                                                                                                                                                          | soundfont     |
 
 **The rest, through [vcpkg](https://vcpkg.io)**, Microsoft's open source collection of [more than 2,800 libraries](https://devblogs.microsoft.com/cppblog/whats-new-in-vcpkg-oct-2026/). These are compiled on your computer the first time, which can take minutes.
 

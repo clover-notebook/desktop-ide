@@ -10,6 +10,7 @@ pub enum Act {
     Build,
     Run,
     Test,
+    Time,
     List,
 }
 
@@ -19,6 +20,8 @@ pub struct Choices {
     pub what: Option<OsString>,
     pub checks: bool,
     pub fast: bool,
+    /// Measure it again, made fast.
+    pub compare: bool,
     pub compiler: Option<PathBuf>,
     /// Everything after `--`, for the program.
     pub arguments: Vec<OsString>,
@@ -40,6 +43,7 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Asked, String> 
         Some("build") => Act::Build,
         Some("run") => Act::Run,
         Some("test") => Act::Test,
+        Some("time") => Act::Time,
         Some("list") => Act::List,
         Some("help" | "--help" | "-h") => return Ok(Asked::Help),
         Some("version" | "--version" | "-V") => return Ok(Asked::Version),
@@ -52,8 +56,10 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Asked, String> 
     while let Some(word) = words.next() {
         match word.to_str() {
             Some("--") => {
-                if act != Act::Run {
-                    return Err(t("Only “run” takes arguments for the program.").to_owned());
+                if !matches!(act, Act::Run | Act::Time) {
+                    return Err(
+                        t("Only “run” and “time” take arguments for the program.").to_owned()
+                    );
                 }
                 choices.arguments = words.collect();
                 break;
@@ -61,6 +67,7 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Asked, String> 
             Some("--help" | "-h") => return Ok(Asked::Help),
             Some("--checks") => choices.checks = true,
             Some("--fast") => choices.fast = true,
+            Some("--compare") if act == Act::Time => choices.compare = true,
             Some("--compiler") => {
                 let place = words.next();
                 let missing =
@@ -106,6 +113,10 @@ mod tests {
         };
         assert_eq!(choices.compiler, Some("/x/cc".into()));
         assert!(choices.fast && choices.what.is_none());
+        let Ok(Asked::Do(Act::Time, choices)) = asked("time a.c --compare -- 9") else {
+            panic!()
+        };
+        assert!(choices.compare && choices.arguments == ["9"]);
     }
 
     #[test]
@@ -115,6 +126,7 @@ mod tests {
             "build --quick",
             "run a.c b.c",
             "build -- x",
+            "run --compare",
             "build --compiler",
         ] {
             assert!(asked(line).is_err(), "{line}");

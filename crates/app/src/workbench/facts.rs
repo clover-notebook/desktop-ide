@@ -1,6 +1,7 @@
 //! What can be used right now. The menus, the buttons beside the panels, the search over
 //! everything and the panels themselves all ask here, and what can't be used isn't shown.
 
+use clover_cells::file::is_notebook;
 use clover_settings::commands::Command;
 use clover_toolchain::diagnostics::Severity;
 use clover_words::t;
@@ -43,6 +44,8 @@ pub enum Fact {
     Program,
     /// The app builds it itself, without CMake or another tool.
     OwnBuild,
+    /// The program isn't a notebook.
+    NotCells,
     BuildTool,
     SafeBox,
     /// Something is being built or runs.
@@ -127,7 +130,7 @@ fn needs(command: Command) -> &'static [Fact] {
     match command {
         NewFile | NewNotebook | NewCppNotebook | NewProject | OpenFile | OpenFolder | OpenLink
         | OpenZip | Settings | Quit => &[],
-        NewCode | NewFolder | CloseFolder | SaveZip | CompareFolders => &[Folder],
+        NewCode | NewFolder | CloseFolder | BringBack | SaveZip | CompareFolders => &[Folder],
         Save | SaveAll | SaveAs => &[File],
         CloseTab | CloseAllTabs | PinTab | NextTab | PreviousTab => &[Tab],
         ReopenTab => &[ClosedTab],
@@ -169,7 +172,8 @@ fn needs(command: Command) -> &'static [Fact] {
         | ToggleMinimap
         | ZoomIn
         | ZoomOut
-        | ZoomReset => &[],
+        | ZoomReset
+        | FullScreen => &[],
         History => &[SavedFile],
         Outline | FoldAll | UnfoldAll => &[Text],
         Todo => &[Folder],
@@ -196,6 +200,8 @@ fn needs(command: Command) -> &'static [Fact] {
         Run | RunChecked | RunRaces | RunCovered | RunProfiled | RunMemory | BuildOnly | Share
         | CleanBuild | ProgramOptions => &[Program],
         RunOnSave => &[Program],
+        RunTimed => &[Program, NotCells],
+        CompareLevels => &[Program, NotCells, OwnBuild],
         RunBoxed => &[Program, OwnBuild, SafeBox],
         Stop => &[Busy],
         BuildAll | ReadCMake => &[BuildTool],
@@ -293,12 +299,17 @@ impl Workbench {
         let state = self.debugger.read(cx).state();
         note(Fact::BuildTool, has_tool);
         note(Fact::OwnBuild, !has_tool);
+        let cells = self.open_program(cx).filter(|it| is_notebook(&it.main));
+        note(
+            Fact::NotCells,
+            self.has_chosen_program(cx) || cells.is_none(),
+        );
         note(Fact::SafeBox, self.safe_box().is_some());
         note(
             Fact::Program,
             has_tool
                 || state.is_some()
-                || self.has_chosen_program()
+                || self.has_chosen_program(cx)
                 || self.open_program(cx).is_some(),
         );
         note(
