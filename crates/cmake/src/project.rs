@@ -33,6 +33,8 @@ pub struct Setup {
     /// Options for the compiler and the linker, on top of those of the project.
     pub compile_flags: Vec<String>,
     pub link_flags: Vec<String>,
+    /// Where `find_package` also looks: the libraries that the app built.
+    pub packages: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -82,6 +84,14 @@ impl Setup {
         // nearly all of them still work.
         if env::var_os("CMAKE_POLICY_VERSION_MINIMUM").is_none() {
             command.env("CMAKE_POLICY_VERSION_MINIMUM", "3.5");
+        }
+        if let Some(packages) = &self.packages {
+            // What the person has set themselves goes first.
+            let before = env::var_os("CMAKE_PREFIX_PATH").unwrap_or_default();
+            let folders = env::split_paths(&before).chain([packages.clone()]);
+            if let Ok(folders) = env::join_paths(folders) {
+                command.env("CMAKE_PREFIX_PATH", folders);
+            }
         }
         if let Some(generator) = self.generator() {
             command.env("CMAKE_GENERATOR", generator);

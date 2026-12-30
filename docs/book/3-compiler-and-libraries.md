@@ -123,7 +123,9 @@ Build steps such as `./configure` never run. Libraries that need one often work 
 
 **The rest, through [vcpkg](https://vcpkg.io)**, Microsoft's open source collection of [more than 2,800 libraries](https://devblogs.microsoft.com/cppblog/whats-new-in-vcpkg-oct-2026/). These are compiled on your computer the first time, which can take minutes.
 
-Not all of them will work with our Windows compiler, because vcpkg supports that kind (MinGW) [only through its community](https://learn.microsoft.com/en-us/vcpkg/users/platforms/mingw). We test which ones do and mark the others before you press the button.
+The app gets their list, about 14 MB, once you ask for it. Everything of vcpkg stays in the folder for downloads, so nothing has to be set up and nothing else on your computer changes. A program that includes a header of an installed one is linked with it and with everything that it needs. CMake projects find it with `find_package`, and the card shows the lines for that.
+
+Not all of them work with our Windows compiler, because vcpkg supports that kind (MinGW) [only through its community](https://learn.microsoft.com/en-us/vcpkg/users/platforms/mingw). Those that say themselves that they don't fit your system aren't shown. When another one can't be built, its card tells the first mistake.
 
 ### Licenses of libraries
 

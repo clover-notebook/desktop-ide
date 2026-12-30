@@ -72,3 +72,6 @@ jobs:
       # And libraries of the person there.
       - if: matrix.work == 'cmake'
         run: cargo test --locked -p clover-libraries --test own -- --ignored --exact works_in_a_cmake_project
+      # And some of vcpkg, with a program for each.
+      - if: matrix.work == 'cmake'
+        run: cargo test --locked -p clover-vcpkg --test real -- --ignored --nocapture

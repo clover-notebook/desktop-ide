@@ -61,15 +61,15 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | **Popular libraries with one button**, with an example and documentation for each                                                      | N     | done  |
 | Your own libraries, from a folder, a ZIP file or GitHub                                                                                | W     | done  |
 | Several libraries at once, ready for every project                                                                                     | N     | done  |
+| Thousands more through vcpkg, from the same search                                                                                     | V N   | done  |
 | Libraries and downloaded tools in a folder of your choice, on any disk                                                                 | N     | done  |
 
 ## 0.2 Projects and libraries
 
-| Feature                                            | From |
-| -------------------------------------------------- | ---- |
-| Thousands more through vcpkg, from the same search | V N  |
-| Open work from the web IDE                         | N    |
-| The compiler of Visual Studio, and the one in WSL  | V C  |
+| Feature                                           | From |
+| ------------------------------------------------- | ---- |
+| Open work from the web IDE                        | N    |
+| The compiler of Visual Studio, and the one in WSL | V C  |
 
 ## 0.3 Debugger
 

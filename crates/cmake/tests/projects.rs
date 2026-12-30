@@ -44,6 +44,7 @@ fn place(files: &[(&str, &str)]) -> Option<Place> {
         choice: Choice::Kind("Debug".into()),
         compile_flags: Vec::new(),
         link_flags: Vec::new(),
+        packages: None,
     };
     Some(Place { folder, setup })
 }

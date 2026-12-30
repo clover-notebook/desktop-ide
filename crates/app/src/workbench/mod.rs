@@ -37,6 +37,7 @@ mod links;
 pub mod macros;
 mod members;
 mod menus;
+mod more_libraries;
 mod moving;
 mod new_code;
 mod new_project;

@@ -42,6 +42,7 @@ clover-snippets = { path = "crates/snippets" }
 clover-templates = { path = "crates/templates" }
 clover-toolchain = { path = "crates/toolchain" }
 clover-tests = { path = "crates/tests" }
+clover-vcpkg = { path = "crates/vcpkg" }
 clover-vim = { path = "crates/vim" }
 clover-wire = { path = "crates/wire" }
 clover-sync = { path = "crates/sync" }

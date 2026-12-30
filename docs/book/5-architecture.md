@@ -66,6 +66,7 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `coverage`  | Finds out which lines of a program ran, with the tools of Clang or GCC                           | 0.6   |
 | `profile`   | Measures where a program spends its time, and finds the functions and lines                      | 0.6   |
 | `libraries` | The list of libraries, downloading, checking and building them                                   | 0.1   |
+| `vcpkg`     | Gets the list of vcpkg, builds libraries with it and says what a program needs of them           | 0.2   |
 | `web`       | Downloads from the internet: GitHub, the libraries, CMake                                        | 0.1   |
 
 The text itself, with undo, many cursors and very long files, is the editor of [GPUI Kit](https://crates.io/crates/gpui-kit), and colors come from Tree-sitter. The terminal uses [portable-pty](https://crates.io/crates/portable-pty) to start programs and [alacritty_terminal](https://crates.io/crates/alacritty_terminal) for the screen.

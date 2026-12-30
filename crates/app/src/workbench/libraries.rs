@@ -70,7 +70,11 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         let page = self.library_page.clone();
-        self.libraries.update(cx, |it, cx| it.look_at_own(cx));
+        let compiler = self.compiler(cx).cloned();
+        self.libraries.update(cx, |it, cx| {
+            it.look_at_own(cx);
+            it.look_at_more(compiler, cx);
+        });
         if let Some(words) = words {
             page.update(cx, |page, cx| page.find(words, window, cx));
         }
@@ -212,6 +216,7 @@ impl Workbench {
                 }
             }
             LibraryEvent::Own(act) => self.on_own_library(act, window, cx),
+            LibraryEvent::More(act) => self.on_more_libraries(act, window, cx),
         }
     }
 

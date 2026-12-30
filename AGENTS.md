@@ -63,6 +63,7 @@ For every pull request, GitHub runs all of these on Linux and checks that the co
 | `crates/github`    | Talks to GitHub: signing in, the account, repositories, pull requests, issues                                   |
 | `crates/sync`      | Keeps folders and settings the same on several computers, through a private repository                          |
 | `crates/libraries` | The libraries that people add with one button: the list, downloading and building them                          |
+| `crates/vcpkg`     | Thousands of libraries more: gets vcpkg and its list, builds them and says what a program needs of them         |
 | `crates/web`       | Downloads from the internet: GitHub, the libraries, CMake                                                       |
 | `crates/wire`      | The form of the messages that clangd and LLDB share                                                             |
 | `crates/safe-box`  | The program `clover-box`: compiles and runs WebAssembly where Windows blocks new programs                       |
@@ -152,6 +153,12 @@ CLOVER_LIBRARIES=name cargo test -p clover-libraries --test cmake -- --ignored -
 **How a library arrives while someone reads its example:** `coming_for` and `missing_for` in the app's `libraries.rs` say what a text waits for. Until it is there, a line over the code shows how far it is, and `notice_waiting` keeps clangd's mistakes away, because every name of the library would be one. `render_lacked` in `workbench/libraries.rs` draws the line that offers a library before that: only when clangd or the compiler didn't find its header, because it can also come from the system.
 
 **Where downloads are:** in `places::downloads()`, which is the cache folder until someone chooses another one. Anything new that is large and downloaded goes there too. `move_downloads` in `app/src/libraries.rs` moves it: `relocate.rs` in `crates/workspace` copies everything, then the app switches and saves the setting, and only then the old files go. It takes only folders that `Shelf::versions` and `own::kept` know as ours. Ask for the folder each time instead of keeping it.
+
+**How the libraries of vcpkg work:** `crates/vcpkg` keeps everything in one folder `vcpkg` beside our own libraries: the list and the program of vcpkg, both at a fixed version with fingerprints, and what was built. `ports` reads the list, and `supports.rs` works out which ones say that they fit the system. For each compiler, `describe` writes a triplet and a CMake file that name exactly this one, so nothing depends on what else is installed. After a build, `installed.rs` reads the lists of vcpkg itself and makes the same `Ready` of it as of our libraries. It only takes part when nothing else has a header: ours, those of the person and those of the system come first. vcpkg sends nothing home (`VCPKG_DISABLE_METRICS`), and variables of the person for their own vcpkg are left out. `failure.rs` finds the first mistake in a long output. Configure scripts can't work in a folder with a space, which gets a text of its own. For a newer vcpkg, `cargo run -p clover-vcpkg --example note` prints the new fingerprints. In the app, `libraries/more.rs` knows them, `library_page/more.rs` shows them and `workbench/more_libraries.rs` installs them. This builds real ones, and GitHub does the same with the slow checks:
+
+```sh
+cargo test -p clover-vcpkg --test real -- --ignored --nocapture
+```
 
 **How the libraries of the person work:** `own/read.rs` in `crates/libraries` works out from the files what a library is, by the rules of `src/userLibraries/read.ts` in the web IDE. Change both together. `own/mod.rs` keeps the list in the data folder and finds the libraries whose headers a project includes. One that can't be built doesn't stop a program unless its header is missing, and then `workbench/own_libraries.rs` shows the mistakes of the library. `Ready::version` makes programs compile again when a header of a library changed, because compilers don't name such headers. This tries real ones from GitHub:
 

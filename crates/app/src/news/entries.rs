@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Nearly 3,000 libraries, one search",
+        text: "curl, OpenSSL, Boost, OpenCV: whatever vcpkg has, you now find and install in Libraries, without a single command.",
+        details: &[
+            "Choose More from vcpkg and get its list once. After that, the search finds them beside ours.",
+            "Include the header and press Run. Everything that the library needs comes along.",
+            "CMake projects find them with find_package. A button shows the lines for it.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<g fill="tone" fill-opacity="0.12" stroke-opacity="0.5"><rect x="30" y="10" width="26" height="18" rx="4"/><rect x="64" y="10" width="26" height="18" rx="4"/><rect x="98" y="10" width="26" height="18" rx="4"/><rect x="30" y="34" width="26" height="18" rx="4"/><rect x="64" y="34" width="26" height="18" rx="4"/><rect x="98" y="34" width="26" height="18" rx="4"/><rect x="30" y="58" width="26" height="18" rx="4"/><rect x="64" y="58" width="26" height="18" rx="4"/><rect x="98" y="58" width="26" height="18" rx="4"/></g><path d="M140 43H190M181 35L190 43L181 51"/><rect x="206" y="18" width="68" height="50" rx="8" fill="surface"/><path d="M226 43L236 53L256 32" stroke-width="4"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Your colors, in color",
         text: "Colors in your code show what they look like. Right click one, move a slider, and the numbers follow.",
         details: &[

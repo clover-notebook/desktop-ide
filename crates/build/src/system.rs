@@ -20,6 +20,7 @@ use clover_toolchain::build::Turns;
 use clover_toolchain::compiler::{Compiler, Family};
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::options::Options;
+use clover_vcpkg::Vcpkg;
 use clover_words::msg;
 use serde::{Deserialize, Serialize};
 
@@ -357,6 +358,8 @@ fn setup(wanted: &Wanted, tools: Tools, extra: Extra) -> project::Setup {
         choice: wanted.choice.clone(),
         compile_flags,
         link_flags,
+        packages: Vcpkg::new(&places::downloads().join(places::LIBRARIES))
+            .for_cmake(&wanted.compiler),
     }
 }
 

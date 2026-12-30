@@ -398,6 +398,11 @@ impl OwnShelf {
         names
     }
 
+    /// What a program includes that isn't a part of it.
+    pub fn outside(&self, program: &Program) -> io::Result<BTreeSet<String>> {
+        Ok(self.wanted(program, &self.all()?))
+    }
+
     /// Compiles the libraries that a program needs, if something changed since the last
     /// time. `catalog` has those of the app. A program can use each that was downloaded
     /// before, as it does those of the person. `ids` are the ones that its project names.

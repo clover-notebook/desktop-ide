@@ -1303,6 +1303,7 @@ dependencies = [
  "clover-run",
  "clover-tests",
  "clover-toolchain",
+ "clover-vcpkg",
  "clover-words",
  "clover-workspace",
  "serde",
@@ -1579,6 +1580,7 @@ dependencies = [
  "clover-tests",
  "clover-toolchain",
  "clover-values",
+ "clover-vcpkg",
  "clover-vim",
  "clover-words",
  "clover-workspace",
@@ -1750,6 +1752,22 @@ dependencies = [
 [[package]]
 name = "clover-values"
 version = "0.1.0"
+
+[[package]]
+name = "clover-vcpkg"
+version = "0.1.0"
+dependencies = [
+ "clover-cmake",
+ "clover-git",
+ "clover-libraries",
+ "clover-toolchain",
+ "clover-web",
+ "clover-words",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+]
 
 [[package]]
 name = "clover-vim"
