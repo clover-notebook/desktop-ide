@@ -1,9 +1,10 @@
 //! Writes the functions that nearly every class or structure needs, such as a constructor,
-//! getters and comparisons, from its fields. It reads the text with Tree-sitter, so nothing
+//! getters and comparisons, from its fields, and the names of an enumeration. It reads the text with Tree-sitter, so nothing
 //! has to compile yet.
 
 mod c;
 mod cpp;
+mod enums;
 mod kind;
 mod place;
 mod read;
@@ -14,6 +15,7 @@ use std::ops::Range;
 
 use clover_words::{msg, t};
 
+use enums::Cases;
 pub use kind::Kind;
 pub use read::read;
 
@@ -27,17 +29,26 @@ pub enum Choice {
     Setters,
     Equality,
     Order,
+    /// The name of a value of an enumeration.
+    Name,
+    /// The value with a name.
+    FromName,
+    /// A list of all values.
+    Values,
     Print,
 }
 
 impl Choice {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 10] = [
         Self::Constructor,
         Self::Empty,
         Self::Getters,
         Self::Setters,
         Self::Equality,
         Self::Order,
+        Self::Name,
+        Self::FromName,
+        Self::Values,
         Self::Print,
     ];
 
@@ -51,6 +62,9 @@ impl Choice {
             Self::Equality if is_cpp => msg("Compare with =="),
             Self::Equality => msg("Compare two"),
             Self::Order => msg("Sort with <"),
+            Self::Name => msg("Name of a value"),
+            Self::FromName => msg("Value from its name"),
+            Self::Values => msg("List of all values"),
             Self::Print => msg("Print"),
         })
     }
@@ -90,7 +104,9 @@ pub struct Type {
     pub is_cpp: bool,
     /// Inside of a function, where some things aren't allowed.
     pub is_local: bool,
+    /// For an enumeration, its names with their numbers.
     pub fields: Vec<Field>,
+    cases: Option<Cases>,
     /// The names of its functions, such as `operator==`. In C, those of the whole text.
     functions: HashSet<String>,
     /// Constructors, by the number of their parameters.
@@ -181,6 +197,9 @@ impl Written {
 impl Type {
     /// Whether this makes sense here and isn't there yet.
     pub fn can(&self, choice: Choice) -> bool {
+        if let Some(cases) = &self.cases {
+            return self.can_case(cases, choice);
+        }
         if !self.is_cpp {
             let has = |what: &str| self.functions.contains(&self.c_function(what));
             return match choice {
@@ -200,8 +219,13 @@ impl Type {
             // Such a function has to be a friend, which classes inside of functions can't have.
             Choice::Print => !self.is_local && !self.functions.contains("operator<<"),
             Choice::Getters | Choice::Setters => true,
+            Choice::Name | Choice::FromName | Choice::Values => false,
         };
         is_missing && (choice == Choice::Empty || self.allows_any(choice))
+    }
+
+    pub fn is_enum(&self) -> bool {
+        self.cases.is_some()
     }
 
     fn is_const_somewhere(&self) -> bool {
@@ -213,12 +237,15 @@ impl Type {
     }
 
     /// Whether a field can take part.
-    pub fn allows(&self, choice: Choice, field: usize) -> bool {
-        let Some(field) = self.fields.get(field) else {
+    pub fn allows(&self, choice: Choice, number: usize) -> bool {
+        let Some(field) = self.fields.get(number) else {
             return false;
         };
+        if let Some(cases) = &self.cases {
+            return Self::allows_case(cases, choice, number);
+        }
         match (choice, self.is_cpp) {
-            (Choice::Empty, _) => false,
+            (Choice::Empty | Choice::Name | Choice::FromName | Choice::Values, _) => false,
             (Choice::Constructor, _) => !field.is_array(),
             (Choice::Getters, _) => {
                 !field.is_array() && !self.functions.contains(&self.getter(field))

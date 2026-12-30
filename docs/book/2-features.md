@@ -145,12 +145,14 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 | Inputs for a program, with what it has to print                                               | new   | done  |
 | Coverage in the editor, for programs, tests and notebooks                                     | W V C | done  |
 | Profiler, with flame graph                                                                    | W C   | done  |
+| Speed of a program before and after a change, and at every optimization                       | C     | done  |
 | Profiler for memory: who asks for it, the peak, leaks, and a curve over time                  | V C   | done  |
 | Memory mistakes, races and undefined behavior, shown at the right line                        | C     | done  |
 | Clang-Tidy checks with quick fixes, and a check of the whole project                          | V C   | done  |
 | The slow Clang-Tidy checks, which follow every way through a program                          | V C   | done  |
 | Extract a function or a variable, inline one, create missing functions                        | V C   | done  |
 | Constructor, getters, setters, comparisons and printing for a class or structure              | C     | done  |
+| Names of an enum as texts and back, and a list of its values                                  | C     | done  |
 | Change the parameters of a function everywhere it is used                                     | V C   | done  |
 | Move code between files                                                                       | V C   | done  |
 | Tidy up the includes of a file                                                                | V C   | done  |

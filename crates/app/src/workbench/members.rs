@@ -1,4 +1,4 @@
-//! Writing the usual functions of the class or structure at the cursor.
+//! Writing the usual functions of the class, structure or enum at the cursor.
 
 use clover_members::Written;
 use clover_toolchain::language;
@@ -67,6 +67,13 @@ impl Workbench {
             Ok(it) => it,
             Err(problem) => return tell(problem, window, cx),
         };
+        if is_in_main && it.is_enum() {
+            return tell(
+                t("Functions can't be inside of functions. Move the enum out of it first."),
+                window,
+                cx,
+            );
+        }
         it.is_local |= is_in_main;
         let options = self.code.read(cx).options();
         let options = options.unwrap_or(&settings(cx).build.options);

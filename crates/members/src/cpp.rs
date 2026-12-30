@@ -147,6 +147,7 @@ impl Type {
                     others.join(", ")
                 ))
             }
+            Choice::Name | Choice::FromName | Choice::Values => Vec::new(),
             Choice::Print => {
                 includes.push("ostream");
                 one(self.stream(fields))

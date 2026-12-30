@@ -379,6 +379,10 @@ The program does the same afterwards. Where that isn't certain, nothing changes 
 
 **Edit > Refactor > Write functions for the type…** writes what nearly every class needs: a constructor, getters and setters, comparisons and a way to print it. For a structure in C, it writes functions that make, compare and print one. Choose what and with which fields, and the code below changes at once. Only what fits is offered, and what the type already has stays as it is.
 
+With the cursor in an `enum`, it writes a function that gives the name of a value as a text, one that finds the value for a name, a list of all values, and in C++ a way to print them. Two names for the same number, which a `switch` can't have, are found before the compiler complains.
+
+![The name of a value of an enum as a text](../pictures/enum.webp)
+
 ![Functions for a class, with the code that will be written](../pictures/members.webp)
 
 **Selection > Lines > Finish the line** (Alt Shift Enter, or Ctrl Shift Enter with the shortcuts of CLion) adds what the line lacks and goes on: `printf("hi` gets its quote, its parenthesis and its semicolon, `if (a` its braces, and `struct point` its braces and the semicolon after them. It works anywhere in the line.

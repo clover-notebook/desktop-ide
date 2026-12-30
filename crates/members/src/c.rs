@@ -5,6 +5,7 @@ use crate::{Choice, Field, Kind, Type, Wish};
 /// `PointList` as `point_list`, and `point_t` as `point`.
 pub fn snake(name: &str) -> String {
     let name = name.strip_prefix("struct ").unwrap_or(name);
+    let name = name.strip_prefix("enum ").unwrap_or(name);
     let name = name.strip_suffix("_t").unwrap_or(name);
     let mut snake = String::new();
     let mut was_small = false;

@@ -7,7 +7,7 @@ use tree_sitter::{Node, Parser};
 
 use crate::c::snake;
 use crate::kind::{self, Kind, Names};
-use crate::{Field, Type, place};
+use crate::{Field, Type, enums, place};
 
 /// Nested deeper than this, a text isn't written by hand.
 const DEEPEST: usize = 1_000;
@@ -17,10 +17,13 @@ struct Found<'t> {
     names: Names,
     /// Each with whether it is inside of a function.
     types: Vec<(Node<'t>, bool)>,
+    enums: Vec<(Node<'t>, bool)>,
     functions: HashSet<String>,
     printable: HashSet<String>,
     /// Operators outside of a class, with their parameters.
     operators: Vec<(String, String)>,
+    /// All functions with their parameters, and what else has a name of this kind.
+    named: Vec<(String, String)>,
     includes: HashSet<String>,
 }
 
@@ -33,22 +36,29 @@ pub fn read(text: &str, cursor: usize, is_cpp: bool) -> Result<Type, String> {
     let mut parser = Parser::new();
     let is_ready = parser.set_language(&language.into()).is_ok();
     let tree = is_ready.then(|| parser.parse(text, None)).flatten();
-    let nothing = || t("Put the cursor in a class or structure first.").to_owned();
+    let nothing = || t("Put the cursor in a class, structure or enum first.").to_owned();
     let tree = tree.ok_or_else(nothing)?;
     let mut found = Found::default();
     walk(text, tree.root_node(), is_cpp, false, 0, &mut found);
     let is_around = |node: &Node| node.start_byte() <= cursor && cursor <= end_of(text, *node);
-    let mut around = found.types.iter().filter(|(node, _)| is_around(node));
+    let mut around = found
+        .types
+        .iter()
+        .chain(&found.enums)
+        .filter(|(node, _)| is_around(node));
     let smallest = around
         .by_ref()
         .min_by_key(|(node, _)| node.byte_range().len());
-    let (node, is_local) = match (smallest, found.types.as_slice()) {
-        (Some(it), _) => *it,
-        (None, [only]) => *only,
+    let (node, is_local) = match (smallest, &found.types[..], &found.enums[..]) {
+        (Some(it), _, _) => *it,
+        (None, [only], _) | (None, [], [only]) => *only,
         _ => return Err(nothing()),
     };
     if node.has_error() {
         return Err(t("The compiler couldn't read this type yet. Correct it first.").to_owned());
+    }
+    if node.kind() == "enum_specifier" {
+        return read_enum(text, node, is_local, is_cpp, tree.root_node(), found);
     }
     if is_local && !is_cpp {
         return Err(t(
@@ -89,23 +99,13 @@ pub fn read(text: &str, cursor: usize, is_cpp: bool) -> Result<Type, String> {
     } else {
         functions = found.functions;
     }
-    let is_camel = {
-        let names = functions.iter().chain(all_fields.iter().map(|it| &it.name));
-        let (mut camel, mut snake) = (0, 0);
-        for name in names.filter(|name| !name.starts_with("operator")) {
-            let inner = name.trim_matches('_').trim_start_matches("m_");
-            snake += usize::from(inner.contains('_'));
-            let mut letters = inner.chars();
-            let is_small = letters.next().is_some_and(char::is_lowercase);
-            camel += usize::from(is_small && letters.any(char::is_uppercase));
-        }
-        camel > snake
-    };
+    let is_camel = is_camel(functions.iter().chain(all_fields.iter().map(|it| &it.name)));
     Ok(Type {
         name,
         is_cpp,
         is_local,
         fields: all_fields,
+        cases: None,
         functions,
         constructors,
         printable: found.printable,
@@ -115,6 +115,56 @@ pub fn read(text: &str, cursor: usize, is_cpp: bool) -> Result<Type, String> {
         is_camel,
         joins_left: joins_left(text),
     })
+}
+
+fn read_enum(
+    text: &str,
+    node: Node,
+    is_local: bool,
+    is_cpp: bool,
+    root: Node,
+    found: Found,
+) -> Result<Type, String> {
+    if is_local {
+        return Err(
+            t("Functions can't be inside of functions. Move the enum out of it first.").into(),
+        );
+    }
+    let name = name_of(text, node, is_cpp).ok_or(t("Give the type a name first."))?;
+    let (place, is_member) = place::after_enum(text, node, is_cpp);
+    let (fields, cases) = enums::cases(text, node, is_member)?;
+    let is_camel = is_camel(found.named.iter().map(|(called, _)| called));
+    let named = found.named.into_iter();
+    // In C, a name can be there only once.
+    let functions = named.filter(|(_, about)| !is_cpp || has_word(about, &name));
+    Ok(Type {
+        functions: functions.map(|(called, _)| called).collect(),
+        name,
+        is_cpp,
+        is_local,
+        fields,
+        cases: Some(cases),
+        constructors: BTreeSet::new(),
+        printable: found.printable,
+        place,
+        includes: found.includes,
+        include_at: place::include_at(text, root, node.start_byte()),
+        is_camel,
+        joins_left: joins_left(text),
+    })
+}
+
+/// Whether people here rather write `getName` than `get_name`.
+fn is_camel<'a>(names: impl Iterator<Item = &'a String>) -> bool {
+    let (mut camel, mut snake) = (0, 0);
+    for name in names.filter(|name| !name.starts_with("operator")) {
+        let inner = name.trim_matches('_').trim_start_matches("m_");
+        snake += usize::from(inner.contains('_'));
+        let mut letters = inner.chars();
+        let is_small = letters.next().is_some_and(char::is_lowercase);
+        camel += usize::from(is_small && letters.any(char::is_uppercase));
+    }
+    camel > snake
 }
 
 /// With the name behind it that `typedef` gives, and the semicolon.
@@ -165,6 +215,9 @@ fn walk<'t>(
                     .is_some();
                 found.names.enums.insert(words(name), is_class);
             }
+            if field("body").is_some() {
+                found.enums.push((node, is_local));
+            }
         }
         "type_definition" => named(text, node, is_cpp, found),
         "alias_declaration" => {
@@ -183,6 +236,7 @@ fn walk<'t>(
         "function_declarator" => {
             let (name, _) = head_of(text, node);
             let parameters = field("parameters").map(words).unwrap_or_default();
+            found.named.push((name.clone(), parameters.clone()));
             if name == "operator<<" {
                 let inner = parameters.split(|char: char| !char.is_alphanumeric() && char != '_');
                 found.printable.extend(inner.map(str::to_owned));
@@ -191,6 +245,14 @@ fn walk<'t>(
                 found.operators.push((name, parameters));
             } else {
                 found.functions.insert(name);
+            }
+        }
+        "array_declarator" => {
+            let type_name = node.parent().and_then(|it| it.parent());
+            let type_name = type_name.and_then(|it| it.child_by_field_name("type"));
+            if let Some(name) = field("declarator") {
+                let about = type_name.map(words).unwrap_or_default();
+                found.named.push((words(name), about));
             }
         }
         "compound_statement" | "lambda_expression" => is_local = true,
@@ -261,7 +323,10 @@ fn name_of(text: &str, node: Node, is_cpp: bool) -> Option<String> {
     });
     match is_cpp {
         true => own.or(given),
-        false => given.or(own.map(|name| format!("struct {name}"))),
+        false => given.or(own.map(|name| match node.kind() {
+            "enum_specifier" => format!("enum {name}"),
+            _ => format!("struct {name}"),
+        })),
     }
 }
 

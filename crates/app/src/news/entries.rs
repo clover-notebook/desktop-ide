@@ -5,6 +5,17 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.3.0",
+        title: "Your enums learn their names",
+        text: "Print Hamster instead of 2. The app writes the function that turns each value of an enum into its name, and back again.",
+        details: &[
+            "Put the cursor in an enum and choose Edit > Refactor > Write functions for the type.",
+            "It also writes a list of all values, to go through them in a loop.",
+        ],
+        tone: Tone::Type,
+        drawing: r#"<g transform="translate(33 8) scale(0.8)"><g fill="tone" fill-opacity="0.18"><circle cx="70" cy="24" r="14"/><circle cx="70" cy="60" r="14"/></g><path d="M67 19L71 16V32M65 55C66 51 75 51 74 56C74 60 66 63 65 68H75"/><path d="M98 24H132M126 18L132 24L126 30M98 60H132M126 54L132 60L126 66" opacity="0.6"/><rect x="146" y="10" width="124" height="28" rx="8" fill="tone" fill-opacity="0.3"/><rect x="146" y="46" width="124" height="28" rx="8" fill="tone" fill-opacity="0.3"/><path d="M160 20V26M166 20V26M250 20V26M256 20V26M160 56V62M166 56V62M250 56V62M256 56V62" stroke-width="3"/><path d="M180 24H214M180 60H236" stroke-width="6"/></g>"#,
+    },
+    News {
+        version: "0.3.0",
         title: "Is it really faster?",
         text: "Measure a program before and after a change. It runs many times, so you see what your change did and not what chance did.",
         details: &[

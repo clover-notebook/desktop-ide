@@ -156,6 +156,30 @@ pub fn after(text: &str, node: Node) -> Place {
     }
 }
 
+/// After an enumeration, or in C after everything that it is a part of. It also says whether
+/// that is inside of a class.
+pub fn after_enum(text: &str, node: Node, is_cpp: bool) -> (Place, bool) {
+    let mut whole = node;
+    let mut is_member = false;
+    while let Some(parent) = whole.parent() {
+        let kind = parent.kind();
+        is_member = is_cpp && kind == "field_declaration_list";
+        let is_list = kind == "translation_unit"
+            || kind == "declaration_list"
+            || kind.starts_with("preproc_")
+            || is_member;
+        if is_list {
+            break;
+        }
+        whole = parent;
+    }
+    let mut place = after(text, whole);
+    place.indent = Some(indent_at(text, whole.start_byte()).to_owned());
+    let below = text[place.at..].lines().nth(1).unwrap_or_default().trim();
+    place.is_followed = !below.is_empty() && !below.starts_with('}');
+    (place, is_member)
+}
+
 /// After the last include above `before`, or before the first code.
 pub fn include_at(text: &str, root: Node, before: usize) -> IncludeAt {
     let mut last = None;
