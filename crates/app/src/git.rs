@@ -1,7 +1,7 @@
 //! What the window knows about the repository of the open folder, and the queue of
 //! what Git has to do.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -54,6 +54,16 @@ pub struct Picture {
     /// Repositories inside of this one.
     pub submodules: Vec<Submodule>,
     kinds: HashMap<PathBuf, Kind>,
+    /// Those repositories inside of this one whose files someone has open.
+    inside: HashMap<PathBuf, Inside>,
+}
+
+/// A repository inside of the open one, such as a submodule.
+#[derive(Clone)]
+pub struct Inside {
+    pub repository: Arc<Repository>,
+    /// Its own last commit.
+    pub commit: String,
 }
 
 pub enum GitEvent {
@@ -86,6 +96,8 @@ pub struct Git {
     asking: Option<Task<()>>,
     asked: Option<Instant>,
     look_again: bool,
+    /// The folders of repositories inside of this one that each look asks too.
+    wanted: BTreeSet<PathBuf>,
     /// Lets Git into a server where the app is signed in.
     door: Option<Arc<dyn Door>>,
     /// Nothing until someone looked.
@@ -140,6 +152,7 @@ impl Git {
             asking: None,
             asked: None,
             look_again: false,
+            wanted: BTreeSet::new(),
             door: None,
             has_program: None,
             getting: None,
@@ -295,6 +308,24 @@ impl Git {
         self.picture.kinds.get(path).copied()
     }
 
+    /// The folder of the repository that a file belongs to, if that isn't the open one
+    /// but one inside of it.
+    pub fn folder_inside(&self, file: &Path) -> Option<PathBuf> {
+        folder_inside(file, &self.picture.submodules)
+    }
+
+    /// What is known about a repository inside of this one.
+    pub fn inside(&self, folder: &Path) -> Option<&Inside> {
+        self.picture.inside.get(folder)
+    }
+
+    /// Someone opened a file of a repository inside of this one.
+    pub fn look_inside(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        if self.wanted.insert(folder) {
+            self.refresh(cx);
+        }
+    }
+
     /// The open folder changed, or whether its code is trusted.
     pub fn open(&mut self, folder: Option<PathBuf>, is_trusted: bool, cx: &mut Context<Self>) {
         if self.folder == folder && self.is_trusted == is_trusted {
@@ -309,6 +340,7 @@ impl Git {
     pub fn look_from_the_start(&mut self, cx: &mut Context<Self>) {
         self.repository = None;
         self.picture = Arc::default();
+        self.wanted.clear();
         self.looking = None;
         (self.newer, self.asking, self.asked) = (None, None, None);
         self.state = match &self.folder {
@@ -353,6 +385,7 @@ impl Git {
         };
         let (program, repository) = (self.program.clone(), self.repository.clone());
         let newer = self.newer.clone();
+        let (before, wanted) = (self.picture.clone(), self.wanted.clone());
         let work = cx.background_executor().spawn(async move {
             let Some(program) = program.or_else(|| find(&shelf())) else {
                 return (None, None, Ok(Picture::default()), None);
@@ -361,7 +394,17 @@ impl Git {
                 repository.or_else(|| Repository::around(&program, &folder).map(Arc::new));
             let picture = repository
                 .as_ref()
-                .map_or_else(|| Err(cannot_read()), |repository| draw(repository));
+                .map_or_else(|| Err(cannot_read()), |repository| draw(repository))
+                .map(|mut picture| {
+                    let folders = wanted.into_iter();
+                    let inside = folders.filter_map(|folder| {
+                        let known = before.inside.get(&folder);
+                        let found = look_into(&program, &folder, known)?;
+                        Some((folder, found))
+                    });
+                    picture.inside = inside.collect();
+                    picture
+                });
             // A pull may have brought it.
             let arrived = newer.filter(|(_, commit)| {
                 (repository.as_ref()).is_some_and(|repository| repository.has_commit(commit))
@@ -493,8 +536,30 @@ fn draw(repository: &Repository) -> Result<Picture, Problem> {
         lines: repository.count_lines(&status),
         has_server,
         kinds: kinds(&status, &repository.root),
+        inside: HashMap::new(),
         status,
     })
+}
+
+fn look_into(program: &Path, folder: &Path, known: Option<&Inside>) -> Option<Inside> {
+    let repository = match known {
+        Some(known) => known.repository.clone(),
+        None => Arc::new(Repository::around(program, folder)?),
+    };
+    // Without a commit there is nothing to compare with.
+    let commit = repository.last_commit()?;
+    Some(Inside { repository, commit })
+}
+
+fn folder_inside(file: &Path, submodules: &[Submodule]) -> Option<PathBuf> {
+    let is_around = |it: &&Submodule| file.starts_with(&it.folder);
+    let outer = &submodules.iter().find(is_around)?.folder;
+    // A submodule can have some of its own.
+    file.ancestors()
+        .skip(1)
+        .take_while(|folder| folder.starts_with(outer))
+        .find(|folder| folder.join(".git").exists())
+        .map(Path::to_owned)
 }
 
 fn kinds(status: &Status, root: &Path) -> HashMap<PathBuf, Kind> {
@@ -523,6 +588,34 @@ mod tests {
     use super::*;
     use clover_git::status::Change;
     use core::prelude::v1::test;
+
+    #[test]
+    fn a_file_belongs_to_the_nearest_repository() {
+        let place = tempfile::tempdir().unwrap();
+        let root = place.path();
+        for folder in [
+            "libs/list/.git",
+            "libs/list/deep/.git",
+            "libs/list/src",
+            "libs/new",
+        ] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        let submodule = |name: &str| Submodule {
+            name: name.into(),
+            folder: root.join(name),
+            state: clover_git::submodules::State::AsNoted,
+            has_changes: false,
+        };
+        let submodules = [submodule("libs/list"), submodule("libs/new")];
+        let of = |name: &str| folder_inside(&root.join(name), &submodules);
+        assert_eq!(of("libs/list/src/list.c"), Some(root.join("libs/list")));
+        assert_eq!(of("libs/list/deep/a.c"), Some(root.join("libs/list/deep")));
+        assert_eq!(of("libs/list.c"), None);
+        assert_eq!(of("main.c"), None);
+        // Nobody downloaded this one yet.
+        assert_eq!(of("libs/new/a.c"), None);
+    }
 
     #[test]
     fn folders_show_what_is_inside() {

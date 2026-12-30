@@ -1451,7 +1451,8 @@ fn is_on(this: &Workbench, command: Command, cx: &App) -> bool {
         Command::TerminalWindow => this.is_apart(),
         Command::Problems => this.panel == Some(Panel::Problems),
         Command::GitPanel => this.side == Some(Side::Git),
-        Command::GitHubPanel => this.side == Some(Side::GitHub),
+        // Until then the menu says "Sign in", which isn't done because the panel is open.
+        Command::GitHubPanel => this.side == Some(Side::GitHub) && this.is_signed_in(cx),
         Command::DebugPanel => this.side == Some(Side::Debug),
         Command::Outline => this.side == Some(Side::Outline),
         Command::Todo => this.side == Some(Side::Todo),
