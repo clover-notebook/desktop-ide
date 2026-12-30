@@ -41,7 +41,7 @@ While you type, the names of your own project come first. A thin line separates 
 
 ## Files
 
-Choose several files with `Shift` and `Ctrl`, or `Cmd` on a Mac. A right click copies, cuts, duplicates or deletes all of them, and the mouse moves them to another folder. What is deleted goes to the trash.
+Choose several files with `Shift` and `Ctrl`, or `Cmd` on a Mac. A right click copies, cuts, duplicates or deletes all of them, and the mouse moves them to another folder. What is deleted goes to the trash. A right click on the empty space below also brings a deleted file back.
 
 ![Several files are chosen, with the menu of a right click](../pictures/several-files.webp)
 
