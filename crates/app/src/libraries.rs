@@ -178,7 +178,7 @@ impl Libraries {
     ) -> Task<Result<String, String>> {
         let watch = Arc::new(Watch::default());
         let id = match &from {
-            From::GitHub(origin) => origin.repository.clone(),
+            From::GitHub(origin) | From::Private(origin, _) => origin.repository.clone(),
             From::Folder(path) | From::Zip(path) => path.display().to_string(),
         };
         self.start(vec![id], &watch, cx);

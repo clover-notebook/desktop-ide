@@ -167,7 +167,7 @@ CLOVER_LIBRARIES=name cargo test -p clover-libraries --test cmake -- --ignored -
 cargo test -p clover-vcpkg --test real -- --ignored --nocapture
 ```
 
-**How the libraries of the person work:** `own/read.rs` in `crates/libraries` works out from the files what a library is, by the rules of `src/userLibraries/read.ts` in the web IDE. Change both together. `own/mod.rs` keeps the list in the data folder and finds the libraries whose headers a project includes. One that can't be built doesn't stop a program unless its header is missing, and then `workbench/own_libraries.rs` shows the mistakes of the library. `Ready::version` makes programs compile again when a header of a library changed, because compilers don't name such headers. This tries real ones from GitHub:
+**How the libraries of the person work:** `own/read.rs` in `crates/libraries` works out from the files what a library is, by the rules of `src/userLibraries/read.ts` in the web IDE. Change both together. `place.rs` beside it first asks GitHub without a key and shows one (`Door`) only for a repository that isn't public. `own/mod.rs` keeps the list in the data folder and finds the libraries whose headers a project includes. One that can't be built doesn't stop a program unless its header is missing, and then `workbench/own_libraries.rs` shows the mistakes of the library. `Ready::version` makes programs compile again when a header of a library changed, because compilers don't name such headers. This tries real ones from GitHub:
 
 ```sh
 cargo test -p clover-libraries --test own -- --ignored --nocapture

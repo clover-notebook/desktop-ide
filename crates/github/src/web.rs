@@ -96,6 +96,11 @@ impl Server {
         }
     }
 
+    /// Where it answers programs: `https://api.github.com`.
+    pub fn api(&self) -> &str {
+        &self.api
+    }
+
     /// Where people go, and Git too: `https://github.com`.
     pub fn site(&self) -> &str {
         &self.site

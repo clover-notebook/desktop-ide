@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clover_libraries::own::{From, Own};
+use clover_libraries::own::{Door, From, Own};
 use clover_toolchain::language::{self, Language};
 use clover_words::t;
 use gpui_kit::{prelude::*, *};
@@ -28,6 +28,39 @@ impl Workbench {
     }
 
     fn add_own_library(&mut self, from: From, window: &mut Window, cx: &mut Context<Self>) {
+        let is_signed_in = self.github.read(cx).account().is_some();
+        let From::GitHub(origin) = from else {
+            return self.add_own_library_now(from, window, cx);
+        };
+        if !is_signed_in {
+            return self.add_own_library_now(From::GitHub(origin), window, cx);
+        }
+        // It may be one that only this account can see.
+        let door = self.github.update(cx, |github, cx| {
+            github.ask(
+                |keeper| {
+                    Ok(Door {
+                        api: keeper.server.api().to_owned(),
+                        key: keeper.key()?.reveal().to_owned(),
+                    })
+                },
+                cx,
+            )
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            // Without a key, those that everybody may see still work.
+            let from = match door.await {
+                Ok(door) => From::Private(origin, door),
+                Err(_) => From::GitHub(origin),
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.add_own_library_now(from, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn add_own_library_now(&mut self, from: From, window: &mut Window, cx: &mut Context<Self>) {
         let compiler = self.compiler(cx).cloned();
         let work = self
             .libraries

@@ -916,6 +916,8 @@
   "GitHub didn't answer: {error}": "GitHub не ответил: {error}",
   "GitHub doesn't accept your sign-in anymore. Sign in again.": "GitHub больше не принимает ваш вход. Войдите снова.",
   "GitHub doesn't know this key.": "GitHub не знает этот ключ.",
+  "GitHub has no public {repository}. If it is private, sign in to GitHub first.": "На GitHub нет открытого репозитория {repository}. Если он закрытый, сначала войдите в GitHub.",
+  "GitHub has no {repository}, or your account may not see it.": "На GitHub нет репозитория {repository}, или ваш аккаунт не может его видеть.",
   "GitHub is finding out whether it can be merged…": "GitHub выясняет, можно ли его слить…",
   "GitHub keeps a copy of your project and lets others work on it with you. Sign in, then the app can make the repository there. You can also add the address of any other server.": "GitHub хранит копию вашего проекта и позволяет другим работать над ним вместе с вами. Войдите, и приложение создаст там репозиторий. Можно также добавить адрес любого другого сервера.",
   "GitHub says: {words}": "GitHub сообщает: {words}",

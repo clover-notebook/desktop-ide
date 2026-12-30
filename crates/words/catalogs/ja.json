@@ -895,6 +895,8 @@
   "GitHub didn't answer: {error}": "GitHub が応答しませんでした: {error}",
   "GitHub doesn't accept your sign-in anymore. Sign in again.": "GitHub へのサインインが無効になりました。もう一度サインインしてください。",
   "GitHub doesn't know this key.": "GitHub はこのキーを認識しません。",
+  "GitHub has no public {repository}. If it is private, sign in to GitHub first.": "GitHub に公開された {repository} はありません。非公開の場合は、先に GitHub にサインインしてください。",
+  "GitHub has no {repository}, or your account may not see it.": "GitHub に {repository} がないか、あなたのアカウントでは表示できません。",
   "GitHub is finding out whether it can be merged…": "マージできるか GitHub が確認しています…",
   "GitHub keeps a copy of your project and lets others work on it with you. Sign in, then the app can make the repository there. You can also add the address of any other server.": "GitHub にはプロジェクトのコピーが保存され、ほかの人と一緒に作業できます。サインインすると、アプリがそこにリポジトリを作成します。別のサーバーのアドレスを追加することもできます。",
   "GitHub says: {words}": "GitHub からのメッセージ: {words}",

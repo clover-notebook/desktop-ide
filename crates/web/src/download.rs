@@ -32,13 +32,26 @@ pub fn download<T>(
     on_bytes: impl Fn(u64, Option<u64>),
     take: impl Fn(&mut dyn Read) -> io::Result<T>,
 ) -> Result<T, Failure> {
+    download_with_key(agent, address, None, stop, on_bytes, take)
+}
+
+/// The same with a key that lets us in. Only this server gets it: where it sends us
+/// on to another one, that one doesn't.
+pub fn download_with_key<T>(
+    agent: &Agent,
+    address: &str,
+    key: Option<&str>,
+    stop: &AtomicBool,
+    on_bytes: impl Fn(u64, Option<u64>),
+    take: impl Fn(&mut dyn Read) -> io::Result<T>,
+) -> Result<T, Failure> {
     let mut tries = 0;
     loop {
         if stop.load(Ordering::Relaxed) {
             return Err(Failure::Stopped);
         }
         tries += 1;
-        let result = ask(agent, address).and_then(|(body, all)| {
+        let result = ask(agent, address, key).and_then(|(body, all)| {
             let mut body = Counted {
                 inner: body.take(MOST_BYTES),
                 read: 0,
@@ -58,9 +71,16 @@ pub fn download<T>(
     }
 }
 
-fn ask(agent: &Agent, address: &str) -> Result<(impl Read, Option<u64>), Failure> {
-    let answer = agent
-        .get(address)
+fn ask(
+    agent: &Agent,
+    address: &str,
+    key: Option<&str>,
+) -> Result<(impl Read + use<>, Option<u64>), Failure> {
+    let mut request = agent.get(address);
+    if let Some(key) = key {
+        request = request.header("Authorization", format!("Bearer {key}"));
+    }
+    let answer = request
         .call()
         .map_err(|error| Failure::Offline(error.to_string()))?;
     match answer.status().as_u16() {
@@ -134,6 +154,34 @@ mod tests {
         let found = download(&agent, &address, &AtomicBool::new(false), on_bytes, text);
         assert_eq!(found, Ok("whole".to_owned()));
         assert_eq!(count.into_inner(), 5);
+    }
+
+    #[test]
+    fn only_the_first_server_gets_the_key() {
+        /// Answers once and gives back what it was asked.
+        fn listen(answer: String) -> (String, thread::JoinHandle<String>) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = format!("http://{}/file", listener.local_addr().unwrap());
+            let asked = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let lines = lines.map(Result::unwrap);
+                let asked: Vec<_> = lines.take_while(|line| !line.is_empty()).collect();
+                write!(stream, "HTTP/1.1 {answer}").unwrap();
+                asked.join("\n").to_lowercase()
+            });
+            (address, asked)
+        }
+        let end = "Connection: close\r\nContent-Length";
+        let (second, by_second) = listen(format!("200 OK\r\n{end}: 4\r\n\r\ntext"));
+        let (first, by_first) = listen(format!(
+            "302 Found\r\nLocation: {second}\r\n{end}: 0\r\n\r\n"
+        ));
+        let (agent, stop) = (crate::agent(false, None), AtomicBool::new(false));
+        let found = download_with_key(&agent, &first, Some("secret"), &stop, |_, _| {}, text);
+        assert_eq!(found, Ok("text".to_owned()));
+        assert!(by_first.join().unwrap().contains("bearer secret"));
+        assert!(!by_second.join().unwrap().contains("secret"));
     }
 
     #[test]

@@ -902,6 +902,8 @@
   "GitHub didn't answer: {error}": "GitHub no respondió: {error}",
   "GitHub doesn't accept your sign-in anymore. Sign in again.": "GitHub ya no acepta tu inicio de sesión. Vuelve a iniciar sesión.",
   "GitHub doesn't know this key.": "GitHub no conoce esta clave.",
+  "GitHub has no public {repository}. If it is private, sign in to GitHub first.": "En GitHub no hay ningún {repository} público. Si es privado, inicia sesión en GitHub primero.",
+  "GitHub has no {repository}, or your account may not see it.": "En GitHub no hay ningún {repository}, o tu cuenta no puede verlo.",
   "GitHub is finding out whether it can be merged…": "GitHub está averiguando si se puede fusionar…",
   "GitHub keeps a copy of your project and lets others work on it with you. Sign in, then the app can make the repository there. You can also add the address of any other server.": "GitHub guarda una copia de tu proyecto y permite que otros trabajen en él contigo. Inicia sesión y la aplicación podrá crear allí el repositorio. También puedes añadir la dirección de cualquier otro servidor.",
   "GitHub says: {words}": "GitHub dice: {words}",
