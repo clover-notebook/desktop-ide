@@ -28,6 +28,7 @@ use crate::sides::{Sides, is_right_to_left};
 use crate::sticky;
 use crate::terminal_view::Purpose;
 use crate::test_signs;
+use crate::together;
 use crate::topics;
 use crate::vim;
 use crate::widgets::{ProgressLine, menu_item, quiet_button};
@@ -501,6 +502,7 @@ impl Workbench {
                 let view = coverage::around(view, editor, path.clone(), is_debugged, cx);
                 let view = profiler::around(view, editor, path, is_debugged, cx);
                 let view = vim::around(view, editor, cx);
+                let view = together::around(view, editor, cx);
                 let view = ruler::around(view, editor, read.ruler(cx));
                 let view = match self.changes.get(&document.entity_id()) {
                     Some(marks) => change_marks::around(view, marks),
@@ -615,7 +617,8 @@ impl Workbench {
                     .child(text(words, 12.5, look.fg))
             }))
             .children(
-                read.is_locked()
+                // Of a file of someone else, the line about the visit says it.
+                (read.is_locked() && !read.only_looks())
                     .then(|| render_lock(pane, document.clone(), cx)),
             )
             .children(match self.render_waiting(pane, read, cx) {

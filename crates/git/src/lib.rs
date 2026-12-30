@@ -9,6 +9,7 @@ pub mod authors;
 pub mod branches;
 pub mod changes;
 pub mod graph;
+pub mod ignored;
 pub mod log;
 pub mod own;
 pub mod program;

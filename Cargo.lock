@@ -1580,6 +1580,7 @@ dependencies = [
  "clover-sync",
  "clover-templates",
  "clover-tests",
+ "clover-together",
  "clover-toolchain",
  "clover-values",
  "clover-vcpkg",

@@ -20,6 +20,7 @@ use crate::markdown;
 use crate::preferences::settings;
 use crate::profiler;
 use crate::sides::Sides;
+use crate::together;
 use crate::vim;
 use crate::widgets::menu_item;
 use crate::widgets::{column, hint, hint_of, icon, icon_button, row, text};
@@ -34,6 +35,7 @@ impl NotebookView {
     fn render_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let is_busy = self.is_busy();
+        let can_change = !self.only_looks;
         let tool = |id: &'static str, sign: &str, words: &'static str, about: SharedString| {
             let hover = c(look.hover);
             row()
@@ -110,13 +112,17 @@ impl NotebookView {
             .overflow_x_scroll()
             .border_b_1()
             .border_color(c(look.edge))
-            .child(code)
-            .child(markdown)
-            .child(declarations)
-            .child(line())
+            .when(can_change, |bar| {
+                bar.child(code)
+                    .child(markdown)
+                    .child(declarations)
+                    .child(line())
+            })
             .when(!is_busy && self.has_session(), |bar| bar.child(restart))
             .when(!is_busy, |bar| bar.child(clear))
-            .when(self.steps.has_removed(), |bar| bar.child(restore))
+            .when(can_change && self.steps.has_removed(), |bar| {
+                bar.child(restore)
+            })
             .child(div().flex_1())
             .child(self.render_mode(cx))
             .into_any_element()
@@ -130,7 +136,7 @@ impl NotebookView {
             .small()
             .dropdown_caret(true)
             .text_size(u(12.5))
-            .disabled(self.is_busy())
+            .disabled(self.is_busy() || self.only_looks)
             .tooltip(match mode {
                 Mode::Free => t("Free: a cell goes on with the variables of what ran last"),
                 Mode::TopToBottom => t("Top to bottom: each run starts again from the first cell"),
@@ -175,13 +181,13 @@ impl NotebookView {
                 .into_any_element()
         };
         let Some((id, index)) = id.and_then(|id| Some((id, self.index_of(id)?))) else {
-            let end = row()
-                .ps(u(GUTTER))
-                .pt(u(14.))
-                .pb(u(90.))
-                .gap(u(8.))
-                .child(self.add_button("end", Kind::Code, self.cells.len(), cx))
-                .child(self.add_button("end", Kind::Markdown, self.cells.len(), cx));
+            let end = row().ps(u(GUTTER)).pt(u(14.)).pb(u(90.)).gap(u(8.)).when(
+                !self.only_looks,
+                |end| {
+                    end.child(self.add_button("end", Kind::Code, self.cells.len(), cx))
+                        .child(self.add_button("end", Kind::Markdown, self.cells.len(), cx))
+                },
+            );
             return page(end.into_any_element());
         };
         let between = row()
@@ -190,7 +196,7 @@ impl NotebookView {
             .w_full()
             .ps(u(GUTTER))
             .justify_center()
-            .when(index > 0, |strip| {
+            .when(index > 0 && !self.only_looks, |strip| {
                 let buttons = row()
                     .gap(u(8.))
                     .invisible()
@@ -274,7 +280,8 @@ impl NotebookView {
             let is_quiet = debug_marks::is_paused(cx);
             let view = coverage::around(view, &editor, path.clone(), is_quiet, cx);
             let view = profiler::around(view, &editor, path, is_quiet, cx);
-            vim::around(view, &editor, cx)
+            let view = vim::around(view, &editor, cx);
+            together::around(view, &editor, cx)
         };
         let is_plain = is_rendered && !is_active;
         let label = (self.cells[index].kind == Kind::Declarations && !is_folded)
@@ -306,7 +313,9 @@ impl NotebookView {
             .flex_1()
             .min_w_0()
             .child(block)
-            .child(self.render_tools(id, index, is_active, cx));
+            .when(!self.only_looks, |block| {
+                block.child(self.render_tools(id, index, is_active, cx))
+            });
         row()
             .items_start()
             .child(self.render_gutter(id, index, cx))
@@ -628,6 +637,7 @@ impl NotebookView {
         });
         Editor::new(editor)
             .appearance(false)
+            .readonly(self.only_looks)
             .bordered(false)
             .font(look(cx).code_font.clone())
             .h(height)

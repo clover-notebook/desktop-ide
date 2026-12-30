@@ -94,6 +94,7 @@ impl Workbench {
                     .child(div().flex_1())
                     .child(search)
                     .child(div().flex_1())
+                    .children(self.render_together(cx))
                     .child(self.render_run(cx)),
             )
             .into_any_element()

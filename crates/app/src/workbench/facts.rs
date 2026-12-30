@@ -129,7 +129,7 @@ fn needs(command: Command) -> &'static [Fact] {
     use Fact::*;
     match command {
         NewFile | NewNotebook | NewCppNotebook | NewProject | OpenFile | OpenFolder | OpenLink
-        | OpenZip | Settings | Quit => &[],
+        | OpenZip | Together | Settings | Quit => &[],
         NewCode | NewFolder | CloseFolder | BringBack | SaveZip | CompareFolders => &[Folder],
         Save | SaveAll | SaveAs => &[File],
         CloseTab | CloseAllTabs | PinTab | NextTab | PreviousTab => &[Tab],

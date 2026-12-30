@@ -360,7 +360,9 @@ pub fn own_changes(
             // Another program gave it a new name. An empty file could be any.
             let is_same = |old: &File| file.size() > 0 && has_same_content(old, &file);
             let from = gone.iter().find(|(_, old)| is_same(old)).map(|(id, _)| *id);
-            from.inspect(|id| drop(gone.remove(id)))
+            from.inspect(|id| {
+                gone.remove(id);
+            })
         });
         let Some(before) = id.and_then(|id| known.get(id)) else {
             own.push(Own::Put(new_id(), file));

@@ -7,6 +7,7 @@ use clover_build::system::shelf;
 use clover_git::program;
 use clover_github::links::{self, Choice, Link, Place, Problem};
 use clover_settings::commands::Command;
+use clover_together::link::is_invitation;
 use clover_words::{msg, t};
 use gpui_kit::*;
 
@@ -72,7 +73,9 @@ impl Workbench {
     pub(super) fn ask_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let copied = cx.read_from_clipboard().and_then(|item| item.text());
         // Only what is clearly a link: words such as "and/or" look like a repository.
-        let copied = copied.filter(|words| words.contains("://") && links::read(words).is_ok());
+        let copied = copied.filter(|words| {
+            words.contains("://") && (links::read(words).is_ok() || is_invitation(words))
+        });
         let this = cx.entity();
         ask_words(
             t("Open a link"),
@@ -102,12 +105,15 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         window.activate_window();
-        if link.contains('#') {
+        if link.contains('#') || is_invitation(link) {
             self.open_link(link, window, cx);
         }
     }
 
     fn open_link(&mut self, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if is_invitation(words) {
+            return self.show_together(Some(words.trim().to_owned()), window, cx);
+        }
         match links::read(words) {
             Ok(Link::Repository { name, place }) => {
                 let copy = self.github.read(cx).copy_of(&name).map(Path::to_owned);

@@ -7,6 +7,7 @@ mod map;
 mod media_view;
 mod render;
 mod running;
+mod shared;
 mod steps;
 mod texts;
 
@@ -40,6 +41,7 @@ use finding::Finder;
 pub use media_view::{PictureView, SoundView};
 use running::Run;
 pub use running::{cell_name, cell_number, cell_of};
+pub use shared::{CellText, Wanted};
 use steps::{Change, Steps};
 pub use texts::{change, file_of, place_name, text_name, with_cells};
 
@@ -187,6 +189,8 @@ pub struct NotebookView {
     finder: Finder,
     /// The code is another than the one that was built last.
     is_code_changed: bool,
+    /// It is someone else's, who only lets this person look. Cells still run.
+    only_looks: bool,
 }
 
 impl EventEmitter<NotebookEvent> for NotebookView {}
@@ -228,6 +232,7 @@ impl NotebookView {
             focus: cx.focus_handle(),
             finder: Finder::new(window, cx),
             is_code_changed: false,
+            only_looks: false,
         };
         this.load(file, cx);
         this
@@ -589,7 +594,7 @@ impl NotebookView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if index < self.cells.len() {
+        if index < self.cells.len() && !self.only_looks {
             let editor = self.make_editor(index, window, cx);
             document::replace_text(&editor, text, place, window, cx);
         }
@@ -954,6 +959,9 @@ impl NotebookView {
 
     /// Changes the cells in a way that Undo takes back.
     fn change(&mut self, change: Change, cx: &mut Context<Self>) {
+        if self.only_looks {
+            return;
+        }
         if let Some(inverse) = self.apply(change, cx) {
             self.steps.note(inverse);
         }
@@ -972,7 +980,7 @@ impl NotebookView {
         let Some(index) = self.index_of(id) else {
             return;
         };
-        self.cells[index].is_edited = on;
+        self.cells[index].is_edited = on && !self.only_looks;
         self.active = id;
         if on {
             self.go_to(index, cx);
@@ -1018,7 +1026,7 @@ impl NotebookView {
     }
 
     pub fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
-        if self.is_busy() || self.file.execution_mode == mode {
+        if self.is_busy() || self.only_looks || self.file.execution_mode == mode {
             return;
         }
         self.file.execution_mode = mode;
@@ -1061,6 +1069,7 @@ impl NotebookView {
             return;
         }
         match self.cells.get(at + 1) {
+            None if self.only_looks => {}
             None => self.insert(at + 1, Kind::Code, String::new(), cx),
             // A page has no cursor, but it can still be the chosen cell.
             Some(_) => self.go_to(at + 1, cx),

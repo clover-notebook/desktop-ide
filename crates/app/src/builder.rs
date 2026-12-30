@@ -52,6 +52,8 @@ pub struct Builder {
     pub turns: Turns,
     stop: Arc<AtomicBool>,
     reading: Option<Task<()>>,
+    /// Someone else changed how it is built. Reading that runs their code, so it waits.
+    pub is_held: bool,
 }
 
 impl EventEmitter<BuilderEvent> for Builder {}
@@ -69,6 +71,7 @@ impl Builder {
             turns: clover_build::turns(),
             stop: Arc::default(),
             reading: None,
+            is_held: false,
         }
     }
 
@@ -77,10 +80,14 @@ impl Builder {
         let waits = wanted.is_some() && !is_trusted;
         let wanted = wanted.filter(|_| is_trusted);
         let state = if waits { State::Untrusted } else { State::None };
+        let folder = |wanted: &Option<Wanted>| wanted.as_ref().map(|it| it.folder.clone());
+        if self.is_held && folder(&self.wanted) == folder(&wanted) {
+            return;
+        }
+        self.is_held = false;
         if self.wanted == wanted && (wanted.is_some() || self.state == state) {
             return;
         }
-        let folder = |wanted: &Option<Wanted>| wanted.as_ref().map(|it| it.folder.clone());
         if folder(&self.wanted) != folder(&wanted) {
             self.presets.clear();
         }
@@ -110,7 +117,7 @@ impl Builder {
             path.starts_with(&wanted.folder)
                 && (wanted.system.is_part(path) || known.is_some_and(|files| files.contains(path)))
         };
-        if paths.iter().any(is_part) {
+        if !self.is_held && paths.iter().any(is_part) {
             self.stop();
             self.read(SETTLE, cx);
         }

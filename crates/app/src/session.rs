@@ -90,6 +90,8 @@ pub struct Session {
     pub newest_file: Option<String>,
     /// Who is signed in to GitHub. The key is in the safe of the system.
     pub github: Option<Account>,
+    /// How the person is called when they write with others.
+    pub called: Option<String>,
     /// Folders on this computer, by the full name of their repository on GitHub.
     pub copies: BTreeMap<String, PathBuf>,
     /// Where the last repository was downloaded to, or a new project made.

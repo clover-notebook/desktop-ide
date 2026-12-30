@@ -68,6 +68,8 @@ pub use tabs::editor_menu;
 pub mod tasks;
 mod testing;
 mod todos;
+mod together;
+mod together_bars;
 mod topics;
 mod tour;
 mod type_layout;
@@ -144,6 +146,7 @@ use crate::terminal_view::TerminalView;
 use crate::test_signs::TestSigns;
 use crate::tests_panel::TestsPanel;
 use crate::todo_panel::TodoPanel;
+use crate::together::{Here, Together, is_visit};
 use crate::topics::Topics;
 use crate::topics::page::TopicPage;
 use crate::tour::{Spot, mark};
@@ -349,6 +352,9 @@ pub struct Workbench {
     github: Entity<GitHub>,
     github_panel: Entity<GitHubPanel>,
     sync: Entity<Sync>,
+    together: Entity<Together>,
+    /// How its files relate to those on this disk.
+    shared: Here,
     /// Pages of pull requests and issues that are open or have words nobody sent.
     topic_pages: Vec<Entity<TopicPage>>,
     /// Editors that show breakpoints.
@@ -399,6 +405,7 @@ impl Workbench {
         let (account, copies) = (session.github.clone(), session.copies.clone());
         let github = cx.new(|cx| GitHub::new(git.clone(), account, copies, cx));
         let sync = cx.new(|cx| Sync::new(github.clone(), cx));
+        let together = cx.new(|_| Together::default());
         let github_panel =
             cx.new(|cx| GitHubPanel::new(github.clone(), git.clone(), sync.clone(), window, cx));
         let debugger = cx.new(|_| {
@@ -449,6 +456,7 @@ impl Workbench {
             cx.observe(&github, |_, _, cx| cx.notify()),
             cx.subscribe_in(&github_panel, window, Self::on_github_panel),
             cx.subscribe_in(&sync, window, Self::on_sync),
+            cx.observe(&together, |_, _, cx| cx.notify()),
             cx.subscribe_in(&builder, window, Self::on_builder),
             cx.observe(&builder, |_, _, cx| cx.notify()),
             cx.subscribe_in(&code, window, Self::on_code),
@@ -620,6 +628,8 @@ impl Workbench {
             github,
             github_panel,
             sync,
+            together,
+            shared: Here::default(),
             topic_pages: Vec::new(),
             marked: HashSet::new(),
             changes: HashMap::new(),
@@ -641,6 +651,7 @@ impl Workbench {
         this.find_compilers(cx);
         this.restore(window, cx);
         this.look_for_updates(window, cx);
+        together::clean_visits(cx);
         for problem in problems {
             let message = t!("Your settings file: {problem}", problem);
             // Messages need the window to be complete.
@@ -692,7 +703,9 @@ impl Workbench {
             pinned: self.pinned.iter().cloned().collect(),
             shows_assembly: self.is_assembly_seen(),
         };
-        self.session.tabs.insert(key, open);
+        if !is_visit(&key) {
+            self.session.tabs.insert(key, open);
+        }
         // The tour opens and closes it by itself.
         if self.guided.is_none() {
             self.session.is_side_closed = self.side.is_none();
@@ -717,6 +730,7 @@ impl Workbench {
         self.builder.update(cx, |builder, _| builder.stop());
         self.debugger.update(cx, |debugger, cx| debugger.stop(cx));
         self.dock_terminals(cx);
+        self.leave_before_closing(cx);
     }
 
     /// Every open file once.
@@ -1218,6 +1232,7 @@ impl Render for Workbench {
 
         let work = column()
             .size_full()
+            .children(self.render_together_bars(window, cx))
             .child(
                 div()
                     .flex_1()
