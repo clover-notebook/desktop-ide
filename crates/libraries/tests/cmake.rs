@@ -9,7 +9,7 @@ mod chosen;
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
@@ -19,7 +19,14 @@ use clover_libraries::cmake;
 use clover_libraries::recipe::{Recipe, included};
 
 fn run(command: &mut Command) -> Result<(), String> {
-    let output = command.output().map_err(|error| error.to_string())?;
+    // An input that is empty and ends. Windows takes the usual one, NUL, for a terminal, so
+    // an example that reads from it would wait forever.
+    command.stdin(Stdio::piped());
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let program = command.spawn().map_err(|error| error.to_string())?;
+    let output = program
+        .wait_with_output()
+        .map_err(|error| error.to_string())?;
     if output.status.success() {
         return Ok(());
     }
