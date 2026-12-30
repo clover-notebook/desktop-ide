@@ -47,6 +47,7 @@ impl Workbench {
                 | Tab::Libraries(_)
                 | Tab::Library(_)
                 | Tab::Topics(_)
+                | Tab::Assembly(_)
                 | Tab::CodeMap(_)
                 | Tab::Blocks(_)
                 | Tab::Drawing(_)

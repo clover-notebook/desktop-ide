@@ -217,7 +217,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         Line,
         more(
             msg("Show this file as"),
-            entries![ShowPage, ShowBoth, Blocks, ShowBytes]
+            entries![ShowPage, ShowBoth, Blocks, Assembly, ShowBytes]
         ),
         more(
             msg("Compare"),

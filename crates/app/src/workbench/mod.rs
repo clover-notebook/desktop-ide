@@ -4,6 +4,7 @@
 mod advice;
 mod apart;
 mod archive;
+mod assembly;
 mod bars;
 mod blocks;
 mod bookmarks;
@@ -81,6 +82,7 @@ use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input;
 use gpui_kit::{prelude::*, *};
 
+use crate::assembly_page::AssemblyPage;
 use crate::blocks::BlocksPage;
 use crate::bookmarks::Bookmarks;
 use crate::builder::Builder;
@@ -162,6 +164,7 @@ pub enum Tab {
     Library(Entity<LibraryAbout>),
     Topics(Entity<Topics>),
     Topic(Entity<TopicPage>),
+    Assembly(Entity<AssemblyPage>),
     CodeMap(Entity<CodeMap>),
     Blocks(Entity<BlocksPage>),
     Drawing(Entity<DrawingPage>),
@@ -179,6 +182,7 @@ impl Tab {
             Self::Library(it) => it.entity_id(),
             Self::Topics(it) => it.entity_id(),
             Self::Topic(it) => it.entity_id(),
+            Self::Assembly(it) => it.entity_id(),
             Self::CodeMap(it) => it.entity_id(),
             Self::Blocks(it) => it.entity_id(),
             Self::Drawing(it) => it.entity_id(),
@@ -195,6 +199,7 @@ impl Tab {
             | Self::Libraries(_)
             | Self::Library(_)
             | Self::Topics(_)
+            | Self::Assembly(_)
             | Self::CodeMap(_)
             | Self::Blocks(_)
             | Self::Drawing(_)
@@ -269,6 +274,7 @@ pub struct Workbench {
     deeper: deeper::Deeper,
     grown: selecting::Grown,
     mapped: code_map::Mapped,
+    assembly: assembly::Shown,
     shown_as_blocks: Option<blocks::Shown>,
     history: Entity<HistoryPanel>,
     tests: Entity<TestsPanel>,
@@ -436,6 +442,7 @@ impl Workbench {
                 this.follow_outline(cx);
                 this.follow_todos(cx);
                 this.follow_code_map(cx);
+                this.follow_assembly(cx);
                 this.follow_drawing(cx);
                 this.mark_blocks(cx);
                 this.follow_libraries(cx);
@@ -532,6 +539,7 @@ impl Workbench {
             deeper: Default::default(),
             grown: Default::default(),
             mapped: Default::default(),
+            assembly: Default::default(),
             shown_as_blocks: None,
             hierarchy,
             type_layout,

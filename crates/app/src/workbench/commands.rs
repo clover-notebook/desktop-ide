@@ -473,6 +473,7 @@ impl Workbench {
             Command::CallHierarchy => self.show_calls(window, cx),
             Command::TypeHierarchy => self.show_types(window, cx),
             Command::CodeMap => self.show_code_map(window, cx),
+            Command::Assembly => self.show_assembly(window, cx),
             Command::Blocks => self.show_blocks(window, cx),
             Command::ExplainMacro => self.explain_macro(window, cx),
             Command::TypeLayout => self.show_layout(window, cx),

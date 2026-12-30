@@ -8,6 +8,7 @@
 mod anchors;
 mod art;
 mod ask;
+mod assembly_page;
 mod assets;
 mod beside;
 mod blocks;

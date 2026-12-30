@@ -48,7 +48,7 @@ For every pull request, GitHub runs all of these on Linux and checks that the co
 | `crates/run`       | Terminals, how programs end, who blocked one                                                                    |
 | `crates/cells`     | Notebooks: their file, one program made of the cells, running it and what it needs for that                     |
 | `crates/markdown`  | Formulas and diagrams of Markdown texts as SVG pictures, names of headings, notes and warnings                  |
-| `crates/formats`   | Reads JSON as a tree and tidies it, CSV as a table, exactly as they are written, and any file as bytes         |
+| `crates/formats`   | Reads JSON as a tree and tidies it, CSV as a table, exactly as they are written, and any file as bytes          |
 | `crates/pdf`       | Draws the pages of PDF files, and reads their text, links and chapters                                          |
 | `crates/page`      | Notebooks, Markdown and code as one web page with everything inside, also for printing                          |
 | `crates/print`     | Code on pages with a design: divides it into pages and makes a PDF or a web page of them                        |
@@ -71,6 +71,7 @@ For every pull request, GitHub runs all of these on Linux and checks that the co
 | `crates/cmake`     | Runs CMake: which programs a project has, how each file is compiled, builds, mistakes. Helps to write its files |
 | `crates/blocks`    | Reads C and C++ as nested blocks, and turns a change of a block into a new text                                 |
 | `crates/comments`  | Spelling in comments and Markdown, and comments for Doxygen: their commands, templates, preview                 |
+| `crates/assembly`  | The machine code of a file: asks the compiler, reads its answer, says what an instruction does                  |
 | `crates/map`       | Reads which functions the code has and what calls what, and arranges them as a drawing                          |
 | `crates/words`     | The texts of the app in every language: the catalogs, the plural forms, the language in use                     |
 | `crates/make`      | Finds out what a Makefile builds, with which options, and lets Make build it                                    |
@@ -168,6 +169,8 @@ scripts/safe-box.sh target/release/clover-box safe-box
 **How the outline works:** `outline.rs` in `crates/language` turns clangd's answer into a list of names with their depth and adds the macros, which clangd leaves out. `workbench/outline.rs` in the app puts the headings of Markdown between them and keeps the panel (`app/src/outline.rs`) about the file in front. The search over everything gets its names from the same place, through `Finder`. For names in the project, clangd has to be asked without a limit, because it counts those of the system too.
 
 **How the code map works:** `crates/map` reads the code with Tree-sitter, in the version that the toolkit already has, without asking clangd. So it works for unfinished code and for a whole project at once. `read.rs` notes what each file or notebook declares and uses, and `link.rs` finds out what the names mean, by the rules of `src/codeMap` in the web IDE. It never guesses: a doubt becomes `Kind::Unclear`. `layout.rs` arranges the blocks and leads the arrows between them, and the window and the SVG picture of `drawing.rs` both draw that. In the app, `code_map/` is the page and `workbench/code_map.rs` reads again after a pause in typing, only while the page is seen.
+
+**How the machine code of a file works:** `crates/assembly` has the compiler write it as a text (`-S`) for a copy of the file as it is now, with the lines that each instruction comes from. `read.rs` leaves out what is only for the assembler, for x86, ARM and WebAssembly and all three systems, and `explain.rs` says what an instruction does. `code/assembly.rs` in the app makes the question, for a notebook from the program that clangd reads. `workbench/assembly.rs` asks again after a pause in typing while `assembly_page.rs` is seen, and a newer question stops the compiler of the one before. The panel of the debugger is another one: it shows the program that runs.
 
 **How the visual editor works:** the text is the only copy of a program. `read.rs` in `crates/blocks` reads it with Tree-sitter as nested blocks, whose parts are places in the text. What it doesn't know becomes a block of plain code. `change.rs` answers each change with a whole new text, reads that again and refuses it if it has more mistakes or if anything else became another block. So comments and layout stay, and there is no draft that could get lost. `rows.rs` puts the blocks into lines. In the app, `blocks/` is the page and `workbench/blocks.rs` gives it the text after each change and takes its new one, but only if the text is still the one that the blocks were made from. New names go through clangd like every Rename, except those that nothing uses yet. After a change in the crate, let it change real code:
 

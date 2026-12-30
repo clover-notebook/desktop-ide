@@ -70,6 +70,7 @@ impl Workbench {
             Some(Tab::Libraries(view)) => view.clone().into_any_element(),
             Some(Tab::Library(view)) => view.clone().into_any_element(),
             Some(Tab::Comparison(view)) => view.clone().into_any_element(),
+            Some(Tab::Assembly(view)) => view.clone().into_any_element(),
             Some(Tab::CodeMap(view)) => view.clone().into_any_element(),
             Some(Tab::Blocks(view)) => view.clone().into_any_element(),
             Some(Tab::Drawing(view)) => view.clone().into_any_element(),
@@ -107,6 +108,7 @@ impl Workbench {
                 Tab::Commits(commits) => (commits.read(cx).name(), false),
                 Tab::Topics(topics) => (topics.read(cx).name().to_owned(), false),
                 Tab::Topic(page) => (page.read(cx).name(), page.read(cx).has_words(cx)),
+                Tab::Assembly(page) => (Self::name_of_assembly(page.read(cx)), false),
                 Tab::CodeMap(_) => (t("Code map").to_owned(), false),
                 Tab::Drawing(_) => (t("Memory").to_owned(), false),
                 Tab::Merge(page) => (page.read(cx).name(), false),
@@ -257,6 +259,7 @@ impl Workbench {
                 let page = page.read(cx);
                 topics::sign(page.kind, page.state(), 14., &look).into_any_element()
             }
+            Tab::Assembly(_) => icon("cpu", 14., look.muted).into_any_element(),
             Tab::CodeMap(_) => icon("workflow", 14., look.muted).into_any_element(),
             Tab::Drawing(_) => icon("waypoints", 14., look.muted).into_any_element(),
             Tab::Merge(_) => icon("git-merge", 14., look.muted).into_any_element(),
@@ -940,6 +943,7 @@ pub fn editor_menu(
                 Command::TypeLayout,
                 Command::ExplainMacro,
                 Command::CodeMap,
+                Command::Assembly,
                 Command::Blocks,
             ];
             let menu = menu

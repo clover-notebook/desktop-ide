@@ -176,7 +176,8 @@ fn needs(command: Command) -> &'static [Fact] {
         GoToFile | GoToNameInProject => &[Folder],
         GoToLine | GoToName => &[Text],
         GoToDefinition | PeekDefinition | GoToType | GoToImplementations | FindReferences
-        | CallHierarchy | TypeHierarchy | CodeMap | Blocks | TypeLayout | ExplainMacro => &[Code],
+        | CallHierarchy | TypeHierarchy | CodeMap | Blocks | Assembly | TypeLayout
+        | ExplainMacro => &[Code],
         IncludeHierarchy | SwitchHeader => &[Source],
         Command::Back => &[Fact::Back],
         Command::Forward => &[Fact::Forward],

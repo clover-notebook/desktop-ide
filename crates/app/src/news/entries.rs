@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "What the processor really does",
+        text: "See the machine code of your file beside its text, while you type and before you run anything.",
+        details: &[
+            "Each instruction has the color of its line. Click one to go there, or move the cursor to see what a line became.",
+            "Switch from -O0 to -O3 with a click and watch loops change or disappear.",
+            "Put the mouse on an instruction to read what it does. Notebooks work too. It is in the menu View > Show this file as.",
+        ],
+        tone: Tone::Keyword,
+        drawing: r#"<rect x="128" y="10" width="64" height="64" rx="8" fill="surface"/><rect x="144" y="26" width="32" height="32" rx="4" fill="tone" fill-opacity="0.3"/><path d="M142 10V2M160 10V2M178 10V2M142 74V82M160 74V82M178 74V82"/><path d="M128 28H98V20H62M128 42H50M128 56H98V64H72" opacity="0.7"/><path d="M192 28H222V20H254M192 42H270M192 56H222V64H244" opacity="0.7"/><circle cx="60" cy="20" r="3" fill="tone"/><circle cx="48" cy="42" r="3" fill="tone"/><circle cx="70" cy="64" r="3" fill="tone"/><circle cx="256" cy="20" r="3" fill="tone"/><circle cx="272" cy="42" r="3" fill="tone"/><circle cx="246" cy="64" r="3" fill="tone"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Pick your own keys",
         text: "Click a command in Settings > Shortcuts, press the keys you like, done.",
         details: &[

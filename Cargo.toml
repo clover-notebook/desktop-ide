@@ -11,6 +11,7 @@ repository = "https://github.com/clover-notebook/desktop-ide"
 publish = false
 
 [workspace.dependencies]
+clover-assembly = { path = "crates/assembly" }
 clover-build = { path = "crates/build" }
 clover-cells = { path = "crates/cells" }
 clover-cmake = { path = "crates/cmake" }

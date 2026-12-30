@@ -2,7 +2,7 @@
 //! (`Options::profiler`) and looks again and again at which functions are running, so the
 //! program runs as fast as always. This finds their names and lines afterwards.
 
-mod names;
+pub mod names;
 mod places;
 mod profiler;
 mod read;

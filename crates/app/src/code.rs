@@ -2,6 +2,7 @@
 //! with the editors and passes their questions on.
 
 mod argument_names;
+pub mod assembly;
 pub mod build_files;
 mod cells;
 mod comments;

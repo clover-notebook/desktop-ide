@@ -184,6 +184,7 @@ commands! {
     CallHierarchy "go.calls" Go "Call hierarchy" ["ctrl-alt-h", "shift-alt-h", "ctrl-alt-h"];
     TypeHierarchy "go.types" Go "Type hierarchy" ["", "", "ctrl-h"];
     CodeMap "go.map" Go "Code map" ["", "", ""];
+    Assembly "go.assembly" Go "Machine code of the file" ["", "", ""];
     Blocks "go.blocks" Go "Code as blocks" ["", "", ""];
     TypeLayout "go.layout" Go "Type layout" ["", "", ""];
     ExplainMacro "go.macro" Go "What a macro becomes" ["", "", ""];

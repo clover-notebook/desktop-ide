@@ -149,6 +149,14 @@ Each line opens further, for as long as there is more to show. A function that c
 
 ![Who calls a function](../pictures/hierarchy.webp)
 
+## Machine code of a file
+
+![The machine code of a C++ file beside its text](../pictures/assembly.webp)
+
+**View > Show this file as > Machine code of the file** opens what the compiler makes of a file or notebook, beside its text. Nothing has to run for that. It follows while someone types, and a mistake in the code leaves the last answer where it is.
+
+Each instruction has the color and the number of its line. A click goes to that line, and the line with the cursor stands out. The buttons above try another speed than the one in the settings, only for this page. Texts and numbers show at the instruction that uses them, an instruction under the mouse says what it does, and functions that come from headers wait at the end, closed.
+
 ## Code map
 
 **Code map** in the Go menu, or with a right click in the code, draws how the functions of a project belong together. It reads the text, so it is also there for code that can't be compiled yet, and it follows while someone types.
