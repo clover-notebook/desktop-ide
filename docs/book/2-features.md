@@ -152,6 +152,9 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | Outline of a file, going to any name in it or in the project                       | W V C | done  |
 | Call and type hierarchies, includes of a file                                      | W V C | done  |
 | To do panel: comments with TODO, FIXME and BUG                                     | W C   | done  |
+| Colors in the code are shown, and changed in a window with sliders                 | V C   | done  |
+| Numbers in other forms, and the bytes of a text, under the mouse                   | V     | done  |
+| Words behind a value, such as `list.for`                                           | C     | done  |
 | Machine code of a file beside its text, at every speed, without running it         | N     | done  |
 | Code map: a drawing of what calls and uses what, for files, notebooks and projects | W C   | done  |
 | Visual editor: C and C++ as blocks, which change the text at once                  | W C   | done  |

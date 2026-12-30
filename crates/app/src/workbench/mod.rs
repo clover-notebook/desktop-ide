@@ -404,6 +404,10 @@ impl Workbench {
         let hints = cx.new(|_| Hints::new(code.clone()));
         let vim = VimKeys::new(cx);
         let subscriptions = vec![
+            cx.on_app_quit(|this, cx| {
+                this.code.update(cx, |code, _| code.end());
+                async {}
+            }),
             macros::listen(cx),
             snippets::listen(cx),
             vim::listen(cx),

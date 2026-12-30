@@ -264,6 +264,13 @@ impl Code {
         }
     }
 
+    /// The app closes.
+    pub fn end(&mut self) {
+        if let Some(server) = self.server.take() {
+            server.end();
+        }
+    }
+
     /// How the open folder is built.
     pub fn options(&self) -> Option<&Options> {
         self.setup.as_ref().map(|setup| &setup.options)

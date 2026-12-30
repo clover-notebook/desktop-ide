@@ -316,6 +316,24 @@ fn says_when_a_program_is_no_server() {
 }
 
 #[test]
+fn ends_at_once_when_it_is_busy() {
+    let Some(project) = open() else { return };
+    // Reading this takes seconds.
+    let text = "#include <iostream>\n#include <regex>\n#include <map>\nint x;\n";
+    project.show("busy.cpp", "cpp", text);
+    let started = std::time::Instant::now();
+    project.server.end();
+    assert!(started.elapsed() < Duration::from_secs(2));
+    loop {
+        match project.events.recv_timeout(Duration::from_secs(5)) {
+            Ok(Event::Ended) => break,
+            Ok(_) => {}
+            Err(_) => panic!("clangd goes on"),
+        }
+    }
+}
+
+#[test]
 fn explains_the_parameters_of_a_call() {
     let Some(project) = open() else { return };
     let text = MAIN.replace("int main() {", "int main() {\n    area(1, ");

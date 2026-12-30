@@ -82,7 +82,7 @@ pub struct Server {
     next: AtomicI64,
     /// The last change that the server wanted to make by itself.
     wanted: Wanted,
-    child: Option<Child>,
+    child: Mutex<Option<Child>>,
 }
 
 impl Server {
@@ -109,7 +109,7 @@ impl Server {
             waiting: waiting.clone(),
             next: AtomicI64::new(1),
             wanted: wanted.clone(),
-            child: Some(child),
+            child: Mutex::new(Some(child)),
         };
 
         let hello = server.request::<Hello>(initialize);
@@ -171,6 +171,15 @@ impl Server {
         Ok(lock(&self.wanted).take())
     }
 
+    /// Ends it at once, for when the app closes. A busy server would go on for seconds, and
+    /// on Windows nobody could remove or replace its file meanwhile.
+    pub fn end(&self) {
+        if let Some(mut child) = lock(&self.child).take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
     pub fn notify<N: Notification>(&self, params: N::Params) {
         let _ = self.outgoing.send(notice::<N>(params));
     }
@@ -182,7 +191,7 @@ impl Drop for Server {
             .outgoing
             .send(json!({"jsonrpc": "2.0", "id": 0, "method": request::Shutdown::METHOD}));
         self.notify::<notification::Exit>(());
-        let Some(mut child) = self.child.take() else {
+        let Some(mut child) = lock(&self.child).take() else {
             return;
         };
         thread::spawn(move || {

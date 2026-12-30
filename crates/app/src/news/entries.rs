@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "Your colors, in color",
+        text: "Colors in your code show what they look like. Right click one, move a slider, and the numbers follow.",
+        details: &[
+            "It knows raylib, SDL, SFML, Dear ImGui, OpenGL, texts such as \"#ff8800\" and colors of the terminal.",
+            "Put the mouse on a number to see it in hexadecimal and in bits, or what 0.1f really is.",
+            "Write list.for, x > 0.if or size.print, press Enter, and it becomes the loop, the condition or the line.",
+        ],
+        tone: Tone::String,
+        drawing: r#"<rect x="40" y="14" width="240" height="56" rx="9" fill="surface"/><path d="M56 30H92M56 46H80" opacity="0.6"/><rect x="104" y="22" width="34" height="15" rx="4" fill="tone" fill-opacity="0.15"/><rect x="144" y="22" width="34" height="15" rx="4" fill="tone" fill-opacity="0.35"/><rect x="184" y="22" width="34" height="15" rx="4" fill="tone" fill-opacity="0.6"/><rect x="224" y="22" width="34" height="15" rx="4" fill="tone"/><path d="M104 54H258" stroke-width="5" opacity="0.35"/><path d="M104 54H198" stroke-width="5"/><circle cx="198" cy="54" r="8" fill="surface"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Read your output, not scroll it",
         text: "Find words in everything your program wrote, and click main.c:12 in the output to be at line 12.",
         details: &[

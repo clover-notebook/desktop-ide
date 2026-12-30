@@ -370,16 +370,32 @@ impl ColorForm {
 
     fn render_slider(&self, part: Part, slider: &Entity<SliderState>, cx: &App) -> Div {
         let look = look(cx);
-        const STEPS: usize = 48;
-        let track = (0..STEPS).map(|step| {
-            let value = step as f32 / (STEPS - 1) as f32;
-            let color = match part {
+        // Between these, the colors go straight from one to the other.
+        let steps = match part {
+            Part::Hue => 6,
+            Part::Lightness => 2,
+            Part::Saturation | Part::Opacity => 1,
+        };
+        let color = |step: usize| {
+            let value = step as f32 / steps as f32;
+            match part {
                 // Always all of them, also when the color is gray now.
                 Part::Hue => hsla(value, 1., 0.5, 1.),
                 Part::Opacity => part.with(self.now, value),
                 _ => part.with(self.now, value).alpha(1.),
-            };
-            div().flex_1().h_full().bg(color)
+            }
+        };
+        let track = (0..steps).map(|step| {
+            div()
+                .flex_1()
+                .h_full()
+                .when(step == 0, |it| it.rounded_l(u(5.)))
+                .when(step + 1 == steps, |it| it.rounded_r(u(5.)))
+                .bg(linear_gradient(
+                    90.,
+                    linear_color_stop(color(step), 0.),
+                    linear_color_stop(color(step + 1), 1.),
+                ))
         });
         let value = part.get(self.now);
         let value = match part {
@@ -402,8 +418,6 @@ impl ColorForm {
                             .left_0()
                             .right_0()
                             .h(u(10.))
-                            .rounded(u(5.))
-                            .overflow_hidden()
                             .flex()
                             .children(track),
                     )
@@ -448,12 +462,11 @@ impl Render for ColorForm {
                     .flex()
                     .h(u(76.))
                     .rounded(u(10.))
-                    .overflow_hidden()
                     .border_1()
                     .border_color(c(look.edge))
                     .bg(c(look.bg))
-                    .child(half(before, t("Before")))
-                    .child(half(self.now, t("After"))),
+                    .child(half(before, t("Before")).rounded_l(u(9.)))
+                    .child(half(self.now, t("After")).rounded_r(u(9.))),
             )
             .child(
                 column()

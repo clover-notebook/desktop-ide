@@ -223,12 +223,21 @@ The map never guesses. Where several functions have a name and the text doesn't 
 - The comment gets the form of the others in the file, such as `///` or `\param`.
 - After `@` or `\`, the commands of Doxygen are offered.
 - With the mouse over a comment or a name, you see it as a formatted text. **Edit > While you type > Explain the name at the cursor** (F1) shows it without the mouse.
+- A number tells what it is in other forms: hexadecimal, its bits, a letter, `64 KiB`. For `0.1f` you see what the computer really keeps, and for a text how many bytes it needs.
+
+## Colors in the code
+
+The numbers of a color stand on that color, so a palette is easy to read. This works for raylib, SDL, SFML, Dear ImGui, OpenGL and your own types whose name says color, for texts such as `"#ff8800"`, for names such as `SKYBLUE` of raylib and for colored output in the terminal. A right click has **Change the color…**, with sliders and what your code will be. It keeps the way that you write colors. The settings turn it off.
+
+![A color about to change, with sliders](../pictures/colors.webp)
 
 ## Snippets
 
 Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Snippets > Insert a snippet**. **Edit > Snippets > Surround with** puts an `if`, a loop or another piece around the lines that you chose.
 
 ![A loop with its places to fill in](../pictures/snippets.webp)
+
+A word behind a value also works: `list.for` becomes a loop over the list, `x > 0.if` a condition and `size.print` a line that prints it. There are `if`, `ifn`, `null`, `nn`, `while`, `for`, `fori`, `forr`, `switch`, `return`, `var`, `print`, `assert`, `not`, `par`, `sizeof` and `cast`, and `free` in C or `move` in C++. They are in the suggestions once you start the word.
 
 **Settings > Snippets** has your own. You can write one there, make one from code with **Edit > Snippets > New snippet from the selection**, or bring those that you had in VS Code. A project can have some too, in the same place as for VS Code: `.vscode`, in files that end with `.code-snippets`.
 
