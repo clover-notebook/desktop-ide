@@ -662,6 +662,7 @@
   "Environment variables": "Umgebungsvariablen",
   "Every file": "Jede Datei",
   "Every file gets the #include lines that it needs.": "Jede Datei bekommt die #include-Zeilen, die sie braucht.",
+  "Every function here is used": "Jede Funktion hier wird benutzt",
   "Every program can use these {several} libraries now, as soon as it includes them.": "Jedes Programm kann diese {several} Bibliotheken jetzt verwenden, sobald es sie einbindet.",
   "Every program can use {name} now. Write {include_line} to use it.": "Jedes Programm kann {name} jetzt verwenden. Schreiben Sie dafür {include_line}.",
   "Every way through your program is being followed": "Jeder Weg durch Ihr Programm wird verfolgt",
@@ -712,6 +713,7 @@
   "Find a name": "Namen suchen",
   "Find a repository": "Repository suchen",
   "Find anything": "Alles finden",
+  "Find functions that nothing uses": "Unbenutzte Funktionen finden",
   "Find in all cells": "In allen Zellen suchen",
   "Find in all files": "In allen Dateien suchen",
   "Find in the output": "In der Ausgabe suchen",
@@ -1358,6 +1360,7 @@
   "No bookmarks yet. Put the cursor in a line and choose Go > Bookmarks > Bookmark.": "Noch keine Lesezeichen. Setzen Sie den Cursor in eine Zeile und wählen Sie Gehe zu > Lesezeichen > Lesezeichen.",
   "No branch has this name.": "Kein Branch hat diesen Namen.",
   "No branch was made": "Es wurde kein Branch erstellt",
+  "No code in this project says their names. Programs elsewhere could still use them, if this is a library.": "Kein Code in diesem Projekt nennt ihre Namen. Wenn dies eine Bibliothek ist, könnten andere Programme sie trotzdem benutzen.",
   "No command has this name or these keys.": "Kein Befehl hat diesen Namen oder diese Tasten.",
   "No commit has this in its message, author or id.": "Kein Commit hat das in Nachricht, Autor oder ID.",
   "No compiler": "Kein Compiler",
@@ -2645,6 +2648,7 @@
   "This project has several programs. Open a file of the one that needs {name}, then add it again.": "Dieses Projekt hat mehrere Programme. Öffnen Sie eine Datei von dem, das {name} braucht, und fügen Sie sie dann erneut hinzu.",
   "This project is built with CMake and Ninja, which aren't on this computer. Install them with the package manager of your system. Then choose “Read the project again” in the Build menu.": "Dieses Projekt wird mit CMake und Ninja gebaut, die nicht auf diesem Computer sind. Installieren Sie sie mit der Paketverwaltung Ihres Systems. Wählen Sie dann „Projekt neu lesen“ im Menü „Bauen“.",
   "This project is on a server already. Push your commits there.": "Dieses Projekt ist schon auf einem Server. Pushen Sie Ihre Commits dorthin.",
+  "This project is too large to look for functions that nothing uses. Open one of its folders instead.": "Dieses Projekt ist zu groß, um unbenutzte Funktionen zu finden. Öffnen Sie stattdessen einen seiner Ordner.",
   "This project isn't on GitHub yet.": "Dieses Projekt ist noch nicht auf GitHub.",
   "This project isn't on GitHub. Once it is, its pull requests and issues are here.": "Dieses Projekt ist nicht auf GitHub. Sobald es das ist, sind seine Pull Requests und Issues hier.",
   "This project needs CMake": "Dieses Projekt braucht CMake",
@@ -3108,6 +3112,7 @@
   "of||between the parts of a block": "von",
   "one less": "eins weniger",
   "one more": "eins mehr",
+  "only “{name}” uses it": "nur „{name}“ benutzt sie",
   "outside of the project": "außerhalb des Projekts",
   "play_sound needs 1 or 2 channels.": "play_sound braucht 1 oder 2 Kanäle.",
   "play_sound needs a rate from 3,000 to 192,000.": "play_sound braucht eine Abtastrate von 3.000 bis 192.000.",
@@ -3292,6 +3297,10 @@
   "{count} functions from headers": {
     "one": "{count} Funktion aus Headern",
     "other": "{count} Funktionen aus Headern"
+  },
+  "{count} functions that nothing uses": {
+    "one": "{count} unbenutzte Funktion",
+    "other": "{count} unbenutzte Funktionen"
   },
   "{count} functions that wait are left out.": {
     "one": "{count} wartende Funktion ist ausgelassen.",

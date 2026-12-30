@@ -655,6 +655,7 @@
   "Environment variables": "환경 변수",
   "Every file": "모든 파일",
   "Every file gets the #include lines that it needs.": "각 파일에 필요한 #include 줄이 들어갑니다.",
+  "Every function here is used": "여기의 모든 함수가 쓰이고 있습니다",
   "Every program can use these {several} libraries now, as soon as it includes them.": "이제 모든 프로그램이 포함하기만 하면 이 라이브러리 {several}개를 쓸 수 있습니다.",
   "Every program can use {name} now. Write {include_line} to use it.": "이제 모든 프로그램이 {name}을(를) 쓸 수 있습니다. 쓰려면 {include_line}을(를) 적으세요.",
   "Every way through your program is being followed": "프로그램의 모든 경로를 따라가는 중입니다",
@@ -705,6 +706,7 @@
   "Find a name": "이름 찾기",
   "Find a repository": "저장소 찾기",
   "Find anything": "무엇이든 찾기",
+  "Find functions that nothing uses": "아무 데서도 쓰지 않는 함수 찾기",
   "Find in all cells": "모든 셀에서 찾기",
   "Find in all files": "모든 파일에서 찾기",
   "Find in the output": "출력에서 찾기",
@@ -1350,6 +1352,7 @@
   "No bookmarks yet. Put the cursor in a line and choose Go > Bookmarks > Bookmark.": "아직 책갈피가 없습니다. 줄에 커서를 두고 이동 > 책갈피 > 책갈피를 선택하세요.",
   "No branch has this name.": "이 이름의 브랜치가 없습니다.",
   "No branch was made": "브랜치가 만들어지지 않았습니다",
+  "No code in this project says their names. Programs elsewhere could still use them, if this is a library.": "이 프로젝트의 코드에는 이 이름들이 나오지 않습니다. 라이브러리라면 다른 프로그램이 쓰고 있을 수도 있습니다.",
   "No command has this name or these keys.": "이 이름이나 키를 가진 명령이 없습니다.",
   "No commit has this in its message, author or id.": "메시지, 작성자, ID에 이 내용이 있는 커밋이 없습니다.",
   "No compiler": "컴파일러 없음",
@@ -2633,6 +2636,7 @@
   "This project has several programs. Open a file of the one that needs {name}, then add it again.": "이 프로젝트에는 프로그램이 여러 개 있습니다. {name}이(가) 필요한 프로그램의 파일을 연 다음 다시 추가하세요.",
   "This project is built with CMake and Ninja, which aren't on this computer. Install them with the package manager of your system. Then choose “Read the project again” in the Build menu.": "이 프로젝트는 CMake와 Ninja로 빌드하는데 이 컴퓨터에 없습니다. 시스템의 패키지 관리자로 설치한 뒤 빌드 메뉴에서 “프로젝트 다시 읽기”를 선택하세요.",
   "This project is on a server already. Push your commits there.": "이 프로젝트는 이미 서버에 있습니다. 거기에 커밋을 푸시하세요.",
+  "This project is too large to look for functions that nothing uses. Open one of its folders instead.": "이 프로젝트는 너무 커서 쓰지 않는 함수를 찾을 수 없습니다. 대신 그 안의 폴더 하나를 여세요.",
   "This project isn't on GitHub yet.": "이 프로젝트는 아직 GitHub에 없습니다.",
   "This project isn't on GitHub. Once it is, its pull requests and issues are here.": "이 프로젝트는 GitHub에 없습니다. GitHub에 올리면 풀 리퀘스트와 이슈가 여기에 나타납니다.",
   "This project needs CMake": "이 프로젝트에는 CMake가 필요합니다",
@@ -3095,6 +3099,7 @@
   "of||between the parts of a block": "의",
   "one less": "하나 덜",
   "one more": "하나 더",
+  "only “{name}” uses it": "“{name}”에서만 씀",
   "outside of the project": "프로젝트 밖",
   "play_sound needs 1 or 2 channels.": "play_sound의 채널 수는 1이나 2여야 합니다.",
   "play_sound needs a rate from 3,000 to 192,000.": "play_sound의 샘플링 속도는 3,000~192,000이어야 합니다.",
@@ -3258,6 +3263,9 @@
   },
   "{count} functions from headers": {
     "other": "헤더의 함수 {count}개"
+  },
+  "{count} functions that nothing uses": {
+    "other": "쓰지 않는 함수 {count}개"
   },
   "{count} functions that wait are left out.": {
     "other": "기다리는 함수 {count}개를 뺐습니다."

@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
+        title: "What can I delete?",
+        text: "Old code piles up. One command lists every function that nothing in your project uses anymore.",
+        details: &[
+            "Choose Build > Find mistakes > Find functions that nothing uses.",
+            "If only another unused function needs one, the list says so. Both can go.",
+            "It leaves out what it isn't sure about, and never deletes anything itself.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<rect x="128" y="34" width="64" height="44" rx="7" fill="tone" fill-opacity="0.16"/><path d="M120 34H200M148 34V26H172V34M146 46V68M160 46V68M174 46V68"/><path d="M34 22H92M34 40H78M34 58H86" stroke-dasharray="7 6" opacity="0.55"/><path d="M98 30C108 14 124 10 138 16M130 9L139 16L130 23"/><path d="M228 22H286M228 40H272M228 58H280" stroke-width="3"/>"#,
+    },
+    News {
+        version: "0.2.0",
         title: "Nobody has to see the \"oops\"",
         text: "Put your commits in order before you push: join two, write a better message, leave one out. You see at once what works.",
         details: &[

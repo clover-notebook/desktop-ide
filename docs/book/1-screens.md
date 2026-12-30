@@ -387,7 +387,15 @@ Each mistake comes with the steps that lead to it, in their order. A click on a 
 
 ![The steps that lead to memory being used after it was freed](../pictures/deeper-mistakes.webp)
 
-Clang does this for C and C++, GCC only for C and from version 13 on. When the chosen compiler can't, another one on the computer takes its place. Notebooks aren't looked through yet.
+Clang does this for C and C++, GCC only for C and from version 13 on. When the chosen compiler can't, another one on the computer takes its place.
+
+### Functions that nothing uses
+
+**Build > Find mistakes > Find functions that nothing uses** reads all code of the project, also of notebooks, and lists the functions that you can most likely delete. One that is only used by another function of the list says so, because both can go together. It needs no build and also works while something doesn't compile.
+
+It is careful: a function stays off the list when its name stands anywhere else in the code, in a text such as `"load"` or in a macro, and when the system, the compiler or a tool can call it, such as `main`, a virtual function, a constructor or a test. In a project without a `main`, only functions that are `static` are listed, because the others are for programs elsewhere.
+
+![Three functions that nothing uses](../pictures/unused-functions.webp)
 
 ## Libraries
 

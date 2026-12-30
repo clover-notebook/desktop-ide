@@ -287,7 +287,10 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         BuildOnly,
         BuildAll,
         Share,
-        more(msg("Find mistakes"), entries![CheckProject, LookDeeper]),
+        more(
+            msg("Find mistakes"),
+            entries![CheckProject, LookDeeper, FindUnused]
+        ),
         Line,
         more(
             msg("Tests"),

@@ -676,6 +676,7 @@
   "Environment variables": "Переменные среды",
   "Every file": "Любой файл",
   "Every file gets the #include lines that it needs.": "Каждый файл получает нужные ему строки #include.",
+  "Every function here is used": "Здесь используются все функции",
   "Every program can use these {several} libraries now, as soon as it includes them.": "Теперь любая программа может использовать эти библиотеки ({several}), как только включит их.",
   "Every program can use {name} now. Write {include_line} to use it.": "Теперь любая программа может использовать {name}. Для этого напишите {include_line}.",
   "Every way through your program is being followed": "Отслеживается каждый путь через вашу программу",
@@ -726,6 +727,7 @@
   "Find a name": "Найти имя",
   "Find a repository": "Найти репозиторий",
   "Find anything": "Найдите что угодно",
+  "Find functions that nothing uses": "Найти неиспользуемые функции",
   "Find in all cells": "Найти во всех ячейках",
   "Find in all files": "Найти во всех файлах",
   "Find in the output": "Найти в выводе",
@@ -1374,6 +1376,7 @@
   "No bookmarks yet. Put the cursor in a line and choose Go > Bookmarks > Bookmark.": "Закладок пока нет. Поставьте курсор в строку и выберите «Переход > Закладки > Закладка».",
   "No branch has this name.": "Ветки с таким именем нет.",
   "No branch was made": "Ветка не создана",
+  "No code in this project says their names. Programs elsewhere could still use them, if this is a library.": "Ни один код этого проекта не упоминает их имена. Если это библиотека, их всё ещё могут использовать другие программы.",
   "No command has this name or these keys.": "Нет команды с таким именем или такими клавишами.",
   "No commit has this in its message, author or id.": "Ни у одного коммита этого нет в сообщении, авторе или идентификаторе.",
   "No compiler": "Нет компилятора",
@@ -2669,6 +2672,7 @@
   "This project has several programs. Open a file of the one that needs {name}, then add it again.": "В этом проекте несколько программ. Откройте файл той, которой нужна {name}, и добавьте её снова.",
   "This project is built with CMake and Ninja, which aren't on this computer. Install them with the package manager of your system. Then choose “Read the project again” in the Build menu.": "Этот проект собирается с помощью CMake и Ninja, которых нет на этом компьютере. Установите их менеджером пакетов вашей системы. Затем выберите «Перечитать проект» в меню «Сборка».",
   "This project is on a server already. Push your commits there.": "Этот проект уже на сервере. Отправляйте коммиты туда.",
+  "This project is too large to look for functions that nothing uses. Open one of its folders instead.": "Проект слишком велик, чтобы искать неиспользуемые функции. Откройте вместо него одну из его папок.",
   "This project isn't on GitHub yet.": "Этого проекта ещё нет на GitHub.",
   "This project isn't on GitHub. Once it is, its pull requests and issues are here.": "Этого проекта нет на GitHub. Когда он там появится, его запросы на слияние и задачи будут здесь.",
   "This project needs CMake": "Этому проекту нужен CMake",
@@ -3134,6 +3138,7 @@
   "of||between the parts of a block": "из",
   "one less": "на один меньше",
   "one more": "на один больше",
+  "only “{name}” uses it": "её использует только «{name}»",
   "outside of the project": "вне проекта",
   "play_sound needs 1 or 2 channels.": "play_sound нужны 1 или 2 канала.",
   "play_sound needs a rate from 3,000 to 192,000.": "play_sound нужна частота от 3 000 до 192 000.",
@@ -3360,6 +3365,12 @@
     "few": "{count} функции из заголовков",
     "many": "{count} функций из заголовков",
     "other": "{count} функции из заголовков"
+  },
+  "{count} functions that nothing uses": {
+    "one": "{count} неиспользуемая функция",
+    "few": "{count} неиспользуемые функции",
+    "many": "{count} неиспользуемых функций",
+    "other": "{count} неиспользуемые функции"
   },
   "{count} functions that wait are left out.": {
     "one": "Пропущена {count} ожидающая функция.",

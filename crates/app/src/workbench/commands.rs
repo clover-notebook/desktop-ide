@@ -369,6 +369,7 @@ impl Workbench {
             Command::Share => self.run(Goal::Share, window, cx),
             Command::BuildAll => self.build_all(window, cx),
             Command::CheckProject => self.check_project(window, cx),
+            Command::FindUnused => self.find_unused(window, cx),
             Command::LookDeeper => self.look_deeper(window, cx),
             Command::ReadCMake => self.read_project(window, cx),
             Command::ProgramOptions => self.program_options(window, cx),

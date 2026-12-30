@@ -45,17 +45,28 @@ pub struct Uses {
     pub name: String,
     /// clangd only looks for namespaces in the file where it was asked.
     pub only_open: bool,
-    /// These are places that take over from the name, not uses of it.
-    pub are_implementations: bool,
+    pub about: About,
     pub places: Vec<Use>,
 }
 
 pub struct Use {
-    file: PathBuf,
+    pub file: PathBuf,
     /// Counted from 1. The column counts bytes.
-    line: u32,
-    column: u32,
-    text: String,
+    pub line: u32,
+    pub column: u32,
+    pub text: String,
+    /// What there is to say about it.
+    pub note: Option<String>,
+}
+
+/// What the places have to do with the name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum About {
+    Uses,
+    /// They take over from it.
+    Implementations,
+    /// There is no name: these are all functions that nothing uses.
+    Unused,
 }
 
 impl Workbench {
@@ -385,7 +396,7 @@ impl Workbench {
                     this.uses = Some(Uses {
                         name,
                         only_open: false,
-                        are_implementations: true,
+                        about: About::Implementations,
                         places: read_uses(places.collect(), this.open_texts(cx)),
                     });
                     this.show_panel(Panel::Uses, cx);
@@ -492,7 +503,7 @@ impl Workbench {
                     this.uses = Some(Uses {
                         name,
                         only_open: explained.is_some_and(is_namespace),
-                        are_implementations: false,
+                        about: About::Uses,
                         places: read_uses(places.collect(), this.open_texts(cx)),
                     });
                     this.show_panel(Panel::Uses, cx);
@@ -988,7 +999,14 @@ impl Workbench {
         let hover = c(look.hover);
         let count = uses.places.len();
         let title = match count {
-            _ if uses.are_implementations => {
+            0 if uses.about == About::Unused => t("Every function here is used").to_owned(),
+            _ if uses.about == About::Unused => plural(
+                count,
+                "{count} function that nothing uses",
+                "{count} functions that nothing uses",
+                &[],
+            ),
+            _ if uses.about == About::Implementations => {
                 t!("What takes the place of “{name}”", name = uses.name)
             }
             0 => t!("“{name}” is used nowhere", name = uses.name),
@@ -1006,6 +1024,12 @@ impl Workbench {
             .overflow_y_scroll()
             .py(u(6.))
             .child(words(title, 12., look.muted).px(u(16.)).py(u(4.)));
+        if uses.about == About::Unused && count > 0 {
+            let hint = t(
+                "No code in this project says their names. Programs elsewhere could still use them, if this is a library.",
+            );
+            list = list.child(words(hint, 12., look.muted).px(u(16.)).pb(u(4.)));
+        }
         if uses.only_open {
             let hint = t(
                 "Only in this file or notebook. Namespaces can't be looked up in the others: search for the name instead.",
@@ -1059,6 +1083,7 @@ impl Workbench {
                             .text_left()
                             .truncate(),
                     )
+                    .children(place.note.clone().map(|note| words(note, 12., look.muted)))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.go_to_place(&file, line, column, window, cx);
                     })),
@@ -1275,6 +1300,7 @@ fn read_uses(places: Vec<Location>, open: HashMap<PathBuf, String>) -> Vec<Use> 
                 line: range.start.line + 1,
                 column: before.map(char::len_utf8).sum::<usize>() as u32 + 1,
                 text: line.trim().to_owned(),
+                note: None,
             });
         }
     }

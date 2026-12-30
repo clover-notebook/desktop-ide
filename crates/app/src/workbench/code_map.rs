@@ -6,12 +6,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use clover_cells::file::{Kind, Notebook, is_notebook};
+use clover_map::unused::unused;
 use clover_map::{Cell, Map, Source};
 use clover_toolchain::language::{self, Language};
+use clover_words::t;
 use gpui_kit::*;
 
+use super::code::{About, Use, Uses};
 use super::testing::is_of_others;
-use super::{Tab, Workbench};
+use super::{Panel, Tab, Workbench};
+use crate::ask::tell;
 use crate::code_map::{CodeMap, CodeMapEvent, Start};
 use crate::notebook::text_name;
 
@@ -27,6 +31,8 @@ pub(super) struct Mapped {
     /// How long reading took. Large projects wait longer before the next time.
     took: Duration,
     reading: Option<Task<()>>,
+    /// For functions that nothing uses.
+    looking: Option<Task<()>>,
 }
 
 impl Workbench {
@@ -91,6 +97,38 @@ impl Workbench {
         self.follow_code_map(cx);
     }
 
+    /// All functions of the project that nothing uses, in the panel for uses.
+    pub(super) fn find_unused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (files, open) = self.files_and_texts(cx);
+        let (root, notebooks) = (self.folder.clone(), self.open_notebooks(cx));
+        let work = cx.background_executor().spawn(async move {
+            let (sources, left_out) = sources(files, open, notebooks, root.as_deref());
+            (unused_places(&sources), left_out)
+        });
+        self.mapped.looking = Some(cx.spawn_in(window, async move |this, cx| {
+            let (places, left_out) = work.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if left_out > 0 {
+                    // One of these files could use what would be on the list.
+                    return tell(
+                        t(
+                            "This project is too large to look for functions that nothing uses. Open one of its folders instead.",
+                        ),
+                        window,
+                        cx,
+                    );
+                }
+                this.uses = Some(Uses {
+                    name: String::new(),
+                    only_open: false,
+                    about: About::Unused,
+                    places,
+                });
+                this.show_panel(Panel::Uses, cx);
+            });
+        }));
+    }
+
     fn read_code_map(&mut self, pause: Duration, cx: &mut Context<Self>) {
         self.mapped.read = Some(self.files.clone());
         let pause = if pause.is_zero() {
@@ -153,6 +191,28 @@ impl Workbench {
             }
         }
     }
+}
+
+fn unused_places(sources: &[Source]) -> Vec<Use> {
+    let found = unused(sources).into_iter();
+    found
+        .map(|it| {
+            let source = &sources[it.place.source];
+            let start = source.text[..it.place.start]
+                .rfind('\n')
+                .map_or(0, |at| at + 1);
+            let line = source.text[start..].lines().next().unwrap_or("");
+            Use {
+                file: source.path.clone(),
+                line: it.place.line,
+                column: (it.place.start - start) as u32 + 1,
+                text: line.trim().trim_end_matches('{').trim_end().to_owned(),
+                note: it
+                    .used_by
+                    .map(|user| t!("only “{name}” uses it", name = user)),
+            }
+        })
+        .collect()
 }
 
 struct Cells {

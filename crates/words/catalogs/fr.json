@@ -662,6 +662,7 @@
   "Environment variables": "Variables d’environnement",
   "Every file": "Tous les fichiers",
   "Every file gets the #include lines that it needs.": "Chaque fichier reçoit les lignes #include dont il a besoin.",
+  "Every function here is used": "Toutes les fonctions sont utilisées ici",
   "Every program can use these {several} libraries now, as soon as it includes them.": "Tous les programmes peuvent maintenant utiliser ces {several} bibliothèques, dès qu’ils les incluent.",
   "Every program can use {name} now. Write {include_line} to use it.": "Tous les programmes peuvent maintenant utiliser {name}. Écrivez {include_line} pour vous en servir.",
   "Every way through your program is being followed": "Chaque chemin à travers votre programme est suivi",
@@ -712,6 +713,7 @@
   "Find a name": "Rechercher un nom",
   "Find a repository": "Trouver un dépôt",
   "Find anything": "Tout trouver",
+  "Find functions that nothing uses": "Trouver les fonctions que rien n’utilise",
   "Find in all cells": "Rechercher dans toutes les cellules",
   "Find in all files": "Rechercher dans tous les fichiers",
   "Find in the output": "Rechercher dans la sortie",
@@ -1358,6 +1360,7 @@
   "No bookmarks yet. Put the cursor in a line and choose Go > Bookmarks > Bookmark.": "Pas encore de signets. Placez le curseur sur une ligne et choisissez Aller > Signets > Signet.",
   "No branch has this name.": "Aucune branche ne porte ce nom.",
   "No branch was made": "Aucune branche n’a été créée",
+  "No code in this project says their names. Programs elsewhere could still use them, if this is a library.": "Aucun code de ce projet ne mentionne leur nom. S’il s’agit d’une bibliothèque, d’autres programmes peuvent encore les utiliser.",
   "No command has this name or these keys.": "Aucune commande n’a ce nom ou ces touches.",
   "No commit has this in its message, author or id.": "Aucun commit ne contient cela dans son message, son auteur ou son identifiant.",
   "No compiler": "Pas de compilateur",
@@ -2645,6 +2648,7 @@
   "This project has several programs. Open a file of the one that needs {name}, then add it again.": "Ce projet a plusieurs programmes. Ouvrez un fichier de celui qui a besoin de {name}, puis ajoutez-la à nouveau.",
   "This project is built with CMake and Ninja, which aren't on this computer. Install them with the package manager of your system. Then choose “Read the project again” in the Build menu.": "Ce projet se compile avec CMake et Ninja, qui ne sont pas sur cet ordinateur. Installez-les avec le gestionnaire de paquets de votre système. Choisissez ensuite « Relire le projet » dans le menu Compiler.",
   "This project is on a server already. Push your commits there.": "Ce projet est déjà sur un serveur. Envoyez-y vos commits.",
+  "This project is too large to look for functions that nothing uses. Open one of its folders instead.": "Ce projet est trop grand pour y chercher les fonctions que rien n’utilise. Ouvrez plutôt l’un de ses dossiers.",
   "This project isn't on GitHub yet.": "Ce projet n’est pas encore sur GitHub.",
   "This project isn't on GitHub. Once it is, its pull requests and issues are here.": "Ce projet n’est pas sur GitHub. Quand il y sera, ses pull requests et ses issues seront ici.",
   "This project needs CMake": "Ce projet a besoin de CMake",
@@ -3108,6 +3112,7 @@
   "of||between the parts of a block": "de",
   "one less": "un de moins",
   "one more": "un de plus",
+  "only “{name}” uses it": "seule « {name} » l’utilise",
   "outside of the project": "hors du projet",
   "play_sound needs 1 or 2 channels.": "play_sound demande 1 ou 2 canaux.",
   "play_sound needs a rate from 3,000 to 192,000.": "play_sound demande une fréquence de 3 000 à 192 000.",
@@ -3292,6 +3297,10 @@
   "{count} functions from headers": {
     "one": "{count} fonction d’en-têtes",
     "other": "{count} fonctions d’en-têtes"
+  },
+  "{count} functions that nothing uses": {
+    "one": "{count} fonction que rien n’utilise",
+    "other": "{count} fonctions que rien n’utilise"
   },
   "{count} functions that wait are left out.": {
     "one": "{count} fonction en attente est laissée de côté.",

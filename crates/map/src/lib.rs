@@ -8,6 +8,7 @@ mod link;
 pub mod names;
 mod read;
 mod steps;
+pub mod unused;
 
 use clover_words::t;
 use std::path::PathBuf;

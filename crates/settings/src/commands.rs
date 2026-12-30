@@ -218,6 +218,7 @@ commands! {
     Share "build.share" Build "Pack the program for others…" ["", "", ""];
     ReadCMake "build.cmake" Build "Read the project again" ["", "", ""];
     CheckProject "build.check-project" Build "Check the whole project" ["", "", ""];
+    FindUnused "build.find-unused" Build "Find functions that nothing uses" ["", "", ""];
     LookDeeper "build.look-deeper" Build "Look for deeper mistakes" ["", "", ""];
     NewTest "tests.new" Build "New test…" ["", "", ""];
     RunTests "tests.run-all" Build "Run all tests" ["", "", ""];

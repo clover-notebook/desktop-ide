@@ -655,6 +655,7 @@
   "Environment variables": "環境変数",
   "Every file": "すべてのファイル",
   "Every file gets the #include lines that it needs.": "各ファイルに必要な #include 行が追加されます。",
+  "Every function here is used": "ここの関数はすべて使われています",
   "Every program can use these {several} libraries now, as soon as it includes them.": "すべてのプログラムで、インクルードするだけでこの {several} 個のライブラリを使えるようになりました。",
   "Every program can use {name} now. Write {include_line} to use it.": "すべてのプログラムで {name} が使えるようになりました。使うには {include_line} と書いてください。",
   "Every way through your program is being followed": "プログラムのすべての経路をたどっています",
@@ -705,6 +706,7 @@
   "Find a name": "名前を検索",
   "Find a repository": "リポジトリを探す",
   "Find anything": "何でも探す",
+  "Find functions that nothing uses": "どこからも使われていない関数を探す",
   "Find in all cells": "すべてのセルを検索",
   "Find in all files": "すべてのファイルを検索",
   "Find in the output": "出力を検索",
@@ -1350,6 +1352,7 @@
   "No bookmarks yet. Put the cursor in a line and choose Go > Bookmarks > Bookmark.": "ブックマークはまだありません。行にカーソルを置き、「移動 > ブックマーク > ブックマーク」を選択してください。",
   "No branch has this name.": "この名前のブランチはありません。",
   "No branch was made": "ブランチは作成されませんでした",
+  "No code in this project says their names. Programs elsewhere could still use them, if this is a library.": "このプロジェクトのコードには、これらの名前が出てきません。ライブラリの場合は、ほかのプログラムが使っている可能性があります。",
   "No command has this name or these keys.": "この名前やキーのコマンドはありません。",
   "No commit has this in its message, author or id.": "メッセージ、作成者、ID にこれを含むコミットはありません。",
   "No compiler": "コンパイラーなし",
@@ -2633,6 +2636,7 @@
   "This project has several programs. Open a file of the one that needs {name}, then add it again.": "このプロジェクトには複数のプログラムがあります。{name} が必要なプログラムのファイルを開いてから、もう一度追加してください。",
   "This project is built with CMake and Ninja, which aren't on this computer. Install them with the package manager of your system. Then choose “Read the project again” in the Build menu.": "このプロジェクトのビルドに必要な CMake と Ninja が、このコンピューターにありません。システムのパッケージマネージャーでインストールしてから、ビルドメニューの「プロジェクトを再読み込み」を選んでください。",
   "This project is on a server already. Push your commits there.": "このプロジェクトはすでにサーバーにあります。コミットをそこにプッシュしてください。",
+  "This project is too large to look for functions that nothing uses. Open one of its folders instead.": "このプロジェクトは大きすぎるため、使われていない関数を探せません。代わりに、中のフォルダーを1つ開いてください。",
   "This project isn't on GitHub yet.": "このプロジェクトはまだ GitHub にありません。",
   "This project isn't on GitHub. Once it is, its pull requests and issues are here.": "このプロジェクトは GitHub にありません。GitHub に置くと、プルリクエストとイシューがここに表示されます。",
   "This project needs CMake": "このプロジェクトには CMake が必要です",
@@ -3095,6 +3099,7 @@
   "of||between the parts of a block": "の",
   "one less": "1 減らす",
   "one more": "1 増やす",
+  "only “{name}” uses it": "使っているのは「{name}」だけ",
   "outside of the project": "プロジェクトの外",
   "play_sound needs 1 or 2 channels.": "play_sound のチャンネル数は 1 か 2 にしてください。",
   "play_sound needs a rate from 3,000 to 192,000.": "play_sound のサンプルレートは 3,000 から 192,000 にしてください。",
@@ -3258,6 +3263,9 @@
   },
   "{count} functions from headers": {
     "other": "ヘッダーの関数 {count} 個"
+  },
+  "{count} functions that nothing uses": {
+    "other": "使われていない関数 {count} 個"
   },
   "{count} functions that wait are left out.": {
     "other": "待機中の関数 {count} 個を省いています。"

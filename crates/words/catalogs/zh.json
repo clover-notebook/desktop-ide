@@ -655,6 +655,7 @@
   "Environment variables": "环境变量",
   "Every file": "所有文件",
   "Every file gets the #include lines that it needs.": "每个文件都会获得所需的 #include 行。",
+  "Every function here is used": "这里的每个函数都被使用了",
   "Every program can use these {several} libraries now, as soon as it includes them.": "现在每个程序只要包含它们，就可以使用这 {several} 个库。",
   "Every program can use {name} now. Write {include_line} to use it.": "现在每个程序都可以使用 {name}。写入 {include_line} 即可使用。",
   "Every way through your program is being followed": "正在跟踪程序中的每条路径",
@@ -705,6 +706,7 @@
   "Find a name": "查找名称",
   "Find a repository": "查找仓库",
   "Find anything": "查找任何内容",
+  "Find functions that nothing uses": "查找没有被使用的函数",
   "Find in all cells": "在所有单元格中查找",
   "Find in all files": "在所有文件中查找",
   "Find in the output": "在输出中查找",
@@ -1350,6 +1352,7 @@
   "No bookmarks yet. Put the cursor in a line and choose Go > Bookmarks > Bookmark.": "还没有书签。将光标放在某一行，然后选择“转到 > 书签 > 书签”。",
   "No branch has this name.": "没有使用此名称的分支。",
   "No branch was made": "未创建分支",
+  "No code in this project says their names. Programs elsewhere could still use them, if this is a library.": "此项目的代码中没有提到这些名称。如果这是一个库，其他程序仍可能会使用它们。",
   "No command has this name or these keys.": "没有使用此名称或这些按键的命令。",
   "No commit has this in its message, author or id.": "没有提交在消息、作者或 ID 中包含此内容。",
   "No compiler": "没有编译器",
@@ -2633,6 +2636,7 @@
   "This project has several programs. Open a file of the one that needs {name}, then add it again.": "此项目有多个程序。请打开需要 {name} 的程序的文件，然后重新添加。",
   "This project is built with CMake and Ninja, which aren't on this computer. Install them with the package manager of your system. Then choose “Read the project again” in the Build menu.": "此项目使用 CMake 和 Ninja 构建，但此计算机上没有它们。请用系统的软件包管理器安装，然后在“构建”菜单中选择“重新读取项目”。",
   "This project is on a server already. Push your commits there.": "此项目已在服务器上。请将提交推送到那里。",
+  "This project is too large to look for functions that nothing uses. Open one of its folders instead.": "此项目太大，无法查找没有被使用的函数。请改为打开其中一个文件夹。",
   "This project isn't on GitHub yet.": "此项目尚未在 GitHub 上。",
   "This project isn't on GitHub. Once it is, its pull requests and issues are here.": "此项目不在 GitHub 上。放到 GitHub 之后，其拉取请求和议题会显示在这里。",
   "This project needs CMake": "此项目需要 CMake",
@@ -3095,6 +3099,7 @@
   "of||between the parts of a block": "的",
   "one less": "减一",
   "one more": "加一",
+  "only “{name}” uses it": "只有“{name}”使用它",
   "outside of the project": "项目之外",
   "play_sound needs 1 or 2 channels.": "play_sound 需要 1 或 2 个声道。",
   "play_sound needs a rate from 3,000 to 192,000.": "play_sound 需要 3,000 到 192,000 的采样率。",
@@ -3258,6 +3263,9 @@
   },
   "{count} functions from headers": {
     "other": "{count} 个来自头文件的函数"
+  },
+  "{count} functions that nothing uses": {
+    "other": "{count} 个没有被使用的函数"
   },
   "{count} functions that wait are left out.": {
     "other": "已略去 {count} 个等待中的函数。"
