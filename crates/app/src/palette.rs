@@ -161,7 +161,13 @@ impl Item {
 /// Commands are found in the language of the app and in English, because help on
 /// the internet often names them in English.
 fn command_score(query: &str, command: Command) -> Option<i32> {
-    fuzzy::score(query, command.label()).max(fuzzy::score(query, command.english()))
+    let score = |name: &str| fuzzy::score(query, name);
+    // The menu calls it so until someone did.
+    let other = (command == Command::GitHubPanel).then_some("Sign in to GitHub");
+    let other = other.and_then(|name| score(t(name)).max(score(name)));
+    score(command.label())
+        .max(score(command.english()))
+        .max(other)
 }
 
 /// Someone may know its name, its header or only what it is about, such as "physics". A
@@ -728,6 +734,13 @@ mod tests {
         assert_eq!(read_line("12:5"), Some((12, 5)));
         assert_eq!(read_line("12:"), Some((12, 1)));
         assert_eq!(read_line("a"), None);
+    }
+
+    #[test]
+    fn finds_the_sign_in() {
+        assert!(command_score("sign in", Command::GitHubPanel).is_some());
+        assert!(command_score("github", Command::GitHubPanel).is_some());
+        assert!(command_score("sign in", Command::Commit).is_none());
     }
 
     #[test]

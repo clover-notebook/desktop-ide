@@ -76,7 +76,7 @@ impl Workbench {
     ) {
         match command {
             Command::Publish => self.publish(window, cx),
-            _ if self.side == Some(Side::GitHub) => {
+            _ if self.side == Some(Side::GitHub) && self.is_signed_in(cx) => {
                 self.side = None;
                 self.focus_editor(window, cx);
             }

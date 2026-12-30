@@ -1,11 +1,12 @@
 //! What the window does with Git: committing, branches, the server and conflicts.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use clover_git::branches::{Branch, Join};
 use clover_git::program::{Problem, Repository, root_around};
-use clover_git::status::{Change, Doing, Status};
+use clover_git::status::{Change, Doing, Kind, Status};
 use clover_settings::commands::Command;
 use clover_words::{plural, t};
 use clover_workspace::merge::has_marks;
@@ -179,6 +180,11 @@ impl Workbench {
     /// The state of a file in the last commit.
     fn committed(&self, file: &Path, cx: &App) -> Option<Before> {
         let git = self.git.read(cx);
+        if let Some(folder) = git.folder_inside(file) {
+            let repository = git.inside(&folder)?.repository.clone();
+            let name = repository.name_of(file);
+            return Some(Before::Committed { repository, name });
+        }
         let repository = git.repository()?.clone();
         let status = &git.picture().status;
         let change = status.changes.iter().find(|change| change.path == file);
@@ -258,6 +264,10 @@ impl Workbench {
         let Some(editor) = document.read(cx).editor().cloned() else {
             return;
         };
+        let folder = self.git.read(cx).folder_inside(&document.read(cx).path);
+        if let Some(folder) = folder {
+            self.git.update(cx, |git, cx| git.look_inside(folder, cx));
+        }
         let source = self.committed_source(document, cx);
         self.follow_authors(id, editor.clone(), source.clone(), window, cx);
         let source = source.filter(|_| settings(cx).editor.change_marks);
@@ -322,6 +332,11 @@ impl Workbench {
             .find(|it| it.read(cx).editor() == Some(&editor));
         if let Some(document) = document {
             let path = document.read(cx).path.clone();
+            if let Some(folder) = self.git.read(cx).folder_inside(&path) {
+                let name = folder.file_name().unwrap_or_default().to_string_lossy();
+                let words = t!("Open the folder {name} by itself to see its commits.", name);
+                return tell(words, window, cx);
+            }
             self.find_commit(&path, commit.clone(), window, cx);
         }
     }
@@ -346,6 +361,18 @@ impl Workbench {
             return None;
         }
         let git = self.git.read(cx);
+        if let Some(folder) = git.folder_inside(&document.path) {
+            let inside = git.inside(&folder)?;
+            let name = inside.repository.name_of(&document.path)?;
+            return Some(Source {
+                repository: inside.repository.clone(),
+                commit: inside.commit.clone(),
+                committed_name: name.clone(),
+                name,
+                has_chosen: false,
+                can_choose: false,
+            });
+        }
         let status = &git.picture().status;
         let change = status.changes.iter().find(|it| it.path == document.path);
         let Before::Committed { repository, name } = self.committed(&document.path, cx)? else {
@@ -359,7 +386,7 @@ impl Workbench {
                 None => repository.name_of(&document.path)?,
             },
             has_chosen: change.is_some_and(|change| change.chosen.is_some()),
-            is_conflict: change.is_some_and(Change::is_conflict),
+            can_choose: !change.is_some_and(Change::is_conflict),
             repository,
         })
     }
@@ -760,7 +787,25 @@ impl Workbench {
     }
 
     pub(super) fn undo_file(&mut self, file: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        let changes = &self.git.read(cx).picture().status.changes;
+        let git = self.git.read(cx);
+        if let Some(folder) = git.folder_inside(file) {
+            let repository = git.inside(&folder).map(|inside| inside.repository.clone());
+            let Some((repository, name)) =
+                repository.and_then(|it| Some((it.clone(), it.name_of(file)?)))
+            else {
+                return;
+            };
+            let change = Change {
+                path: file.to_owned(),
+                name,
+                before: None,
+                chosen: None,
+                open: Some(Kind::Changed),
+                submodule: None,
+            };
+            return self.undo_now(vec![change], Some(repository), window, cx);
+        }
+        let changes = &git.picture().status.changes;
         match changes.iter().find(|change| change.path == file).cloned() {
             Some(change) => self.undo_changes(vec![change], window, cx),
             None => tell(t("This file is as in the last commit."), window, cx),
@@ -813,7 +858,7 @@ impl Workbench {
             .filter(|change| change.is_only_here())
             .count();
         if changes.len() == 1 && new == 0 {
-            return self.undo_now(changes, window, cx);
+            return self.undo_now(changes, None, window, cx);
         }
         let what = match (&changes[..], new) {
             ([change], _) => t!("Remove {name}?", name = change.name),
@@ -841,7 +886,7 @@ impl Workbench {
                     },
                     move |window, cx| {
                         this.update(cx, |this, cx| {
-                            this.undo_now(changes.clone(), window, cx);
+                            this.undo_now(changes.clone(), None, window, cx);
                         });
                     },
                 )
@@ -852,7 +897,14 @@ impl Workbench {
         );
     }
 
-    fn undo_now(&mut self, changes: Vec<Change>, window: &mut Window, cx: &mut Context<Self>) {
+    /// `inside` is the repository of the files if it isn't the open one.
+    fn undo_now(
+        &mut self,
+        changes: Vec<Change>,
+        inside: Option<Arc<Repository>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.keep_versions(&changes, window, cx) {
             return;
         }
@@ -873,6 +925,7 @@ impl Workbench {
             window,
             cx,
             move |git, _| {
+                let git = inside.as_deref().unwrap_or(git);
                 git.undo(&changes.iter().collect::<Vec<_>>())?;
                 // A renamed file is back under its old name.
                 let left = changes

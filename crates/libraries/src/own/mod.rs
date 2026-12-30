@@ -25,7 +25,7 @@ use clover_words::t;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub use place::Origin;
+pub use place::{Door, Origin};
 pub use read::Library;
 
 use crate::make::{self, Job};
@@ -117,6 +117,8 @@ pub enum From {
     Folder(PathBuf),
     Zip(PathBuf),
     GitHub(Origin),
+    /// The same for someone who is signed in there.
+    Private(Origin, Door),
 }
 
 /// A library that can't be used now.
@@ -270,11 +272,8 @@ impl OwnShelf {
                 let name = name.trim_end_matches("-main").trim_end_matches("-master");
                 (place::unzip(&path)?, name.to_owned(), None)
             }
-            From::GitHub(origin) => {
-                watch.step(&origin.repository, origin.name(), false);
-                let files = origin.download(watch)?;
-                (files, origin.name().to_owned(), Some(origin))
-            }
+            From::GitHub(origin) => Self::download(origin, None, watch)?,
+            From::Private(origin, door) => Self::download(origin, Some(&door), watch)?,
         };
         let texts = files
             .iter()
@@ -290,6 +289,16 @@ impl OwnShelf {
             folder,
             origin,
         })
+    }
+
+    fn download(
+        origin: Origin,
+        door: Option<&Door>,
+        watch: &Watch,
+    ) -> Result<(crate::Files, String, Option<Origin>), Problem> {
+        watch.step(&origin.repository, origin.name(), false);
+        let files = origin.download(door, watch)?;
+        Ok((files, origin.name().to_owned(), Some(origin)))
     }
 
     /// Writes it into the list, under the name that its files give it.

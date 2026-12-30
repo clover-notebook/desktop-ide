@@ -809,6 +809,12 @@ fn follows_repositories_inside_of_this_one() {
         (found[0].state, found[0].has_changes)
     };
     assert_eq!(look(), (State::AsNoted, false));
+    // A file in it is compared with the last commit of its own repository.
+    let around = Repository::around(&program(), &inner.root).unwrap();
+    assert_eq!(around.root, inner.root);
+    let commit = around.last_commit().unwrap();
+    assert_ne!(git.last_commit().unwrap(), commit);
+    assert_eq!(around.file_at(&commit, "list.h").unwrap(), b"int one;\n");
     write(&inner, "list.h", "int two;\n");
     assert_eq!(look(), (State::AsNoted, true));
     commit_all(&inner, "Two");
