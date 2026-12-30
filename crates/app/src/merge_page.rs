@@ -724,7 +724,7 @@ impl MergePage {
                         .text_color(c(look.code))
                         .whitespace_nowrap()
                         .child(spoken(
-                            &words.clone().into(),
+                            words,
                             StyledText::new(words.clone()).with_highlights(styles.clone()),
                         )),
                 ),

@@ -36,13 +36,13 @@ If GPUI gets glass or a blur of its own, use that and remove this folder.
 
 `gpui-component` has the menus, dialogs, lists and fields of the window. It is version 1.1.0 from crates.io, made by Longbridge under the Apache 2.0 license, which is in the folder. GPUI Kit uses it, and `Cargo.toml` at the top puts our copy in its place. These changes can't be made from outside:
 
-| Where                                                  | What it does                                                                                |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `theme/motion.rs`, `root.rs`                           | Lets the app choose how long movements take. Without movement, everything is there at once. |
-| `menu/`, `popover.rs`, `tooltip.rs`, `notification.rs` | Opens and closes them softly, and moves the mark from one line of a menu to the next. Screen readers say each notification. |
-| `input/popovers/completion_menu.rs`, `list/`           | Separates the names of the project from the others with a thin line. `OWN` marks them. Screen readers say which name is chosen. |
-| `setting/page.rs`                                      | Names every setting, so that Search everything can offer and show it.                       |
-| `reveal.rs`, `setting/item.rs`                         | Scrolls to what gets the keyboard, because GPUI leaves it out of view.                      |
-| `input/popovers/diagnostic_popover.rs`                 | Gives the text of a mistake the glass of every other pop-up.                                |
+| Where                                                  | What it does                                                                                                                                                   |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `theme/motion.rs`, `root.rs`                           | Lets the app choose how long movements take. Without movement, everything is there at once.                                                                    |
+| `menu/`, `popover.rs`, `tooltip.rs`, `notification.rs` | Opens and closes them softly, and moves the mark from one line of a menu to the next. Screen readers say each notification and know the chosen line of a menu. |
+| `input/popovers/completion_menu.rs`, `list/`           | Separates the names of the project from the others with a thin line. `OWN` marks them. Screen readers say which name is chosen.                                |
+| `setting/page.rs`                                      | Names every setting, so that Search everything can offer and show it.                                                                                          |
+| `reveal.rs`, `setting/item.rs`                         | Scrolls to what gets the keyboard, because GPUI leaves it out of view.                                                                                         |
+| `input/popovers/diagnostic_popover.rs`                 | Gives the text of a mistake the glass of every other pop-up.                                                                                                   |
 
 Every file that we changed says so at its top. To update it, do the same as for GPUI above, and look at menus, suggestions and a mistake in the code afterwards.

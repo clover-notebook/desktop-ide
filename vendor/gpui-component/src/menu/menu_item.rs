@@ -1,3 +1,4 @@
+// Changed for Clover Notebook, see vendor/README.md: screen readers know the chosen line.
 use crate::{ActiveTheme, Disableable, StyledExt, h_flex};
 use gpui::{
     AnyElement, App, Background, ClickEvent, ElementId, InteractiveElement, IntoElement,
