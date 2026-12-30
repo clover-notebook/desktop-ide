@@ -1,0 +1,15 @@
+      * 
+     * * 
+    * * * 
+   * * * * 
+  * * * * * 
+ * * * * * * 
+      |
+
+Draws a tree in the terminal
+Usage:
+  tree [OPTION...]
+
+  -s, --size arg  How many rows it has (default: 6)
+  -l, --leaf arg  The letter of a leaf (default: *)
+  -h, --help      Shows this text

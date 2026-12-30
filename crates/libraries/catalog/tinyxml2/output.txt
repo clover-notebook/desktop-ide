@@ -1,0 +1,8 @@
+Clover has 3 leaves
+Fern has 24 leaves
+
+<garden>
+    <plant name="Clover" leaves="4"/>
+    <plant name="Fern" leaves="24"/>
+    <plant name="Ivy">climbs up the wall</plant>
+</garden>

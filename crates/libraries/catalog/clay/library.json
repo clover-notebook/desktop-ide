@@ -1,0 +1,51 @@
+{
+  "id": "clay",
+  "name": "Clay",
+  "version": "0.14",
+  "language": "c",
+  "category": "windows",
+  "summary": "Arranges the parts of a window, like a web page does.",
+  "about": "Clay works out where everything in a window belongs. You say that one part grows, another has a fixed width and a third scrolls, and it answers with rectangles and texts to draw. Here it comes with a renderer for raylib.",
+  "license": "zlib",
+  "documentation": "https://github.com/nicbarker/clay#readme",
+  "headers": [
+    "clay.h"
+  ],
+  "words": [
+    "layout",
+    "gui",
+    "interface",
+    "flexbox"
+  ],
+  "needs": [
+    "raylib"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "nicbarker/clay",
+    "commit": "b25a31c1a152915cd7dd6796e6592273e5a10aac",
+    "keep": [
+      "LICENSE.md",
+      "clay.h",
+      "renderers/raylib/clay_renderer_raylib.c"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE.md",
+      "clay.h",
+      "renderers/raylib/clay_renderer_raylib.c"
+    ],
+    "size": 280389,
+    "fingerprint": "39998a2584d44916629043a53f87f8a9e2e433832df236134247b40921d52b4a"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

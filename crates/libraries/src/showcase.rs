@@ -119,13 +119,27 @@ pictures! {
     "flecs" {
         "swarm.webp" "swarm.c" msg("Three thousand sparks around two suns. Flecs moves them and raylib draws them");
     }
+    "nuklear" {
+        "example.webp" "example.c" msg("Settings with a slider, a list of choices and a color picker");
+    }
+    "imguizmo" {
+        "example.webp" "example.cpp" msg("Drag the arrows to move the cube");
+    }
+    "raylib-cpp" {
+        "example.webp" "example.cpp" msg("Balls that jump. Each is a small object with a place, a speed and a color");
+    }
+    "clay" {
+        "example.webp" "example.c" msg("Cards that find their place again when the window changes its size");
+    }
 }
 
 outputs! {
-    "asio" "catch2" "cglm" "cgltf" "cjson" "cli11" "doctest" "eigen" "enet" "entt" "fmt" "freetype"
-    "glm" "googletest" "harfbuzz" "httplib" "json" "lua" "lz4" "magic_enum" "miniaudio" "nanobench"
-    "pcre2" "pugixml" "sdl3_mixer" "spdlog" "sqlite" "taskflow" "tomlplusplus" "unity" "utf8proc"
-    "uthash" "xxhash" "yaml-cpp" "yyjson" "zlib" "zstd"
+    "asio" "benchmark" "catch2" "cereal" "cglm" "cgltf" "cjson" "cli11" "concurrentqueue"
+    "cxxopts" "doctest" "dr_libs" "eigen" "enet" "entt" "fmt" "freetype" "glm" "googletest"
+    "harfbuzz" "httplib" "json" "libsodium" "libuv" "lua" "lz4" "magic_enum" "miniaudio"
+    "nanobench" "pcre2" "pugixml" "quickjs" "range-v3" "sdl3_mixer" "spdlog" "sqlite" "tabulate"
+    "taskflow" "tinyobjloader" "tinyxml2" "tomlplusplus" "unity" "utf8proc" "uthash" "xxhash"
+    "yaml-cpp" "yyjson" "zlib" "zstd"
 }
 
 logos! {

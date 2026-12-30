@@ -1,0 +1,62 @@
+{
+  "id": "nuklear",
+  "name": "Nuklear",
+  "version": "4.13.4",
+  "language": "c",
+  "category": "windows",
+  "summary": "Buttons, sliders and windows for programs in C.",
+  "about": "Nuklear draws windows with buttons, sliders, lists and charts inside your own program. It is written in plain C and asks little of the computer. Here it comes ready for GLFW, so a first window takes a few lines.",
+  "license": "MIT",
+  "documentation": "https://immediate-mode-ui.github.io/Nuklear/doc/",
+  "headers": [
+    "nuklear.h",
+    "nuklear_glfw_gl2.h"
+  ],
+  "words": [
+    "gui",
+    "interface",
+    "buttons"
+  ],
+  "needs": [
+    "glfw"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "Immediate-Mode-UI/Nuklear",
+    "commit": "f101764f7a2ec99e0db7895d148069eda96cce2b",
+    "keep": [
+      "LICENSE",
+      "nuklear.h",
+      "demo/glfw_opengl2/nuklear_glfw_gl2.h"
+    ],
+    "size": 2367937,
+    "fingerprint": "2e233ea72334187c427aa4781862ef15edd08c2a3662c4879f86435cb8e75056"
+  },
+  "build": {
+    "include": [
+      ".",
+      "demo/glfw_opengl2"
+    ],
+    "written": {
+      "nuklear.c": "#define NK_IMPLEMENTATION\n#define NK_GLFW_GL2_IMPLEMENTATION\n#include <string.h>\n#include \"nuklear.h\"\n#include <GLFW/glfw3.h>\n#include \"nuklear_glfw_gl2.h\"\n"
+    },
+    "defines": [
+      "NK_INCLUDE_FIXED_TYPES",
+      "NK_INCLUDE_STANDARD_IO",
+      "NK_INCLUDE_STANDARD_VARARGS",
+      "NK_INCLUDE_DEFAULT_ALLOCATOR",
+      "NK_INCLUDE_VERTEX_BUFFER_OUTPUT",
+      "NK_INCLUDE_FONT_BAKING",
+      "NK_INCLUDE_DEFAULT_FONT"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

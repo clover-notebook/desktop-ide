@@ -1,0 +1,5 @@
+The message is now 42 bytes that nobody can read.
+With the key: Meet me under the old oak.
+Someone changed it on the way!
+"four leaves" is right
+"five leaves" is wrong

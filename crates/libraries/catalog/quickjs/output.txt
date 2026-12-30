@@ -1,0 +1,4 @@
+Clover has 3 leaves
+Fern has 24 leaves
+2 to the 100th is 1267650600228229401496703205376
+Back in C: 27 leaves in all

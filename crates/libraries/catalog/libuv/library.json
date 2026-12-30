@@ -1,0 +1,140 @@
+{
+  "id": "libuv",
+  "name": "libuv",
+  "version": "1.53.0",
+  "language": "c",
+  "category": "internet",
+  "summary": "Networks, files, timers and programs without waiting.",
+  "about": "libuv does many slow things at the same time: connections, files, timers and other programs. You say what should happen when each is ready, and one loop takes care of it. It was made for Node.js, and works the same on every system.",
+  "license": "MIT",
+  "documentation": "https://docs.libuv.org/",
+  "headers": [
+    "uv.h"
+  ],
+  "words": [
+    "async",
+    "event loop",
+    "network",
+    "tcp",
+    "timer"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "libuv/libuv",
+    "commit": "840404ce8ba7cc0204be52389a6cfff9f2c90fb6",
+    "keep": [
+      "LICENSE",
+      "LICENSE-extra",
+      "include/**/*.h",
+      "src/*",
+      "src/unix/*",
+      "src/win/*"
+    ],
+    "size": 1401254,
+    "fingerprint": "92c46474d4ea7ddb70016534f280113c26bec683c0180c49d4be8a760acbe2c1"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "inside": [
+      "src"
+    ],
+    "sources": [
+      "src/*.c"
+    ],
+    "windows": {
+      "sources": [
+        "src/win/*.c"
+      ],
+      "flags": [
+        "-DWIN32_LEAN_AND_MEAN",
+        "-D_WIN32_WINNT=0x0A00",
+        "-D_CRT_DECLARE_NONSTDC_NAMES=0"
+      ],
+      "links": [
+        "-lpsapi",
+        "-luser32",
+        "-ladvapi32",
+        "-liphlpapi",
+        "-luserenv",
+        "-lws2_32",
+        "-ldbghelp",
+        "-lole32",
+        "-lshell32",
+        "-lsynchronization"
+      ]
+    },
+    "macos": {
+      "sources": [
+        "src/unix/async.c",
+        "src/unix/core.c",
+        "src/unix/dl.c",
+        "src/unix/fs.c",
+        "src/unix/getaddrinfo.c",
+        "src/unix/getnameinfo.c",
+        "src/unix/loop-watcher.c",
+        "src/unix/loop.c",
+        "src/unix/pipe.c",
+        "src/unix/poll.c",
+        "src/unix/process.c",
+        "src/unix/random-devurandom.c",
+        "src/unix/signal.c",
+        "src/unix/stream.c",
+        "src/unix/tcp.c",
+        "src/unix/thread.c",
+        "src/unix/tty.c",
+        "src/unix/udp.c",
+        "src/unix/proctitle.c",
+        "src/unix/bsd-ifaddrs.c",
+        "src/unix/kqueue.c",
+        "src/unix/random-getentropy.c",
+        "src/unix/darwin-proctitle.c",
+        "src/unix/darwin.c",
+        "src/unix/fsevents.c"
+      ],
+      "flags": [
+        "-D_DARWIN_UNLIMITED_SELECT=1",
+        "-D_DARWIN_USE_64_BIT_INODE=1"
+      ]
+    },
+    "linux": {
+      "sources": [
+        "src/unix/async.c",
+        "src/unix/core.c",
+        "src/unix/dl.c",
+        "src/unix/fs.c",
+        "src/unix/getaddrinfo.c",
+        "src/unix/getnameinfo.c",
+        "src/unix/loop-watcher.c",
+        "src/unix/loop.c",
+        "src/unix/pipe.c",
+        "src/unix/poll.c",
+        "src/unix/process.c",
+        "src/unix/random-devurandom.c",
+        "src/unix/signal.c",
+        "src/unix/stream.c",
+        "src/unix/tcp.c",
+        "src/unix/thread.c",
+        "src/unix/tty.c",
+        "src/unix/udp.c",
+        "src/unix/proctitle.c",
+        "src/unix/linux.c",
+        "src/unix/procfs-exepath.c",
+        "src/unix/random-getrandom.c",
+        "src/unix/random-sysctl-linux.c"
+      ],
+      "flags": [
+        "-D_GNU_SOURCE",
+        "-D_POSIX_C_SOURCE=200112"
+      ],
+      "links": [
+        "-lpthread",
+        "-ldl",
+        "-lrt",
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

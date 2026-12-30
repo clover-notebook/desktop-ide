@@ -1,0 +1,71 @@
+{
+  "id": "quickjs",
+  "name": "QuickJS-ng",
+  "version": "0.19.0",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Runs JavaScript inside your program.",
+  "about": "QuickJS runs modern JavaScript inside your own program, without a browser. It is small and starts at once. Let people write scripts for your program, call their functions and offer them yours. QuickJS-ng is the version that many people keep working on.",
+  "license": "MIT",
+  "documentation": "https://quickjs-ng.github.io/quickjs/",
+  "headers": [
+    "quickjs.h"
+  ],
+  "words": [
+    "javascript",
+    "script",
+    "language",
+    "interpreter"
+  ],
+  "source": {
+    "repository": "quickjs-ng/quickjs",
+    "commit": "1be9d97be830a174ac53ff64fa3d819d264c62df",
+    "keep": [
+      "LICENSE",
+      "*.c",
+      "*.h"
+    ],
+    "leave_out": [
+      "api-test.c",
+      "ctest.c",
+      "fuzz.c",
+      "lre-test.c",
+      "qjs*.c",
+      "run-test262.c",
+      "unicode_gen*"
+    ],
+    "size": 961341,
+    "fingerprint": "422f06a413009fd2a71b418ae5952b142f038910b80e8b0019681a72223c4ea6"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "dtoa.c",
+      "libregexp.c",
+      "libunicode.c",
+      "quickjs.c"
+    ],
+    "flags": [
+      "-D_GNU_SOURCE",
+      "-fwrapv",
+      "-funsigned-char"
+    ],
+    "c_standard": "gnu11",
+    "windows": {
+      "flags": [
+        "-DWIN32_LEAN_AND_MEAN",
+        "-D_WIN32_WINNT=0x0601"
+      ]
+    },
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm",
+        "-lpthread"
+      ]
+    },
+    "boxed": {}
+  }
+}

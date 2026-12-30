@@ -1,0 +1,39 @@
+{
+  "id": "cxxopts",
+  "name": "cxxopts",
+  "version": "3.3.1",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Reads the options of a program, such as --help.",
+  "about": "cxxopts reads what someone writes after the name of your program, such as --size 12 or -v. You list the options once, and it checks them, turns them into numbers or texts and writes the help. It is a single header.",
+  "license": "MIT",
+  "documentation": "https://github.com/jarro2783/cxxopts/wiki",
+  "headers": [
+    "cxxopts.hpp"
+  ],
+  "words": [
+    "arguments",
+    "command line",
+    "options",
+    "argv"
+  ],
+  "source": {
+    "repository": "jarro2783/cxxopts",
+    "commit": "44380e5a44706ab7347f400698c703eb2a196202",
+    "keep": [
+      "LICENSE",
+      "include/cxxopts.hpp"
+    ],
+    "size": 161641,
+    "fingerprint": "54a99f8a62829f9d7265c7675420e1102703ba0df3edb3f824a4ddaf3305a629"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

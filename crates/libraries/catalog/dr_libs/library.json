@@ -1,0 +1,50 @@
+{
+  "id": "dr_libs",
+  "name": "dr_libs",
+  "version": "2026-11-27",
+  "language": "c",
+  "category": "sound",
+  "summary": "Reads WAV, FLAC and MP3 files, and writes WAV.",
+  "about": "dr_libs are three small libraries, each a single header: dr_wav, dr_flac and dr_mp3. They turn sound files into plain numbers that you can play or change, and dr_wav also writes them. They come from the maker of miniaudio.",
+  "license": "MIT-0 or public domain",
+  "documentation": "https://github.com/mackron/dr_libs#readme",
+  "headers": [
+    "dr_wav.h",
+    "dr_flac.h",
+    "dr_mp3.h"
+  ],
+  "words": [
+    "audio",
+    "wav",
+    "flac",
+    "mp3"
+  ],
+  "source": {
+    "repository": "mackron/dr_libs",
+    "commit": "dfbebc36e7a17a0f9511798c1bd77d96f0e74413",
+    "keep": [
+      "LICENSE",
+      "dr_wav.h",
+      "dr_flac.h",
+      "dr_mp3.h"
+    ],
+    "size": 327103,
+    "fingerprint": "45d114d15e5643fc3068899af511ee6bde080028dc45139bd2a2047dab55a3eb"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "written": {
+      "dr_libs.c": "#define DR_WAV_IMPLEMENTATION\n#include \"dr_wav.h\"\n#define DR_FLAC_IMPLEMENTATION\n#include \"dr_flac.h\"\n#define DR_MP3_IMPLEMENTATION\n#include \"dr_mp3.h\"\n"
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

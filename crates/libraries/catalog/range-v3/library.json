@@ -1,0 +1,39 @@
+{
+  "id": "range-v3",
+  "name": "range-v3",
+  "version": "0.12.0",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Filters, sorts and combines lists in one readable line.",
+  "about": "range-v3 lets you write what happens to a list as a chain: take these, change them, sort them, keep ten. The ranges of C++20 were made from it, and it still has many parts that the standard lacks. It works from C++14 on.",
+  "license": "BSL-1.0",
+  "documentation": "https://ericniebler.github.io/range-v3/",
+  "headers": [
+    "range/v3/all.hpp"
+  ],
+  "words": [
+    "ranges",
+    "views",
+    "algorithm",
+    "filter"
+  ],
+  "source": {
+    "repository": "ericniebler/range-v3",
+    "commit": "a81477931a8aa2ad025c6bda0609f38e09e4d7ec",
+    "keep": [
+      "LICENSE.txt",
+      "include/**/*.hpp"
+    ],
+    "size": 583138,
+    "fingerprint": "ed2f4cf2e5e62812ec5829ebb9721af6e7c506c427165f63d465c1cf44a438c8"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

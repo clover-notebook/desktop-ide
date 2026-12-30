@@ -1,0 +1,43 @@
+{
+  "id": "raylib-cpp",
+  "name": "raylib-cpp",
+  "version": "6.0.3",
+  "language": "cpp",
+  "category": "games",
+  "summary": "raylib with the classes of C++.",
+  "about": "raylib-cpp gives raylib the form of C++: windows, textures and sounds are objects that clean up after themselves, and vectors add with a plus. Everything that raylib can do still works beside it.",
+  "license": "zlib",
+  "documentation": "https://robloach.github.io/raylib-cpp/",
+  "headers": [
+    "raylib-cpp.hpp"
+  ],
+  "words": [
+    "game",
+    "classes",
+    "raylib"
+  ],
+  "needs": [
+    "raylib"
+  ],
+  "opens_window": true,
+  "needs_system": true,
+  "source": {
+    "repository": "RobLoach/raylib-cpp",
+    "commit": "f5b19a6dcd33ce126db1b32d0b33d531c3eb1682",
+    "keep": [
+      "LICENSE",
+      "include/*.hpp"
+    ],
+    "size": 10472146,
+    "fingerprint": "1cd8f3ca3a1b05de7b9147afff784f12b05c424e25a5b006bd60fa400e6eb2b7"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "tinyxml2",
+  "name": "TinyXML-2",
+  "version": "11.0.0",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Reads and writes XML files.",
+  "about": "TinyXML-2 reads an XML file into a tree, lets you change it and writes it back. It is one source file with one header, small and quick to learn. Many games use it for their settings and levels.",
+  "license": "zlib",
+  "documentation": "https://leethomason.github.io/tinyxml2/",
+  "headers": [
+    "tinyxml2.h"
+  ],
+  "words": [
+    "xml",
+    "settings"
+  ],
+  "source": {
+    "repository": "leethomason/tinyxml2",
+    "commit": "9148bdf719e997d1f474be6bcc7943881046dba1",
+    "keep": [
+      "LICENSE.txt",
+      "tinyxml2.h",
+      "tinyxml2.cpp"
+    ],
+    "size": 643249,
+    "fingerprint": "49138469073cd197e21076f7970fbe0287aed94d05414b7122e8d8585b11bf68"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "tinyxml2.cpp"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

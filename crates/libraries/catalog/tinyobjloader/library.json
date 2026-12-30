@@ -1,0 +1,48 @@
+{
+  "id": "tinyobjloader",
+  "name": "tinyobjloader",
+  "version": "2.0.1",
+  "language": "cpp",
+  "category": "games",
+  "summary": "Reads 3D models from OBJ files.",
+  "about": "tinyobjloader reads OBJ files, the simple 3D format that Blender and nearly every other program can write. You get the corners, faces, colors and materials of a model as plain lists, ready for your graphics card.",
+  "license": "MIT",
+  "documentation": "https://github.com/tinyobjloader/tinyobjloader#readme",
+  "headers": [
+    "tiny_obj_loader.h"
+  ],
+  "words": [
+    "3d",
+    "model",
+    "mesh",
+    "obj",
+    "blender"
+  ],
+  "source": {
+    "repository": "tinyobjloader/tinyobjloader",
+    "commit": "4886a2876a86bc1e5d0ece4d0e82d83442713602",
+    "keep": [
+      "LICENSE",
+      "tiny_obj_loader.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "tiny_obj_loader.h"
+    ],
+    "size": 474032,
+    "fingerprint": "6e4d8499c5d67b5bd7baac4aac94ac555a20fbb7def00ac15ce262bde9dc9d4d"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "written": {
+      "tiny_obj_loader.cpp": "#define TINYOBJLOADER_IMPLEMENTATION\n#include \"tiny_obj_loader.h\"\n"
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

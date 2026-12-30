@@ -301,6 +301,22 @@ catalog! {
     "enet" "example.c";
     "cgltf" "example.c";
     "nanobench" "example.cpp";
+    "libuv" "example.c";
+    "benchmark" "example.cpp";
+    "libsodium" "example.c";
+    "tinyxml2" "example.cpp";
+    "cxxopts" "example.cpp";
+    "range-v3" "example.cpp";
+    "quickjs" "example.c";
+    "nuklear" "example.c";
+    "raylib-cpp" "example.cpp";
+    "clay" "example.c";
+    "imguizmo" "example.cpp";
+    "cereal" "example.cpp";
+    "concurrentqueue" "example.cpp";
+    "tabulate" "example.cpp";
+    "tinyobjloader" "example.cpp";
+    "dr_libs" "example.c";
 }
 
 static ALL: LazyLock<Vec<Recipe>> = LazyLock::new(|| {
@@ -430,6 +446,9 @@ mod tests {
             assert!(recipe.summary.ends_with('.'), "{id}");
             assert!(!recipe.license.contains("GPL"), "{id}");
             assert!(recipe.needs.iter().all(|id| find(id).is_some()), "{id}");
+            // CMake takes `**` for a single folder, so each depth has a line of its own.
+            let deep = |path: &String| path.contains("**");
+            assert!(!recipe.build.sources.iter().any(deep), "{id}");
             let main = &recipe.headers[0];
             assert!(recipe.include_line().contains(main), "{id}");
             assert_eq!(with_header(main).map(|recipe| &recipe.id), Some(id));
@@ -458,7 +477,7 @@ mod tests {
             found.map(|recipe| recipe.id.as_str()).collect()
         };
         assert_eq!(find("physics"), ["box2d", "jolt", "chipmunk"]);
-        assert_eq!(find("  JSON c "), ["json", "cjson", "yyjson"]);
+        assert_eq!(find("  JSON c "), ["json", "cjson", "yyjson", "cereal"]);
         assert_eq!(find("gtest.h"), ["googletest"]);
         assert_eq!(find("").len(), all().len());
     }
