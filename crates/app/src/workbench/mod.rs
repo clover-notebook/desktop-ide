@@ -103,6 +103,7 @@ use crate::debugger::memory_view::MemoryView;
 use crate::document::Document;
 use crate::drawing_page::DrawingPage;
 use crate::explorer::{Explorer, ExplorerEvent};
+use crate::folders_page::FoldersPage;
 use crate::git::Git;
 use crate::git_panel::GitPanel;
 use crate::github::GitHub;
@@ -160,6 +161,7 @@ pub const MOST_FILES: usize = 200_000;
 pub enum Tab {
     Document(Entity<Document>),
     Comparison(Entity<Comparison>),
+    Folders(Entity<FoldersPage>),
     Commits(Entity<Commits>),
     Settings(Entity<SettingsView>),
     Libraries(Entity<LibraryPage>),
@@ -178,6 +180,7 @@ impl Tab {
         match self {
             Self::Document(it) => it.entity_id(),
             Self::Comparison(it) => it.entity_id(),
+            Self::Folders(it) => it.entity_id(),
             Self::Commits(it) => it.entity_id(),
             Self::Settings(it) => it.entity_id(),
             Self::Libraries(it) => it.entity_id(),
@@ -196,6 +199,7 @@ impl Tab {
         match self {
             Self::Document(document) => Some(document),
             Self::Comparison(_)
+            | Self::Folders(_)
             | Self::Commits(_)
             | Self::Settings(_)
             | Self::Libraries(_)
@@ -734,6 +738,9 @@ impl Workbench {
         if let Some(Tab::Commits(commits)) = self.active_tab() {
             return window.focus(&commits.focus_handle(cx), cx);
         }
+        if let Some(Tab::Folders(page)) = self.active_tab() {
+            return window.focus(&page.focus_handle(cx), cx);
+        }
         if let Some(Tab::Topics(topics)) = self.active_tab() {
             return window.focus(&topics.focus_handle(cx), cx);
         }
@@ -901,7 +908,13 @@ impl Workbench {
                 window.focus(&self.explorer.focus_handle(cx), cx);
             }
             ExplorerEvent::NewCode(folder) => self.new_code(Some(folder.clone()), window, cx),
+            ExplorerEvent::Compare(path) if path.is_dir() => {
+                self.choose_other_folder(path.clone(), window, cx);
+            }
             ExplorerEvent::Compare(path) => self.choose_other(path.clone(), window, cx),
+            ExplorerEvent::CompareBoth(one, other) if one.is_dir() => {
+                self.compare_folders(one, other, window, cx);
+            }
             ExplorerEvent::CompareBoth(one, other) => self.compare_files(one, other, window, cx),
             ExplorerEvent::Link(path) => self.copy_link(path.clone(), window, cx),
             ExplorerEvent::Moved { from, to } => self.moved(from, to, window, cx),

@@ -80,6 +80,11 @@ impl Workbench {
             Command::NewTest => self.new_test(window, cx),
             Command::NewNotebook => self.new_untitled("ccnb", "", window, cx),
             Command::NewCppNotebook => self.new_untitled("cppcnb", "", window, cx),
+            Command::CompareFolders => {
+                if let Some(folder) = self.folder.clone() {
+                    self.choose_other_folder(folder, window, cx);
+                }
+            }
             Command::CompareFile | Command::CompareClipboard | Command::CompareSaved => {
                 self.run_compare_command(command, window, cx);
             }

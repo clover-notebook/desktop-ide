@@ -125,7 +125,7 @@ fn needs(command: Command) -> &'static [Fact] {
     match command {
         NewFile | NewNotebook | NewCppNotebook | NewProject | OpenFile | OpenFolder | OpenLink
         | OpenZip | Settings | Quit => &[],
-        NewCode | NewFolder | CloseFolder | SaveZip => &[Folder],
+        NewCode | NewFolder | CloseFolder | SaveZip | CompareFolders => &[Folder],
         Save | SaveAll | SaveAs => &[File],
         CloseTab | CloseAllTabs | PinTab | NextTab | PreviousTab => &[Tab],
         ReopenTab => &[ClosedTab],

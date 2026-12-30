@@ -170,7 +170,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Later it offers t
 | The interface in the 11 languages of the web IDE, also right to left. Done | W    |
 | Spelling in comments, Doxygen comments and preview. Done                   | V C  |
 | Bookmarks with notes. Done                                                 | V C  |
-| Compare any two files, or a file with what you copied. Done                | V C  |
+| Compare any two files or folders, or a file with what you copied. Done     | V C  |
 | Snippets, also your own and those of VS Code. Done                         | V C  |
 | Find next without the bar, the cursor stays at the match. Done             | V C  |
 | Macros of keys. Done                                                       | V C  |

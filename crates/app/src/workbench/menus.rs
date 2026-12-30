@@ -223,7 +223,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         ),
         more(
             msg("Compare"),
-            entries![CompareFile, CompareClipboard, CompareSaved]
+            entries![CompareFile, CompareClipboard, CompareSaved, CompareFolders]
         ),
         SplitEditor,
         FocusMode,

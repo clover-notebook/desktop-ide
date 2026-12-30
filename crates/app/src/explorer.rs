@@ -33,7 +33,7 @@ pub enum ExplorerEvent {
     Look(PathBuf),
     /// Someone wants a class or a header in this folder.
     NewCode(PathBuf),
-    /// Someone wants to compare this file with another one.
+    /// Someone wants to compare this file or folder with another one.
     Compare(PathBuf),
     /// Someone wants to see how these two differ.
     CompareBoth(PathBuf, PathBuf),
@@ -417,15 +417,18 @@ impl Explorer {
             return menu.when_some(paste, |menu, paste| menu.item(paste));
         };
         let are_files = chosen.iter().all(|path| !path.is_dir());
+        let are_folders = chosen.iter().all(|path| path.is_dir());
         let compare = match chosen.len() {
-            0 | 1 if !entry.is_folder => Some(item(t("Compare with…"), |_, path, _, cx| {
+            0 | 1 => Some(item(t("Compare with…"), |_, path, _, cx| {
                 cx.emit(ExplorerEvent::Compare(path));
             })),
-            2 if are_files => Some(item(t("Compare the two"), |this, path, _, cx| {
-                if let [one, other] = &this.chosen(&path)[..] {
-                    cx.emit(ExplorerEvent::CompareBoth(one.clone(), other.clone()));
-                }
-            })),
+            2 if are_files || are_folders => {
+                Some(item(t("Compare the two"), |this, path, _, cx| {
+                    if let [one, other] = &this.chosen(&path)[..] {
+                        cx.emit(ExplorerEvent::CompareBoth(one.clone(), other.clone()));
+                    }
+                }))
+            }
             _ => None,
         };
         let shows = if cfg!(target_os = "macos") {

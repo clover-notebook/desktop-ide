@@ -40,6 +40,7 @@ mod drawn_panel;
 mod edits;
 mod explanation;
 mod explorer;
+mod folders_page;
 mod font_settings;
 mod fonts;
 mod fuzzy;

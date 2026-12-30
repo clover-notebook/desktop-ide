@@ -4,6 +4,7 @@
 pub mod compare;
 pub mod editorconfig;
 pub mod files;
+pub mod folders;
 pub mod history;
 pub mod json;
 pub mod merge;

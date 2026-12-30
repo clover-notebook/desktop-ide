@@ -76,6 +76,7 @@ commands! {
     CompareFile "file.compare" File "Compare with another file…" ["", "", ""];
     CompareClipboard "file.compare-clipboard" File "Compare with what you copied" ["", "", ""];
     CompareSaved "file.compare-saved" File "Compare with the saved file" ["", "", ""];
+    CompareFolders "file.compare-folders" File "Compare the folder with another one…" ["", "", ""];
     CopyLink "file.copy-link" File "Copy a link to this file" ["", "", ""];
     SaveZip "file.save-zip" File "Save the project as a ZIP file…" ["", "", ""];
     ExportPage "file.export-page" File "Export as a web page…" ["", "", ""];

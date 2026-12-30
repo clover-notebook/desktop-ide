@@ -77,6 +77,7 @@ impl Workbench {
             Some(Tab::Merge(view)) => view.clone().into_any_element(),
             Some(Tab::Topics(view)) => view.clone().into_any_element(),
             Some(Tab::Topic(view)) => view.clone().into_any_element(),
+            Some(Tab::Folders(view)) => view.clone().into_any_element(),
             Some(Tab::Commits(view)) => view.clone().into_any_element(),
             Some(Tab::Document(document)) => self.render_document(pane, document, cx),
         };
@@ -105,6 +106,7 @@ impl Workbench {
                     (self.name_of_tab(&document.path, cx), document.dirty)
                 }
                 Tab::Comparison(comparison) => (comparison.read(cx).name(), false),
+                Tab::Folders(page) => (page.read(cx).name(), false),
                 Tab::Commits(commits) => (commits.read(cx).name(), false),
                 Tab::Topics(topics) => (topics.read(cx).name().to_owned(), false),
                 Tab::Topic(page) => (page.read(cx).name(), page.read(cx).has_words(cx)),
@@ -253,6 +255,7 @@ impl Workbench {
                 };
                 icon(sign, 14., look.muted).into_any_element()
             }
+            Tab::Folders(_) => icon("arrow-left-right", 14., look.muted).into_any_element(),
             Tab::Commits(_) => icon("git-graph", 14., look.muted).into_any_element(),
             Tab::Topics(topics) => icon(topics.read(cx).icon(), 14., look.muted).into_any_element(),
             Tab::Topic(page) => {
