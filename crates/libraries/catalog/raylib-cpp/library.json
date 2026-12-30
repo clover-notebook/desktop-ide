@@ -35,6 +35,9 @@
     "include": [
       "include"
     ],
+    "defines": [
+      "RL_FREE=__builtin_free"
+    ],
     "windows": {},
     "macos": {},
     "linux": {},
