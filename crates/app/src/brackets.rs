@@ -275,6 +275,17 @@ fn ends_there(rest: &str) -> bool {
 /// The lines of everything that has braces, such as functions, classes and loops: the
 /// one where it starts, and the one of its last brace. The outer ones come first.
 pub fn blocks(source: &str, sign: &str) -> Vec<Range<usize>> {
+    blocks_from(source, sign, |_| 0)
+}
+
+/// The same from the line that says most about each, such as the one with the name of a
+/// function.
+pub fn named_blocks(source: &str, sign: &str) -> Vec<Range<usize>> {
+    blocks_from(source, sign, telling_part)
+}
+
+/// `first` finds the place to start from in the words before a block.
+fn blocks_from(source: &str, sign: &str, first: impl Fn(&str) -> usize) -> Vec<Range<usize>> {
     let read = read(source, sign);
     let starts: Vec<usize> = std::iter::once(0)
         .chain(source.match_indices('\n').map(|(at, _)| at + 1))
@@ -288,6 +299,7 @@ pub fn blocks(source: &str, sign: &str) -> Vec<Range<usize>> {
     let mut found: Vec<Range<usize>> = braces
         .map(|pair| {
             let start = start_of_statement(source, pair.range.start, &parts);
+            let start = start + first(&source[start..pair.range.start]);
             line_of(start)..line_of(pair.range.end - 1)
         })
         .filter(|lines| !lines.is_empty())
@@ -296,6 +308,39 @@ pub fn blocks(source: &str, sign: &str) -> Vec<Range<usize>> {
     // `if (…) {` and what else starts in the same line is one line to show.
     found.dedup_by_key(|lines| lines.start);
     found
+}
+
+/// Where the name of a function is in the words before its block. It says more than the
+/// `template <…>` or the type that some people write in the line above it.
+fn telling_part(words: &str) -> usize {
+    let template = words
+        .strip_prefix("template")
+        .filter(|rest| rest.trim_start().starts_with('<'))
+        .and_then(|rest| {
+            let end = rest.find('>')? + 1;
+            let rest = rest[end..].trim_start();
+            Some(words.len() - rest.len())
+        });
+    let template = template.unwrap_or(0);
+    words[template..]
+        .find('(')
+        .map_or(template, |at| template + at)
+}
+
+/// Whether a line ends before a statement without a sign of it: orders of the
+/// preprocessor and labels, such as `public:` and `case 1:`.
+fn stands_alone(line: &str) -> bool {
+    let line = line.trim();
+    if line.starts_with('#') {
+        return true;
+    }
+    let code = line.find("//").map_or(line, |at| &line[..at]);
+    let code = code.split("/*").next().unwrap_or_default().trim_end();
+    let Some(label) = code.strip_suffix(':').map(str::trim_end) else {
+        return false;
+    };
+    let label = label.strip_suffix(" slots").unwrap_or(label);
+    label.starts_with("case ") || (!label.is_empty() && label.bytes().all(is_word))
 }
 
 /// Where the statement starts whose block starts at `brace`. `parts` has the start of each
@@ -317,7 +362,7 @@ fn start_of_statement(source: &str, brace: usize, parts: &HashMap<usize, usize>)
             b';' | b'{' | b'}' | b'(' | b'[' | b',' => break,
             b'\n' => {
                 let line = source[..at].rsplit('\n').next().unwrap_or("");
-                if line.trim_start().starts_with('#') {
+                if stands_alone(line) {
                     break;
                 }
             }
@@ -398,6 +443,7 @@ mod tests {
     fn finds_the_lines_of_blocks() {
         let source = "namespace a\n{\n#define X\n// f\nstatic int\nf(int a,\n  int b) /* { */\n{\n    for (;;) {\n        g({1,\n           2});\n        h();\n    }\n}\n}\n";
         assert_eq!(blocks(source, "//"), [0..14, 4..13, 8..12, 9..10]);
+        assert_eq!(named_blocks(source, "//"), [0..14, 5..13, 8..12, 9..10]);
         assert_eq!(
             blocks("int a[] = {\n    1,\n};\nint b[] = {1};\n", "//"),
             std::slice::from_ref(&(0..2))
@@ -405,6 +451,21 @@ mod tests {
         assert_eq!(
             blocks("{\n  \"a\": {\n    \"b\": 1\n  }\n}", "//"),
             [0..4, 1..3]
+        );
+    }
+
+    #[test]
+    fn blocks_start_where_their_name_is() {
+        let source = "class List : public Base {\npublic: // for all\n    void add(int value) {\n        grow();\n    }\n    template <typename T, int size = 3>\n    T *\n    find(T value)\n    {\n        switch (value) {\n        case 1:\n            while (true) {\n                stop();\n            }\n        }\n    }\n};\n";
+        assert_eq!(
+            named_blocks(source, "//"),
+            [0..16, 2..4, 7..15, 9..14, 11..13]
+        );
+        // The label isn't a part of what comes after it.
+        assert_eq!(blocks(source, "//"), [0..16, 2..4, 5..15, 9..14, 11..13]);
+        assert_eq!(
+            named_blocks("template <class T>\nstruct A {\n  T a;\n};", "//"),
+            std::slice::from_ref(&(1..3))
         );
     }
 }
