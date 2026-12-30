@@ -5,7 +5,7 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.2.0",
-        title: "Fifteen more libraries, one click each",
+        title: "Fifteen libraries, one click each",
         text: "A website from your program with Crow, ZIP files with miniz, boxes and lines with ImNodes. All tried by us first.",
         details: &[
             "Crow answers in the browser in a few lines, and rlImGui puts sliders over a game with raylib.",

@@ -750,7 +750,7 @@ mod tests {
             ids.join(" ")
         };
         // The one with exactly this name comes first.
-        assert_eq!(find("raylib"), "raylib raylib-cpp");
+        assert_eq!(find("raylib"), "raylib raylib-cpp rlimgui");
         assert_eq!(find("lua.h"), "lua");
         assert_eq!(find("yaml"), "yaml-cpp");
         assert_eq!(find("physics"), "jolt box2d chipmunk");
