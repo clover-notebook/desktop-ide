@@ -6,7 +6,7 @@ pub const NEWS: &[News] = &[
     News {
         version: "0.3.0",
         title: "Put the mouse away",
-        text: "Every button, panel and list can now be reached with the keyboard, and a line around it shows where you are.",
+        text: "Panels, buttons and lists can now be reached with the keyboard, and a line around it shows where you are.",
         details: &[
             "Ctrl+F6, or ⌘F6 on a Mac, goes from one part of the window to the next. Escape goes back to the code.",
             "Tab goes from button to button. In a list, the arrow keys choose a line and Enter opens it.",
