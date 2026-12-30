@@ -531,7 +531,7 @@ While you write a CMake file, the app suggests commands, their words, variables,
 
 ![Suggestions in a CMake file](../pictures/cmake-help.webp)
 
-CMake comes with the app on Windows and macOS. Where neither the app nor the computer has it, one button gets it, and then the program runs.
+CMake comes with the app on Windows and macOS. Where neither the app nor the computer has it, one button gets it, and then the program runs. The same happens when a project asks for a newer CMake than the one there is.
 
 ![The question whether to download CMake](../pictures/get-cmake.webp)
 

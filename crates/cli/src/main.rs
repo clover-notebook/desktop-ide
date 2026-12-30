@@ -80,9 +80,7 @@ fn act_on(
     let system = system::System::that_builds(&place.folder, compiler.as_ref());
     if act == Act::List && system.is_none() {
         let files = find::files_of(&place.folder);
-        for name in find::own_names(&place, &project, &files) {
-            println!("{name}");
-        }
+        list(&find::own_names(&place, &project, &files));
         return Ok(ExitCode::SUCCESS);
     }
     let job = build::Job {
@@ -95,9 +93,7 @@ fn act_on(
         is_prepared: false.into(),
     };
     if act == Act::List {
-        for name in job.names_of_tool(system.expect("asked above"))? {
-            println!("{name}");
-        }
+        list(&job.names_of_tool(system.expect("asked above"))?);
         return Ok(ExitCode::SUCCESS);
     }
     if act == Act::Test {
@@ -176,4 +172,14 @@ fn short(path: &Path) -> String {
     let here = std::env::current_dir().unwrap_or_default();
     let short = path.strip_prefix(here).unwrap_or(path);
     short.to_string_lossy().into_owned()
+}
+
+fn list(names: &[String]) {
+    for name in names {
+        println!("{name}");
+    }
+    if names.is_empty() {
+        // Not a name, so it stays out of what another program reads.
+        eprintln!("{}", t("This project has no program to run."));
+    }
 }

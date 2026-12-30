@@ -45,7 +45,7 @@ fn place(files: &[(&str, &str)]) -> Option<Place> {
     let linux = in_linux();
     let tools = match &linux {
         Some(compiler) => tools::find_in_linux(&compiler.linux().unwrap()),
-        None => tools::find(&[]),
+        None => tools::find(&[], None),
     };
     let Some(tools) = tools else {
         assert!(std::env::var_os("CI").is_none(), "CMake is missing");
@@ -471,7 +471,9 @@ fn builds_with_the_compiler_of_visual_studio() {
     let compilers = compiler::find_all(Path::new(&included), Path::new(""));
     let compiler = compilers.into_iter().find(|it| it.visual_studio.is_some());
     let Some(compiler) = compiler else {
-        assert!(std::env::var_os("CI").is_none(), "Visual Studio is missing");
+        let is_needed =
+            std::env::var_os("CI").is_some() && std::env::var_os("CLOVER_WSL").is_none();
+        assert!(!is_needed, "Visual Studio is missing");
         return;
     };
     println!("{}", compiler.name());

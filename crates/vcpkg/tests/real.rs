@@ -50,7 +50,7 @@ const PROGRAMS: &[(&str, &str, &str, &str)] = &[
 ];
 
 fn tools() -> Vec<PathBuf> {
-    let found = tools::find(&[]).expect("CMake is needed");
+    let found = tools::find(&[], None).expect("CMake is needed");
     let git = clover_git::program::find(Path::new("/")).expect("Git is needed");
     let ninja = found.ninja.clone();
     let programs = [Some(found.cmake), ninja, Some(git)];

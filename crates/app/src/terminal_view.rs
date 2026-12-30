@@ -14,6 +14,7 @@ use clover_run::links::{self, Target};
 use clover_run::screen::{self, CursorKind, Match, Screen, Style};
 use clover_run::terminal::{Command, Event, Size as Cells, Terminal};
 use clover_settings::themes::{Color, Palette};
+use clover_toolchain::wsl::Wsl;
 use clover_words::t;
 use gpui_kit::{prelude::*, *};
 
@@ -75,6 +76,8 @@ pub struct TerminalView {
     selecting: bool,
     /// Where names in the output start from.
     folder: PathBuf,
+    /// Where the program runs, if that is in WSL. It has other names for files.
+    linux: Option<Wsl>,
     pressed_at: Option<(usize, usize, bool)>,
     /// What is under the mouse and can be opened.
     link: Option<Under>,
@@ -146,6 +149,7 @@ impl TerminalView {
             wheel: 0.,
             selecting: false,
             folder: PathBuf::new(),
+            linux: None,
             pressed_at: None,
             link: None,
             looked: None,
@@ -166,6 +170,7 @@ impl TerminalView {
         })?;
         self.terminal = Some(terminal);
         self.folder.clone_from(&command.folder);
+        self.linux = Wsl::of_start(&command.program, &command.arguments);
         (self.link, self.looked) = (None, None);
         self.note = None;
         self.waiting = None;
@@ -429,11 +434,19 @@ impl TerminalView {
         match link.target {
             Target::Web(address) => cx.open_url(&address),
             Target::File { path, line, column } => {
-                let path = without_detours(&self.folder.join(path));
+                let path = without_detours(&self.place_of(&path));
                 cx.emit(TerminalEvent::Open(path, line, column));
             }
         }
         cx.notify();
+    }
+
+    /// The file that the program means with this name.
+    fn place_of(&self, name: &str) -> PathBuf {
+        match &self.linux {
+            Some(linux) if name.starts_with('/') => linux.file(name),
+            _ => self.folder.join(name),
+        }
     }
 
     /// Finds out what is under the mouse.
@@ -448,7 +461,7 @@ impl TerminalView {
         let row = terminal.line_at(line, column);
         let screen = terminal.screen();
         let line = (line + screen.history).saturating_sub(screen.scrolled);
-        let is_file = |name: &str| self.folder.join(name).is_file();
+        let is_file = |name: &str| self.place_of(name).is_file();
         let link = row.offset(line, column).and_then(|at| {
             let link = links::at(&row.text, at, is_file)?;
             let place = row.place(link.range)?;

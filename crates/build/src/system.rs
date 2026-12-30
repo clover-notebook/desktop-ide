@@ -473,20 +473,21 @@ fn own_folders() -> Vec<PathBuf> {
 }
 
 pub fn find_tools() -> Option<Tools> {
-    tools::find(&own_folders())
+    tools::find(&own_folders(), None)
 }
 
-/// Those that can build with this compiler.
-pub fn find_tools_for(compiler: &Compiler) -> Option<Tools> {
-    match compiler.linux() {
+/// Those that can build this project with its compiler.
+pub fn find_tools_for(wanted: &Wanted) -> Option<Tools> {
+    match wanted.compiler.linux() {
         Some(wsl) => tools::find_in_linux(&wsl).filter(Tools::can_build),
-        None => find_tools(),
+        None => tools::find(&own_folders(), tools::needed(&wanted.folder)),
     }
 }
 
 /// Where nothing can be downloaded, CMake may still know a way.
-fn is_enough(tools: &Tools, compiler: &Compiler) -> bool {
-    compiler.wsl.is_some() || own::missing(Some(tools)).is_empty()
+fn is_enough(tools: &Tools, wanted: &Wanted) -> bool {
+    let needed = tools::needed(&wanted.folder);
+    wanted.compiler.wsl.is_some() || own::missing(Some(tools), needed).is_empty()
 }
 
 /// What the project built when it was read the last time, maybe days ago. With it,
@@ -494,8 +495,8 @@ fn is_enough(tools: &Tools, compiler: &Compiler) -> bool {
 pub fn known(wanted: &Wanted) -> Option<(Option<Tools>, Model)> {
     match wanted.system {
         System::CMake => {
-            let tools = find_tools_for(&wanted.compiler);
-            let tools = tools.filter(|tools| is_enough(tools, &wanted.compiler))?;
+            let tools = find_tools_for(wanted);
+            let tools = tools.filter(|tools| is_enough(tools, wanted))?;
             let model = setup(wanted, tools.clone(), Extra::Nothing).model().ok()?;
             Some((Some(tools), model))
         }
@@ -545,14 +546,14 @@ pub fn ask(wanted: &Wanted, turns: &Turns, stop: &AtomicBool) -> io::Result<Answ
     }
     let mut answer = Answer {
         tools: match wanted.system {
-            System::CMake => find_tools_for(&wanted.compiler),
+            System::CMake => find_tools_for(wanted),
             _ => None,
         },
         presets: Vec::new(),
         outcome: None,
     };
     let tools = answer.tools.clone();
-    let Some(tools) = tools.filter(|tools| is_enough(tools, &wanted.compiler)) else {
+    let Some(tools) = tools.filter(|tools| is_enough(tools, wanted)) else {
         return Ok(missing.unwrap_or(answer));
     };
     match presets::list(&tools, &wanted.folder)? {

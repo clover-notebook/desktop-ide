@@ -15,7 +15,7 @@ use clover_words::t;
 use clover_workspace::zip::unzip;
 use sha2::{Digest, Sha256};
 
-use crate::tools::Tools;
+use crate::tools::{Tools, number};
 
 const SITE: &str = "https://files.pythonhosted.org/packages";
 
@@ -189,12 +189,16 @@ impl From<Failure> for Problem {
     }
 }
 
-/// What this computer lacks to build projects. Nothing if there is no package for it.
-pub fn missing(tools: Option<&Tools>) -> Vec<&'static Package> {
+/// What this computer lacks to build a project, which can need a newer CMake. Nothing if
+/// there is no package for it.
+pub fn missing(tools: Option<&Tools>, needed: Option<(u32, u32)>) -> Vec<&'static Package> {
     let fits =
         |package: &&Package| package.os == OS && package.arch.is_none_or(|arch| arch == ARCH);
     let is_missing = |package: &&Package| match package.name {
-        "CMake" => tools.is_none(),
+        "CMake" => tools.is_none_or(|tools| {
+            // Where ours isn't enough either, CMake says so itself.
+            !tools.is_enough_for(needed) && number(package.version) >= needed
+        }),
         _ => tools.is_none_or(|tools| !tools.can_build()),
     };
     PACKAGES.iter().filter(fits).filter(is_missing).collect()
@@ -330,6 +334,24 @@ mod tests {
     use clover_workspace::zip::zip;
 
     #[test]
+    fn offers_a_newer_cmake_only_where_that_helps() {
+        let tools = Tools {
+            cmake: "cmake".into(),
+            version: "3.28.3".into(),
+            number: (3, 28),
+            ninja: Some("ninja".into()),
+            has_make: false,
+        };
+        let names = |needed| -> Vec<_> {
+            let all = missing(Some(&tools), needed);
+            all.iter().map(|package| package.name).collect()
+        };
+        assert_eq!(names(Some((4, 0))), ["CMake"]);
+        assert!(names(None).is_empty() && names(Some((3, 28))).is_empty());
+        assert!(names(Some((99, 0))).is_empty());
+    }
+
+    #[test]
     fn takes_only_what_builds_need() {
         let program = format!("cmake{EXE_SUFFIX}");
         assert_eq!(
@@ -393,12 +415,12 @@ mod tests {
     #[ignore = "downloads 60 MB"]
     fn they_work_here() {
         let shelf = tempfile::tempdir().unwrap();
-        let packages = missing(None);
+        let packages = missing(None, None);
         get(&packages, shelf.path(), &AtomicBool::new(false), |_| {}).unwrap();
-        let found = tools::find_in(&folders(shelf.path())).expect("CMake starts");
+        let found = tools::find_in(&folders(shelf.path()), None).expect("CMake starts");
         assert_eq!(found.version, packages[0].version);
         assert!(found.can_build());
-        assert!(missing(Some(&found)).is_empty());
+        assert!(missing(Some(&found), None).is_empty());
         let help = Help::read(&found);
         let explained = help.explain(Kind::Command, "add_executable", None).unwrap();
         assert!(explained.contains("<name>") && explained.contains("executable to the project"));

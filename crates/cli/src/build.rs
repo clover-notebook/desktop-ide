@@ -296,6 +296,10 @@ impl Job {
                 show(&problems, &details);
                 Err(t!("{name} can't read the project.", name))
             }
+            None if answer.tools.is_some() => Err(t!(
+                "This project needs a newer {name}. Open it in Clover Notebook once, which can download it.",
+                name
+            )),
             Some(Made::Stopped) | None => Err(t!(
                 "{name} isn't on this computer. Open the project in Clover Notebook once, which can download it.",
                 name
@@ -354,7 +358,7 @@ impl Job {
         {
             return Err(why.to_owned());
         }
-        let tools = system::find_tools_for(&wanted.compiler);
+        let tools = system::find_tools_for(wanted);
         let setup: Setup = wanted.setup(tools.as_ref(), extra).ok_or_else(|| {
             let in_linux = wanted.system.missing_in_linux(&wanted.compiler);
             in_linux.unwrap_or_else(|| {

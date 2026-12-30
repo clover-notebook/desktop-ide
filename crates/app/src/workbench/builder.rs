@@ -438,7 +438,13 @@ impl Workbench {
         };
         let name = first.name;
         let size: u64 = packages.iter().map(|package| package.size).sum();
+        let old = self.builder.read(cx).too_old();
         let what = match packages.len() {
+            _ if let Some((needed, version)) = old.filter(|_| first.name == "CMake") => t!(
+                "This project needs CMake {needed} or newer, and this computer has {version}. Clover Notebook can download a newer one.",
+                needed,
+                version
+            ),
             1 => t("CMake is on this computer, but not a program that starts the compilers for it. Clover Notebook can download Ninja, which does.").to_owned(),
             _ => t("CMake says how this project is built, but it isn't on this computer. Clover Notebook can download it, together with Ninja, which starts the compilers.").to_owned(),
         };
