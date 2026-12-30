@@ -725,3 +725,62 @@ fn the_examples_get_exactly_the_warnings_that_the_app_shows() {
         }
     }
 }
+
+/// GitHub's Windows has Visual Studio. The other tests here use it too, as one more compiler.
+#[cfg(windows)]
+#[test]
+fn uses_what_visual_studio_brings() {
+    let compiler = compilers()
+        .into_iter()
+        .find(|it| it.visual_studio.is_some());
+    let Some(compiler) = compiler else {
+        assert!(std::env::var_os("CI").is_none(), "Visual Studio is missing");
+        return;
+    };
+    println!("{}", compiler.name());
+    let project = Project::new(&[
+        (
+            "main.cpp",
+            "#include <windows.h>\n#include <print>\n#include <vector>\n#include \"area.h\"\n\
+             #ifndef _MSC_VER\n#error \"not like Visual Studio\"\n#endif\n\
+             int main() {\n    std::vector<int> all{1, 2};\n    \
+             std::println(\"{} {}\", all.size(), shape::area(3));\n}\n",
+        ),
+        ("area.h", "namespace shape { int area(int side); }\n"),
+        (
+            "area.cpp",
+            "#include \"area.h\"\nint shape::area(int side) { return side * side; }\n",
+        ),
+        (
+            "window.c",
+            "#include <windows.h>\n#include <stdio.h>\n\
+             int main(void) { return GetConsoleWindow() != NULL; }\n",
+        ),
+        (
+            "alone.cpp",
+            "namespace shape { double width(int); }\n\
+             int main() {\n    return static_cast<int>(shape::width(2));\n}\n",
+        ),
+    ]);
+    let options = Options::default();
+    let built = project.build(&compiler, "main.cpp", &options);
+    assert_eq!(project.sources(&built), ["main.cpp", "area.cpp"]);
+    assert_eq!(output(&compiler, &built).trim(), "2 9");
+
+    let windowed = Options {
+        windowed: true,
+        ..Options::default()
+    };
+    let built = project.build(&compiler, "window.c", &windowed);
+    assert!(matches!(built, Outcome::Built { .. }), "{built:#?}");
+
+    let built = project.build(&compiler, "alone.cpp", &options);
+    let Outcome::Failed { problems, .. } = built else {
+        panic!("{built:#?}")
+    };
+    assert_eq!((problems.len(), problems[0].line), (1, 3), "{problems:#?}");
+    assert!(
+        problems[0].message.contains("shape::width"),
+        "{problems:#?}"
+    );
+}

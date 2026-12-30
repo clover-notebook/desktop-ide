@@ -414,3 +414,49 @@ fn builds_modern_cpp_in_a_folder_with_accents() {
         done(place.setup.build("", Some("app"), &go(), |_| {}));
     }
 }
+
+/// GitHub's Windows has Visual Studio. The compiler `cl` itself builds the project then.
+#[cfg(windows)]
+#[test]
+fn builds_with_the_compiler_of_visual_studio() {
+    let Some(mut place) = place(&[
+        (
+            "CMakeLists.txt",
+            "cmake_minimum_required(VERSION 3.15)\nproject(app CXX)\n\
+             if(NOT MSVC)\n  message(FATAL_ERROR \"another compiler\")\nendif()\n\
+             add_executable(app main.cpp)\n\
+             add_executable(wrong wrong.cpp)\nadd_executable(alone alone.cpp)\n",
+        ),
+        (
+            "main.cpp",
+            "#include <windows.h>\n#include <iostream>\nint main() { std::cout << _MSC_VER / 100; }\n",
+        ),
+        ("wrong.cpp", "int main() {\n    return nobody;\n}\n"),
+        (
+            "alone.cpp",
+            "int area(int);\nint main() {\n    return area(2);\n}\n",
+        ),
+    ]) else {
+        return;
+    };
+    let included = std::env::var_os("CLOVER_TOOLCHAIN").unwrap_or_default();
+    let compilers = compiler::find_all(Path::new(&included), Path::new(""));
+    let compiler = compilers.into_iter().find(|it| it.visual_studio.is_some());
+    let Some(compiler) = compiler else {
+        assert!(std::env::var_os("CI").is_none(), "Visual Studio is missing");
+        return;
+    };
+    println!("{}", compiler.name());
+    place.setup.compiler = compiler;
+    let (model, _) = done(place.setup.read(&go()));
+    done(place.setup.build("", Some("app"), &go(), |_| {}));
+    let app = model.configurations[0].target("app").unwrap();
+    assert_eq!(output(app.file.as_deref().unwrap(), &model), "19");
+
+    let found = problems(place.setup.build("", Some("wrong"), &go(), |_| {}));
+    let place_of = |it: &Diagnostic| (it.file.file_name().unwrap().to_owned(), it.line);
+    assert_eq!(place_of(&found[0]), ("wrong.cpp".into(), 2), "{found:#?}");
+    assert!(found[0].message.contains("nobody"), "{found:#?}");
+    let found = problems(place.setup.build("", Some("alone"), &go(), |_| {}));
+    assert_eq!(place_of(&found[0]), ("alone.cpp".into(), 3), "{found:#?}");
+}
