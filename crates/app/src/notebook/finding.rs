@@ -11,7 +11,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::NotebookView;
 use crate::look::{c, look, u};
-use crate::widgets::{column, hint, icon, icon_button, row, text};
+use crate::widgets::{Reachable, column, hint, icon, icon_button, row, text};
 
 /// More matches than anyone goes through.
 const MOST_MATCHES: usize = 10_000;
@@ -316,6 +316,7 @@ impl NotebookView {
             .size(u(26.))
             .rounded(u(5.))
             .role(Role::CheckBox)
+            .reachable(cx)
             .aria_label(t("Match case"))
             .tooltip(hint(t("Match case")))
             .hover(move |style| style.bg(hover))
@@ -344,6 +345,7 @@ impl NotebookView {
             row()
                 .id(name)
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(words)
                 .h(u(26.))
                 .px(u(9.))

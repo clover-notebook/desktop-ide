@@ -23,7 +23,9 @@ use crate::github::GitHub;
 use crate::look::{c, look, u};
 use crate::sides::Sides;
 use crate::widgets::medium;
-use crate::widgets::{column, icon, icon_button, main_button, paragraph, quiet_button, row, text};
+use crate::widgets::{
+    Reachable, column, icon, icon_button, main_button, paragraph, quiet_button, row, text,
+};
 
 /// While checks run, the page is read again after this time.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
@@ -881,6 +883,7 @@ impl TopicPage {
             row()
                 .id(words)
                 .role(Role::Tab)
+                .reachable(cx)
                 .aria_label(words)
                 .h(u(34.))
                 .px(u(12.))

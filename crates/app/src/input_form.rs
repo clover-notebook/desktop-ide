@@ -89,14 +89,18 @@ impl Render for InputForm {
                 row()
                     .gap(u(12.))
                     .child(
-                        part(t("Name"), Input::new(&self.name), cx)
+                        part(t("Name"), Input::new(&self.name).aria_label(t("Name")), cx)
                             .w(u(180.))
                             .flex_none(),
                     )
                     .child(
-                        part(t("Arguments"), Input::new(&self.arguments), cx)
-                            .flex_1()
-                            .min_w_0(),
+                        part(
+                            t("Arguments"),
+                            Input::new(&self.arguments).aria_label(t("Arguments")),
+                            cx,
+                        )
+                        .flex_1()
+                        .min_w_0(),
                     ),
             )
             .child(

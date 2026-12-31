@@ -7,7 +7,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::TerminalView;
 use crate::look::{Look, c, look, u};
-use crate::widgets::{hint, icon, icon_button, row, text};
+use crate::widgets::{Reachable, hint, icon, icon_button, row, text};
 
 pub struct Finder {
     words: Entity<InputState>,
@@ -138,6 +138,7 @@ impl TerminalView {
             .size(u(26.))
             .rounded(u(5.))
             .role(Role::CheckBox)
+            .reachable(cx)
             .aria_label(t("Match case"))
             .tooltip(hint(t("Match case")))
             .hover(move |style| style.bg(hover))

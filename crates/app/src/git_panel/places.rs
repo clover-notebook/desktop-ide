@@ -10,7 +10,9 @@ use super::{GitPanel, GitPanelEvent, LINE, note};
 use crate::look::{c, look, u};
 use crate::sides::Sides;
 use crate::widgets::menu_item;
-use crate::widgets::{column, heading, hint, icon, icon_button, quiet_button, row, text};
+use crate::widgets::{
+    Reachable, column, heading, hint, icon, icon_button, quiet_button, row, text,
+};
 
 fn name_of(folder: &Worktree) -> String {
     let name = folder.folder.file_name().unwrap_or_default();
@@ -68,6 +70,7 @@ impl GitPanel {
         row()
             .id(("folder", index))
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(format!("{name}, {branch}"))
             .h(u(LINE))
             .w_full()
@@ -139,6 +142,7 @@ impl GitPanel {
         let head = row()
             .id("submodules")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(t("Repositories inside this one"))
             .h(u(32.))
             .flex_none()
@@ -236,6 +240,7 @@ impl GitPanel {
         row()
             .id(("submodule", index))
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(submodule.name.clone())
             .tooltip(hint(about))
             .h(u(LINE))

@@ -9,6 +9,7 @@ use gpui_kit::component::{Sizable, TitleBar};
 use gpui_kit::{prelude::*, *};
 
 use super::menus::{Entry, filled, usable_menus};
+use super::parts::Part;
 use super::run::State;
 use super::{Panel, Side, Workbench};
 use crate::look::{c, look, u, zoom};
@@ -16,8 +17,9 @@ use crate::movement::{fade_in, glide, share};
 use crate::preferences::{Do, settings, shortcut};
 use crate::settings_view::Page;
 use crate::sides::{Sides, is_right_to_left};
+use crate::spoken::announced;
 use crate::tour::{Spot, mark};
-use crate::widgets::{column, command_button, hint, icon, logo, main_button, row, text};
+use crate::widgets::{Reachable, column, command_button, hint, icon, logo, main_button, row, text};
 
 fn send(command: Command) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
     move |_, window, cx| window.dispatch_action(Box::new(Do(command)), cx)
@@ -51,6 +53,7 @@ impl Workbench {
         let search = row()
             .id("search-everything")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(t("Search everything"))
             .h(u(29.))
             .w(u(270.))
@@ -163,6 +166,7 @@ impl Workbench {
             row()
                 .id("stop")
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(t("Stop"))
                 .tooltip(hint(t!("Stop  ({stop})", stop)))
                 .h(u(30.))
@@ -204,7 +208,7 @@ impl Workbench {
         let side = |sign: &'static str, words: &'static str, side: Side, cx: &mut Context<Self>| {
             let on = self.side == Some(side);
             rail_button(sign, words, on, false, cx).on_click(cx.listener(
-                move |this, _, window, cx| {
+                move |this, event: &ClickEvent, window, cx| {
                     this.side = if this.side == Some(side) {
                         None
                     } else {
@@ -212,6 +216,11 @@ impl Workbench {
                     };
                     this.focus_mode = false;
                     this.focus_editor(window, cx);
+                    let is_key = matches!(event, ClickEvent::Keyboard(_));
+                    if is_key && this.side.is_some() {
+                        // Who opens it with a key goes on inside.
+                        this.enter_when_shown(Part::Side, window, cx);
+                    }
                     cx.notify();
                 },
             ))
@@ -298,6 +307,7 @@ impl Workbench {
         let problems = row()
             .id("problem-count")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(t!(
                 "Mistakes: {errors}, warnings: {warnings}",
                 errors,
@@ -323,6 +333,23 @@ impl Workbench {
             (_, None) => t("No compiler").to_owned(),
         };
         let debugging = self.debugger.read(cx).status();
+        let said = match (&debugging, &self.runner.state) {
+            (Some((words, _)), _) => {
+                let stop = self.debugger.read(cx).picture();
+                let frame = stop.and_then(|it| it.frames.get(it.frame));
+                let line = frame.and_then(|it| it.place()).map(|(_, line)| line);
+                let line = line.map(|line| t!("line {line}", line));
+                let name = frame.map(|it| it.short_name().to_owned());
+                let parts = [Some(words.clone()), name, line];
+                parts.into_iter().flatten().collect::<Vec<_>>().join(", ")
+            }
+            // How a program ended is said where its output is.
+            (None, State::Done(words, false)) => {
+                let count = t!("Mistakes: {errors}, warnings: {warnings}", errors, warnings);
+                format!("{words}. {count}")
+            }
+            _ => String::new(),
+        };
         let libraries = self.libraries.read(cx).status();
         let is_idle = matches!(self.runner.state, State::Idle | State::Done(..));
         let can_get_tools =
@@ -353,6 +380,7 @@ impl Workbench {
             row()
                 .id("code-status")
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(words.clone())
                 .child(word(words))
                 .on_click(cx.listener(|this, _, window, cx| this.explain_code(window, cx)))
@@ -362,6 +390,7 @@ impl Workbench {
             true => row()
                 .id("get-tools")
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(words.clone())
                 .child(text(words, 12., color))
                 .on_click(cx.listener(|this, _, window, cx| this.offer_tools(None, window, cx)))
@@ -407,13 +436,16 @@ impl Workbench {
                 let by_tool = self.known_standard(&document.path, cx);
                 let is_ours =
                     by_tool.is_none() && matches!(document.language, "c" | "cpp" | "notebook");
-                let language = word(by_tool.unwrap_or(language).to_owned());
+                let standard = by_tool.unwrap_or(language).to_owned();
+                let language = word(standard.clone());
                 let language = match is_ours {
                     false => language.into_any_element(),
                     true => row()
                         .id("standard")
                         .role(Role::Button)
+                        .reachable(cx)
                         .aria_label(t("Standard of the language"))
+                        .aria_description(standard)
                         .child(language)
                         .on_click(cx.listener(|this, _, window, cx| match this.folder {
                             Some(_) => this.project_settings(window, cx),
@@ -421,15 +453,18 @@ impl Workbench {
                         }))
                         .into_any_element(),
                 };
+                let cursor = t!(
+                    "Line {line}, column {character}",
+                    line = position.line + 1,
+                    character = position.character + 1
+                );
                 let place = row()
                     .id("place")
                     .role(Role::Button)
+                    .reachable(cx)
                     .aria_label(t("Go to line"))
-                    .child(word(t!(
-                        "Line {line}, column {character}",
-                        line = position.line + 1,
-                        character = position.character + 1
-                    )))
+                    .aria_description(cursor.clone())
+                    .child(word(cursor))
                     .on_click(send(Command::GoToLine));
                 // Behind a table or a tree, nobody sees where the cursor is.
                 let is_seen = !document.shown().hides_text();
@@ -452,6 +487,7 @@ impl Workbench {
             .bg(c(look.bar))
             .border_t_1()
             .border_color(c(look.edge))
+            .children(announced("build-said", said))
             .children(
                 vim.as_ref()
                     .map(|status| self.render_vim_status(status, cx)),
@@ -463,7 +499,9 @@ impl Workbench {
                 row()
                     .id("compiler")
                     .role(Role::Button)
+                    .reachable(cx)
                     .aria_label(t("Compiler"))
+                    .aria_description(compiler.clone())
                     .gap(u(6.))
                     .child(icon("hammer", 12., look.muted))
                     .child(word(compiler))
@@ -506,6 +544,7 @@ fn rail_button(
     row()
         .id(words)
         .role(Role::Button)
+        .reachable(cx)
         .aria_label(words)
         .tooltip(hint(words))
         .relative()

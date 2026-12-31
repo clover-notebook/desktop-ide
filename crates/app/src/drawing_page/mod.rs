@@ -19,7 +19,9 @@ use crate::look::{c, look, u, zoom};
 use crate::notebook::{cell_of, file_of};
 use crate::save_file::save_file;
 use crate::sheet::Sheet;
-use crate::widgets::{column, hint, icon, icon_button, main_button, paragraph, row, text};
+use crate::widgets::{
+    Reachable, column, hint, icon, icon_button, main_button, paragraph, row, text,
+};
 
 /// How long a step stays while the recording plays.
 const STAY: Duration = Duration::from_millis(700);
@@ -446,6 +448,7 @@ impl DrawingPage {
         let speed = row()
             .id("drawing-speed")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(t("Speed"))
             .flex_none()
             .justify_center()

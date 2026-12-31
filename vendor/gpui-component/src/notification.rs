@@ -1,4 +1,5 @@
-// Changed for Clover Notebook, see vendor/README.md: the speed of the theme.
+// Changed for Clover Notebook, see vendor/README.md: the speed of the theme, and
+// screen readers say each one.
 use std::{
     any::TypeId,
     borrow::Cow,
@@ -20,6 +21,7 @@ use gpui_base::{
     ToastStackState, ToastTransitionStatus,
 };
 
+use crate::live_region::LiveRegion;
 use crate::{
     ActiveTheme as _, Edges, Icon, IconName, Sizable as _, StyledExt, TITLE_BAR_HEIGHT,
     animation::cubic_bezier,
@@ -439,6 +441,19 @@ impl Render for Notification {
         };
         let placement = self.placement.unwrap_or(cx.theme().notification.placement);
 
+        let said = [&self.title, &self.message]
+            .into_iter()
+            .flatten()
+            .map(SharedString::as_str)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let said = window.is_a11y_active().then(|| {
+            LiveRegion::new("said", said)
+                .absolute()
+                .size_0()
+                .overflow_hidden()
+        });
+
         BaseToast::new("notification")
             .transition_status(transition_status)
             .h_flex()
@@ -456,6 +471,7 @@ impl Render for Notification {
             .px_4()
             .gap_3()
             .refine_style(&self.style)
+            .children(said)
             .when_some(icon, |this, icon| {
                 this.child(
                     div()

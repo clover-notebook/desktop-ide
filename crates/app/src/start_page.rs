@@ -15,7 +15,7 @@ use crate::places;
 use crate::preferences::{Do, shortcut};
 use crate::tour::{Spot, blue, mark};
 use crate::updates::Version;
-use crate::widgets::{column, heading, icon, logo, medium, paragraph, row, text};
+use crate::widgets::{Reachable, column, heading, icon, logo, medium, paragraph, row, text};
 
 /// So much of both fits beside the other columns without scrolling.
 const RECENT: usize = 9;
@@ -69,6 +69,7 @@ impl StartPage {
         row()
             .id(id)
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(title)
             .gap(u(10.))
             .h(u(54.))
@@ -117,6 +118,7 @@ impl StartPage {
         row()
             .id((sign, index))
             .role(Role::Link)
+            .reachable(cx)
             .aria_label(name.clone())
             .h(u(32.))
             .px(u(10.))
@@ -351,6 +353,7 @@ impl StartPage {
             div()
                 .id(id)
                 .role(Role::Link)
+                .reachable(cx)
                 .aria_label(words.clone())
                 .cursor_pointer()
                 .child(text(words, 12.5, look.accent))
@@ -365,6 +368,7 @@ impl StartPage {
             column()
                 .id(("news", at))
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(news.title)
                 .flex_1()
                 .min_w(u(COLUMN))

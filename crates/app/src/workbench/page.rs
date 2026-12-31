@@ -14,7 +14,7 @@ use crate::look::{c, look, u};
 use crate::pages::{Kind, Shown};
 use crate::preferences;
 use crate::sides::Sides;
-use crate::widgets::{hint, hint_of, icon, row};
+use crate::widgets::{Reachable, hint, hint_of, icon, row};
 
 use super::Workbench;
 
@@ -192,6 +192,7 @@ pub(super) fn page_switch(
             .when(is_on, |button| button.bg(c(look.hover)))
             .hover(move |style| style.bg(hover))
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(words.to_owned())
             .child(icon(name, 13., color))
             .tooltip(hint(hint_of(words, command, cx)))

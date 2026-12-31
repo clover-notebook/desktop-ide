@@ -244,7 +244,7 @@ impl Render for Form {
                 .min_w_0()
                 .gap(u(5.))
                 .child(text(words, 13., look.fg))
-                .child(Input::new(input))
+                .child(Input::new(input).aria_label(words))
                 .when(!about.is_empty(), |field| {
                     field.child(paragraph(about, 12., look.muted))
                 })

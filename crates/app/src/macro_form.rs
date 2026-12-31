@@ -10,6 +10,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u, zoom};
 use crate::sides::Sides;
+use crate::spoken::spoken;
 use crate::widgets::Titled;
 use crate::widgets::{column, heading, main_button, paragraph, quiet_button, row, text};
 
@@ -64,6 +65,7 @@ impl MacroForm {
 }
 
 fn code(words: impl Into<SharedString>, new: Range<usize>, cx: &App) -> Div {
+    let words = words.into();
     let look = look(cx);
     let style = HighlightStyle {
         color: Some(c(look.accent)),
@@ -75,10 +77,11 @@ fn code(words: impl Into<SharedString>, new: Range<usize>, cx: &App) -> Div {
         .text_size(u(13.))
         .line_height(relative(1.5))
         .text_color(c(look.fg))
-        .child(
-            StyledText::new(words.into())
+        .child(spoken(
+            &words,
+            StyledText::new(words.clone())
                 .with_highlights((!new.is_empty()).then_some((new, style))),
-        )
+        ))
 }
 
 impl Render for MacroForm {

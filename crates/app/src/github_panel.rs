@@ -22,12 +22,13 @@ use crate::sides::Sides;
 use crate::sync::Sync;
 use crate::sync_form::words_about;
 use crate::topics::own_repository;
+use crate::walk::Walk;
 use crate::widgets::Titled;
 use crate::widgets::medium;
 use crate::widgets::menu_item;
 use crate::widgets::{
-    ProgressLine, column, heading, hint, icon, icon_button, main_button, paragraph, quiet_button,
-    row, text,
+    ProgressLine, Reachable, column, heading, hint, icon, icon_button, main_button, paragraph,
+    quiet_button, row, text,
 };
 
 const LINE: f32 = 46.;
@@ -63,7 +64,7 @@ pub struct GitHubPanel {
     sync: Entity<Sync>,
     filter: Entity<InputState>,
     lines: Vec<Line>,
-    scroll: UniformListScrollHandle,
+    walk: Walk,
     _events: [Subscription; 4],
 }
 
@@ -82,7 +83,7 @@ impl GitHubPanel {
             cx.observe(&sync, |_, _, cx| cx.notify()),
             cx.subscribe_in(&filter, window, |this, _, event, _, cx| match event {
                 InputEvent::Change => {
-                    this.scroll.scroll_to_item(0, ScrollStrategy::Top);
+                    this.walk.scroll.scroll_to_item(0, ScrollStrategy::Top);
                     this.find(cx);
                 }
                 InputEvent::PressEnter { .. } => {
@@ -100,7 +101,7 @@ impl GitHubPanel {
             sync,
             filter,
             lines: Vec::new(),
-            scroll: UniformListScrollHandle::new(),
+            walk: Walk::default(),
             _events: events,
         };
         this.find(cx);
@@ -185,6 +186,8 @@ impl GitHubPanel {
                 .child(
                     column()
                         .id("account")
+                        .role(Role::Link)
+                        .reachable(cx)
                         .flex_1()
                         .min_w_0()
                         .cursor_pointer()
@@ -376,33 +379,32 @@ impl GitHubPanel {
         let page = format!("https://github.com/{name}");
         let this = cx.entity();
         let chosen = line.clone();
+        let button = row()
+            .id(("choose", index))
+            .role(Role::Button)
+            .aria_label(name.clone())
+            .size_full()
+            .px(u(8.))
+            .gap(u(10.))
+            .rounded(u(8.))
+            .hover(move |style| style.bg(hover))
+            .tooltip(hint(tip))
+            .child(icon(sign, 15., look.muted))
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .child(text(short, 13., look.fg).truncate())
+                    .child(text(detail, 11.5, look.muted).truncate()),
+            )
+            .when(is_private, |line| line.child(icon("lock", 12., look.hint)))
+            .on_click(cx.listener(move |this, _, _, cx| this.choose(chosen.clone(), cx)));
         div()
             .id(("repository", index))
             .w_full()
             .h(u(LINE))
             .px(u(6.))
-            .child(
-                row()
-                    .id(("choose", index))
-                    .role(Role::Button)
-                    .aria_label(name.clone())
-                    .size_full()
-                    .px(u(8.))
-                    .gap(u(10.))
-                    .rounded(u(8.))
-                    .hover(move |style| style.bg(hover))
-                    .tooltip(hint(tip))
-                    .child(icon(sign, 15., look.muted))
-                    .child(
-                        column()
-                            .flex_1()
-                            .min_w_0()
-                            .child(text(short, 13., look.fg).truncate())
-                            .child(text(detail, 11.5, look.muted).truncate()),
-                    )
-                    .when(is_private, |line| line.child(icon("lock", 12., look.hint)))
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose(chosen.clone(), cx))),
-            )
+            .child(self.walk.line(index, button, cx))
             .context_menu(move |popup, _, _| {
                 let page = page.clone();
                 let popup = popup.item(
@@ -422,7 +424,7 @@ impl GitHubPanel {
             .into_any_element()
     }
 
-    fn render_list(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_list(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let github = self.github.read(cx);
         if self.lines.is_empty() {
@@ -447,7 +449,7 @@ impl GitHubPanel {
                 .child(paragraph(words, 12.5, look.muted))
                 .into_any_element();
         }
-        uniform_list(
+        let list = uniform_list(
             "repositories",
             self.lines.len(),
             cx.processor(|this, range: Range<usize>, _, cx| {
@@ -456,10 +458,14 @@ impl GitHubPanel {
                     .collect()
             }),
         )
-        .track_scroll(&self.scroll)
-        .flex_1()
-        .min_h_0()
-        .into_any_element()
+        .track_scroll(&self.walk.scroll)
+        .size_full();
+        let lines = self.lines.iter();
+        let headings: Vec<_> = lines.map(|line| matches!(line, Line::Heading(_))).collect();
+        let is_line = move |at: usize| !headings[at];
+        self.walk
+            .around(list, self.lines.len(), is_line, window, cx)
+            .into_any_element()
     }
 }
 
@@ -526,7 +532,7 @@ fn ask_key(github: Entity<GitHub>, window: &mut Window, cx: &mut App) {
 }
 
 impl Render for GitHubPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
         let github = self.github.read(cx);
         let state = github.state().clone();
@@ -576,6 +582,7 @@ impl Render for GitHubPanel {
                 row()
                     .id(words)
                     .role(Role::Button)
+                    .reachable(cx)
                     .aria_label(words)
                     .h(u(30.))
                     .px(u(8.))
@@ -610,6 +617,7 @@ impl Render for GitHubPanel {
             row()
                 .id("sync")
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(t("Sync with your other computers"))
                 .flex_none()
                 .h(u(30.))
@@ -656,6 +664,6 @@ impl Render for GitHubPanel {
                     .child(Input::new(&self.filter).small()),
             )
             .children(self.render_download(cx))
-            .child(self.render_list(cx))
+            .child(self.render_list(window, cx))
     }
 }

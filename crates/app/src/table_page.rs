@@ -17,7 +17,7 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{c, look, u, zoom};
 use crate::pages::{self, PAUSE, PageEvent};
 use crate::widgets::menu_item;
-use crate::widgets::{column, hint, icon, icon_button, paragraph, row, text};
+use crate::widgets::{Reachable, column, hint, icon, icon_button, paragraph, row, text};
 
 const ROW: f32 = 28.;
 const LETTERS: f32 = 13.;
@@ -270,6 +270,7 @@ impl TablePage {
                     .when(is_on, |button| button.bg(c(look.hover)))
                     .hover(move |style| style.bg(hover))
                     .role(Role::Button)
+                    .reachable(cx)
                     .aria_label(separator.name())
                     .child(text(separator.name(), 12., color))
                     .tooltip(hint(t("What is between two values")))

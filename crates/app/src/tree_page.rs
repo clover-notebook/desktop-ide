@@ -15,6 +15,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
 use crate::pages::{self, PAUSE, PageEvent};
+use crate::widgets::Reachable as _;
 use crate::widgets::menu_item;
 use crate::widgets::{
     code_icon, code_row, column, hint, icon, icon_button, main_button, paragraph, row, text,
@@ -438,6 +439,9 @@ impl TreePage {
                     text(path, 12.5, look.soft)
                         .font(look.code_font.clone())
                         .id("path-of-value")
+                        .role(Role::Button)
+                        .aria_description(t("Copy the path"))
+                        .reachable(cx)
                         .truncate()
                         .cursor_pointer()
                         .tooltip(hint(t("Copy the path")))
