@@ -86,11 +86,29 @@ static char *clover_text(void) {
 
 static size_t clover_begin_list(void) { return (size_t)strtoull(clover_word(), NULL, 10); }
 
-/* What the function prints itself comes before this sign. */
-static void clover_begin_answer(void) { putchar(30); }
+static void clover_fill_text(char *place, size_t size) {
+    const char *text = clover_text();
+    size_t i = 0;
+    for (; i + 1 < size && text[i]; i++)
+        place[i] = text[i];
+    if (size)
+        place[i] = 0;
+}
+
+/* For something that the function frees itself. */
+static void *clover_given(size_t size) {
+    void *room = calloc(1, size);
+    if (!room)
+        exit(1);
+    return room;
+}
+
+/* Between the first two signs is what the function gets, then what it prints itself, and
+   between the last two its answer. After each value comes a space. */
+static void clover_sign(void) { putchar(30); }
 
 static void clover_end_answer(void) {
-    putchar(30);
+    clover_sign();
     putchar('\n');
     fflush(stdout);
     while (clover_used)
@@ -99,11 +117,14 @@ static void clover_end_answer(void) {
 
 static void clover_put(const char *words) { fputs(words, stdout); }
 
+static void clover_put_letters(const char *text, size_t most) {
+    for (size_t i = 0; text && i < most && text[i]; i++)
+        printf("%02x", (unsigned char)text[i]);
+    putchar(' ');
+}
+
 static void clover_put_text(int kind, const char *text) {
-    if (kind == 'T')
-        putchar('\t');
     putchar(kind);
     /* One without an end would never stop. */
-    for (int i = 0; text && text[i] && i < 10000; i++)
-        printf("%02x", (unsigned char)text[i]);
+    clover_put_letters(text, 10000);
 }

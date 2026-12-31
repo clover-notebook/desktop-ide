@@ -4,6 +4,18 @@ use super::{News, Tone};
 
 pub const NEWS: &[News] = &[
     News {
+        version: "0.5.0",
+        title: "Play with one function",
+        text: "Give a function some values and see its answer at once, without writing a main or a print. Drag a value, or change the code, and the answer follows.",
+        details: &[
+            "Right-click inside of a function and choose More about this name > Try this function.",
+            "Each number of an answer has a curve. Choose what is along the x-axis, from where to where, and in which steps.",
+            "It works in C and C++, with numbers, true and false, texts, lists, enums and your own structures.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<path d="M24 66H296" opacity="0.4"/><path d="M34 54C58 -10 82 -2 104 38S146 76 168 44S212 16 232 38S268 52 288 40" stroke-width="3"/><path d="M34 58C64 18 86 14 110 42S152 64 172 48S214 32 236 44S270 50 288 46" stroke-dasharray="2 7" opacity="0.6"/><path d="M168 10V66" stroke-dasharray="3 5" opacity="0.6"/><circle cx="168" cy="44" r="7" fill="tone"/>"#,
+    },
+    News {
         version: "0.4.0",
         title: "Code together, live",
         text: "Send a link, and others write in your project with you at the same time. In this app or in the browser, up to 15 guests, without an account.",
@@ -38,18 +50,6 @@ pub const NEWS: &[News] = &[
         ],
         tone: Tone::Number,
         drawing: r#"<g transform="translate(24 10) scale(0.85)"><path d="M34 24H112M34 40H88M34 56H100M232 24H286M250 40H290M238 56H282" stroke-width="5" opacity="0.35"/><path d="M122 62V34A38 28 0 0 1 198 34V62L185 54L172 62L160 54L148 62L135 54Z" fill="tone" fill-opacity="0.25" stroke-dasharray="7 6"/><g fill="tone" stroke="none"><circle cx="148" cy="32" r="5"/><circle cx="172" cy="32" r="5"/></g><path d="M112 14L104 8M208 14L216 8M160 2V-4" stroke-width="3" opacity="0.7"/></g>"#,
-    },
-    News {
-        version: "0.3.0",
-        title: "Play with one function",
-        text: "Give a function some values and see its answer at once, without writing a main or a print. Drag a value, or change the code, and the answer follows.",
-        details: &[
-            "Right-click inside of a function and choose More about this name > Try this function.",
-            "A function of a number draws its curve. Edit the code, and the curve from before stays behind it.",
-            "It works in C and C++, with numbers, texts, lists and your own structures as answers.",
-        ],
-        tone: Tone::Number,
-        drawing: r#"<path d="M24 66H296" opacity="0.4"/><path d="M34 54C58 -10 82 -2 104 38S146 76 168 44S212 16 232 38S268 52 288 40" stroke-width="3"/><path d="M34 58C64 18 86 14 110 42S152 64 172 48S214 32 236 44S270 50 288 46" stroke-dasharray="2 7" opacity="0.6"/><path d="M168 10V66" stroke-dasharray="3 5" opacity="0.6"/><circle cx="168" cy="44" r="7" fill="tone"/>"#,
     },
     News {
         version: "0.3.0",

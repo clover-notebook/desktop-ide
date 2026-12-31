@@ -51,13 +51,26 @@ pub enum Result {
     Truth(bool),
     Letter(u8),
     Text(String),
+    /// How a type of C++ prints itself.
+    Printed(String),
+    /// A name of an enum and its number.
+    Name(String, i64),
     NullPointer,
-    List(Vec<f64>),
-    /// Something that can't be shown, such as a structure.
+    /// A `std::optional` without a value.
+    Missing,
+    /// What a pointer leads to.
+    Pointer(Box<Result>),
+    List(Vec<Result>),
+    /// The fields with their names.
+    Structure(Vec<(String, Result)>),
+    /// Something that can't be shown.
     Other,
     /// It threw an exception, with these words if it has some.
     Threw(String),
 }
+
+/// Structures in structures end here, or a broken answer could go on forever.
+const DEPTH: usize = 40;
 
 impl Result {
     /// For a curve.
@@ -67,22 +80,66 @@ impl Result {
             Self::Whole(value) => Some(*value as f64),
             Self::Truth(value) => Some(f64::from(u8::from(*value))),
             Self::Letter(value) => Some(f64::from(*value)),
+            Self::Name(_, value) => Some(*value as f64),
+            Self::Pointer(value) => value.number(),
             _ => None,
         }
     }
 
-    fn read(words: &str) -> Option<Self> {
-        let rest = words.get(1..)?;
-        Some(match words.as_bytes()[0] {
+    /// The parts of a structure, also of those inside of it, such as `center.x`. Anything
+    /// else is one part without a name.
+    pub fn parts(&self) -> Vec<(String, &Self)> {
+        match self {
+            Self::Pointer(inside) => inside.parts(),
+            Self::Structure(fields) => {
+                let each = fields.iter().flat_map(|(name, value)| {
+                    let parts = value.parts().into_iter();
+                    parts.map(move |(part, value)| match part.is_empty() {
+                        true => (name.clone(), value),
+                        false => (format!("{name}.{part}"), value),
+                    })
+                });
+                each.collect()
+            }
+            _ => vec![(String::new(), self)],
+        }
+    }
+
+    fn read<'a>(words: &mut impl Iterator<Item = &'a str>, depth: usize) -> Option<Self> {
+        let word = words.next().filter(|_| depth < DEPTH)?;
+        let rest = word.get(1..)?;
+        Some(match word.as_bytes()[0] {
             b'v' => Self::Nothing,
             b'r' => Self::Real(rest.replace("-nan", "nan").parse().ok()?),
             b'i' => Self::Whole(rest.parse().ok()?),
             b'b' => Self::Truth(rest != "0"),
             b'c' => Self::Letter(rest.parse::<i32>().ok()? as u8),
             b't' => Self::Text(text(rest)),
+            b'w' => Self::Printed(text(rest)),
+            b'e' => {
+                let (number, name) = rest.split_once(':')?;
+                Self::Name(text(name), number.parse().ok()?)
+            }
             b'0' => Self::NullPointer,
-            b'l' => Self::List(numbers(rest)?),
+            b'n' => Self::Missing,
+            b'p' => Self::Pointer(Self::read(words, depth + 1)?.into()),
+            b'l' => {
+                let mut values = Vec::new();
+                while let Some(value) = Self::read(words, depth + 1) {
+                    values.push(value);
+                }
+                Self::List(values)
+            }
+            b's' => {
+                let mut fields = Vec::new();
+                while let Some(name) = words.next().filter(|it| *it != "]") {
+                    fields.push((name.to_owned(), Self::read(words, depth + 1)?));
+                }
+                Self::Structure(fields)
+            }
             b'x' => Self::Threw(text(rest)),
+            // The end of a list.
+            b']' => return None,
             _ => Self::Other,
         })
     }
@@ -97,50 +154,67 @@ fn text(words: &str) -> String {
     String::from_utf8_lossy(&bytes.collect::<Vec<_>>()).into_owned()
 }
 
-fn numbers(words: &str) -> Option<Vec<f64>> {
-    let each = words.split_whitespace();
-    each.map(|word| Result::read(word)?.number()).collect()
-}
-
-/// What is behind a pointer after the call, in the order of these parameters.
+/// What the function could change, before and after the call.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Changed {
-    Text(String),
-    List(Vec<f64>),
+pub struct Changed {
+    /// Which parameter it is.
+    pub index: usize,
+    pub before: Result,
+    pub after: Result,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answer {
     pub result: Result,
+    /// Only what is different now.
     pub changed: Vec<Changed>,
     /// What the function printed itself.
     pub printed: String,
 }
 
 impl Answer {
-    fn read(printed: &[u8], words: &[u8]) -> Self {
-        let words = String::from_utf8_lossy(words);
-        let mut parts = words.split('\t');
-        let result = parts.next().and_then(Result::read).unwrap_or(Result::Other);
-        let changed = parts.filter_map(|part| match part.split_at_checked(1)? {
-            ("T", rest) => Some(Changed::Text(text(rest))),
-            ("L", rest) => Some(Changed::List(numbers(rest).unwrap_or_default())),
-            _ => None,
-        });
+    fn read(before: &[u8], printed: &[u8], after: &[u8]) -> Self {
+        let before = String::from_utf8_lossy(before);
+        let after = String::from_utf8_lossy(after);
+        let mut words = after.split_ascii_whitespace();
+        let result = Result::read(&mut words, 0).unwrap_or(Result::Other);
+        let after = given(&mut words);
+        let before = given(&mut before.split_ascii_whitespace());
+        let changed = before.into_iter().zip(after);
+        let changed = changed.filter(|(before, after)| before != after);
         Self {
-            changed: changed.collect(),
+            changed: changed
+                .map(|((index, before), (_, after))| Changed {
+                    index,
+                    before,
+                    after,
+                })
+                .collect(),
             result,
             printed: String::from_utf8_lossy(printed).into_owned(),
         }
     }
 }
 
+/// The number of each parameter with its value.
+fn given<'a>(words: &mut impl Iterator<Item = &'a str>) -> Vec<(usize, Result)> {
+    let mut all = Vec::new();
+    while let Some(index) = words.next().and_then(|it| it.parse().ok()) {
+        let Some(value) = Result::read(words, 0) else {
+            break;
+        };
+        all.push((index, value));
+    }
+    all
+}
+
 /// How a question ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum End {
     Done,
-    /// The function ended the program, with this code if it wasn't a crash of the system.
-    Stopped(Option<i32>),
+    /// The function ended the program with `exit`.
+    Exited(i32),
+    Crashed,
     /// It took too long.
     Late,
 }
@@ -208,12 +282,21 @@ impl Session {
         self.input = None;
         for _ in 0..100 {
             if let Ok(Some(status)) = self.child.try_wait() {
-                return End::Stopped(status.code());
+                return ended(status.code());
             }
             std::thread::sleep(Duration::from_millis(5));
         }
         let _ = self.child.kill();
-        End::Stopped(None)
+        End::Crashed
+    }
+}
+
+fn ended(code: Option<i32>) -> End {
+    match code {
+        // On Windows, crashes have codes such as 0xC0000005, and `abort` has 3.
+        Some(code) if cfg!(windows) && !matches!(code, 0..=2 | 4..=0xFFFF) => End::Crashed,
+        Some(code) => End::Exited(code),
+        None => End::Crashed,
     }
 }
 
@@ -226,25 +309,24 @@ impl Drop for Session {
 
 fn read(output: impl Read, send: &SyncSender<Answer>) {
     let mut bytes = BufReader::new(output).bytes().map_while(io::Result::ok);
-    loop {
-        let mut printed = Vec::new();
+    // Everything up to the next sign, but only so much of it is kept.
+    let mut part = |most: usize| {
+        let mut kept = Vec::new();
         loop {
-            match bytes.next() {
-                Some(SIGN) => break,
-                Some(byte) if printed.len() < MOST_PRINTED => printed.push(byte),
-                Some(_) => {}
-                None => return,
+            match bytes.next()? {
+                SIGN => return Some(kept),
+                byte if kept.len() < most => kept.push(byte),
+                _ => {}
             }
         }
-        let words = bytes.by_ref().take_while(|byte| *byte != SIGN);
-        let words: Vec<u8> = words.take(MOST_ANSWER).collect();
-        // The end of the line, which on Windows has two letters.
-        for byte in bytes.by_ref() {
-            if byte == b'\n' {
-                break;
-            }
-        }
-        if send.send(Answer::read(&printed, &words)).is_err() {
+    };
+    // What is before the first sign is the end of the line before.
+    while let Some(_) = part(0)
+        && let Some(before) = part(MOST_ANSWER)
+        && let Some(printed) = part(MOST_PRINTED)
+        && let Some(after) = part(MOST_ANSWER)
+    {
+        if send.send(Answer::read(&before, &printed, &after)).is_err() {
             return;
         }
     }

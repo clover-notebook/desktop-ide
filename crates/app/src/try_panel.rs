@@ -2,59 +2,54 @@
 //! for many values. A hand on the curve moves the value. What builds the program for it is
 //! in `workbench/trying.rs`.
 
-use std::path::PathBuf;
-use std::process::Command;
+mod asking;
+mod axis;
+mod picture;
+mod words;
+
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use clover_cells::drawing::pretty;
-use clover_tryout::{Answer, Changed, End, Function, Given, Result, Session, Shape};
+use clover_tryout::{Answer, End, Function, Given, Leaf, Result, Shape};
 use clover_words::t;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
+use gpui_kit::component::switch::Switch;
+use gpui_kit::component::{Disableable, Sizable};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u, zoom};
 use crate::sides::Sides;
-use crate::widgets::{column, icon, icon_button, row, text};
+use crate::widgets::{Reachable, code_row, column, icon, icon_button, row, text};
+pub use asking::Ready;
+use asking::{Along, Curve, Question, Sessions, Shown, drawn};
+use axis::{Axis, Range};
+use picture::{Picture, SPACE, heights};
+use words::{inside, last, read, shown, words};
 
-/// How many values a curve has at most.
-const POINTS: usize = 161;
-/// A function that needs longer for one answer isn't asked for a curve.
-const TIME: Duration = Duration::from_secs(3);
-
-/// The answer waits for the curve, so a slow function gets a part of it.
-const TIME_OF_CURVE: Duration = Duration::from_millis(700);
-/// A crash leaves a gap in the curve. After this many, nobody asks further.
-const MOST_CRASHES: usize = 8;
 const HEIGHT: f32 = 170.;
-
-/// A program that was built for one function.
-#[derive(Clone)]
-pub struct Ready {
-    pub start: Arc<dyn Fn() -> Command + Send + Sync>,
-    /// Where it runs, so that it writes nothing into the project.
-    pub folder: PathBuf,
-}
+/// An answer with more letters than this is written smaller.
+const SHORT: usize = 34;
+/// More parts of an answer than this are only in its first line.
+const MOST_PARTS: usize = 24;
 
 pub enum TryEvent {
     Close,
 }
 
-struct Range {
-    low: f64,
-    high: f64,
-}
-
 struct Number {
-    range: Range,
-    is_real: bool,
+    axis: Axis,
     slider: Entity<SliderState>,
 }
 
 struct Field {
-    name: String,
-    shape: Shape,
+    leaf: Leaf,
+    /// `false` and `true`, or the names of an enum. The value is the place in this list.
+    names: Rc<Vec<String>>,
     input: Entity<InputState>,
     /// What was read from the input when it could be read last.
     given: Given,
@@ -63,32 +58,95 @@ struct Field {
     _changes: Vec<Subscription>,
 }
 
-#[derive(Clone, Default)]
-struct Curve {
-    /// Which field changes along it.
-    field: usize,
-    low: f64,
-    high: f64,
-    is_real: bool,
-    /// What the function answers for each value. Nothing where it crashed.
-    points: Vec<(f64, Option<f64>)>,
+impl Field {
+    fn value(&self) -> f64 {
+        match &self.given {
+            Given::Number(number) => number.parse().unwrap_or(0.),
+            _ => 0.,
+        }
+    }
+
+    fn can_be_along(&self) -> bool {
+        self.number.is_some() || self.names.len() > 1
+    }
+
+    fn along(&self, field: usize) -> Option<Along> {
+        let (range, values, is_real, has_step) = match &self.number {
+            Some(Number { axis, .. }) => (
+                axis.range,
+                axis.values(),
+                axis.is_real(),
+                axis.step.is_some(),
+            ),
+            None => {
+                let places = 0..self.names.len();
+                let range = Range {
+                    low: 0.,
+                    high: self.names.len() as f64 - 1.,
+                };
+                (range, places.map(|it| it as f64).collect(), false, false)
+            }
+        };
+        (!values.is_empty() && range.size() > 0.).then_some(Along {
+            field,
+            range,
+            values,
+            is_real,
+            has_step,
+        })
+    }
+
+    /// The value at this place of the curve or the slider.
+    fn at(&self, share: f64) -> String {
+        match &self.number {
+            Some(Number { axis, .. }) => words(axis.at(share), axis.is_real()),
+            None => {
+                let last = self.names.len().saturating_sub(1);
+                words(share.clamp(0., 1.) * last as f64, false)
+            }
+        }
+    }
+
+    fn move_slider(&self, window: &mut Window, cx: &mut App) {
+        if let Some(Number { axis, slider }) = &self.number {
+            let share = axis.range.share(self.value());
+            slider.update(cx, |slider, cx| slider.set_value(share, window, cx));
+        }
+    }
+
+    fn written(&self, given: &Given) -> String {
+        match given {
+            Given::Number(number) => {
+                let place = number.parse::<usize>().ok();
+                let name = place.and_then(|place| self.names.get(place));
+                name.unwrap_or(number).clone()
+            }
+            Given::Text(words) => format!("\"{words}\""),
+            Given::List(values) => format!("{{{}}}", values.join(", ")),
+        }
+    }
 }
 
-#[derive(Clone, Default)]
-struct Shown {
-    /// What was asked. While someone drags, the fields are ahead of it.
-    given: Vec<Given>,
-    answer: Option<std::result::Result<Answer, End>>,
-    curve: Option<Curve>,
+/// Where the curve starts and ends, and its step.
+struct Ends {
+    inputs: [Entity<InputState>; 3],
+    /// What we wrote there ourselves, so that it isn't taken for someone's wish.
+    written: [String; 3],
+    is_wrong: [bool; 3],
+    _changes: Vec<Subscription>,
 }
 
 pub struct TryPanel {
+    title: String,
     function: Option<Function>,
     fields: Vec<Field>,
     /// The field of the curve.
     swept: Option<usize>,
+    /// The part of the answer that the curve shows, if someone chose one.
+    part: Option<String>,
+    ends: Option<Ends>,
     ready: Option<Ready>,
-    session: Arc<Mutex<Option<Session>>>,
+    sessions: Arc<Mutex<Sessions>>,
     is_building: bool,
     problem: Option<String>,
     shown: Shown,
@@ -97,6 +155,8 @@ pub struct TryPanel {
     wants_more: bool,
     asking: Option<Task<()>>,
     is_dragging: bool,
+    /// Where the curve is in the window.
+    bounds: Rc<Cell<Bounds<Pixels>>>,
 }
 
 impl EventEmitter<TryEvent> for TryPanel {}
@@ -104,11 +164,14 @@ impl EventEmitter<TryEvent> for TryPanel {}
 impl TryPanel {
     pub fn new() -> Self {
         Self {
+            title: String::new(),
             function: None,
             fields: Vec::new(),
             swept: None,
+            part: None,
+            ends: None,
             ready: None,
-            session: Arc::default(),
+            sessions: Arc::default(),
             is_building: false,
             problem: None,
             shown: Shown::default(),
@@ -116,7 +179,15 @@ impl TryPanel {
             wants_more: false,
             asking: None,
             is_dragging: false,
+            bounds: Rc::default(),
         }
+    }
+
+    /// Before anyone knows what the function takes.
+    pub fn open(&mut self, full_name: &str, cx: &mut Context<Self>) {
+        self.problem = None;
+        full_name.clone_into(&mut self.title);
+        cx.notify();
     }
 
     /// Shows this function from now on. What someone typed stays for fields that stay.
@@ -125,34 +196,40 @@ impl TryPanel {
         if self.function.as_ref() == Some(&function) {
             return cx.notify();
         }
-        let is_same = (self.function.as_ref()).is_some_and(|it| it.full_name == function.full_name);
-        let mut known = match is_same {
-            true => std::mem::take(&mut self.fields),
-            false => {
-                self.shown = Shown::default();
-                self.before = None;
-                self.swept = None;
-                Vec::new()
-            }
-        };
-        self.fields = (0..function.parameters.len())
+        if self.ends.is_none() {
+            self.ends = Some(Self::ends(window, cx));
+        }
+        let mut known = std::mem::take(&mut self.fields);
+        self.fields = (0..function.leaves.len())
             .map(|index| {
-                let parameter = &function.parameters[index];
-                let same = |it: &Field| it.name == parameter.name && it.shape == parameter.shape;
-                match known.iter().position(same) {
-                    Some(at) => known.remove(at),
-                    None => Self::field(&function, index, window, cx),
+                let leaf = &function.leaves[index];
+                let same = |it: &Field| it.leaf.name == leaf.name && it.leaf.shape == leaf.shape;
+                let Some(at) = known.iter().position(same) else {
+                    return Self::field(&function, index, window, cx);
+                };
+                let mut field = known.remove(at);
+                let value = field.value();
+                if let Some(Number { axis, .. }) = &mut field.number
+                    && axis.compared != leaf.compared
+                {
+                    axis.compared.clone_from(&leaf.compared);
+                    if axis.is_automatic() {
+                        axis.reset(value);
+                    }
+                    field.move_slider(window, cx);
                 }
+                field.leaf = leaf.clone();
+                field
             })
             .collect();
-        let is_number = |at: &usize| {
-            let field = self.fields.get(*at);
-            field.is_some_and(|field| field.number.is_some())
-        };
-        if self.swept.is_none_or(|at| !is_number(&at)) {
-            self.swept = (0..self.fields.len()).find(is_number);
+        let can_be = |at: &usize| self.fields.get(*at).is_some_and(Field::can_be_along);
+        if self.swept.is_none_or(|at| !can_be(&at)) {
+            let is_number = |at: &usize| self.fields[*at].number.is_some();
+            let mut all = 0..self.fields.len();
+            self.swept = all.clone().find(is_number).or_else(|| all.find(can_be));
         }
         self.function = Some(function);
+        self.write_ends(None, window, cx);
         cx.notify();
     }
 
@@ -162,10 +239,10 @@ impl TryPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Field {
-        let parameter = &function.parameters[index];
+        let leaf = function.leaves[index].clone();
         let beginning = function.beginning(index);
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(beginning));
-        let name = parameter.name.clone();
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(beginning.clone()));
+        let name = leaf.name.clone();
         let mut changes = vec![cx.subscribe_in(&input, window, {
             let name = name.clone();
             move |this, _, event, window, cx| {
@@ -174,38 +251,38 @@ impl TryPanel {
                 }
             }
         })];
-        let given = read(&parameter.shape, beginning).expect("we wrote it");
-        let number = match (&parameter.shape, &given) {
-            (Shape::Number { is_real, .. }, Given::Number(number)) => {
-                let value = number.parse().unwrap_or(0.);
-                let range = Range::around(value, *is_real);
-                let share = range.share(value);
-                let slider = cx.new(|_| {
-                    SliderState::new()
-                        .min(0.)
-                        .max(1.)
-                        .step(0.0005)
-                        .default_value(share)
-                });
-                changes.push(cx.subscribe_in(&slider, window, {
-                    let name = name.clone();
-                    move |this, _, event, window, cx| {
-                        if let SliderEvent::Change(value) = event {
-                            this.slide(&name, value.end().into(), window, cx);
-                        }
+        let given = read(&leaf.shape, &beginning).unwrap_or(Given::Number("0".into()));
+        let value = match &given {
+            Given::Number(number) => number.parse().unwrap_or(0.),
+            _ => 0.,
+        };
+        let number = Axis::new(&leaf.shape, &leaf.compared, value).map(|axis| {
+            let share = axis.range.share(value);
+            let slider = cx.new(|_| {
+                SliderState::new()
+                    .min(0.)
+                    .max(1.)
+                    .step(0.0005)
+                    .default_value(share)
+            });
+            changes.push(cx.subscribe_in(&slider, window, {
+                let name = name.clone();
+                move |this, _, event, window, cx| {
+                    if let SliderEvent::Change(value) = event {
+                        this.slide(&name, value.end().into(), window, cx);
                     }
-                }));
-                Some(Number {
-                    range,
-                    is_real: *is_real,
-                    slider,
-                })
-            }
-            _ => None,
+                }
+            }));
+            Number { axis, slider }
+        });
+        let names = match &leaf.shape {
+            Shape::Truth { .. } => vec!["false".into(), "true".into()],
+            Shape::Choice { names, .. } => names.iter().map(|it| last(it).to_owned()).collect(),
+            _ => Vec::new(),
         };
         Field {
-            name,
-            shape: parameter.shape.clone(),
+            leaf,
+            names: names.into(),
             input,
             given,
             is_wrong: false,
@@ -214,68 +291,167 @@ impl TryPanel {
         }
     }
 
+    fn ends(window: &mut Window, cx: &mut Context<Self>) -> Ends {
+        let inputs =
+            [(); 3].map(|()| cx.new(|cx| InputState::new(window, cx).placeholder(t("auto"))));
+        let changes = (0..3).map(|which| {
+            cx.subscribe_in(&inputs[which], window, move |this, _, event, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.read_ends(which, window, cx);
+                }
+            })
+        });
+        Ends {
+            _changes: changes.collect(),
+            inputs,
+            written: Default::default(),
+            is_wrong: [false; 3],
+        }
+    }
+
+    /// Writes what the x-axis has now, but not where someone writes.
+    fn write_ends(&mut self, except: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let field = self.swept.and_then(|at| self.fields.get(at));
+        let axis = field.and_then(|it| it.number.as_ref()).map(|it| &it.axis);
+        let (Some(axis), Some(ends)) = (axis, &mut self.ends) else {
+            return;
+        };
+        let words = |value| words(value, axis.is_real());
+        let step = axis.step.map_or(String::new(), words);
+        let values = [words(axis.range.low), words(axis.range.high), step];
+        for (which, value) in values.into_iter().enumerate() {
+            if except == Some(which) {
+                continue;
+            }
+            ends.is_wrong[which] = false;
+            ends.written[which].clone_from(&value);
+            ends.inputs[which].update(cx, |input, cx| {
+                if input.value() != value {
+                    input.set_value(value, window, cx);
+                }
+            });
+        }
+    }
+
+    /// Someone typed where the curve starts, where it ends or its step.
+    fn read_ends(&mut self, which: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let field = self.swept.and_then(|at| self.fields.get_mut(at));
+        let (Some(field), Some(ends)) = (field, &mut self.ends) else {
+            return;
+        };
+        let Some(Number { axis, .. }) = &mut field.number else {
+            return;
+        };
+        let read = |which: usize| ends.inputs[which].read(cx).value().trim().to_owned();
+        let typed = read(which);
+        if typed == ends.written[which] {
+            return;
+        }
+        ends.written[which].clear();
+        let is_right = if which == 2 {
+            match typed.is_empty() {
+                true => axis.choose_step(None),
+                false => typed.parse().is_ok_and(|it| axis.choose_step(Some(it))),
+            }
+        } else {
+            // Both, because the other one may only be right together with this one.
+            let ends = (read(0).parse(), read(1).parse());
+            matches!(ends, (Ok(low), Ok(high)) if axis.choose(low, high))
+        };
+        let (from, to) = if which == 2 { (2, 3) } else { (0, 2) };
+        ends.is_wrong[from..to].fill(false);
+        ends.is_wrong[which] = !is_right;
+        if is_right {
+            field.move_slider(window, cx);
+            self.before = None;
+            self.ask(cx);
+        }
+        cx.notify();
+    }
+
+    fn reset_ends(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(field) = self.swept.and_then(|at| self.fields.get_mut(at)) else {
+            return;
+        };
+        let value = field.value();
+        if let Some(Number { axis, .. }) = &mut field.number {
+            axis.reset(value);
+        }
+        field.move_slider(window, cx);
+        self.before = None;
+        self.write_ends(None, window, cx);
+        self.ask(cx);
+    }
+
+    /// From now on, this field is along the curve.
+    fn sweep(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.swept != Some(index) {
+            self.swept = Some(index);
+            self.before = None;
+            self.write_ends(None, window, cx);
+        }
+    }
+
     /// Someone typed in a field.
     fn read_field(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(at) = self.fields.iter().position(|field| field.name == name) else {
+        let Some(at) = self.fields.iter().position(|it| it.leaf.name == name) else {
             return;
         };
         let field = &mut self.fields[at];
-        let given = read(&field.shape, &field.input.read(cx).value());
+        let given = read(&field.leaf.shape, &field.input.read(cx).value());
         field.is_wrong = given.is_none();
         let Some(given) = given.filter(|given| *given != field.given) else {
             return cx.notify();
         };
-        if let (Some(number), Given::Number(value)) = (&mut field.number, &given) {
-            let value = value.parse().unwrap_or(0.);
-            if !(number.range.low..=number.range.high).contains(&value) {
-                number.range = Range::around(value, number.is_real);
-            }
-            let share = number.range.share(value);
-            number
-                .slider
-                .update(cx, |slider, cx| slider.set_value(share, window, cx));
-            self.swept = Some(at);
-        }
         field.given = given;
+        let value = field.value();
+        if let Some(Number { axis, .. }) = &mut field.number {
+            axis.follow(value);
+            field.move_slider(window, cx);
+            self.sweep(at, window, cx);
+            self.write_ends(None, window, cx);
+        }
         self.ask(cx);
     }
 
     /// Someone moved a slider or the curve, to this share of its range.
     fn slide(&mut self, name: &str, share: f64, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(at) = self.fields.iter().position(|field| field.name == name) else {
+        let Some(at) = self.fields.iter().position(|it| it.leaf.name == name) else {
             return;
         };
+        let words = self.fields[at].at(share);
+        self.give(at, words, window, cx);
+    }
+
+    fn give(&mut self, at: usize, words: String, window: &mut Window, cx: &mut Context<Self>) {
         let field = &mut self.fields[at];
-        let Some(number) = &field.number else { return };
-        let words = number.words(number.range.low + share * number.range.size());
         let given = Given::Number(words.clone());
         if given == field.given {
             return;
         }
-        self.swept = Some(at);
         field.given = given;
         field.is_wrong = false;
         field
             .input
             .update(cx, |input, cx| input.set_value(words, window, cx));
+        if self.fields[at].can_be_along() {
+            self.sweep(at, window, cx);
+        }
         self.ask(cx);
     }
 
-    /// Shows more or less around the value.
-    fn zoom(&mut self, factor: f64, window: &mut Window, cx: &mut Context<Self>) {
+    /// Shows more or less around this place.
+    fn zoom(&mut self, share: f64, factor: f64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(field) = self.swept.and_then(|at| self.fields.get_mut(at)) else {
             return;
         };
-        let (Some(number), Given::Number(value)) = (&mut field.number, &field.given) else {
+        let Some(Number { axis, .. }) = &mut field.number else {
             return;
         };
-        let value: f64 = value.parse().unwrap_or(0.);
-        number.range.zoom(value, factor, number.is_real);
-        let share = number.range.share(value);
-        number
-            .slider
-            .update(cx, |slider, cx| slider.set_value(share, window, cx));
+        axis.zoom(share, factor);
+        field.move_slider(window, cx);
         self.before = None;
+        self.write_ends(None, window, cx);
         self.ask(cx);
     }
 
@@ -298,7 +474,7 @@ impl TryPanel {
         self.ready = Some(ready);
         self.before = self.shown.curve.clone();
         // A program that hangs in a call ends once that call is over, in the background.
-        self.session = Arc::default();
+        self.sessions = Arc::default();
         self.ask(cx);
     }
 
@@ -335,291 +511,104 @@ impl TryPanel {
         if !std::mem::take(&mut self.wants_more) {
             return None;
         }
-        let ready = self.ready.clone()?;
         let field = self.swept.filter(|at| *at < self.fields.len());
-        let along = field.and_then(|at| {
-            let number = self.fields[at].number.as_ref()?;
-            Some((at, number.values(), number.is_real))
-        });
         Some(Question {
-            ready,
-            session: self.session.clone(),
-            given: self
-                .fields
-                .iter()
-                .map(|field| field.given.clone())
-                .collect(),
-            along,
+            ready: self.ready.clone()?,
+            sessions: self.sessions.clone(),
+            given: self.fields.iter().map(|it| it.given.clone()).collect(),
+            along: field.and_then(|at| self.fields[at].along(at)),
+            part: self.part.clone(),
         })
     }
-}
 
-struct Question {
-    ready: Ready,
-    session: Arc<Mutex<Option<Session>>>,
-    given: Vec<Given>,
-    along: Option<(usize, Vec<f64>, bool)>,
-}
-
-impl Question {
-    fn ask(self) -> Shown {
-        let mut session = self.session.lock().unwrap_or_else(|it| it.into_inner());
-        let mut ask = |calls: &[Vec<Given>], time| {
-            if session.is_none() {
-                let command = (self.ready.start)();
-                let started = Session::start(command, &self.ready.folder);
-                // Linux refuses a file that was only just written now and then.
-                let started = started.or_else(|_| {
-                    std::thread::sleep(Duration::from_millis(60));
-                    Session::start((self.ready.start)(), &self.ready.folder)
-                });
-                *session = started.ok();
-            }
-            let Some(running) = session.as_mut() else {
-                return (Vec::new(), End::Stopped(None));
-            };
-            let (answers, end) = running.ask(calls, time);
-            if end != End::Done {
-                *session = None;
-            }
-            (answers, end)
-        };
-        let (mut answers, end) = ask(std::slice::from_ref(&self.given), TIME);
-        let answer = match answers.pop() {
-            Some(answer) => Ok(answer),
-            None => Err(end),
-        };
-        let can_be_drawn = match &answer {
-            Ok(answer) => answer.result.number().is_some(),
-            // Others may work.
-            Err(end) => *end != End::Late,
-        };
-        let along = self.along.filter(|_| can_be_drawn);
-        let curve = along.map(|(field, values, is_real)| {
-            let calls: Vec<_> = values
-                .iter()
-                .map(|value| {
-                    let mut given = self.given.clone();
-                    given[field] = Given::Number(words(*value, is_real));
-                    given
-                })
-                .collect();
-            let mut points = Vec::new();
-            let mut crashes = 0;
-            while points.len() < calls.len() {
-                let (answers, end) = ask(&calls[points.len()..], TIME_OF_CURVE);
-                points.extend(answers.iter().map(|answer| answer.result.number()));
-                match end {
-                    End::Done => {}
-                    End::Stopped(_) if crashes < MOST_CRASHES => {
-                        crashes += 1;
-                        points.push(None);
-                    }
-                    _ => points.resize(calls.len(), None),
-                }
-            }
-            Curve {
-                field,
-                low: values[0],
-                high: *values.last().expect("there are always some"),
-                is_real,
-                points: values.into_iter().zip(points).collect(),
-            }
-        });
-        Shown {
-            given: self.given,
-            answer: Some(answer),
-            curve: curve.filter(|it| it.points.iter().any(|(_, answer)| answer.is_some())),
-        }
-    }
-}
-
-impl Range {
-    fn around(value: f64, is_real: bool) -> Self {
-        let far = value.abs();
-        let (low, high) = match is_real {
-            true if far <= 10. => (-10., 10.),
-            true => (-2. * far, 2. * far),
-            false if value >= 0. => (0., (2. * far).max(20.)),
-            false => (-(2. * far).max(20.), (2. * far).max(20.)),
-        };
-        Self { low, high }
-    }
-
-    fn size(&self) -> f64 {
-        self.high - self.low
-    }
-
-    fn share(&self, value: f64) -> f32 {
-        ((value - self.low) / self.size()).clamp(0., 1.) as f32
-    }
-
-    /// The value stays where it is.
-    fn zoom(&mut self, value: f64, factor: f64, is_real: bool) {
-        let low = value - (value - self.low) * factor;
-        let high = value + (self.high - value) * factor;
-        let (low, high) = match is_real {
-            true => (low, high),
-            // One that never was below 0 may not take anything below it.
-            false if self.low >= 0. => (low.round().max(0.), high.round()),
-            false => (low.round(), high.round()),
-        };
-        let least = if is_real { 1e-6 } else { 4. };
-        if (least..1e12).contains(&(high - low)) {
-            *self = Self { low, high };
-        }
-    }
-}
-
-impl Number {
-    fn words(&self, value: f64) -> String {
-        // As many digits as a hand can choose.
-        let step = 10f64.powf((self.range.size() / 1000.).log10().ceil());
-        match self.is_real {
-            true => words((value / step).round() * step, true),
-            false => words(value, false),
-        }
-    }
-
-    fn values(&self) -> Vec<f64> {
-        let (low, size) = (self.range.low, self.range.size());
-        let steps = match self.is_real {
-            false if size < POINTS as f64 => size.round() as usize,
-            _ => POINTS - 1,
-        };
-        let steps = steps.max(1);
-        let value = |step: usize| low + size * step as f64 / steps as f64;
-        let mut values: Vec<_> = (0..=steps)
-            .map(value)
-            .map(|it| if self.is_real { it } else { it.round() })
-            .collect();
-        values.dedup();
-        values
-    }
-}
-
-fn words(value: f64, is_real: bool) -> String {
-    match is_real {
-        // Without the last digits, which only come from the way there.
-        true => {
-            let short = format!("{value:.10}");
-            let short = short.trim_end_matches('0').trim_end_matches('.');
-            if short == "-0" { "0" } else { short }.to_owned()
-        }
-        false => format!("{:.0}", value.round()),
-    }
-}
-
-/// What someone typed, if it fits.
-fn read(shape: &Shape, written: &str) -> Option<Given> {
-    let number = |word: &str| {
-        let word = word.trim();
-        let mut letters = word.trim_matches('\'').chars();
-        if let (true, Some(letter), None) = (word.starts_with('\''), letters.next(), letters.next())
-        {
-            return Some(u32::from(letter).to_string());
-        }
-        let is_whole = word.parse::<i128>().is_ok();
-        let is_real = word.parse::<f64>().is_ok();
-        (is_whole || is_real).then(|| word.trim_start_matches('+').to_owned())
-    };
-    match shape {
-        Shape::Number { .. } => number(written).map(Given::Number),
-        Shape::Text { .. } => Some(Given::Text(written.to_owned())),
-        Shape::List { .. } => {
-            let words = written.split([',', ' ', ';']).filter(|it| !it.is_empty());
-            words.map(number).collect::<Option<_>>().map(Given::List)
-        }
-    }
-}
-
-/// A result as code would have it.
-fn shown(result: &Result) -> String {
-    match result {
-        Result::Nothing => String::new(),
-        Result::Real(value) => real(*value),
-        Result::Whole(value) => value.to_string(),
-        Result::Truth(value) => value.to_string(),
-        Result::Letter(value) if value.is_ascii_graphic() => {
-            format!("'{}' ({value})", char::from(*value))
-        }
-        Result::Letter(value) => value.to_string(),
-        Result::Text(words) => format!("\"{words}\""),
-        Result::NullPointer => "NULL".into(),
-        Result::List(values) => list(values),
-        Result::Other => t("something that can’t be shown here").into(),
-        Result::Threw(words) if words.is_empty() => t("It threw an exception.").into(),
-        Result::Threw(words) => t!("It threw an exception: {words}", words),
-    }
-}
-
-fn real(value: f64) -> String {
-    let short = format!("{value:.6}");
-    let size = value.abs();
-    match size == 0. || (1e-4..1e12).contains(&size) {
-        true => short.trim_end_matches('0').trim_end_matches('.').to_owned(),
-        false => pretty(value),
-    }
-}
-
-fn list(values: &[f64]) -> String {
-    let each: Vec<_> = values.iter().map(|value| real(*value)).collect();
-    format!("{{{}}}", each.join(", "))
-}
-
-impl TryPanel {
     /// The value that the answer on show belongs to.
     fn asked(&self, index: usize) -> Option<&Given> {
         let typed = self.fields.get(index).map(|it| &it.given);
         self.shown.given.get(index).or(typed)
     }
 
-    fn render_answer(&self, look: &Look) -> Div {
+    /// The call as code, such as `distance({1, 2}, {3, 4})`.
+    fn call(&self, function: &Function) -> String {
+        fn value(shape: &Shape, leaves: &mut impl Iterator<Item = String>) -> String {
+            match shape {
+                Shape::Structure {
+                    parts, is_pointer, ..
+                } => {
+                    let parts: Vec<_> = parts.iter().map(|it| value(&it.1, leaves)).collect();
+                    let sign = if *is_pointer { "&" } else { "" };
+                    format!("{sign}{{{}}}", parts.join(", "))
+                }
+                _ => leaves.next().unwrap_or_default(),
+            }
+        }
+        let written = |(index, field): (usize, &Field)| Some(field.written(self.asked(index)?));
+        let mut leaves = self.fields.iter().enumerate().filter_map(written);
+        let given = function.parameters.iter();
+        let given: Vec<_> = given.map(|it| value(&it.shape, &mut leaves)).collect();
+        format!("{}({})", function.name, given.join(", "))
+    }
+
+    fn render_answer(&self, look: &Look, cx: &mut Context<Self>) -> Div {
         let Some(function) = &self.function else {
             return div();
         };
-        let given = (0..self.fields.len()).filter_map(|index| self.asked(index));
-        let given = given.map(|given| match given {
-            Given::Number(number) => number.clone(),
-            Given::Text(words) => format!("\"{words}\""),
-            Given::List(values) => format!("{{{}}}", values.join(", ")),
-        });
-        let call = format!(
-            "{}({})",
-            function.name,
-            given.collect::<Vec<_>>().join(", ")
-        );
+        let mut parts = Vec::new();
         let (sign, answer, color) = match &self.shown.answer {
             None => ("", String::new(), look.muted),
             Some(Ok(answer)) => match &answer.result {
                 Result::Nothing => ("", String::new(), look.accent),
                 threw @ Result::Threw(_) => ("", shown(threw), look.warn),
-                result => ("=", shown(result), look.accent),
+                result => {
+                    parts = result.parts();
+                    parts.retain(|(name, _)| !name.is_empty());
+                    ("=", shown(result), look.accent)
+                }
             },
             Some(Err(End::Late)) => (
                 "",
                 t("It didn’t end after 3 seconds.").to_owned(),
                 look.warn,
             ),
+            Some(Err(End::Exited(code))) => (
+                "",
+                t!("It ended the program with exit code {code}.", code),
+                look.warn,
+            ),
             Some(Err(_)) => ("", t("It crashed with these values.").to_owned(), look.bad),
         };
         let lines = match &self.shown.answer {
-            Some(Ok(answer)) => self.lines_after(answer),
+            Some(Ok(answer)) => self.lines_after(function, answer),
             _ => Vec::new(),
         };
         let is_old = self.problem.is_some();
+        let has_parts = !parts.is_empty() && parts.len() <= MOST_PARTS;
         let size = if sign.is_empty() { 14. } else { 19. };
+        let parts = has_parts.then(|| self.render_parts(&parts, look, cx));
         column()
             .px(u(14.))
             .pb(u(10.))
             .gap(u(5.))
             .when(is_old, |it| it.opacity(0.45))
             .font(look.code_font.clone())
-            .child(text(call, 12.5, look.soft).min_w_0().truncate())
-            .when(!answer.is_empty(), |it| {
-                let answer = text(format!("{sign} {answer}").trim().to_owned(), size, color);
-                it.child(answer.min_w_0().truncate())
+            .child(
+                text(self.call(function), 12.5, look.soft)
+                    .min_w_0()
+                    .truncate(),
+            )
+            .when(!answer.is_empty() && !has_parts, |it| {
+                let words = format!("{sign} {answer}").trim().to_owned();
+                // Lists of structures are long.
+                match words.chars().count() <= SHORT {
+                    true => it.child(text(words, size, color).min_w_0().truncate()),
+                    false => it.child(
+                        text(words, 13., color)
+                            .min_w_0()
+                            .whitespace_normal()
+                            .line_clamp(4),
+                    ),
+                }
             })
+            .children(parts)
             .children(lines.into_iter().map(|(name, value)| {
                 row()
                     .gap(u(8.))
@@ -628,30 +617,64 @@ impl TryPanel {
             }))
     }
 
+    /// A line for each part of a structure. A click puts it on the curve.
+    fn render_parts(
+        &self,
+        parts: &[(String, &Result)],
+        look: &Look,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let drawn = self.shown.curve.as_ref().map(|it| it.part.as_str());
+        let lines = parts.iter().enumerate().map(|(index, (name, value))| {
+            let is_drawn = drawn == Some(name.as_str());
+            let can_be_drawn = value.number().is_some() && self.swept.is_some();
+            let color = if is_drawn { look.accent } else { look.muted };
+            let line = row()
+                .id(("try-part", index))
+                .gap(u(8.))
+                .px(u(6.))
+                .py(u(1.))
+                .rounded(u(5.))
+                .child(text(format!("{name} ="), 12.5, color).flex_none())
+                .child(text(inside(value), 12.5, look.fg).min_w_0().truncate());
+            if !can_be_drawn {
+                return line;
+            }
+            let part = name.clone();
+            let hover = c(look.hover);
+            line.cursor_pointer()
+                .role(Role::Button)
+                .aria_selected(is_drawn)
+                .when(is_drawn, |it| it.bg(c(look.hover)))
+                .hover(move |it| it.bg(hover))
+                .reachable(cx)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.part = Some(part.clone());
+                    this.before = None;
+                    this.ask(cx);
+                }))
+        });
+        column()
+            .id("try-parts")
+            .mx(u(-6.))
+            .max_h(u(132.))
+            .overflow_y_scroll()
+            .children(lines.collect::<Vec<_>>())
+    }
+
     /// What else is different after the call.
-    fn lines_after(&self, answer: &Answer) -> Vec<(String, String)> {
-        let has_pointer = |field: &&Field| match &field.shape {
-            Shape::Text { is_string } => !is_string,
-            Shape::List { .. } => true,
-            Shape::Number { .. } => false,
-        };
-        let fields = self.fields.iter().filter(has_pointer);
-        let mut lines: Vec<_> = fields
-            .zip(&answer.changed)
-            .filter_map(|(field, now)| {
-                let (is_new, now) = match (&field.given, now) {
-                    (Given::Text(before), Changed::Text(now)) => {
-                        (before != now, format!("\"{now}\""))
-                    }
-                    (Given::List(before), Changed::List(now)) => {
-                        let before = before.iter().map(|it| it.parse().unwrap_or(0.));
-                        (before.ne(now.iter().copied()), list(now))
-                    }
-                    _ => return None,
-                };
-                is_new.then(|| (format!("{} →", field.name), now))
-            })
-            .collect();
+    fn lines_after(&self, function: &Function, answer: &Answer) -> Vec<(String, String)> {
+        let mut lines = Vec::new();
+        for changed in &answer.changed {
+            let name = &function.parameters[changed.index].name;
+            let (before, after) = (changed.before.parts(), changed.after.parts());
+            for ((part, before), (_, after)) in before.into_iter().zip(after) {
+                if before != after {
+                    let dot = if part.is_empty() { "" } else { "." };
+                    lines.push((format!("{name}{dot}{part} →"), inside(after)));
+                }
+            }
+        }
         let printed = answer.printed.trim_end().lines().take(4);
         let printed = printed.map(|line| (t("prints").to_owned(), line.to_owned()));
         lines.extend(printed);
@@ -663,7 +686,85 @@ impl TryPanel {
         let is_swept = self.swept == Some(index) && self.shown.curve.is_some();
         let color = if is_swept { look.accent } else { look.soft };
         let edge = if field.is_wrong { look.bad } else { look.line };
-        let input = row()
+        let has_long_names = self.fields.iter().any(|it| it.leaf.name.len() > 11);
+        let name = text(field.leaf.name.clone(), 12.5, color)
+            .font(look.code_font.clone())
+            .w(u(if has_long_names { 128. } else { 88. }))
+            .flex_none()
+            .truncate()
+            .id(("try-name", index))
+            .when(field.can_be_along(), |it| {
+                it.cursor_pointer()
+                    .rounded(u(4.))
+                    .role(Role::Button)
+                    .aria_label(t!("Show {name} along the x-axis", name = field.leaf.name))
+                    .aria_selected(is_swept)
+                    .tooltip(crate::widgets::hint(t("Show it along the x-axis")))
+                    .reachable(cx)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.sweep(index, window, cx);
+                        this.ask(cx);
+                    }))
+            });
+        let line = row().px(u(14.)).gap(u(10.)).min_h(u(28.)).child(name);
+        let input = || Self::boxed(&field.input, &field.leaf.name, edge, look);
+        match (&field.number, &field.leaf.shape) {
+            (Some(number), _) => line
+                .child(
+                    Slider::new(&number.slider)
+                        .accessibility_label(field.leaf.name.clone())
+                        .flex_1(),
+                )
+                .child(input().w(u(96.)).flex_none()),
+            (None, Shape::Truth { .. }) => {
+                let is_on = field.value() != 0.;
+                let word = field.names[usize::from(is_on)].clone();
+                line.child(
+                    Switch::new(("try-truth", index))
+                        .accessibility_label(field.leaf.name.clone())
+                        .checked(is_on)
+                        .on_click(cx.listener(move |this, on: &bool, window, cx| {
+                            this.give(index, u8::from(*on).to_string(), window, cx);
+                        })),
+                )
+                .child(text(word, 12.5, look.muted).font(look.code_font.clone()))
+            }
+            (None, Shape::Choice { .. }) => {
+                let now = field.value() as usize;
+                let names = field.names.clone();
+                let this = cx.entity().downgrade();
+                let button = Button::new(("try-choice", index))
+                    .outline()
+                    .small()
+                    .label(names.get(now).cloned().unwrap_or_default())
+                    .dropdown_caret(true)
+                    .font(look.code_font.clone())
+                    .disabled(names.len() < 2)
+                    .dropdown_menu(move |menu, _, _| {
+                        let names = names.iter().enumerate();
+                        names.fold(menu, |menu, (place, name)| {
+                            let this = this.clone();
+                            let line = crate::widgets::menu_item(name.clone());
+                            menu.item(line.checked(place == now).on_click(move |_, window, cx| {
+                                let _ = this.update(cx, |this, cx| {
+                                    this.give(index, place.to_string(), window, cx);
+                                });
+                            }))
+                        })
+                    });
+                line.child(button)
+            }
+            _ => line.child(input().flex_1().min_w_0()),
+        }
+    }
+
+    fn boxed(
+        input: &Entity<InputState>,
+        label: &str,
+        edge: clover_settings::themes::Color,
+        look: &Look,
+    ) -> Div {
+        row()
             .h(u(28.))
             .rounded(u(7.))
             .bg(c(look.field))
@@ -671,33 +772,64 @@ impl TryPanel {
             .border_color(c(edge))
             .font(look.code_font.clone())
             .child(
-                Input::new(&field.input)
+                Input::new(input)
+                    .aria_label(label.to_owned())
                     .appearance(false)
                     .flex_1()
                     .text_size(u(12.5)),
-            );
-        let line = row().px(u(14.)).gap(u(10.)).child(
-            text(field.name.clone(), 12.5, color)
+            )
+    }
+
+    /// The name of the x-axis, and where it starts and ends.
+    fn render_ends(&self, field: &Field, look: &Look, cx: &mut Context<Self>) -> Div {
+        let name = |color| {
+            text(field.leaf.name.clone(), 12., color)
                 .font(look.code_font.clone())
-                .w(u(88.))
-                .flex_none()
+                .min_w_0()
                 .truncate()
-                .id(("try-name", index))
-                .when(field.number.is_some(), |it| {
-                    it.cursor_pointer()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.swept = Some(index);
-                            this.before = None;
-                            this.ask(cx);
-                        }))
-                }),
-        );
-        match &field.number {
-            Some(number) => line
-                .child(Slider::new(&number.slider).flex_1())
-                .child(input.w(u(96.)).flex_none()),
-            None => line.child(input.flex_1().min_w_0()),
-        }
+        };
+        let (Some(Number { axis, .. }), Some(ends)) = (&field.number, &self.ends) else {
+            let end = |name: Option<&String>| {
+                text(name.cloned().unwrap_or_default(), 11.5, look.hint)
+                    .font(look.code_font.clone())
+            };
+            return code_row()
+                .justify_between()
+                .child(end(field.names.first()))
+                .child(name(look.muted))
+                .child(end(field.names.last()));
+        };
+        let labels = [
+            (t("From||a range"), t("Start of the x-axis")),
+            (t("To||a range"), t("End of the x-axis")),
+            (t("Step||a range"), t("Step of the x-axis")),
+        ];
+        let inputs = labels
+            .into_iter()
+            .enumerate()
+            .map(|(which, (label, whole))| {
+                let edge = if ends.is_wrong[which] {
+                    look.bad
+                } else {
+                    look.line
+                };
+                row()
+                    .gap(u(5.))
+                    .child(text(label, 11.5, look.muted))
+                    .child(Self::boxed(&ends.inputs[which], whole, edge, look).w(u(64.)))
+            });
+        let words = t("Automatic x-axis");
+        let reset = (!axis.is_automatic()).then(|| {
+            icon_button("try-reset", "rotate-ccw", words, cx)
+                .on_click(cx.listener(|this, _, window, cx| this.reset_ends(window, cx)))
+        });
+        row()
+            .gap(u(10.))
+            .min_h(u(30.))
+            .children(inputs)
+            .child(div().flex_1())
+            .children(reset)
+            .child(name(look.accent))
     }
 
     fn render_curve(&self, look: &Look, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -709,6 +841,7 @@ impl TryPanel {
         let now: f64 = now.parse().ok()?;
         let before = self.before.clone().filter(|before| {
             (before.field, before.low, before.high) == (curve.field, curve.low, curve.high)
+                && (&before.part, &before.rows) == (&curve.part, &curve.rows)
         });
         let all = curve
             .points
@@ -717,19 +850,36 @@ impl TryPanel {
         let answers: Vec<_> = all
             .filter_map(|(at, answer)| Some((*at, answer.filter(|it| it.is_finite())?)))
             .collect();
-        let (low, high) = heights(&answers, now, curve.high - curve.low)?;
+        let (low, high) = match curve.rows.len() {
+            0 => heights(&answers, now, curve.high - curve.low)?,
+            rows => (0., rows as f64 - 1.),
+        };
         let (low, high) = match high - low {
             0. => (low - 1., high + 1.),
             _ => (low, high),
         };
         let answer = match &self.shown.answer {
-            Some(Ok(answer)) => answer.result.number().filter(|it| it.is_finite()),
+            Some(Ok(answer)) => drawn(&answer.result, Some(&curve.part))
+                .and_then(|(_, value)| value.number())
+                .filter(|it| it.is_finite()),
             _ => None,
         };
-        let labels = [(pretty(high), true, true), (pretty(low), true, false)];
-        let name = field.name.clone();
+        // Where each label is, from the top.
+        let labels: Vec<(String, f32)> = match curve.rows.is_empty() {
+            true => vec![(pretty(high), 4.), (pretty(low), HEIGHT - 20.)],
+            false => {
+                let rows = curve.rows.iter().enumerate().map(|(row, (_, name))| {
+                    let share = (row as f64 - low) / (high - low);
+                    let up = (HEIGHT - 2. * SPACE) * share as f32;
+                    (name.clone(), HEIGHT - SPACE - up - 17.)
+                });
+                rows.collect()
+            }
+        };
+        let name = field.leaf.name.clone();
         let (accent, faint, line) = (c(look.accent), c(look.muted), c(look.line));
-        let (from, to) = (curve.low, curve.high);
+        // The mark of the value is often at the start.
+        let is_right = !curve.rows.is_empty() && now - curve.low < 0.2 * (curve.high - curve.low);
         let picture = Picture {
             curve,
             before,
@@ -740,8 +890,12 @@ impl TryPanel {
         };
         let this = cx.entity();
         let dragging = self.is_dragging;
+        let seen = self.bounds.clone();
         let canvas = canvas(
-            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |bounds, window, _| {
+                seen.set(bounds);
+                window.insert_hitbox(bounds, HitboxBehavior::Normal)
+            },
             move |bounds, hitbox, window, cx| {
                 picture.paint(bounds, window, zoom(cx));
                 window.set_cursor_style(CursorStyle::ResizeLeftRight, &hitbox);
@@ -752,7 +906,7 @@ impl TryPanel {
                     let (this, name) = (this.clone(), name.clone());
                     move |position, window: &mut Window, cx: &mut App| {
                         this.update(cx, |this, cx| {
-                            let number = this.fields.iter().find(|it| it.name == name);
+                            let number = this.fields.iter().find(|it| it.leaf.name == name);
                             let slider = number
                                 .and_then(|it| it.number.as_ref())
                                 .map(|number| number.slider.clone());
@@ -795,26 +949,32 @@ impl TryPanel {
                 });
             },
         );
-        let label = |words: String| {
+        let labels = labels.into_iter().map(move |(words, top)| {
             text(words, 11., look.hint)
                 .font(look.code_font.clone())
                 .absolute()
-        };
-        let labels = labels.map(|(words, _, is_top)| {
-            let label = label(words).left(u(6.));
-            if is_top {
-                label.top(u(4.))
-            } else {
-                label.bottom(u(4.))
-            }
+                .map(|it| {
+                    if is_right {
+                        it.right(u(6.))
+                    } else {
+                        it.left(u(6.))
+                    }
+                })
+                .top(u(top))
         });
         let is_old = self.problem.is_some();
-        let ends = row()
-            .justify_between()
-            .font(look.code_font.clone())
-            .child(text(pretty(from), 11., look.hint))
-            .child(text(field.name.clone(), 11., look.muted))
-            .child(text(pretty(to), 11., look.hint));
+        let ends = self.render_ends(field, look, cx);
+        let is_coarser = field
+            .number
+            .as_ref()
+            .is_some_and(|it| it.axis.step != it.axis.real_step());
+        let note = is_coarser.then(|| {
+            let words = t!(
+                "The step is larger, because a curve has at most {count} values.",
+                count = axis::MOST_POINTS
+            );
+            text(words, 11.5, look.warn).whitespace_normal()
+        });
         let picture = div()
             .id("try-curve")
             .role(Role::Image)
@@ -828,7 +988,9 @@ impl TryPanel {
             .overflow_hidden()
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
                 let far = f64::from(f32::from(event.delta.pixel_delta(px(20.)).y));
-                this.zoom(0.99f64.powf(far), window, cx);
+                let place = this.bounds.get();
+                let share = (event.position.x - place.left()) / place.size.width.max(px(1.));
+                this.zoom(share.into(), 0.995f64.powf(far), window, cx);
                 cx.stop_propagation();
             }))
             .child(canvas.size_full())
@@ -841,124 +1003,15 @@ impl TryPanel {
             .when(is_old, |it| it.opacity(0.45))
             // Whatever the language, numbers go up to the right.
             .child(picture)
-            .child(ends);
+            .child(ends)
+            .children(note);
         Some(whole.into_any_element())
     }
-}
-
-struct Picture {
-    curve: Curve,
-    before: Option<Curve>,
-    low: f64,
-    high: f64,
-    now: (f64, Option<f64>),
-    colors: [Hsla; 3],
-}
-
-impl Picture {
-    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, zoom: f32) {
-        let [accent, faint, line] = self.colors;
-        let space = px(14. * zoom);
-        let inside = bounds.size.height - space * 2.;
-        let across = |value: f64| {
-            let share = (value - self.curve.low) / (self.curve.high - self.curve.low);
-            bounds.left() + bounds.size.width * share as f32
-        };
-        let up = |answer: f64| {
-            let share = (answer - self.low) / (self.high - self.low);
-            bounds.bottom() - space - inside * share as f32
-        };
-        let thin = px(zoom.max(1.));
-        if self.low < 0. && self.high > 0. {
-            let zero = Bounds::new(point(bounds.left(), up(0.)), size(bounds.size.width, thin));
-            window.paint_quad(fill(zero, line));
-        }
-        if self.curve.low < 0. && self.curve.high > 0. {
-            let zero = Bounds::new(
-                point(across(0.), bounds.top()),
-                size(thin, bounds.size.height),
-            );
-            window.paint_quad(fill(zero, line));
-        }
-        let mut draw = |curve: &Curve, color: Hsla, width: f32| {
-            for part in pieces(&curve.points) {
-                let mut path = PathBuilder::stroke(px(width * zoom));
-                for (index, (value, answer)) in part.iter().enumerate() {
-                    let at = point(across(*value), up(*answer));
-                    match index {
-                        0 => path.move_to(at),
-                        _ => path.line_to(at),
-                    }
-                }
-                if part.len() > 1
-                    && let Ok(path) = path.build()
-                {
-                    window.paint_path(path, color);
-                }
-                // Between two whole numbers is nothing.
-                if part.len() == 1 || (!curve.is_real && curve.points.len() < 60) {
-                    for (value, answer) in &part {
-                        dot(
-                            point(across(*value), up(*answer)),
-                            2.6 * zoom,
-                            color,
-                            window,
-                        );
-                    }
-                }
-            }
-        };
-        if let Some(before) = &self.before {
-            draw(before, faint.opacity(0.4), 1.5);
-        }
-        let is_whole = !self.curve.is_real && self.curve.points.len() < 60;
-        draw(
-            &self.curve,
-            accent.opacity(if is_whole { 0.6 } else { 1. }),
-            2.,
-        );
-        let (value, answer) = self.now;
-        let x = across(value);
-        let mark = Bounds::new(point(x, bounds.top()), size(thin, bounds.size.height));
-        window.paint_quad(fill(mark, accent.opacity(0.35)));
-        if let Some(answer) = answer {
-            let at = point(x, up(answer.clamp(self.low, self.high)));
-            dot(at, 9. * zoom, accent.opacity(0.25), window);
-            dot(at, 5. * zoom, accent, window);
-        }
-    }
-}
-
-fn dot(at: Point<Pixels>, radius: f32, color: Hsla, window: &mut Window) {
-    let radius = px(radius);
-    let place = Bounds::new(
-        point(at.x - radius, at.y - radius),
-        size(radius * 2., radius * 2.),
-    );
-    window.paint_quad(fill(place, color).corner_radii(radius));
-}
-
-/// The parts of a curve between its gaps.
-fn pieces(points: &[(f64, Option<f64>)]) -> Vec<Vec<(f64, f64)>> {
-    let is_there = |answer: Option<f64>| answer.filter(|it| it.is_finite());
-    let parts = points.split(|(_, answer)| is_there(*answer).is_none());
-    let parts = parts.filter(|part| !part.is_empty());
-    let whole = |part: &[(f64, Option<f64>)]| {
-        let points = part.iter();
-        points
-            .filter_map(|(value, answer)| Some((*value, (*answer)?)))
-            .collect()
-    };
-    parts.map(whole).collect()
 }
 
 impl Render for TryPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
-        let title = self
-            .function
-            .as_ref()
-            .map_or("", |it| it.full_name.as_str());
         let close = icon_button("close-try", "x", t("Close"), cx)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(TryEvent::Close)));
         let head = row()
@@ -968,7 +1021,7 @@ impl Render for TryPanel {
             .gap(u(8.))
             .child(icon("flask-conical", 15., look.accent))
             .child(
-                text(title.to_owned(), 13.5, look.fg)
+                text(self.title.clone(), 13.5, look.fg)
                     .font(look.code_font.clone())
                     .min_w_0()
                     .truncate(),
@@ -980,9 +1033,18 @@ impl Render for TryPanel {
             .child(close);
         let fields = (0..self.fields.len()).map(|index| self.render_field(index, &look, cx));
         let fields = column()
+            .id("try-fields")
             .gap(u(6.))
-            .pb(u(10.))
+            .max_h(u(240.))
+            .overflow_y_scroll()
             .children(fields.collect::<Vec<_>>());
+        let empty = self.function.as_ref().map(|it| it.empty.join(", "));
+        let empty = empty.filter(|it| !it.is_empty()).map(|names| {
+            text(t!("Begins empty: {names}", names), 12., look.muted)
+                .px(u(14.))
+                .whitespace_normal()
+        });
+        let fields = column().gap(u(6.)).pb(u(10.)).child(fields).children(empty);
         let curve = self.render_curve(&look, cx);
         let problem = self.problem.clone().map(|problem| {
             text(problem, 12.5, look.bad)
@@ -1006,118 +1068,9 @@ impl Render for TryPanel {
                 }
             }))
             .child(head)
-            .child(self.render_answer(&look))
+            .child(self.render_answer(&look, cx))
             .child(fields)
             .children(problem)
             .children(curve)
-    }
-}
-
-/// The least and the greatest answer that the picture has room for. Where a function grows
-/// without end far away, such as `exp`, everything else would be one flat line, so what is
-/// near the value counts then and the rest leaves the picture.
-fn heights(answers: &[(f64, f64)], now: f64, width: f64) -> Option<(f64, f64)> {
-    let within = |distance: f64| {
-        let near = answers.iter().filter(|it| (it.0 - now).abs() <= distance);
-        near.fold(None, |range: Option<(f64, f64)>, it| {
-            let (low, high) = range.unwrap_or((it.1, it.1));
-            Some((low.min(it.1), high.max(it.1)))
-        })
-    };
-    let mut range = within(width)?;
-    for part in [4., 8.] {
-        match within(width / part) {
-            Some((low, high)) if high > low && range.1 - range.0 > 8. * (high - low) => {
-                range = (low, high);
-            }
-            _ => break,
-        }
-    }
-    Some(range)
-}
-
-#[cfg(test)]
-mod tests {
-    use core::prelude::v1::test;
-
-    use super::*;
-
-    fn number(is_real: bool) -> Shape {
-        Shape::Number {
-            type_name: "int".into(),
-            is_real,
-        }
-    }
-
-    #[test]
-    fn reads_what_someone_types() {
-        let read = |shape: &Shape, words| read(shape, words);
-        let is = |words: &str| Some(Given::Number(words.into()));
-        assert_eq!(read(&number(false), " 12 "), is("12"));
-        assert_eq!(read(&number(false), "'a'"), is("97"));
-        assert_eq!(read(&number(true), "-1.5e3"), is("-1.5e3"));
-        assert_eq!(read(&number(true), "1."), is("1."));
-        assert_eq!(read(&number(true), "1.5x"), None);
-        assert_eq!(read(&number(true), ""), None);
-        let list = Shape::List {
-            element: "int".into(),
-            is_vector: false,
-        };
-        let values = Given::List(vec!["1".into(), "-2".into(), "3".into()]);
-        assert_eq!(read(&list, "1, -2 3,"), Some(values));
-        assert_eq!(read(&list, ""), Some(Given::List(Vec::new())));
-        assert_eq!(read(&list, "1, x"), None);
-    }
-
-    #[test]
-    fn a_range_has_the_value_in_it() {
-        for is_real in [true, false] {
-            for value in [-300., -2., 0., 7., 10_000.] {
-                let mut range = Range::around(value, is_real);
-                for factor in [0.5, 3., 0.01, 0.3] {
-                    assert!((range.low..=range.high).contains(&value), "{value}");
-                    range.zoom(value, factor, is_real);
-                }
-            }
-        }
-        let mut whole = Range::around(5., false);
-        whole.zoom(5., 4., false);
-        assert_eq!(whole.low, 0.);
-    }
-
-    #[test]
-    fn what_grows_without_end_leaves_the_picture() {
-        let of = |answer: fn(f64) -> f64, now| {
-            let steps = (-100..=100).map(|it| f64::from(it) / 10.);
-            let answers: Vec<_> = steps.map(|it| (it, answer(it))).collect();
-            heights(&answers, now, 20.).expect("there are answers")
-        };
-        assert!(of(|x| (-1.5 * x).exp(), 1.5).1 < 100.);
-        assert_eq!(of(|x| x * x, 0.), (0., 100.));
-        assert!(of(|x| (-1.5 * x).exp() * (1.5 * x).cos(), 1.5).1 > 0.5);
-        assert_eq!(of(|x| x.max(0.), -5.), (0., 10.));
-        assert_eq!(of(|_| 4., 1.), (4., 4.));
-        assert_eq!(heights(&[], 0., 1.), None);
-    }
-
-    #[test]
-    fn gaps_divide_a_curve() {
-        let points = [
-            (0., Some(1.)),
-            (1., Some(2.)),
-            (2., None),
-            (3., Some(f64::NAN)),
-            (4., Some(5.)),
-        ];
-        assert_eq!(pieces(&points), [vec![(0., 1.), (1., 2.)], vec![(4., 5.)]]);
-    }
-
-    #[test]
-    fn writes_numbers_short() {
-        assert_eq!(words(0.1 + 0.2, true), "0.3");
-        assert_eq!(words(-0., true), "0");
-        assert_eq!(words(4.6, false), "5");
-        assert_eq!(real(2.5), "2.5");
-        assert_eq!(list(&[1., -2.25]), "{1, -2.25}");
     }
 }

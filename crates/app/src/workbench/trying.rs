@@ -16,7 +16,8 @@ use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::Options;
-use clover_tryout::{Function, NAME_C, NAME_CPP, function_at, function_named};
+use clover_toolchain::preprocess::preprocess;
+use clover_tryout::{Function, NAME_C, NAME_CPP, Place, Types, function, place_at};
 use clover_words::t;
 use clover_workspace::files;
 use gpui_kit::*;
@@ -35,7 +36,7 @@ const PAUSE: Duration = Duration::from_millis(350);
 pub(super) struct Trying {
     window: AnyWindowHandle,
     path: PathBuf,
-    full_name: String,
+    place: Place,
     /// The text of the last build.
     text: String,
     stop: Arc<AtomicBool>,
@@ -101,8 +102,8 @@ impl Workbench {
             let editor = editor.read(cx);
             (editor.text().to_string(), editor.cursor())
         };
-        let function = match function_at(&text, is_cpp(&path, &text), cursor) {
-            Ok(function) => function,
+        let place = match place_at(&text, is_cpp(&path, &text), cursor) {
+            Ok(place) => place,
             Err(why) => return tell(why, window, cx),
         };
         if !is_untitled && !self.session.is_trusted(&path) {
@@ -115,11 +116,11 @@ impl Workbench {
         let is_same = self
             .trying
             .as_ref()
-            .is_some_and(|it| (&it.path, &it.full_name) == (&path, &function.full_name));
+            .is_some_and(|it| (&it.path, &it.place) == (&path, &place));
         self.trying = Some(Trying {
             window: window.window_handle(),
             path,
-            full_name: function.full_name.clone(),
+            place: place.clone(),
             text: String::new(),
             stop: Arc::default(),
             task: None,
@@ -129,9 +130,9 @@ impl Workbench {
             if !is_same {
                 panel.close();
             }
-            panel.show(function.clone(), window, cx);
+            panel.open(&place.full_name, cx);
         });
-        self.build_trial(function, text, window, cx);
+        self.build_trial(text, window, cx);
     }
 
     pub(super) fn is_trying(&self, cx: &App) -> bool {
@@ -167,36 +168,20 @@ impl Workbench {
     }
 
     fn try_again(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(trying) = self.trying.as_ref().filter(|it| it.text != text) else {
+        if self.trying.as_ref().is_none_or(|it| it.text == text) {
             return;
-        };
-        let is_cpp = is_cpp(&trying.path, &text);
-        let function = function_named(&text, is_cpp, &trying.full_name);
-        let gone = || Err(t("This function has another name now, or it is gone.").to_owned());
-        match function.unwrap_or_else(gone) {
-            Ok(function) => {
-                self.try_panel
-                    .update(cx, |panel, cx| panel.show(function.clone(), window, cx));
-                self.build_trial(function, text, window, cx);
-            }
-            Err(why) => self.try_panel.update(cx, |panel, cx| panel.fail(why, cx)),
         }
+        self.build_trial(text, window, cx);
     }
 
-    fn build_trial(
-        &mut self,
-        function: Function,
-        text: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn build_trial(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(compiler) = self.compiler(cx).cloned() else {
             self.trying = None;
             return self.explain_missing_compiler(Goal::Run, window, cx);
         };
-        let Some(path) = self.trying.as_ref().map(|it| it.path.clone()) else {
-            return;
-        };
+        let Some(trying) = &self.trying else { return };
+        let (path, place) = (trying.path.clone(), trying.place.clone());
+        let handle = trying.window;
         let folder = self.project_folder(&path);
         let project = match clover_project::load(&folder) {
             Ok(project) => project,
@@ -234,7 +219,7 @@ impl Workbench {
             compiler,
             path,
             text: text.clone(),
-            function,
+            place,
             folder,
             files,
             stop: stop.clone(),
@@ -245,7 +230,8 @@ impl Workbench {
             match libraries.await {
                 Ok(ready) => {
                     options.ready.splice(0..0, ready);
-                    trial.build(&options)
+                    let (function, types) = trial.read(&options)?;
+                    Ok((trial, options, function, types))
                 }
                 Err(Outcome::Failed { problems, details }) => {
                     Err(Some(first_problem(&problems, &details)))
@@ -253,15 +239,25 @@ impl Workbench {
                 Err(_) => Err(None),
             }
         });
-        let task = cx.spawn(async move |this, cx| {
-            let built = work.await;
-            let _ = this.update(cx, |this, cx| {
-                this.try_panel.update(cx, |panel, cx| match built {
-                    Ok(ready) => panel.use_program(ready, cx),
-                    Err(Some(problem)) => panel.fail(problem, cx),
-                    // The next build is on its way.
-                    Err(None) => {}
-                });
+        let panel = self.try_panel.clone();
+        let task = cx.spawn(async move |_, cx| {
+            let built = match work.await {
+                Ok((trial, options, function, types)) => {
+                    // The fields are there while the program for them is built.
+                    let shown = function.clone();
+                    let _ = cx.update_window(handle, |_, window, cx| {
+                        panel.update(cx, |panel, cx| panel.show(shown, window, cx));
+                    });
+                    let work = async move { trial.build(&options, &function, &types) };
+                    cx.background_executor().spawn(work).await
+                }
+                Err(problem) => Err(problem),
+            };
+            panel.update(cx, |panel, cx| match built {
+                Ok(ready) => panel.use_program(ready, cx),
+                Err(Some(problem)) => panel.fail(problem, cx),
+                // The next build is on its way.
+                Err(None) => {}
             });
         });
         if let Some(trying) = &mut self.trying {
@@ -285,7 +281,7 @@ struct Trial {
     path: PathBuf,
     text: String,
     is_cpp: bool,
-    function: Function,
+    place: Place,
     compiler: Compiler,
     folder: PathBuf,
     /// All in the folder while nobody knows them.
@@ -295,9 +291,35 @@ struct Trial {
 }
 
 impl Trial {
-    /// Nothing as a problem means that someone stopped it.
-    fn build(self, options: &Options) -> Result<Ready, Option<String>> {
-        let text = clover_tryout::write(&self.path, &self.text, self.is_cpp, &self.function);
+    /// What the function takes. Nothing as a problem means that someone stopped it.
+    fn read(&self, options: &Options) -> Result<(Function, Types), Option<String>> {
+        let (language, name) = match self.is_cpp {
+            true => (Language::Cpp, "look.cpp"),
+            false => (Language::C, "look.c"),
+        };
+        let look = self.output.join(name);
+        let written = fs::create_dir_all(&self.output).and_then(|()| fs::write(&look, &self.text));
+        written.map_err(|error| Some(error.to_string()))?;
+        let (compiler, folder) = (&self.compiler, &self.folder);
+        let all = preprocess(compiler, options, language, &look, folder, &self.stop);
+        if self.stop.load(Ordering::Relaxed) {
+            return Err(None);
+        }
+        // The build says what is wrong with an `#include`, and the file may be enough here.
+        let all = all.ok().flatten();
+        let types = Types::read(all.as_deref().unwrap_or(&self.text), self.is_cpp);
+        let gone = || Err(t("This function has another name now, or it is gone.").to_owned());
+        let function = function(&self.text, &self.place, &types).unwrap_or_else(gone);
+        Ok((function.map_err(Some)?, types))
+    }
+
+    fn build(
+        self,
+        options: &Options,
+        function: &Function,
+        types: &Types,
+    ) -> Result<Ready, Option<String>> {
+        let text = clover_tryout::write(&self.path, &self.text, function, types);
         let main = self
             .output
             .join(if self.is_cpp { NAME_CPP } else { NAME_C });
