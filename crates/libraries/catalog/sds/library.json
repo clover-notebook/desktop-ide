@@ -36,9 +36,6 @@
     "sources": [
       "sds.c"
     ],
-    "c_linkage": [
-      "sds.h"
-    ],
     "windows": {
       "defines": [
         "ssize_t=ptrdiff_t"
