@@ -3645,6 +3645,7 @@
   "{lines} removed": "已删除 {lines}",
   "{lines}, {taken} of {ways} outcomes": "{lines}，{taken} / {ways} 种结果",
   "{message} You can still read and edit it as text.": "{message} 您仍可将其作为文本阅读和编辑。",
+  "{milliseconds} ms": "{milliseconds} 毫秒",
   "{minutes} min {seconds} s": "{minutes} 分 {seconds} 秒",
   "{names} and {count} more stay only on one side": "{names} 以及另外 {count} 个仅保留在一方",
   "{names} and {last}": "{names}和 {last}",

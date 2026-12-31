@@ -3645,6 +3645,7 @@
   "{lines} removed": "{lines}を削除",
   "{lines}, {taken} of {ways} outcomes": "{lines}、分岐 {ways} 通り中 {taken} 通り",
   "{message} You can still read and edit it as text.": "{message} テキストとしては引き続き読んだり編集したりできます。",
+  "{milliseconds} ms": "{milliseconds} ミリ秒",
   "{minutes} min {seconds} s": "{minutes} 分 {seconds} 秒",
   "{names} and {count} more stay only on one side": "{names} とほか {count} 件は片側にだけ残ります",
   "{names} and {last}": "{names}、{last}",

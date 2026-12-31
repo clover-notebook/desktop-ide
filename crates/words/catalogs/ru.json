@@ -3834,6 +3834,7 @@
   "{lines} removed": "Удалено: {lines}",
   "{lines}, {taken} of {ways} outcomes": "{lines}, {taken} из {ways} исходов",
   "{message} You can still read and edit it as text.": "{message} Его по-прежнему можно читать и править как текст.",
+  "{milliseconds} ms": "{milliseconds} мс",
   "{minutes} min {seconds} s": "{minutes} мин {seconds} с",
   "{names} and {count} more stay only on one side": "{names} и ещё {count} остаются только на одной стороне",
   "{names} and {last}": "{names} и {last}",

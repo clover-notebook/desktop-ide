@@ -3960,6 +3960,7 @@
   "{lines} removed": "حُذف {lines}",
   "{lines}, {taken} of {ways} outcomes": "{lines}، {taken} من {ways} نتيجة",
   "{message} You can still read and edit it as text.": "{message} ما زال بإمكانك قراءته وتحريره كنص.",
+  "{milliseconds} ms": "{milliseconds} مللي ثانية",
   "{minutes} min {seconds} s": "{minutes} د {seconds} ث",
   "{names} and {count} more stay only on one side": "يبقى {names} و{count} أخرى في طرف واحد فقط",
   "{names} and {last}": "{names} و{last}",

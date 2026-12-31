@@ -125,8 +125,16 @@ fn signal_name(number: i32) -> String {
     name.to_owned()
 }
 
-/// Such as "0.02 s" or "3 min 12 s".
+/// Such as "0.4 ms", "0.52 s" or "3 min 12 s".
 pub fn took(time: Duration) -> String {
+    let milliseconds = time.as_secs_f64() * 1000.;
+    if milliseconds < 99.5 {
+        let digits = usize::from(milliseconds < 9.95);
+        return t!(
+            "{milliseconds} ms",
+            milliseconds = format!("{milliseconds:.digits$}")
+        );
+    }
     match time.as_secs() {
         0..=9 => t!(
             "{seconds} s",
@@ -183,7 +191,10 @@ mod tests {
 
     #[test]
     fn says_how_long_it_took() {
-        assert_eq!(took(Duration::from_millis(20)), "0.02 s");
+        assert_eq!(took(Duration::from_micros(420)), "0.4 ms");
+        assert_eq!(took(Duration::from_micros(9_970)), "10 ms");
+        assert_eq!(took(Duration::from_millis(20)), "20 ms");
+        assert_eq!(took(Duration::from_millis(520)), "0.52 s");
         assert_eq!(took(Duration::from_millis(12_340)), "12.3 s");
         assert_eq!(took(Duration::from_secs(192)), "3 min 12 s");
     }

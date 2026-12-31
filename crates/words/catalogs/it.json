@@ -3708,6 +3708,7 @@
   "{lines} removed": "{lines}: rimosso",
   "{lines}, {taken} of {ways} outcomes": "{lines}, {taken} di {ways} esiti",
   "{message} You can still read and edit it as text.": "{message} Puoi comunque leggerlo e modificarlo come testo.",
+  "{milliseconds} ms": "{milliseconds} ms",
   "{minutes} min {seconds} s": "{minutes} min {seconds} s",
   "{names} and {count} more stay only on one side": "{names} e altri {count} restano solo da una parte",
   "{names} and {last}": "{names} e {last}",
