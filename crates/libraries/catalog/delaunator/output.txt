@@ -1,0 +1,6 @@
+4 triangles between 5 places
+  places 4, 0 and 3
+  places 2, 1 and 4
+  places 4, 1 and 0
+  places 3, 2 and 4
+Together they cover 80 of 80

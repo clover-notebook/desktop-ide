@@ -78,8 +78,10 @@ fn attempt(recipe: &'static Recipe) -> Result<(), String> {
         write(&format!("cmake/{name}"), &text)?;
     }
     write(&recipe.example_name(), recipe.example)?;
-    // A library in C also has to work in a project that only knows C++.
-    let has_only_cpp = recipe.is_cpp() || recipe.example.len().is_multiple_of(2);
+    // A library in C also has to work in a project that only knows C++. One that is only
+    // headers brings nothing in C, so there the example itself needs the language.
+    let brings_c = !recipe.build.is_only_headers();
+    let has_only_cpp = recipe.is_cpp() || (brings_c && recipe.example.len().is_multiple_of(2));
     let language = if has_only_cpp { "CXX" } else { "C" };
     let ids: Vec<_> = used.iter().map(|recipe| recipe.id.as_str()).collect();
     let includes: String = ids

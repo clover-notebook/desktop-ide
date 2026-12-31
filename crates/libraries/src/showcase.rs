@@ -149,6 +149,9 @@ pictures! {
     "freeglut" {
         "example.webp" "example.c" msg("The famous teapot turns in the light");
     }
+    "delaunator" {
+        "triangles.webp" "triangles.cpp" msg("Points that wander around, connected again in every frame. raylib draws them");
+    }
     "plutovg" {
         "example.png" "example.c" msg("An evening that a program drew and saved as PNG");
     }
@@ -164,6 +167,8 @@ outputs! {
     "taskflow" "thread-pool" "tinyexpr" "tinyobjloader" "tinyxml2" "tomlplusplus" "unity"
     "md4c" "gsl" "nanoflann" "lmdb" "recast" "libtommath"
     "unordered_dense" "utf8proc" "uthash" "wren" "xxhash" "yaml-cpp" "yyjson" "zlib" "zstd"
+    "autodiff" "expat" "greatest" "hashmap" "meshoptimizer" "minicoro" "qoi" "sds" "simdjson" "sml"
+    "ufbx" "units" "ut"
 }
 
 logos! {

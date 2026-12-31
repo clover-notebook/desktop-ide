@@ -1,0 +1,5 @@
+radius 3.000 cm, metal 723.215 cm2, slope -184.523
+radius 5.412 cm, metal 553.582 cm2, slope -0.257
+radius 5.419 cm, metal 553.581 cm2, slope -0.002
+radius 5.419 cm, metal 553.581 cm2, slope -0.000
+radius 5.419 cm, metal 553.581 cm2, slope -0.000

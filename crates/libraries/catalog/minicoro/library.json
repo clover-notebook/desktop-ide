@@ -1,0 +1,44 @@
+{
+  "id": "minicoro",
+  "name": "minicoro",
+  "version": "0.1.3",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Functions that stop in the middle and go on later.",
+  "about": "minicoro gives C coroutines: functions that can stop in the middle, give a value back and go on from there when you ask. That suits things that take many small steps, such as the characters of a game, animations or values made one at a time, without any threads.",
+  "license": "MIT-0 or public domain",
+  "documentation": "https://github.com/edubart/minicoro#readme",
+  "headers": [
+    "minicoro.h"
+  ],
+  "words": [
+    "coroutine",
+    "yield",
+    "generator",
+    "fiber",
+    "async"
+  ],
+  "needs_system": true,
+  "source": {
+    "repository": "edubart/minicoro",
+    "commit": "8673ca62ed938c0b436bc2a548f172865f65bf1d",
+    "keep": [
+      "LICENSE",
+      "minicoro.h"
+    ],
+    "size": 34384,
+    "fingerprint": "c9ae278b560028c08f0e75d97461735e0ff43ac186c4b3d3f18b462b199e2c24"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "written": {
+      "minicoro.c": "#define MINICORO_IMPL\n#include \"minicoro.h\"\n"
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

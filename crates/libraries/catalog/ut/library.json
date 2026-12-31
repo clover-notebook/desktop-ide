@@ -1,0 +1,39 @@
+{
+  "id": "ut",
+  "name": "UT",
+  "version": "2.3.1",
+  "language": "cpp",
+  "category": "testing",
+  "summary": "Tests for C++20 without macros, in one header.",
+  "about": "UT, also called µt, writes tests in plain C++: a name in quotes, then what you expect. There are no macros and nothing to set up, and it compiles faster than most others. It needs C++20.",
+  "license": "BSL-1.0",
+  "documentation": "https://boost-ext.github.io/ut/",
+  "headers": [
+    "boost/ut.hpp"
+  ],
+  "words": [
+    "test",
+    "unit",
+    "expect",
+    "bdd"
+  ],
+  "source": {
+    "repository": "boost-ext/ut",
+    "commit": "f923e6fe4b7542d75e0c4ee54ad0af6a5382a87c",
+    "keep": [
+      "LICENSE.md",
+      "include/boost/ut.hpp"
+    ],
+    "size": 66625,
+    "fingerprint": "ca7357f8ac8978ecaf1d742913c2166bdd21d879de8dbc96dad574b16469b64d"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

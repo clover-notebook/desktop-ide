@@ -1,0 +1,120 @@
+{
+  "id": "expat",
+  "name": "Expat",
+  "version": "2.9.0",
+  "language": "c",
+  "category": "data",
+  "summary": "Reads XML of any size, piece by piece.",
+  "about": "Expat reads XML as a stream: it calls your functions for each tag and each text, and never needs the whole file in memory. So it also reads files of many gigabytes. Python, Git and many other programs have used it for decades. To change a file as a tree, pugixml or TinyXML-2 are easier.",
+  "license": "MIT",
+  "documentation": "https://libexpat.github.io/doc/",
+  "headers": [
+    "expat.h"
+  ],
+  "words": [
+    "xml",
+    "sax",
+    "stream",
+    "parser"
+  ],
+  "source": {
+    "repository": "libexpat/libexpat",
+    "commit": "a76b1174c1ea52abb639a4c69d52b630a8a106a2",
+    "keep": [
+      "expat/COPYING",
+      "expat/lib/*.c",
+      "expat/lib/*.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "expat/COPYING",
+      "expat/lib/ascii.h",
+      "expat/lib/asciitab.h",
+      "expat/lib/expat.h",
+      "expat/lib/expat_external.h",
+      "expat/lib/fallthrough.h",
+      "expat/lib/hash_table.h",
+      "expat/lib/iasciitab.h",
+      "expat/lib/internal.h",
+      "expat/lib/latin1tab.h",
+      "expat/lib/memory_sanitizer.h",
+      "expat/lib/nametab.h",
+      "expat/lib/random_arc4random.c",
+      "expat/lib/random_arc4random.h",
+      "expat/lib/random_arc4random_buf.c",
+      "expat/lib/random_arc4random_buf.h",
+      "expat/lib/random_dev_urandom.c",
+      "expat/lib/random_dev_urandom.h",
+      "expat/lib/random_getentropy.c",
+      "expat/lib/random_getentropy.h",
+      "expat/lib/random_getrandom.c",
+      "expat/lib/random_getrandom.h",
+      "expat/lib/random_rand_s.c",
+      "expat/lib/random_rand_s.h",
+      "expat/lib/siphash.h",
+      "expat/lib/utf8tab.h",
+      "expat/lib/winconfig.h",
+      "expat/lib/xcs.c",
+      "expat/lib/xcs.h",
+      "expat/lib/xmlparse.c",
+      "expat/lib/xmlrole.c",
+      "expat/lib/xmlrole.h",
+      "expat/lib/xmltok.c",
+      "expat/lib/xmltok.h",
+      "expat/lib/xmltok_impl.c",
+      "expat/lib/xmltok_impl.h",
+      "expat/lib/xmltok_ns.c"
+    ],
+    "size": 637395,
+    "fingerprint": "460c3163aac43aefe3828e7b782bf4633f8052bb54b48d88ac3d4d6d2041ccbc"
+  },
+  "build": {
+    "include": [
+      "expat/lib"
+    ],
+    "sources": [
+      "expat/lib/xcs.c",
+      "expat/lib/xmlparse.c",
+      "expat/lib/xmlrole.c",
+      "expat/lib/xmltok.c"
+    ],
+    "defines": [
+      "XML_STATIC"
+    ],
+    "windows": {
+      "written": {
+        "expat_config.h": "#pragma once\n#define XML_NS 1\n#define XML_DTD 1\n#define XML_GE 1\n#define XML_CONTEXT_BYTES 1024\n#define BYTEORDER 1234\n#define HAVE_FCNTL_H 1\n#define HAVE_UNISTD_H 1\n"
+      },
+      "sources": [
+        "expat/lib/random_rand_s.c"
+      ]
+    },
+    "macos": {
+      "written": {
+        "expat_config.h": "#pragma once\n#define XML_NS 1\n#define XML_DTD 1\n#define XML_GE 1\n#define XML_CONTEXT_BYTES 1024\n#define BYTEORDER 1234\n#define HAVE_FCNTL_H 1\n#define HAVE_UNISTD_H 1\n#define HAVE_ARC4RANDOM_BUF 1\n"
+      },
+      "sources": [
+        "expat/lib/random_arc4random_buf.c"
+      ]
+    },
+    "linux": {
+      "written": {
+        "expat_config.h": "#pragma once\n#define XML_NS 1\n#define XML_DTD 1\n#define XML_GE 1\n#define XML_CONTEXT_BYTES 1024\n#define BYTEORDER 1234\n#define HAVE_FCNTL_H 1\n#define HAVE_UNISTD_H 1\n#define HAVE_GETRANDOM 1\n"
+      },
+      "sources": [
+        "expat/lib/random_getrandom.c"
+      ],
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {
+      "written": {
+        "expat_config.h": "#pragma once\n#define XML_NS 1\n#define XML_DTD 1\n#define XML_GE 1\n#define XML_CONTEXT_BYTES 1024\n#define BYTEORDER 1234\n#define HAVE_FCNTL_H 1\n#define HAVE_UNISTD_H 1\n#define HAVE_GETENTROPY 1\n"
+      },
+      "sources": [
+        "expat/lib/random_getentropy.c"
+      ]
+    }
+  }
+}

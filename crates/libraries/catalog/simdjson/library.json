@@ -1,0 +1,51 @@
+{
+  "id": "simdjson",
+  "name": "simdjson",
+  "version": "5.6.0",
+  "language": "cpp",
+  "category": "data",
+  "summary": "Reads JSON at gigabytes a second.",
+  "about": "simdjson reads JSON several times faster than others, because it looks at many letters at once. It suits large files and servers that read JSON all day. Node.js uses it, for example. To write JSON or to change it, take JSON for Modern C++.",
+  "license": "Apache-2.0 or MIT",
+  "documentation": "https://simdjson.github.io/simdjson/",
+  "headers": [
+    "simdjson.h"
+  ],
+  "words": [
+    "json",
+    "parse",
+    "fast",
+    "simd"
+  ],
+  "source": {
+    "repository": "simdjson/simdjson",
+    "commit": "f86c0e38c6b677358bff7b4dab69ee5b23d6d11e",
+    "keep": [
+      "LICENSE",
+      "LICENSE-MIT",
+      "singleheader/simdjson.cpp",
+      "singleheader/simdjson.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "LICENSE-MIT",
+      "singleheader/simdjson.cpp",
+      "singleheader/simdjson.h"
+    ],
+    "size": 15009390,
+    "fingerprint": "8aef3f75fb777ee5e745598b6fe057151f5ee9c3ffca71e9f12c3ba9a2fe70b1"
+  },
+  "build": {
+    "include": [
+      "singleheader"
+    ],
+    "sources": [
+      "singleheader/simdjson.cpp"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

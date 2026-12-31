@@ -1,0 +1,2 @@
+walls  4 faces, 8 triangles, from 0.0 to 2.0 high
+roof   4 faces, 6 triangles, from 2.0 to 3.5 high

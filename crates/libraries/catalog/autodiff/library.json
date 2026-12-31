@@ -1,0 +1,69 @@
+{
+  "id": "autodiff",
+  "name": "autodiff",
+  "version": "1.1.2",
+  "language": "cpp",
+  "category": "math",
+  "summary": "Finds how fast a formula changes, exactly.",
+  "about": "autodiff works out the derivative of your own functions: how much the result changes when a value does. It follows each step of the calculation, so the answer is exact and you never derive a formula on paper. That helps to find the lowest point of something, to fit curves or to train small networks.",
+  "license": "MIT",
+  "documentation": "https://autodiff.github.io/",
+  "headers": [
+    "autodiff/forward/dual.hpp",
+    "autodiff/forward/real.hpp",
+    "autodiff/reverse/var.hpp"
+  ],
+  "words": [
+    "derivative",
+    "gradient",
+    "calculus",
+    "optimize"
+  ],
+  "needs": [
+    "eigen"
+  ],
+  "source": {
+    "repository": "autodiff/autodiff",
+    "commit": "2e2f3a2b16afcd9c04e76c8a689e9fd23ff78679",
+    "keep": [
+      "LICENSE",
+      "autodiff/**"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "autodiff/BUILD",
+      "autodiff/CMakeLists.txt",
+      "autodiff/common/binomialcoefficient.hpp",
+      "autodiff/common/classtraits.hpp",
+      "autodiff/common/eigen.hpp",
+      "autodiff/common/meta.hpp",
+      "autodiff/common/numbertraits.hpp",
+      "autodiff/common/vectortraits.hpp",
+      "autodiff/forward/dual.hpp",
+      "autodiff/forward/dual/dual.hpp",
+      "autodiff/forward/dual/eigen.hpp",
+      "autodiff/forward/real.hpp",
+      "autodiff/forward/real/eigen.hpp",
+      "autodiff/forward/real/real.hpp",
+      "autodiff/forward/utils/derivative.hpp",
+      "autodiff/forward/utils/gradient.hpp",
+      "autodiff/forward/utils/taylorseries.hpp",
+      "autodiff/pybind11/eigen.hpp",
+      "autodiff/reverse/var.hpp",
+      "autodiff/reverse/var/eigen.hpp",
+      "autodiff/reverse/var/var.hpp"
+    ],
+    "size": 244462,
+    "fingerprint": "a01d22f570493d443bb82720d0b3f78ffbe0f65cc692221e239f677deacbcc99"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

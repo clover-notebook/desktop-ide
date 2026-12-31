@@ -1,0 +1,11 @@
+garden
+    bed  place = sunny
+        plant  name = tomato  count = 4
+        plant  name = basil  count = 9
+    bed  place = shady
+        plant  name = fern  count = 2
+
+And with a mistake:
+garden
+    bed
+Line 3: mismatched tag

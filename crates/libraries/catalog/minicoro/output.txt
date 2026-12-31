@@ -1,0 +1,11 @@
+Soup: step 1 of 3
+Salad: step 1 of 1
+Cake: step 1 of 4
+Soup: step 2 of 3
+Salad is ready!
+Cake: step 2 of 4
+Soup: step 3 of 3
+Cake: step 3 of 4
+Soup is ready!
+Cake: step 4 of 4
+Cake is ready!
