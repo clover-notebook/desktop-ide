@@ -63,6 +63,7 @@ encoding_rs = "0.8"
 flate2 = "1"
 fontdb = "0.24"
 gpui-kit = { version = "=1.1.0", features = ["tree-sitter-c", "tree-sitter-cpp", "tree-sitter-cmake", "tree-sitter-markdown", "tree-sitter-bash", "tree-sitter-make", "tree-sitter-python", "tree-sitter-yaml", "tree-sitter-toml"] }
+gpui_renderer_wgpu = "0.3.0"
 harfrust = "0.12"
 hayro = "0.10.0"
 image = { version = "0.25", default-features = false }

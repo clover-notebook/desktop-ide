@@ -243,6 +243,8 @@ fn pieces(line: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use core::prelude::v1::test;
+    #[cfg(target_os = "linux")]
+    use std::borrow::Cow;
 
     use super::*;
 
@@ -283,6 +285,38 @@ mod tests {
             );
         }
         assert_eq!(in_marked_lines("**خلايا**".into(), 64), "**خلايا**");
+    }
+
+    /// Our copy of the renderer for Linux puts them in order. The other systems do it right.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_full_stop_comes_after_a_bold_word() {
+        let system = gpui_renderer_wgpu::CosmicTextSystem::new_without_system_fonts("Inter");
+        let fonts: [&[u8]; 2] = [
+            include_bytes!("../assets/fonts/Inter-Regular.ttf"),
+            include_bytes!("../assets/fonts/Inter-Bold.ttf"),
+        ];
+        system.add_fonts(fonts.map(Cow::Borrowed).to_vec()).unwrap();
+        let regular = system.font_id(&font("Inter")).unwrap();
+        let bold = system.font_id(&font("Inter").bold()).unwrap();
+        for (before, after) in [("كلمة ", ""), ("", ""), ("Word ", "خط word")] {
+            let text = format!("{before}خط.{after}");
+            let run = |len, font_id| FontRun { len, font_id };
+            let stop = before.len() + "خط".len();
+            let runs = [
+                run(before.len(), regular),
+                run("خط".len(), bold),
+                run(text.len() - stop, regular),
+            ];
+            let runs: Vec<_> = runs.into_iter().filter(|run| run.len > 0).collect();
+            let line = system.layout_line(&text, px(16.), &runs);
+            let glyphs = line.runs.iter().flat_map(|run| run.glyphs.iter());
+            let places: Vec<_> = glyphs.map(|it| (it.index, it.position.x)).collect();
+            let place = |index| places.iter().find(|it| it.0 == index).unwrap().1;
+            let first = place(before.len());
+            let second = place(before.len() + "خ".len());
+            assert!(place(stop) < second && second < first, "{text}: {places:?}");
+        }
     }
 
     #[test]

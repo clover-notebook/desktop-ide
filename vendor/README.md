@@ -20,6 +20,10 @@ They are version 0.3.0 from crates.io, made by Zed Industries under the Apache 2
 - **Shadows** get a hole where their glass is, or they would make it dark.
 - **Without glass** in a frame, everything is drawn as before.
 
+### One more change
+
+`cosmic_text_system.rs` in `gpui_renderer_wgpu` puts the parts of an Arabic word in order when they have several fonts, such as a bold word with a full stop after it. A test in `crates/app/src/sides.rs` looks at it.
+
 `crates/app/src/glass_tests.rs` draws glass on each system and looks at the pixels.
 
 ### Update GPUI
