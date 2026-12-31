@@ -134,8 +134,13 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let OutlineEvent::Open(path, place) = event;
-        self.show_symbol(path, *place, window, cx);
+        match event {
+            OutlineEvent::Open(path, place) => self.show_symbol(path, *place, window, cx),
+            OutlineEvent::Try(path, place) => {
+                self.show_symbol(path, *place, window, cx);
+                self.try_function(window, cx);
+            }
+        }
     }
 
     pub(super) fn show_symbol(

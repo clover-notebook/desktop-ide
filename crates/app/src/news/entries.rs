@@ -8,7 +8,7 @@ pub const NEWS: &[News] = &[
         title: "Play with one function",
         text: "Give a function some values and see its answer at once, without writing a main or a print. Drag a value, or change the code, and the answer follows.",
         details: &[
-            "Right-click inside of a function and choose More about this name > Try this function.",
+            "Right-click a function and choose Try this function, or click the flask beside it in the outline.",
             "Each number of an answer has a curve. Choose what is along the x-axis, from where to where, and in which steps.",
             "It works in C and C++, with numbers, true and false, texts, lists, enums and your own structures.",
         ],

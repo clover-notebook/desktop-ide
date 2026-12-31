@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use clover_settings::commands::Command;
+use clover_tryout::place_at;
 use clover_words::t;
 use gpui_kit::component::input::{self, Editor, EditorState};
 use gpui_kit::component::menu::ContextMenuExt;
@@ -491,8 +492,9 @@ impl Workbench {
                     .aria_label(read.name())
                     .context_menu({
                         let is_code = matches!(read.language, "c" | "cpp");
+                        let trial = is_code.then_some(read.language == "cpp");
                         let editor = editor.clone();
-                        move |menu, _, cx| editor_menu(menu, &editor, is_code, cx)
+                        move |menu, _, cx| editor_menu(menu, &editor, is_code, trial, cx)
                     });
                 let path = read.path_of_code().map(ToOwned::to_owned);
                 let here = self.debugger.read(cx).here();
@@ -974,11 +976,13 @@ impl Workbench {
     }
 }
 
-/// What a right click in a text or a cell offers.
+/// What a right click in a text or a cell offers. `trial` is there where functions can be
+/// tried, and says whether they are of C++.
 pub fn editor_menu(
     menu: NativeMenu,
     editor: &Entity<EditorState>,
     is_code: bool,
+    trial: Option<bool>,
     cx: &App,
 ) -> NativeMenu {
     let ours = |menu: NativeMenu, commands: &[Command]| {
@@ -998,6 +1002,14 @@ pub fn editor_menu(
                     Command::FindReferences,
                 ],
             );
+            let can_try = trial.is_some_and(|is_cpp| {
+                let editor = editor.read(cx);
+                place_at(&editor.text().to_string(), is_cpp, editor.cursor()).is_ok()
+            });
+            let menu = match can_try {
+                true => ours(menu, &[Command::TryFunction]),
+                false => menu,
+            };
             let more = [
                 Command::GoToType,
                 Command::GoToImplementations,
@@ -1005,7 +1017,6 @@ pub fn editor_menu(
                 Command::TypeHierarchy,
                 Command::TypeLayout,
                 Command::ExplainMacro,
-                Command::TryFunction,
                 Command::CodeMap,
                 Command::Assembly,
                 Command::Blocks,

@@ -7,12 +7,14 @@ use std::path::{Path, PathBuf};
 
 use clover_language::lsp_types::Position;
 use clover_language::outline::Kind;
+use clover_settings::commands::Command;
 use clover_words::t;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{prelude::*, *};
 
 use crate::fuzzy;
 use crate::look::{c, look, u};
+use crate::notebook::cell_of;
 use crate::sides::Sides;
 use crate::walk::Walk;
 use crate::widgets::{column, heading, hint, icon, icon_button, paragraph, row, text};
@@ -34,6 +36,8 @@ pub struct Symbol {
 
 pub enum OutlineEvent {
     Open(PathBuf, Position),
+    /// Call this function with values.
+    Try(PathBuf, Position),
 }
 
 #[derive(Default)]
@@ -258,12 +262,34 @@ impl Outline {
                         this.turn(at, cx);
                     }))
             });
+        // A cell only works together with the others.
+        let is_alone = cell_of(&symbol.path).is_none();
+        // One of a class needs an object, and `main` is what Run is for.
+        let is_of_class = self
+            .around(at)
+            .any(|it| self.symbols()[it].kind == Kind::Type);
+        let can_try =
+            symbol.kind == Kind::Function && is_alone && !is_of_class && symbol.name != "main";
+        let trial = can_try.then(|| {
+            let label = Command::TryFunction.label();
+            icon_button(("try", index), "flask-conical", label, cx)
+                .size(u(21.))
+                .flex_none()
+                .invisible()
+                .group_hover("symbol", |it| it.visible())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    let symbol = &this.symbols()[at];
+                    cx.emit(OutlineEvent::Try(symbol.path.clone(), symbol.place));
+                }))
+        });
         let words = match symbol.detail.is_empty() {
             true => symbol.name.clone(),
             false => format!("{}: {}", symbol.name, symbol.detail),
         };
         let line = row()
             .id(("symbol", index))
+            .group("symbol")
             .role(Role::Button)
             .aria_label(words.clone())
             .tooltip(hint(words))
@@ -284,6 +310,7 @@ impl Outline {
                     .min_w_0()
                     .truncate(),
             )
+            .children(trial)
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
                 let is_open = !this.folded.contains(&this.key(at));
                 let turns = match event.keystroke.key.as_str() {
