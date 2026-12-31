@@ -42,6 +42,7 @@ clover-templates.workspace = true
 clover-tests.workspace = true
 clover-together.workspace = true
 clover-toolchain.workspace = true
+clover-tryout.workspace = true
 clover-vcpkg.workspace = true
 clover-vim.workspace = true
 clover-words.workspace = true

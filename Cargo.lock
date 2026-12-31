@@ -1583,6 +1583,7 @@ dependencies = [
  "clover-tests",
  "clover-together",
  "clover-toolchain",
+ "clover-tryout",
  "clover-values",
  "clover-vcpkg",
  "clover-vim",
@@ -1787,6 +1788,18 @@ dependencies = [
  "tempfile",
  "wasmparser",
  "windows-registry 0.101.0",
+]
+
+[[package]]
+name = "clover-tryout"
+version = "0.4.0"
+dependencies = [
+ "clover-toolchain",
+ "clover-words",
+ "tempfile",
+ "tree-sitter",
+ "tree-sitter-c",
+ "tree-sitter-cpp",
 ]
 
 [[package]]

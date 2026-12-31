@@ -1,0 +1,22 @@
+[package]
+name = "clover-tryout"
+description = "Calls one function of a program with values that a person chooses"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The same as in the toolkit, which colors code with them.
+clover-words.workspace = true
+tree-sitter = "0.27.3"
+tree-sitter-c = "0.24.2"
+tree-sitter-cpp = "0.23.4"
+
+[dev-dependencies]
+clover-toolchain.workspace = true
+tempfile.workspace = true

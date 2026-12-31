@@ -124,6 +124,7 @@ mod together_form;
 mod topics;
 mod tour;
 mod tree_page;
+mod try_panel;
 mod tutorial;
 mod type_layout;
 mod updates;

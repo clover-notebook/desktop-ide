@@ -4,6 +4,18 @@ use super::{News, Tone};
 
 pub const NEWS: &[News] = &[
     News {
+        version: "0.5.0",
+        title: "Play with one function",
+        text: "Give a function some values and see its answer at once, without writing a main or a print. Drag a value, or change the code, and the answer follows.",
+        details: &[
+            "Right-click a function and choose Try this function, or click the flask beside it in the outline.",
+            "Each number of an answer has a curve. Choose what is along the x-axis, from where to where, and in which steps.",
+            "It works in C and C++, with numbers, true and false, texts, lists, enums and your own structures.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<path d="M24 66H296" opacity="0.4"/><path d="M34 54C58 -10 82 -2 104 38S146 76 168 44S212 16 232 38S268 52 288 40" stroke-width="3"/><path d="M34 58C64 18 86 14 110 42S152 64 172 48S214 32 236 44S270 50 288 46" stroke-dasharray="2 7" opacity="0.6"/><path d="M168 10V66" stroke-dasharray="3 5" opacity="0.6"/><circle cx="168" cy="44" r="7" fill="tone"/>"#,
+    },
+    News {
         version: "0.4.0",
         title: "Triangles, tests and quick JSON",
         text: "Thirteen more libraries with one button, from 3D models and state machines to units that the compiler checks.",

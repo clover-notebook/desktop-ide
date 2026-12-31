@@ -17,6 +17,7 @@ pub mod outline;
 pub mod parallel;
 pub mod part;
 pub mod paths;
+pub mod preprocess;
 pub mod process;
 pub mod reports;
 pub mod visual_studio;
