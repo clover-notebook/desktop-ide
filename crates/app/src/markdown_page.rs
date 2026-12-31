@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use clover_markdown::find_heading;
+use clover_markdown::{find_heading, shallow};
 use gpui_kit::component::input::{EditorState, InputEvent};
 use gpui_kit::component::text::{TextView, TextViewState};
 use gpui_kit::component::tooltip::Tooltip;
@@ -62,7 +62,7 @@ impl MarkdownPage {
         ];
         let followed = part_of(&editor, cx);
         Self {
-            view: cx.new(|cx| TextViewState::markdown(&source, cx)),
+            view: cx.new(|cx| TextViewState::markdown(&shallow(&source), cx)),
             editor,
             folders,
             is_beside: false,
@@ -79,7 +79,8 @@ impl MarkdownPage {
             cx.background_executor().timer(PAUSE).await;
             let _ = this.update(cx, |this, cx| {
                 let source = this.editor.read(cx).text().to_string();
-                this.view.update(cx, |view, cx| view.set_text(&source, cx));
+                this.view
+                    .update(cx, |view, cx| view.set_text(&shallow(&source), cx));
             });
         }));
     }

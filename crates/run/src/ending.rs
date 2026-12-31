@@ -4,6 +4,12 @@ use std::path::Path;
 use std::time::Duration;
 
 use clover_words::{msg, t};
+
+const MAYBE_ABORTED: &str = msg(
+    "Unless the program chose this code itself, it stopped after a failed check, such as assert, \
+     or an exception that nothing caught.",
+);
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ending {
     pub code: u32,
@@ -45,7 +51,7 @@ impl Ending {
             t("Stopped").to_owned()
         } else if self.is_success() {
             t("Finished").to_owned()
-        } else if self.reason().is_some() {
+        } else if self.has_crashed() {
             t("Crashed").to_owned()
         } else {
             match &self.signal {
@@ -70,6 +76,21 @@ impl Ending {
 
     /// In plain words, what went wrong and where to look, if it is known.
     pub fn reason(&self) -> Option<&'static str> {
+        self.crash()
+            .or_else(|| self.maybe_aborted(cfg!(windows)).then(|| t(MAYBE_ABORTED)))
+    }
+
+    /// Windows says it only with a code that a program can also choose by itself.
+    fn maybe_aborted(&self, is_windows: bool) -> bool {
+        is_windows && self.code == 3 && self.signal.is_none() && !self.stopped
+    }
+
+    /// Whether it surely didn't end like this on purpose.
+    pub fn has_crashed(&self) -> bool {
+        self.crash().is_some()
+    }
+
+    fn crash(&self) -> Option<&'static str> {
         const MEMORY: &str = msg(
             "It used memory that isn't its own, often a null or old pointer, or an \
                               index past the end of an array. \"Run with checks\" shows the line.",
@@ -206,10 +227,11 @@ mod tests {
             ..Ending::default()
         };
         assert_eq!(code(0).title(), "Finished");
-        assert_eq!(
-            (code(3).title().as_str(), code(3).reason()),
-            ("Ended with code 3", None)
-        );
+        assert_eq!(code(3).title(), "Ended with code 3");
+        assert_eq!(code(3).crash(), None);
+        assert!(code(3).maybe_aborted(true) && !code(4).maybe_aborted(true));
+        assert!(!code(3).maybe_aborted(false));
+        assert_eq!(code(3).reason().is_some(), cfg!(windows));
         assert!(code(0xc000_0005).reason().unwrap().contains("memory"));
         let stopped = Ending {
             stopped: true,

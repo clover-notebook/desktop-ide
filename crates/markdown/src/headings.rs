@@ -2,8 +2,10 @@
 
 use std::collections::HashMap;
 
+use markdown::ParseOptions;
 use markdown::mdast::Node;
-use markdown::{ParseOptions, to_mdast};
+
+use crate::nesting::read;
 
 /// Names the headings of one text, from its first to its last.
 #[derive(Default)]
@@ -45,7 +47,7 @@ pub fn text_of(nodes: &[Node]) -> String {
 
 /// Where the text of the heading with this name starts, in bytes.
 pub fn find_heading(source: &str, name: &str) -> Option<usize> {
-    let root = to_mdast(source, &ParseOptions::gfm()).ok()?;
+    let root = read(source, &ParseOptions::gfm())?;
     find(&root, &name.to_lowercase(), &mut HeadingNames::default())
 }
 
@@ -71,7 +73,7 @@ pub struct Heading {
 /// All headings of a text, from its first to its last.
 pub fn headings(source: &str) -> Vec<Heading> {
     let mut found = Vec::new();
-    if let Ok(root) = to_mdast(source, &ParseOptions::gfm()) {
+    if let Some(root) = read(source, &ParseOptions::gfm()) {
         collect(&root, &mut found);
     }
     found
