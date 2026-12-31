@@ -39,7 +39,11 @@
     "c_linkage": [
       "sds.h"
     ],
-    "windows": {},
+    "windows": {
+      "defines": [
+        "ssize_t=ptrdiff_t"
+      ]
+    },
     "macos": {},
     "linux": {},
     "boxed": {}
