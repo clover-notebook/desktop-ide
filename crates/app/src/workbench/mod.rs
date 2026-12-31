@@ -69,6 +69,8 @@ pub use tabs::editor_menu;
 pub mod tasks;
 mod testing;
 mod todos;
+mod together;
+mod together_bars;
 mod topics;
 mod tour;
 mod type_layout;
@@ -138,6 +140,7 @@ use crate::session::{Session, Side};
 use crate::settings_view::SettingsView;
 use crate::sides::{Sides, is_right_to_left};
 use crate::speed_panel::SpeedPanel;
+use crate::spoken::announced;
 use crate::start_page::{StartEvent, StartPage};
 use crate::sticky::Sticky;
 use crate::sync::Sync;
@@ -145,6 +148,7 @@ use crate::terminal_view::TerminalView;
 use crate::test_signs::TestSigns;
 use crate::tests_panel::TestsPanel;
 use crate::todo_panel::TodoPanel;
+use crate::together::{Here, Together, is_visit};
 use crate::topics::Topics;
 use crate::topics::page::TopicPage;
 use crate::tour::{Spot, mark};
@@ -271,6 +275,7 @@ struct Place {
 pub struct Workbench {
     focus: FocusHandle,
     parts: parts::Parts,
+    has_together_bars: bool,
     session: Session,
     folder: Option<PathBuf>,
     /// Every file of the folder.
@@ -355,6 +360,9 @@ pub struct Workbench {
     github: Entity<GitHub>,
     github_panel: Entity<GitHubPanel>,
     sync: Entity<Sync>,
+    together: Entity<Together>,
+    /// How its files relate to those on this disk.
+    shared: Here,
     /// Pages of pull requests and issues that are open or have words nobody sent.
     topic_pages: Vec<Entity<TopicPage>>,
     /// Editors that show breakpoints.
@@ -406,6 +414,7 @@ impl Workbench {
         let (account, copies) = (session.github.clone(), session.copies.clone());
         let github = cx.new(|cx| GitHub::new(git.clone(), account, copies, cx));
         let sync = cx.new(|cx| Sync::new(github.clone(), cx));
+        let together = cx.new(|_| Together::default());
         let github_panel =
             cx.new(|cx| GitHubPanel::new(github.clone(), git.clone(), sync.clone(), window, cx));
         let debugger = cx.new(|_| {
@@ -463,6 +472,7 @@ impl Workbench {
             cx.observe(&github, |_, _, cx| cx.notify()),
             cx.subscribe_in(&github_panel, window, Self::on_github_panel),
             cx.subscribe_in(&sync, window, Self::on_sync),
+            cx.observe(&together, |_, _, cx| cx.notify()),
             cx.subscribe_in(&builder, window, Self::on_builder),
             cx.observe(&builder, |_, _, cx| cx.notify()),
             cx.subscribe_in(&code, window, Self::on_code),
@@ -563,6 +573,7 @@ impl Workbench {
         let mut this = Self {
             focus,
             parts: parts::Parts::new(cx),
+            has_together_bars: false,
             session,
             folder: None,
             files: Arc::default(),
@@ -637,6 +648,8 @@ impl Workbench {
             github,
             github_panel,
             sync,
+            together,
+            shared: Here::default(),
             topic_pages: Vec::new(),
             marked: HashSet::new(),
             changes: HashMap::new(),
@@ -659,6 +672,7 @@ impl Workbench {
         this.find_compilers(cx);
         this.restore(window, cx);
         this.look_for_updates(window, cx);
+        together::clean_visits(cx);
         this.ask_server_again(window, cx);
         for problem in problems {
             let message = t!("Your settings file: {problem}", problem);
@@ -711,7 +725,9 @@ impl Workbench {
             pinned: self.pinned.iter().cloned().collect(),
             shows_assembly: self.is_assembly_seen(),
         };
-        self.session.tabs.insert(key, open);
+        if !is_visit(&key) {
+            self.session.tabs.insert(key, open);
+        }
         // The tour opens and closes it by itself.
         if self.guided.is_none() {
             self.session.is_side_closed = self.side.is_none();
@@ -736,6 +752,7 @@ impl Workbench {
         self.builder.update(cx, |builder, _| builder.stop());
         self.debugger.update(cx, |debugger, cx| debugger.stop(cx));
         self.dock_terminals(cx);
+        self.leave_before_closing(cx);
     }
 
     /// Every open file once.
@@ -1237,8 +1254,16 @@ impl Render for Workbench {
         let side_width = px(side_width).min(room.width * 0.6);
         let panel_height = px(panel_height).min(room.height * 0.75);
 
+        let others = self.render_together_bars(window, cx);
+        self.has_together_bars = !others.is_empty();
+        let others = self.has_together_bars.then(|| {
+            let part = self.part(Part::Others, column().flex_none().w_full(), cx);
+            part.children(others)
+        });
         let work = column()
             .size_full()
+            .children(announced("together-said", self.together_news(cx)))
+            .children(others)
             .child(
                 self.part(parts::Part::Code, div(), cx)
                     .flex_1()

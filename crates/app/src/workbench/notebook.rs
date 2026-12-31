@@ -117,12 +117,19 @@ impl Workbench {
         }
         let path = read.path.clone();
         if !read.untitled && !self.session.is_trusted(&path) {
-            let folder = self.project_folder(&path);
+            let folder = self.folder_to_trust(&path);
             let document = document.clone();
             let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
                 this.run_cells(&document, which, goal, window, cx);
             };
             return self.ask_trust(folder, goal, again, window, cx);
+        }
+        if self.waits_for_look(cx) {
+            let document = document.clone();
+            let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                this.run_cells(&document, which, goal, window, cx);
+            };
+            return self.ask_about_build(again, window, cx);
         }
         // The cells as they are now, whatever is typed until the files are saved.
         let cells = match view.read(cx).plan(which, cx) {

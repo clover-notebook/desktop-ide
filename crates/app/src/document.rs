@@ -124,6 +124,8 @@ pub struct Document {
     pub notice: Option<String>,
     /// It belongs to a compiler or a library, so nobody should change it by accident.
     is_locked: bool,
+    /// It is someone else's, who only lets this person look.
+    only_looks: bool,
     /// How long the project wants a line to be at most.
     longest_line: Option<u16>,
     shown: Shown,
@@ -317,9 +319,11 @@ impl Document {
         self.saved = first.saved.clone();
         self.notice.clone_from(&first.notice);
         let (is_dirty, is_locked) = (first.dirty, first.is_locked);
+        let only_looks = first.only_looks;
         if self.is_locked != is_locked {
             self.set_locked(is_locked, cx);
         }
+        self.look_only(only_looks, cx);
         if self.dirty != is_dirty {
             self.dirty = is_dirty;
             cx.notify();
@@ -331,8 +335,50 @@ impl Document {
         self.longest_line.unwrap_or(settings(cx).editor.ruler)
     }
 
+    /// Whether nobody can change its text here.
     pub fn is_locked(&self) -> bool {
-        self.is_locked
+        self.is_locked || self.only_looks
+    }
+
+    pub fn only_looks(&self) -> bool {
+        self.only_looks
+    }
+
+    /// Keeps this person from changing it. What the others write still comes in and is
+    /// saved.
+    pub fn look_only(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.only_looks == on {
+            return;
+        }
+        self.only_looks = on;
+        if let Some(view) = self.notebook().cloned() {
+            view.update(cx, |view, cx| view.look_only(on, cx));
+        }
+        self.set_locked(self.is_locked, cx);
+    }
+
+    /// Takes what others wrote. Cursors stay at their letters, and Undo never takes it
+    /// back. `edits` lead from `before` to `after`.
+    pub fn take_from_others(
+        &mut self,
+        before: &str,
+        after: &str,
+        edits: &[clover_together::files::Edit],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = self.editor().cloned() else {
+            return;
+        };
+        let now = editor.read(cx).text().clone();
+        let edits = match now == *before {
+            true => edits.to_vec(),
+            // It was opened before the last change was on the disk.
+            false => clover_together::files::differences(&now.to_string(), after),
+        };
+        let edits = edits.into_iter().map(|edit| (edit.range, edit.new));
+        let edits = edits.collect();
+        editor.update(cx, |editor, cx| editor.apply_from_others(edits, window, cx));
     }
 
     /// Keeps the text as it is, or lets people change it from now on. Unsaved changes are
@@ -348,7 +394,8 @@ impl Document {
     fn set_locked(&mut self, is_locked: bool, cx: &mut Context<Self>) {
         self.is_locked = is_locked && self.editor().is_some();
         if let Some(editor) = self.editor().cloned() {
-            editor.update(cx, |editor, cx| editor.set_readonly(is_locked, cx));
+            let is_readonly = self.is_locked();
+            editor.update(cx, |editor, cx| editor.set_readonly(is_readonly, cx));
         }
         cx.notify();
     }
@@ -388,6 +435,7 @@ impl Document {
             problems: Vec::new(),
             notice: None,
             is_locked: false,
+            only_looks: false,
             longest_line,
             shown: Shown::Text,
             page: None,
@@ -956,7 +1004,9 @@ impl Document {
         else {
             return true;
         };
-        let same = self.saved == read.source.as_str();
+        // Both can also have become the same.
+        let same =
+            self.saved == read.source.as_str() || (self.dirty && *self.source(cx) == read.source);
         if self.dirty && !same {
             return false;
         }
@@ -967,6 +1017,10 @@ impl Document {
         self.format = read.format;
         if !same {
             self.replace(read.source, window, cx);
+        } else if self.dirty {
+            self.saved = Rope::from(read.source.as_str());
+            self.dirty = self.is_changed(cx);
+            cx.notify();
         }
         true
     }
@@ -1002,14 +1056,14 @@ impl Document {
 
     /// Puts in another text as an edit that can be undone.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.is_locked {
+        if !self.is_locked() {
             self.put(text, same_place, window, cx);
         }
     }
 
     /// The same for text that only has other spaces and lines.
     pub fn set_layout(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_locked {
+        if self.is_locked() {
             return;
         }
         self.put(text, same_letter, window, cx);
@@ -1075,7 +1129,7 @@ impl Document {
         cx: &mut Context<Self>,
         make: impl FnOnce(&str, std::ops::Range<usize>) -> Option<Edit>,
     ) {
-        let Some(editor) = self.editor_in_use(cx).filter(|_| !self.is_locked) else {
+        let Some(editor) = self.editor_in_use(cx).filter(|_| !self.is_locked()) else {
             return;
         };
         let source = editor.read(cx).text().to_string();
@@ -1101,7 +1155,8 @@ impl Document {
             wishes.trim_spaces.unwrap_or(files.trim_spaces),
             wishes.final_line.unwrap_or(files.final_line),
         );
-        let Some(editor) = self.editor().filter(|_| tidy != source).cloned() else {
+        let can_change = tidy != source && !self.is_locked();
+        let Some(editor) = self.editor().filter(|_| can_change).cloned() else {
             return;
         };
         editor.update(cx, |editor, cx| {
