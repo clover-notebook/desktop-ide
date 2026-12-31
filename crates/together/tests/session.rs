@@ -114,7 +114,10 @@ fn serve(stream: TcpStream, room: &Mutex<Room>) {
             }
             Message::Binary(bytes) => {
                 let all = [&me.to_be_bytes(), bytes.as_ref()].concat();
-                let _ = room.host.as_ref().unwrap().send(Message::binary(all));
+                // A guest can write before the answer that nobody is here reached them.
+                if let Some(host) = &room.host {
+                    let _ = host.send(Message::binary(all));
+                }
             }
             _ => {}
         }
