@@ -41,7 +41,7 @@ impl Ending {
 
     /// Such as "Finished" or "Ended with code 3".
     pub fn title(&self) -> String {
-        if self.stopped {
+        if self.stopped || self.is_interrupted() {
             t("Stopped").to_owned()
         } else if self.is_success() {
             t("Finished").to_owned()
@@ -50,9 +50,22 @@ impl Ending {
         } else {
             match &self.signal {
                 Some(signal) => t!("Ended by a signal: {signal}", signal),
+                // Codes of Windows itself, which people find under this name.
+                None if self.code >= 0x8000_0000 => {
+                    t!(
+                        "Ended with code {code}",
+                        code = format!("0x{:08X}", self.code)
+                    )
+                }
                 None => t!("Ended with code {code}", code = self.code),
             }
         }
+    }
+
+    /// By Ctrl+C in the terminal.
+    fn is_interrupted(&self) -> bool {
+        let signal = self.signal.as_deref().map(|it| it.split(':').next());
+        signal == Some(Some("Interrupt")) || self.code == 0xc000_013a
     }
 
     /// In plain words, what went wrong and where to look, if it is known.
@@ -63,8 +76,12 @@ impl Ending {
         );
         const DIVISION: &str = msg("It divided a whole number by zero.");
         const ABORT: &str = msg(
-            "It ended itself after a failed check, such as assert or an exception \
-                             that nothing caught.",
+            "It ended itself after a failed check, such as assert, an exception that \
+                             nothing caught or memory that was freed twice.",
+        );
+        const FREED: &str = msg(
+            "It damaged its own memory, for example by freeing something twice or writing \
+                             past the end of it. \"Run with checks\" shows the line.",
         );
         const INSTRUCTION: &str = msg(
             "It reached code that must never run, for example the end of a \
@@ -91,6 +108,7 @@ impl Ending {
         // What Windows reports instead of a signal.
         match self.code {
             0xc000_0005 => Some(t(MEMORY)),
+            0xc000_0374 => Some(t(FREED)),
             0xc000_0094 => Some(t(DIVISION)),
             0xc000_0409 => Some(t(ABORT)),
             0xc000_001d | 0x8000_0003 => Some(t(INSTRUCTION)),
@@ -112,6 +130,7 @@ impl Ending {
 fn signal_name(number: i32) -> String {
     let bus = if cfg!(target_os = "macos") { 10 } else { 7 };
     let name = match number {
+        2 => "Interrupt",
         4 => "Illegal instruction",
         5 => "Trace/breakpoint trap",
         6 => "Aborted",
@@ -156,6 +175,19 @@ pub fn took(time: Duration) -> String {
 mod tests {
     use super::{Ending, took};
     use std::time::Duration;
+
+    #[test]
+    fn knows_what_the_person_did() {
+        let title = |code, signal| Ending::of(code, signal).title();
+        assert_eq!(title(None, Some(2)), "Stopped");
+        assert_eq!(title(Some(0xc000_013a_u32.cast_signed()), None), "Stopped");
+        assert_eq!(title(Some(3), None), "Ended with code 3");
+        let odd = 0xc000_0142_u32.cast_signed();
+        assert_eq!(title(Some(odd), None), "Ended with code 0xC0000142");
+        let twice = Ending::of(Some(0xc000_0374_u32.cast_signed()), None);
+        assert_eq!(twice.title(), "Crashed");
+        assert!(twice.reason().unwrap().contains("freeing something twice"));
+    }
 
     #[test]
     fn explains_crashes_and_nothing_else() {
