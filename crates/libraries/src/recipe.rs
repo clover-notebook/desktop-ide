@@ -363,6 +363,7 @@ catalog! {
     "expat" "example.c";
     "units" "example.cpp";
     "autodiff" "example.cpp";
+    "ut" "example.cpp";
     "minicoro" "example.c";
     "meshoptimizer" "example.cpp";
     "delaunator" "example.cpp";
