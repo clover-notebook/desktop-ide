@@ -132,7 +132,10 @@ fn to_line_end(text: &Rope, range: &Range<usize>) -> Range<usize> {
 
 /// What can't be seen itself is shown by what is beside it.
 fn word_around(text: &Rope, range: &Range<usize>) -> Range<usize> {
-    let is_near = |letter: &char| !letter.is_whitespace();
+    around(text, range, |letter| !letter.is_whitespace())
+}
+
+fn around(text: &Rope, range: &Range<usize>, is_near: fn(&char) -> bool) -> Range<usize> {
     let size = |letters: &mut dyn Iterator<Item = char>| -> usize {
         letters
             .take_while(is_near)
@@ -277,18 +280,28 @@ fn explanation(found: &Hidden) -> String {
     }
 }
 
+/// Where the mouse asks about it. The editor asks once for a word, wherever the mouse
+/// reaches it first.
+fn reach(text: &Rope, found: &Hidden) -> Range<usize> {
+    match found.kind {
+        Kind::Nothing => word_around(text, &found.range),
+        Kind::LooksLike(usual) if usual.is_alphanumeric() => {
+            around(text, &found.range, |it| it.is_alphanumeric() || *it == '_')
+        }
+        _ => found.range.clone(),
+    }
+}
+
 /// What is known about the one under the mouse.
 pub fn explained(text: &Rope, offset: usize, about: Text, cx: &App) -> Option<Hover> {
     if !settings(cx).editor.hidden_letters || text.len() > LARGEST || is_plain(text) {
         return None;
     }
     let all = find(&text.to_string(), about);
-    let found = all.iter().find(|it| match it.kind {
-        Kind::Nothing => word_around(text, &it.range).contains(&offset),
-        _ => it.range.contains(&offset),
-    })?;
-    let start = text.offset_to_position(found.range.start);
-    let end = text.offset_to_position(found.range.end);
+    let mut reached = all.iter().map(|it| (it, reach(text, it)));
+    let (found, range) = reached.find(|(_, range)| range.contains(&offset))?;
+    let start = text.offset_to_position(range.start);
+    let end = text.offset_to_position(range.end);
     Some(Hover {
         contents: HoverContents::Markup(MarkupContent {
             kind: MarkupKind::PlainText,
@@ -485,5 +498,15 @@ mod tests {
         now.replace_range(range, &new);
         assert_eq!(now, "int a;\nif (xy) { // é\nb;\n");
         assert_eq!(corrected(code, &[]), None);
+    }
+
+    #[test]
+    fn explains_the_whole_word_with_a_letter_of_another_alphabet() {
+        let code = "int w\u{456}dth; f(\u{201c}a);";
+        let text = Rope::from(code);
+        let all = find(code, Text::C);
+        let part = |found| text.slice(reach(&text, found)).to_string();
+        let parts: Vec<_> = all.iter().map(part).collect();
+        assert_eq!(parts, ["w\u{456}dth", "\u{201c}"]);
     }
 }
