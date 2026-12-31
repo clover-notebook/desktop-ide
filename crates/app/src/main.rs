@@ -59,6 +59,7 @@ mod libraries;
 mod library_about;
 mod library_page;
 mod line_authors;
+mod live_numbers;
 mod look;
 mod macro_form;
 mod markdown;

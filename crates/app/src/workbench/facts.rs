@@ -203,6 +203,7 @@ fn needs(command: Command) -> &'static [Fact] {
         | CleanBuild | ProgramOptions => &[Program],
         RunOnSave => &[Program],
         RunTimed => &[Program, NotCells],
+        RunLive => &[Program, NotCells],
         CompareLevels => &[Program, NotCells, OwnBuild],
         RunBoxed => &[Program, OwnBuild, SafeBox],
         Stop => &[Busy],
