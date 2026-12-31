@@ -410,7 +410,7 @@ fn words_for(line: &Line) -> String {
 }
 
 /// Such as "1.2 million".
-fn short(count: u64) -> String {
+pub fn short(count: u64) -> String {
     match count {
         0..10_000 => count.to_string(),
         10_000..1_000_000 => t!("{count} thousand", count = count / 1000),

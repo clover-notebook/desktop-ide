@@ -16,6 +16,7 @@ use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
 use clover_cmake::listed::Listed;
 use clover_coverage::Recorder;
+use clover_profile::glow;
 use clover_profile::{Profiler, What};
 use clover_project::Program;
 use clover_run::blocked::StartError;
@@ -34,6 +35,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::checks::Checking;
 use super::coverage::Recording;
+use super::glowing;
 use super::parcel::{self, NO_NOTEBOOK, Notices, make_shareable};
 use super::profiler::Measuring;
 use super::{Panel, Tab, Workbench};
@@ -73,6 +75,8 @@ pub enum Goal {
     RunProfiled,
     /// To see who asks for memory.
     RunMemory,
+    /// To see where it is at each moment.
+    RunGlowing,
     /// Where no protection of the computer can block it.
     RunBoxed,
     /// Step by step.
@@ -218,6 +222,8 @@ pub(super) struct Plan {
     pub reporter: Option<Reporter>,
     /// The program can show charts, pictures and sound.
     pub draws: bool,
+    /// Its code glows where it is.
+    pub glows: bool,
     /// For a program that goes to others.
     pub notices: Notices,
     /// Where a tool of the project built it.
@@ -252,6 +258,7 @@ impl Plan {
             profiler: None,
             reporter: None,
             draws: false,
+            glows: false,
             notices: Notices::default(),
             tool_place: None,
             listed: None,
@@ -370,11 +377,16 @@ fn drawings_for(compiler: &Compiler) -> Option<PathBuf> {
     if compiler.boxed {
         return None;
     }
+    let folder = parts_for(compiler, "drawings");
+    part::object(compiler, &folder, "drawings", alone::SOURCE, &[]).ok()
+}
+
+/// The place of a small part that this compiler makes for many programs.
+pub(super) fn parts_for(compiler: &Compiler, name: &str) -> PathBuf {
     let mut hasher = DefaultHasher::new();
     (&compiler.c, &compiler.version, &compiler.target).hash(&mut hasher);
-    let name = format!("drawings-{:016x}", hasher.finish());
-    let folder = places::cache().join("parts").join(name);
-    part::object(compiler, &folder, "drawings", alone::SOURCE, &[]).ok()
+    let name = format!("{name}-{:016x}", hasher.finish());
+    places::cache().join("parts").join(name)
 }
 
 impl Workbench {
@@ -521,7 +533,7 @@ impl Workbench {
         if is_notebook(&target.main) {
             match goal {
                 Goal::Share => return tell(t(NO_NOTEBOOK), window, cx),
-                Goal::Time => return tell(t(NO_MAIN), window, cx),
+                Goal::Time | Goal::RunGlowing => return tell(t(NO_MAIN), window, cx),
                 _ => {}
             }
             if let Some(document) = self.open_file(&target.main, window, cx)
@@ -665,6 +677,12 @@ impl Workbench {
         options.shared = goal == Goal::Share;
         if goal == Goal::Time {
             self.speed.set_level(&mut options);
+        }
+        if goal == Goal::RunGlowing {
+            if let Err(why) = glowing::prepare(&mut options, &compiler) {
+                return failed(why, window, cx);
+            }
+            plan.glows = true;
         }
         plan.level = format!("-O{}", options.optimization.id());
         if let Some(what) = goal.measures() {
@@ -1022,6 +1040,17 @@ impl Workbench {
             Ok(checking) => checking,
             Err(problem) => return failed(problem, window, cx),
         };
+        let board = match plan.glows.then(|| self.glow_board(cx)).transpose() {
+            Ok(board) => board,
+            Err(error) => {
+                return failed(t!("The program can't start: {error}", error), window, cx);
+            }
+        };
+        if let Some(board) = &board {
+            let place = board.path().to_string_lossy().into_owned();
+            plan.environment.insert(glow::VARIABLE.to_owned(), place);
+        }
+        let built = program.clone();
         plan.draw();
         let search = plan.library_folders();
         let title = plan.title;
@@ -1043,6 +1072,10 @@ impl Workbench {
         if let Err(error) = started {
             let (target, is_boxed) = (plan.target, plan.compiler.boxed);
             return self.explain_start(error, target, is_boxed, window, cx);
+        }
+        if let Some(board) = board {
+            let place = self.terminals[self.terminal].entity_id();
+            self.go_glowing(place, board, built, root, cx);
         }
         if let Some(recording) = recording {
             self.record(self.terminals[self.terminal].entity_id(), recording);
@@ -1169,6 +1202,8 @@ impl Workbench {
             this.read_recording(terminal.entity_id(), cx);
             this.read_measured(terminal.entity_id(), cx);
             this.read_reports(terminal.entity_id(), cx);
+            this.glowing
+                .update(cx, |glowing, cx| glowing.end(terminal.entity_id(), cx));
             cx.notify();
         })
         .detach();
@@ -1215,6 +1250,8 @@ impl Workbench {
     ) {
         let terminal = self.terminals.remove(index);
         terminal.read(cx).stop();
+        self.glowing
+            .update(cx, |glowing, cx| glowing.end(terminal.entity_id(), cx));
         if self.terminal > index || self.terminal >= self.terminals.len() {
             self.terminal = self.terminal.saturating_sub(1);
         }

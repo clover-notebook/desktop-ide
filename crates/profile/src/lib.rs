@@ -4,7 +4,10 @@
 //!
 //! The same for memory: `memory.c` (`Options::memory`) notes who asks for it. There, what
 //! counts in a `Profile` are bytes instead of looks.
+//!
+//! `glow.c` (`Options::glow`) is about this moment: which lines run now.
 
+pub mod glow;
 mod memory;
 pub mod names;
 mod places;

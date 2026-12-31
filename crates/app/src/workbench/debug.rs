@@ -449,6 +449,7 @@ impl Workbench {
     pub(super) fn move_breakpoints(&mut self, document: &Entity<Document>, cx: &mut Context<Self>) {
         self.move_coverage(document, cx);
         self.move_profile(document, cx);
+        self.move_glow(document, cx);
         self.move_bookmarks(document, cx);
         self.move_deeper_mistakes(document, cx);
         let document = document.read(cx);

@@ -26,11 +26,11 @@ pictures! {
     icon "icons":
     "app-window" "archive" "archive-restore" "arrow-down" "arrow-down-to-dot" "arrow-left" "arrow-left-right" "arrow-right" "arrow-up" "arrow-up-from-dot" "binary" "blocks" "book-open" "bookmark" "boxes" "brain" "bug" "chart-line" "check" "chevron-down" "chevron-right" "chevron-up" "chevrons-down-up" "chevrons-up-down"
     "circle-check" "circle-dot" "circle-dot-dashed" "circle-slash" "circle-x" "clipboard" "clock" "cloud-download" "cloud-upload" "columns-2" "command" "copy" "cpu" "database" "dot" "download" "ellipsis" "external-link" "eye" "file" "file-braces"
-    "file-cog" "file-plus-corner" "file-text" "files" "flask-conical" "folder" "folder-git-2" "folder-open" "folder-plus" "gamepad-2" "gauge" "git-branch" "git-branch-plus" "git-commit-horizontal" "git-graph" "git-merge" "git-pull-request" "git-pull-request-closed" "git-pull-request-draft" "globe"
+    "file-cog" "file-plus-corner" "file-text" "files" "flask-conical" "folder" "footprints" "folder-git-2" "folder-open" "folder-plus" "gamepad-2" "gauge" "git-branch" "git-branch-plus" "git-commit-horizontal" "git-graph" "git-merge" "git-pull-request" "git-pull-request-closed" "git-pull-request-draft" "globe"
     "graduation-cap" "hammer" "image" "info" "keyboard" "lightbulb" "list-checks" "list-todo" "list-tree" "lock" "log-out" "map" "maximize-2" "message-square" "minus" "music" "notebook-text" "package" "palette" "panel-bottom"
     "pause" "pencil" "picture-in-picture-2" "pin" "play" "plus" "redo-2" "redo-dot" "refresh-cw" "reply" "rotate-ccw" "rows-2" "save" "save-all" "scroll-text" "search" "settings"
-    "shield-alert" "shield-check" "sigma" "skip-back" "skip-forward" "sparkles" "square" "square-terminal" "step-back" "step-forward" "sun-moon" "tag" "trash" "triangle-alert"
-    "type" "undo-2" "waypoints" "workflow" "x" "zoom-in"
+    "shield-alert" "shield-check" "sigma" "skip-back" "skip-forward" "snail" "sparkles" "square" "square-terminal" "step-back" "step-forward" "sun-moon" "tag" "trash" "triangle-alert"
+    "type" "undo-2" "waypoints" "workflow" "x" "zap" "zoom-in"
 }
 
 pub struct Assets;

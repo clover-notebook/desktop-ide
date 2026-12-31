@@ -30,6 +30,7 @@ pub mod finding;
 mod git;
 mod git_places;
 mod github;
+mod glowing;
 mod hierarchy;
 mod history;
 mod includes;
@@ -115,6 +116,7 @@ use crate::git::Git;
 use crate::git_panel::GitPanel;
 use crate::github::GitHub;
 use crate::github_panel::GitHubPanel;
+use crate::glowing::Glowing;
 use crate::hierarchy::Hierarchy;
 use crate::hints::Hints;
 use crate::history_panel::HistoryPanel;
@@ -336,6 +338,7 @@ pub struct Workbench {
     speeds: Entity<SpeedPanel>,
     recorded: coverage::Recorded,
     measured: Entity<Measured>,
+    glowing: Entity<Glowing>,
     /// What to read once the program in this terminal or notebook has ended.
     measuring: Option<(EntityId, profiler::Measuring)>,
     checking: Option<(EntityId, checks::Checking)>,
@@ -418,6 +421,7 @@ impl Workbench {
         let covered = cx.new(|_| Covered::default());
         let speeds = cx.new(|_| SpeedPanel::default());
         crate::coverage::share(&covered, cx);
+        let glowing = Self::glowing(window, cx);
         let measured = cx.new(|_| Measured::default());
         crate::profiler::share(&measured, cx);
         let builder = cx.new(|_| Builder::new());
@@ -611,6 +615,7 @@ impl Workbench {
             speeds,
             recorded: coverage::Recorded::default(),
             measured,
+            glowing,
             measuring: None,
             checking: None,
             last_task: None,
