@@ -35,6 +35,7 @@ mod history;
 mod includes;
 mod libraries;
 mod links;
+mod live;
 pub mod macros;
 mod members;
 mod menus;
@@ -123,6 +124,7 @@ use crate::libraries::{Arrived, Libraries, Moved, OwnChanged};
 use crate::library_about::LibraryAbout;
 use crate::library_page::LibraryPage;
 use crate::line_authors::LineAuthors;
+use crate::live_numbers::LiveNumbers;
 use crate::look::{Look, c, look, u, zoom};
 use crate::merge_page::MergePage;
 use crate::movement::{come_down, fade_in, fade_out, share};
@@ -340,6 +342,7 @@ pub struct Workbench {
     speeds: Entity<SpeedPanel>,
     recorded: coverage::Recorded,
     measured: Entity<Measured>,
+    live: Entity<LiveNumbers>,
     /// What to read once the program in this terminal or notebook has ended.
     measuring: Option<(EntityId, profiler::Measuring)>,
     checking: Option<(EntityId, checks::Checking)>,
@@ -425,6 +428,7 @@ impl Workbench {
         let covered = cx.new(|_| Covered::default());
         let speeds = cx.new(|_| SpeedPanel::default());
         crate::coverage::share(&covered, cx);
+        let live = Self::live_numbers(cx);
         let measured = cx.new(|_| Measured::default());
         crate::profiler::share(&measured, cx);
         let builder = cx.new(|_| Builder::new());
@@ -626,6 +630,7 @@ impl Workbench {
             speeds,
             recorded: coverage::Recorded::default(),
             measured,
+            live,
             measuring: None,
             checking: None,
             last_task: None,

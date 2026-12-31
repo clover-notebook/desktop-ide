@@ -29,6 +29,18 @@ pub const NEWS: &[News] = &[
     },
     News {
         version: "0.3.0",
+        title: "Drag a number, see it move",
+        text: "Run a program with live numbers and pull at any number in its code. The program changes at once, without a new start.",
+        details: &[
+            "Choose Build > Other ways to run > Run with live numbers.",
+            "Every number that can move has dots below it. Hold Shift for small steps.",
+            "What you like stays in the code, and one Undo takes a whole drag back.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<g><rect x="34" y="24" width="96" height="32" rx="8" fill="tone" fill-opacity="0.25"/><path d="M52 34V46M66 46H67M80 34H90V40H80V46H90M102 34H112V46H102Z" stroke-width="3"/><path d="M44 63H120" stroke-dasharray="1 7"/><path d="M144 40H176M151 33L144 40L151 47M169 33L176 40L169 47"/><g fill="tone" stroke="none"><circle cx="236" cy="40" r="3"/><circle cx="247" cy="34" r="3.4"/><circle cx="244" cy="51" r="3.6"/><circle cx="228" cy="52" r="3.8" opacity="0.9"/><circle cx="221" cy="36" r="4" opacity="0.85"/><circle cx="236" cy="22" r="4.2" opacity="0.8"/><circle cx="258" cy="22" r="4.5" opacity="0.7"/><circle cx="264" cy="46" r="4.7" opacity="0.6"/><circle cx="250" cy="66" r="5" opacity="0.5"/><circle cx="222" cy="68" r="5.2" opacity="0.45"/><circle cx="204" cy="50" r="5.4" opacity="0.4"/><circle cx="208" cy="22" r="5.6" opacity="0.35"/></g></g>"#,
+    },
+    News {
+        version: "0.3.0",
         title: "Put the mouse away",
         text: "Panels, buttons and lists can now be reached with the keyboard, and a line around it shows where you are.",
         details: &[

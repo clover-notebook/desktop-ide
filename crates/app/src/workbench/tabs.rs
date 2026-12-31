@@ -18,6 +18,7 @@ use crate::coverage;
 use crate::debug_marks;
 use crate::document::{Content, Document};
 use crate::line_authors;
+use crate::live_numbers;
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::movement::{fade_in, grow};
@@ -503,7 +504,8 @@ impl Workbench {
                     None => view,
                 };
                 let view = coverage::around(view, editor, path.clone(), is_debugged, cx);
-                let view = profiler::around(view, editor, path, is_debugged, cx);
+                let view = profiler::around(view, editor, path.clone(), is_debugged, cx);
+                let view = live_numbers::around(view, editor, path, cx);
                 let view = vim::around(view, editor, cx);
                 let view = ruler::around(view, editor, read.ruler(cx));
                 let view = match self.changes.get(&document.entity_id()) {

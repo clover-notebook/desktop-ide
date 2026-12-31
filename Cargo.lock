@@ -1483,6 +1483,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "clover-live"
+version = "0.3.0"
+dependencies = [
+ "clover-toolchain",
+ "clover-words",
+ "serde_json",
+ "tempfile",
+ "tree-sitter",
+ "tree-sitter-c",
+ "tree-sitter-cpp",
+]
+
+[[package]]
 name = "clover-make"
 version = "0.3.0"
 dependencies = [
@@ -1562,6 +1575,7 @@ dependencies = [
  "clover-ides",
  "clover-language",
  "clover-libraries",
+ "clover-live",
  "clover-make",
  "clover-map",
  "clover-markdown",

@@ -24,6 +24,7 @@ clover-git = { path = "crates/git" }
 clover-github = { path = "crates/github" }
 clover-ides = { path = "crates/ides" }
 clover-language = { path = "crates/language" }
+clover-live = { path = "crates/live" }
 clover-libraries = { path = "crates/libraries" }
 clover-make = { path = "crates/make" }
 clover-map = { path = "crates/map" }

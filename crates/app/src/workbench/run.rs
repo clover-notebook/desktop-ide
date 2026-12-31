@@ -16,6 +16,7 @@ use clover_cells::file::is_notebook;
 use clover_cells::plan::Which;
 use clover_cmake::listed::Listed;
 use clover_coverage::Recorder;
+use clover_live::Board;
 use clover_profile::{Profiler, What};
 use clover_project::Program;
 use clover_run::blocked::StartError;
@@ -34,6 +35,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::checks::Checking;
 use super::coverage::Recording;
+use super::live;
 use super::parcel::{self, NO_NOTEBOOK, Notices, make_shareable};
 use super::profiler::Measuring;
 use super::{Panel, Tab, Workbench};
@@ -73,6 +75,8 @@ pub enum Goal {
     RunProfiled,
     /// To see who asks for memory.
     RunMemory,
+    /// To change its numbers while it runs.
+    RunLive,
     /// Where no protection of the computer can block it.
     RunBoxed,
     /// Step by step.
@@ -218,6 +222,8 @@ pub(super) struct Plan {
     pub reporter: Option<Reporter>,
     /// The program can show charts, pictures and sound.
     pub draws: bool,
+    /// The numbers that can change while it runs.
+    pub numbers: live::Numbers,
     /// For a program that goes to others.
     pub notices: Notices,
     /// Where a tool of the project built it.
@@ -252,6 +258,7 @@ impl Plan {
             profiler: None,
             reporter: None,
             draws: false,
+            numbers: live::Numbers::default(),
             notices: Notices::default(),
             tool_place: None,
             listed: None,
@@ -370,11 +377,16 @@ fn drawings_for(compiler: &Compiler) -> Option<PathBuf> {
     if compiler.boxed {
         return None;
     }
+    let folder = parts_for(compiler, "drawings");
+    part::object(compiler, &folder, "drawings", alone::SOURCE, &[]).ok()
+}
+
+/// The place of a small part that this compiler makes for many programs.
+pub(super) fn parts_for(compiler: &Compiler, name: &str) -> PathBuf {
     let mut hasher = DefaultHasher::new();
     (&compiler.c, &compiler.version, &compiler.target).hash(&mut hasher);
-    let name = format!("drawings-{:016x}", hasher.finish());
-    let folder = places::cache().join("parts").join(name);
-    part::object(compiler, &folder, "drawings", alone::SOURCE, &[]).ok()
+    let name = format!("{name}-{:016x}", hasher.finish());
+    places::cache().join("parts").join(name)
 }
 
 impl Workbench {
@@ -521,7 +533,7 @@ impl Workbench {
         if is_notebook(&target.main) {
             match goal {
                 Goal::Share => return tell(t(NO_NOTEBOOK), window, cx),
-                Goal::Time => return tell(t(NO_MAIN), window, cx),
+                Goal::Time | Goal::RunLive => return tell(t(NO_MAIN), window, cx),
                 _ => {}
             }
             if let Some(document) = self.open_file(&target.main, window, cx)
@@ -666,6 +678,11 @@ impl Workbench {
         if goal == Goal::Time {
             self.speed.set_level(&mut options);
         }
+        if goal == Goal::RunLive
+            && let Err(why) = live::prepare(&mut options, &compiler)
+        {
+            return failed(why, window, cx);
+        }
         plan.level = format!("-O{}", options.optimization.id());
         if let Some(what) = goal.measures() {
             match profiler_for(&plan.target.main, &mut options, &compiler, what) {
@@ -736,6 +753,7 @@ impl Workbench {
                 plan.notices.clone(),
             )
         });
+        let numbers = options.live.is_some().then(|| plan.numbers.clone());
         let work = cx.background_executor().spawn(async move {
             let ready = match libraries.await {
                 Ok(ready) => ready,
@@ -765,16 +783,22 @@ impl Workbench {
                     .map(|entry| entry.path)
                     .collect()
             };
-            turns.take(&output, || {
+            let make = |options: &Options| {
                 build(&Request {
                     compiler: &compiler,
-                    options: &options,
+                    options,
                     main: &built_main,
                     files: &files,
                     folder: &folder,
                     output: &output,
                     stop: &stopped,
                 })
+            };
+            turns.take(&output, || match &numbers {
+                Some(numbers) => {
+                    live::build_live(numbers, &mut options, &files, &folder, &output, make)
+                }
+                None => make(&options),
             })
         });
         let task = cx.spawn_in(window, async move |this, cx| {
@@ -1022,6 +1046,21 @@ impl Workbench {
             Ok(checking) => checking,
             Err(problem) => return failed(problem, window, cx),
         };
+        let numbers = plan.numbers.lock().expect("no thread fails").take();
+        let numbers = match numbers {
+            Some(build) => match Board::new(&places::cache().join("live"), &build.values) {
+                Ok(board) => {
+                    let place = board.path().to_string_lossy().into_owned();
+                    let name = clover_live::VARIABLE.to_owned();
+                    plan.environment.insert(name, place);
+                    Some((build, board))
+                }
+                Err(error) => {
+                    return failed(t!("The program can't start: {error}", error), window, cx);
+                }
+            },
+            None => None,
+        };
         plan.draw();
         let search = plan.library_folders();
         let title = plan.title;
@@ -1043,6 +1082,9 @@ impl Workbench {
         if let Err(error) = started {
             let (target, is_boxed) = (plan.target, plan.compiler.boxed);
             return self.explain_start(error, target, is_boxed, window, cx);
+        }
+        if let Some((build, board)) = numbers {
+            self.go_live(self.terminals[self.terminal].entity_id(), build, board, cx);
         }
         if let Some(recording) = recording {
             self.record(self.terminals[self.terminal].entity_id(), recording);
@@ -1169,6 +1211,8 @@ impl Workbench {
             this.read_recording(terminal.entity_id(), cx);
             this.read_measured(terminal.entity_id(), cx);
             this.read_reports(terminal.entity_id(), cx);
+            this.live
+                .update(cx, |live, cx| live.end(terminal.entity_id(), cx));
             cx.notify();
         })
         .detach();
@@ -1215,6 +1259,8 @@ impl Workbench {
     ) {
         let terminal = self.terminals.remove(index);
         terminal.read(cx).stop();
+        self.live
+            .update(cx, |live, cx| live.end(terminal.entity_id(), cx));
         if self.terminal > index || self.terminal >= self.terminals.len() {
             self.terminal = self.terminal.saturating_sub(1);
         }

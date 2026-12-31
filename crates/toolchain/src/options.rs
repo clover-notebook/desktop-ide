@@ -156,6 +156,10 @@ pub struct Options {
     /// page. This is what `crates/cells` links into the program for it.
     #[serde(skip)]
     pub drawings: Option<PathBuf>,
+    /// The numbers in its code can change while it runs. This is what `crates/live` links
+    /// into the program for it, and `extra` has the options for its copies of the files.
+    #[serde(skip)]
+    pub live: Option<PathBuf>,
     /// Source files that belong to the program although nothing asks for them, such as
     /// tests that register themselves. Only a build tool knows them.
     #[serde(skip)]
@@ -298,7 +302,7 @@ impl Options {
             .chain(self.coverage_flags(compiler).iter().copied())
             .map(str::to_owned)
             .collect();
-        let parts = self.profiler.iter().chain(&self.drawings);
+        let parts = self.profiler.iter().chain(&self.drawings).chain(&self.live);
         flags.extend(parts.map(|it| it.display().to_string()));
         let draws = self.drawings.is_some() || self.defines.iter().any(|it| it == IN_APP);
         if let Some(headers) = &compiler.headers

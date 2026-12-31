@@ -346,6 +346,7 @@ impl Workbench {
             Goal::RunBoxed
             | Goal::RunChecked
             | Goal::RunRaces
+            | Goal::RunLive
             | Goal::RunProfiled
             | Goal::RunMemory => true,
             goal if self.counts_lines(goal) => true,
