@@ -18,6 +18,7 @@ mod breakpoint_form;
 mod build_tool;
 mod builder;
 mod bytes_page;
+mod cant_start;
 mod change_marks;
 mod code;
 mod code_colors;
@@ -134,6 +135,7 @@ use gpui_kit::{prelude::*, *};
 
 fn main() {
     places::prepare();
+    cant_start::watch();
     let app = gpui_kit::application().with_assets(assets::Assets);
     // A Mac tells which files to open this way. It can be before there is a window.
     let (send, asked) = async_channel::unbounded();
@@ -161,10 +163,12 @@ fn main() {
             workbench::open_when_asked(asked, workbench.downgrade(), window, cx);
             cx.new(|cx| Root::new(workbench, window, cx))
         });
-        cx.spawn(async move |cx| {
-            if let Err(error) = window.await {
-                eprintln!("The window can't open: {error:#}");
-                cx.update(|cx| cx.quit());
+        cx.spawn(async move |cx| match window.await {
+            Ok(_) => cant_start::is_open(),
+            Err(error) => {
+                let details = format!("{error:#}");
+                let work = async move { cant_start::give_up(&details) };
+                cx.background_executor().spawn(work).await
             }
         })
         .detach();

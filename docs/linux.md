@@ -19,6 +19,7 @@ Then open a folder or make a new project, and press **Run**.
 
 - **The compiler and the debugger are those of your system.** They are installed together with the app, get your system’s security updates and find every library of your package manager. [Why](book/3-compiler-and-libraries.md#linux)
 - **CMake and Ninja** are recommended packages. If you have none, the app offers to download them.
+- **The window is drawn with Vulkan.** Almost every graphics card from the last ten years has it. For an older one, `mesa-vulkan-drivers` draws with the processor instead.
 - **This is where the app was tried by hand,** so expect the fewest surprises.
 
 ## Update or remove it

@@ -104,14 +104,19 @@ pub fn reload(cx: &mut App) -> Vec<String> {
     loaded.problems
 }
 
-/// The language that someone chose, or the one of the system.
-fn use_language(id: &str, cx: &mut App) {
+/// Also for what the app has to say before it knows the settings.
+pub fn language_of_system() -> Language {
     static OF_SYSTEM: LazyLock<Language> = LazyLock::new(|| {
         let name = sys_locale::get_locale();
         let known = name.and_then(|name| Language::of_system(&name));
         known.unwrap_or(Language::English)
     });
-    let language = Language::of_id(id).unwrap_or(*OF_SYSTEM);
+    *OF_SYSTEM
+}
+
+/// The language that someone chose, or the one of the system.
+fn use_language(id: &str, cx: &mut App) {
+    let language = Language::of_id(id).unwrap_or_else(language_of_system);
     set_language(language);
     // The toolkit has a few texts of its own, such as those of a color picker.
     gpui_kit::component::set_locale(match language {
