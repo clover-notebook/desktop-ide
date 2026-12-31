@@ -159,6 +159,7 @@ commands! {
     NewTerminal "view.new-terminal" View "New terminal" ["ctrl-shift-`", "ctrl-shift-`", ""];
     TerminalWindow "view.terminal-window" View "Terminal in its own window" ["", "", ""];
     Problems "view.problems" View "Problems" ["mod-shift-m", "mod-shift-m", "alt-6"];
+    Garden "view.garden" View "Project garden" ["", "", ""];
     Bookmarks "view.bookmarks" View "Bookmarks" ["", "", "shift-f11"];
     Coverage "view.coverage" View "Coverage" ["", "", ""];
     ClearCoverage "view.clear-coverage" View "Forget the coverage" ["", "", ""];

@@ -1259,6 +1259,7 @@
   "Leave the output empty if you don't know it yet. After the run you can accept what the program printed.": "اترك الناتج فارغًا إن لم تعرفه بعد. بعد التشغيل يمكنك قبول ما طبعه البرنامج.",
   "Leaves the loop or the Switch": "يغادر الحلقة أو Switch",
   "Left": "الأيسر",
+  "Let it grow": "دعها تنمو",
   "Let the compiler make it fast": "دع المصرّف يجعله سريعًا",
   "Letter": "الحرف",
   "Letters can change with their neighbors: they join in Arabic, and stand closer together in \"AV\". HarfBuzz finds out which shape goes where. Browsers and office programs use it, together with something that draws, such as FreeType.": "قد تتغير الحروف بحسب جيرانها: فهي تتصل في العربية وتتقارب في «AV». يعرف HarfBuzz أي شكل يوضع في أي مكان. تستخدمه المتصفحات وبرامج المكتب مع ما يرسم، مثل FreeType.",
@@ -1564,6 +1565,7 @@
   "Normal size": "الحجم العادي",
   "Not": "ليس",
   "Not committed": "غير مودَع",
+  "Not committed yet": "لم يُودَع بعد",
   "Not decided yet": "لم يُحسم بعد",
   "Not found: {pattern}": "غير موجود: {pattern}",
   "Not found: {text}": "غير موجود: {text}",
@@ -1579,6 +1581,7 @@
   "Nothing checks this pull request. With GitHub Actions, a repository can build and test every change by itself.": "لا شيء يفحص طلب السحب هذا. باستخدام GitHub Actions، يمكن للمستودع بناء كل تغيير واختباره تلقائيًا.",
   "Nothing found": "لم يُعثر على شيء",
   "Nothing found. For someone else's repository, type its full name, such as raysan5/raylib.": "لم يُعثر على شيء. لمستودع شخص آخر، اكتب اسمه الكامل، مثل raysan5/raylib.",
+  "Nothing grows here yet. Every file that you write becomes a plant.": "لا شيء ينمو هنا بعد. كل ملف تكتبه يصبح نبتة.",
   "Nothing has this name": "لا شيء بهذا الاسم",
   "Nothing has this name.": "لا شيء بهذا الاسم.",
   "Nothing here leads to it any more": "لم يعد يقود إليه شيء هنا",
@@ -1776,6 +1779,7 @@
   "Pin the tab": "تثبيت علامة التبويب",
   "Pipe": "خط عمودي",
   "Places that change it are marked more strongly.": "المواضع التي تغيّره تُميَّز بلون أقوى.",
+  "Planting the garden": "جارٍ زرع الحديقة",
   "Plants in the empty terminal and hills on the start page.": "نباتات في الطرفية الفارغة وتلال في صفحة البداية.",
   "Play": "تشغيل",
   "Play (Space)": "تشغيل (Space)",
@@ -1822,8 +1826,10 @@
   "Programs use them as soon as they include one of their headers.": "تستخدمها البرامج بمجرد أن تضمّن إحدى ترويساتها.",
   "Progress bars and spinners for the terminal.": "أشرطة تقدم ومؤشرات دوارة للطرفية.",
   "Project": "المشروع",
+  "Project garden": "حديقة المشروع",
   "Public domain": "ملكية عامة",
   "Pull": "سحب",
+  "Pull at a plant, or click it to open its file": "اسحب نبتة، أو انقرها لفتح ملفها",
   "Pull requests": "طلبات السحب",
   "Pull the new commits of the server": "سحب الإيداعات الجديدة من الخادم",
   "Pull: look for new commits on the server": "سحب: البحث عن إيداعات جديدة على الخادم",
@@ -3864,6 +3870,14 @@
     "many": "{count} تشغيلًا",
     "other": "{count} تشغيل"
   },
+  "{count} short files have no room here": {
+    "zero": "لا ملفات قصيرة بلا مكان هنا",
+    "one": "ملف قصير واحد لا مكان له هنا",
+    "two": "ملفان قصيران لا مكان لهما هنا",
+    "few": "{count} ملفات قصيرة لا مكان لها هنا",
+    "many": "{count} ملفًا قصيرًا لا مكان لها هنا",
+    "other": "{count} ملف قصير لا مكان لها هنا"
+  },
   "{count} skipped": {
     "zero": "تُخطّي {count}",
     "one": "تُخطّي واحد",
@@ -3887,6 +3901,14 @@
     "few": "{count} أشياء",
     "many": "{count} شيئًا",
     "other": "{count} شيء"
+  },
+  "{count} things to do": {
+    "zero": "لا شيء للقيام به",
+    "one": "مهمة واحدة متبقية",
+    "two": "مهمتان متبقيتان",
+    "few": "{count} مهام متبقية",
+    "many": "{count} مهمة متبقية",
+    "other": "{count} مهمة متبقية"
   },
   "{count} thousand": "{count} ألف",
   "{count} times": {

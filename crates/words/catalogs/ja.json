@@ -1214,6 +1214,7 @@
   "Leave the output empty if you don't know it yet. After the run you can accept what the program printed.": "出力がまだ分からない場合は空のままにしてください。実行後に、プログラムの出力をそのまま採用できます。",
   "Leaves the loop or the Switch": "ループや Switch を抜ける",
   "Left": "左",
+  "Let it grow": "育てる",
   "Let the compiler make it fast": "コンパイラーに高速化させる",
   "Letter": "文字",
   "Letters can change with their neighbors: they join in Arabic, and stand closer together in \"AV\". HarfBuzz finds out which shape goes where. Browsers and office programs use it, together with something that draws, such as FreeType.": "文字は隣の文字によって変わることがあります。アラビア文字ではつながり、「AV」では近づきます。HarfBuzz は、どの形をどこに置くかを調べます。ブラウザーやオフィスソフトが、FreeType など描画するものと一緒に使っています。",
@@ -1519,6 +1520,7 @@
   "Normal size": "標準サイズ",
   "Not": "でない",
   "Not committed": "未コミット",
+  "Not committed yet": "未コミット",
   "Not decided yet": "未決定",
   "Not found: {pattern}": "見つかりません: {pattern}",
   "Not found: {text}": "見つかりません: {text}",
@@ -1534,6 +1536,7 @@
   "Nothing checks this pull request. With GitHub Actions, a repository can build and test every change by itself.": "このプルリクエストにはチェックがありません。GitHub Actions を使うと、変更のたびに自動でビルドとテストができます。",
   "Nothing found": "見つかりません",
   "Nothing found. For someone else's repository, type its full name, such as raysan5/raylib.": "見つかりません。ほかの人のリポジトリは、raysan5/raylib のように完全な名前で入力してください。",
+  "Nothing grows here yet. Every file that you write becomes a plant.": "まだ何も育っていません。書いたファイルがそれぞれ植物になります。",
   "Nothing has this name": "この名前のものはありません",
   "Nothing has this name.": "この名前のものはありません。",
   "Nothing here leads to it any more": "ここからたどり着けるものがもうありません",
@@ -1731,6 +1734,7 @@
   "Pin the tab": "タブを固定",
   "Pipe": "縦棒",
   "Places that change it are marked more strongly.": "値を変更する箇所は濃く表示されます。",
+  "Planting the garden": "庭に植えています",
   "Plants in the empty terminal and hills on the start page.": "空のターミナルの植物と、スタートページの丘。",
   "Play": "再生",
   "Play (Space)": "再生 (Space)",
@@ -1777,8 +1781,10 @@
   "Programs use them as soon as they include one of their headers.": "ヘッダーをインクルードするだけで、プログラムから使えます。",
   "Progress bars and spinners for the terminal.": "ターミナル用のプログレスバーとスピナー。",
   "Project": "プロジェクト",
+  "Project garden": "プロジェクトの庭",
   "Public domain": "パブリックドメイン",
   "Pull": "プル",
+  "Pull at a plant, or click it to open its file": "植物を引っ張るか、クリックしてファイルを開きます",
   "Pull requests": "プルリクエスト",
   "Pull the new commits of the server": "サーバーの新しいコミットをプル",
   "Pull: look for new commits on the server": "プル: サーバーの新しいコミットを確認",
@@ -3584,6 +3590,9 @@
   "{count} runs": {
     "other": "{count} 回の実行"
   },
+  "{count} short files have no room here": {
+    "other": "短いファイル {count} 個は入りきりません"
+  },
   "{count} skipped": {
     "other": "{count} 件スキップ"
   },
@@ -3592,6 +3601,9 @@
   },
   "{count} things": {
     "other": "{count} 個"
+  },
+  "{count} things to do": {
+    "other": "やること {count} 件"
   },
   "{count} thousand": "{count} 千",
   "{count} times": {

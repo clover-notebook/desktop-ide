@@ -207,8 +207,10 @@ impl Workbench {
             }
         }
         for tab in self.panes.iter().flat_map(|pane| &pane.tabs) {
-            if let Tab::Folders(page) = tab {
-                page.update(cx, |page, cx| page.look_again_at(paths, cx));
+            match tab {
+                Tab::Folders(page) => page.update(cx, |page, cx| page.look_again_at(paths, cx)),
+                Tab::Garden(page) => page.update(cx, |page, cx| page.look_again_at(paths, cx)),
+                _ => {}
             }
         }
     }

@@ -223,8 +223,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
                 TerminalWindow,
             ]
         ),
-        CodeMap,
-        ProjectNumbers,
+        more(msg("Project"), entries![CodeMap, ProjectNumbers, Garden]),
         Line,
         more(
             msg("Show this file as"),

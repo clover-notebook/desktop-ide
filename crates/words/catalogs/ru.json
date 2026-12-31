@@ -1241,6 +1241,7 @@
   "Leave the output empty if you don't know it yet. After the run you can accept what the program printed.": "Оставьте вывод пустым, если ещё не знаете его. После запуска можно принять то, что вывела программа.",
   "Leaves the loop or the Switch": "Выходит из цикла или Switch",
   "Left": "Слева",
+  "Let it grow": "Пусть растёт",
   "Let the compiler make it fast": "Пусть компилятор сделает её быстрой",
   "Letter": "Символ",
   "Letters can change with their neighbors: they join in Arabic, and stand closer together in \"AV\". HarfBuzz finds out which shape goes where. Browsers and office programs use it, together with something that draws, such as FreeType.": "Буквы могут меняться рядом с соседними: в арабском они соединяются, а в «AV» стоят ближе. HarfBuzz выясняет, какая форма где нужна. Её используют браузеры и офисные программы вместе с тем, что рисует, например FreeType.",
@@ -1546,6 +1547,7 @@
   "Normal size": "Обычный размер",
   "Not": "Не",
   "Not committed": "Не закоммичено",
+  "Not committed yet": "Ещё не закоммичено",
   "Not decided yet": "Ещё не решено",
   "Not found: {pattern}": "Не найдено: {pattern}",
   "Not found: {text}": "Не найдено: {text}",
@@ -1561,6 +1563,7 @@
   "Nothing checks this pull request. With GitHub Actions, a repository can build and test every change by itself.": "Этот запрос на слияние ничто не проверяет. С GitHub Actions репозиторий может сам собирать и тестировать каждое изменение.",
   "Nothing found": "Ничего не найдено",
   "Nothing found. For someone else's repository, type its full name, such as raysan5/raylib.": "Ничего не найдено. Для чужого репозитория введите полное имя, например raysan5/raylib.",
+  "Nothing grows here yet. Every file that you write becomes a plant.": "Здесь пока ничего не растёт. Каждый ваш файл станет растением.",
   "Nothing has this name": "Ничего с таким именем",
   "Nothing has this name.": "Ничего с таким именем нет.",
   "Nothing here leads to it any more": "Здесь к нему больше ничто не ведёт",
@@ -1758,6 +1761,7 @@
   "Pin the tab": "Закрепить вкладку",
   "Pipe": "Вертикальная черта",
   "Places that change it are marked more strongly.": "Места, где оно меняется, отмечены ярче.",
+  "Planting the garden": "Сажаем сад",
   "Plants in the empty terminal and hills on the start page.": "Растения в пустом терминале и холмы на начальной странице.",
   "Play": "Воспроизвести",
   "Play (Space)": "Воспроизвести (Пробел)",
@@ -1804,8 +1808,10 @@
   "Programs use them as soon as they include one of their headers.": "Программы используют их, как только включают один из их заголовков.",
   "Progress bars and spinners for the terminal.": "Полосы прогресса и вращающиеся индикаторы для терминала.",
   "Project": "Проект",
+  "Project garden": "Сад проекта",
   "Public domain": "Общественное достояние",
   "Pull": "Получить",
+  "Pull at a plant, or click it to open its file": "Потяните за растение или нажмите на него, чтобы открыть файл",
   "Pull requests": "Запросы на слияние",
   "Pull the new commits of the server": "Получить новые коммиты с сервера",
   "Pull: look for new commits on the server": "Получить: проверить новые коммиты на сервере",
@@ -3752,6 +3758,12 @@
     "many": "{count} запусков",
     "other": "{count} запуска"
   },
+  "{count} short files have no room here": {
+    "one": "{count} короткому файлу здесь нет места",
+    "few": "{count} коротким файлам здесь нет места",
+    "many": "{count} коротким файлам здесь нет места",
+    "other": "{count} короткого файла здесь нет"
+  },
   "{count} skipped": {
     "one": "{count} пропущен",
     "few": "{count} пропущены",
@@ -3769,6 +3781,12 @@
     "few": "{count} элемента",
     "many": "{count} элементов",
     "other": "{count} элемента"
+  },
+  "{count} things to do": {
+    "one": "{count} дело",
+    "few": "{count} дела",
+    "many": "{count} дел",
+    "other": "{count} дела"
   },
   "{count} thousand": "{count} тыс.",
   "{count} times": {
