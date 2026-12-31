@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.3.0",
+        title: "Put the mouse away",
+        text: "Panels, buttons and lists can now be reached with the keyboard, and a line around it shows where you are.",
+        details: &[
+            "Ctrl+F6, or ⌘F6 on a Mac, goes from one part of the window to the next. Escape goes back to the code.",
+            "Tab goes from button to button. In a list, the arrow keys choose a line and Enter opens it.",
+            "Screen readers know every part now. They also say suggestions, mistakes and what a program prints.",
+        ],
+        tone: Tone::Accent,
+        drawing: r#"<g fill="tone" fill-opacity="0.18"><rect x="74" y="12" width="26" height="24" rx="5"/><rect x="106" y="12" width="26" height="24" rx="5"/><rect x="138" y="12" width="26" height="24" rx="5"/><rect x="170" y="12" width="26" height="24" rx="5"/><rect x="74" y="44" width="58" height="24" rx="5"/><rect x="138" y="44" width="26" height="24" rx="5"/><rect x="170" y="44" width="26" height="24" rx="5"/></g><rect x="202" y="12" width="42" height="56" rx="6" fill="tone" fill-opacity="0.45"/><path d="M230 28V44H214M220 38L214 44L220 50" stroke-width="4"/><path d="M151 50V62M146 57L151 62L156 57M183 62V50M178 55L183 50L188 55" stroke-width="3"/><path d="M26 28H58M38 40H58M20 52H58M260 28H294M260 40H282M260 52H300" opacity="0.5"/>"#,
+    },
+    News {
+        version: "0.3.0",
         title: "Visual Studio and Linux join in",
         text: "On Windows, the app now finds Visual Studio and the compilers in WSL by itself. Choose one beside Run, and that's all.",
         details: &[

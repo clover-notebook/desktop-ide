@@ -11,7 +11,7 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{c, look, u};
 use crate::save_file::save_file;
 use crate::sound::{self, Playing};
-use crate::widgets::{column, hint, icon, icon_button, row, text};
+use crate::widgets::{Reachable, column, hint, icon, icon_button, row, text};
 
 /// Smaller pictures, such as pixel art, are shown this wide.
 const SMALL: u32 = 128;
@@ -198,6 +198,7 @@ impl Render for SoundView {
         let button = row()
             .id("play")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(format!("{words} {title}"))
             .tooltip(hint(words))
             .justify_center()

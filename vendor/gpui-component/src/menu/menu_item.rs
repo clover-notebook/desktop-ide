@@ -1,3 +1,4 @@
+// Changed for Clover Notebook, see vendor/README.md: screen readers know the chosen line.
 use crate::{ActiveTheme, Disableable, StyledExt, h_flex};
 use gpui::{
     AnyElement, App, Background, ClickEvent, ElementId, InteractiveElement, IntoElement,
@@ -139,6 +140,8 @@ impl RenderOnce for MenuItemElement {
                 this.aria_position_in_set(position).aria_size_of_set(size)
             })
             .aria_selected(self.selected)
+            // The menu has the keyboard, and screen readers follow the chosen line.
+            .when(self.selected, |this| this.aria_active_descendant())
             .when_some(self.checked, |this, checked| {
                 this.aria_toggled(if checked {
                     Toggled::True

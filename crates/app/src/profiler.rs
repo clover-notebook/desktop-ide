@@ -31,7 +31,8 @@ use crate::coverage::{moved, name_of};
 use crate::debug_marks::Place;
 use crate::look::{Look, c, look, u, zoom};
 use crate::sides::Sides;
-use crate::widgets::{column, command_button, hint, quiet_button, row, text};
+use crate::walk::Walk;
+use crate::widgets::{Reachable, column, command_button, hint, quiet_button, row, text};
 
 /// With fewer looks, a function can be missing or have twice its share.
 const FEW_LOOKS: usize = 40;
@@ -115,6 +116,7 @@ pub struct Run {
 }
 
 pub struct Measured {
+    walk: Walk,
     title: String,
     root: PathBuf,
     is_of_memory: bool,
@@ -136,6 +138,7 @@ impl EventEmitter<MeasuredEvent> for Measured {}
 impl Default for Measured {
     fn default() -> Self {
         Self {
+            walk: Walk::default(),
             title: String::new(),
             root: PathBuf::new(),
             is_of_memory: false,
@@ -467,6 +470,7 @@ impl Measured {
             div()
                 .id(id)
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(words)
                 .px(u(8.))
                 .py(u(3.))
@@ -515,6 +519,7 @@ impl Measured {
         row()
             .id(("profile-view", index))
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(format!("{}, {}", view.name(), answer.amount))
             .flex_none()
             .px(u(8.))
@@ -694,7 +699,7 @@ impl Measured {
         }
     }
 
-    fn render_list(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_list(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let count = self
             .now()
@@ -706,6 +711,7 @@ impl Measured {
             row()
                 .id(id)
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(tip)
                 .flex_none()
                 .w(u(if by_total { 84. } else { 130. }))
@@ -741,14 +747,16 @@ impl Measured {
             cx.processor(|this, range: Range<usize>, _, cx| {
                 let order = this.order();
                 range
-                    .map(|index| this.render_function(order[index], cx))
+                    .map(|index| this.render_function(index, order[index], cx))
                     .collect()
             }),
-        );
+        )
+        .track_scroll(&self.walk.scroll)
+        .size_full();
         column()
             .size_full()
             .child(head)
-            .child(div().flex_1().min_h_0().child(list.size_full()))
+            .child(self.walk.around(list, count, |_| true, window, cx))
             .into_any_element()
     }
 
@@ -766,7 +774,7 @@ impl Measured {
         order
     }
 
-    fn render_function(&self, function: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn render_function(&self, index: usize, function: usize, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let known = &self
             .now()
@@ -784,7 +792,7 @@ impl Measured {
             percent = percent(own),
             total = percent(total)
         );
-        row()
+        let line = row()
             .id(("measured", function))
             .role(Role::Button)
             .aria_label(label)
@@ -841,8 +849,8 @@ impl Measured {
                 duration = self.now().amount(known.own),
                 total = self.now().amount(known.total)
             )))
-            .on_click(cx.listener(move |this, _, _, cx| this.open_function(function, cx)))
-            .into_any_element()
+            .on_click(cx.listener(move |this, _, _, cx| this.open_function(function, cx)));
+        self.walk.line(index, line, cx).into_any_element()
     }
 }
 
@@ -909,7 +917,7 @@ impl Render for Measured {
                         .border_color(c(look.line))
                 })
                 .when(!is_wide, |it| it.flex_1().min_w_0())
-                .child(self.render_list(cx))
+                .child(self.render_list(window, cx))
         });
         page.child(
             row()

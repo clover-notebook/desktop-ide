@@ -1,33 +1,28 @@
-The second version of the Clover Notebook app for Windows, macOS and Linux. It is free, open source and made in Rust.
+The third version of the Clover Notebook app for Windows, macOS and Linux. It is free, open source and made in Rust.
 
 **This is a preview.** It was tried by hand mostly on Linux, and only briefly on a Mac. On Windows and macOS, automatic tests build, install and run it. Please [tell us what goes wrong](https://github.com/clover-notebook/desktop-ide/issues).
 
-![The page of the library raylib, with a picture, its example and a button to install it](https://raw.githubusercontent.com/clover-notebook/desktop-ide/v0.2.0/docs/pictures/library-page.webp)
+![A program measured before and after a change, with a time for each round](https://raw.githubusercontent.com/clover-notebook/desktop-ide/v0.3.0/docs/pictures/speed.webp)
 
-## New since 0.1
+## New since 0.2
 
-- **76 more libraries with one button**, each with a page that shows what it does, and thousands of others from vcpkg in the same search.
-- **Calmer menus.** The app only shows what you can use now. The start page has your files, the tutorials and the news side by side.
-- **Git comes with one click** when your computer has none.
-- **Hand your program to a friend**: one command packs it with everything that it needs.
-- **Put your commits in order** before you push: move, join, rename or leave them out.
-- **Where the memory goes**: a profiler that shows who asks for it, the peak and what never came back.
-- **The machine code** of a file beside its text, **functions that nothing uses**, and getters, constructors and comparisons **written for you**.
-- **Try a program with many inputs**: the Tests panel compares what it prints with what you expect, and one click accepts a new output.
-- **Finish the line** with one key, **tidy up the includes** of a file, and let the program **run again after each save**.
-- **Point at `malloc`, `printf` or another usual function of C** and read what it does and what to watch out for, in your language.
-- **Notebooks change like programs**: extract, move and rename also work in cells.
-- **Projects of Code::Blocks and Visual Studio** open as they are, and `clover` builds and tests in any terminal.
-- **The colors of your VS Code theme**: the app finds the themes on your computer, or reads one that you downloaded.
-- **Your own keys, colors and movement.** Everything opens and closes smoothly, or not at all if you prefer.
-- **Files of the compiler and of libraries are locked**, so that a slip can't break every program.
-- Big projects stay quick: lists with thousands of files, uses and warnings.
+- **Everything works without the mouse.** `Ctrl` `F6` goes from one part of the window to the next, and Tab from button to button. **Screen readers** know the whole window and say suggestions, mistakes and what a program prints.
+- **Visual Studio joins in**: the app finds it, uses its libraries and builds CMake projects that ask for its compiler.
+- **The compilers in WSL** too: build, run and debug in the Linux on your Windows computer.
+- **Is it really faster?** Measure a program before and after a change, and compare the four levels of optimization.
+- **Deleted by mistake?** Bring back any file that you saved in the app, whoever deleted it.
+- **Eight more libraries with one button**: curses, FreeGLUT, GSL, LibTomMath, LMDB, MD4C, nanoflann and Recast. That makes 112.
+- **Your enums learn their names**: the app writes the functions that turn each value into text and back.
+- **Your private repositories on GitHub** can be libraries, and changes inside of Git submodules show in the code.
+- **The function you are in stays at the top** while you scroll through it.
+- **Nothing gets lost**: when a file changed while the app was closed, you choose between it and your unsaved text. The app also says when the server has newer commits.
+- Very large projects open with much less memory, a click on a file name in the terminal opens it also when a build tool wrote it, and one Undo takes back a whole macro.
 
 ## Which file
 
 | System                             | File                                          |
 | ---------------------------------- | --------------------------------------------- |
-| Windows 10 or 11                   | `clover-notebook-0.2.0-windows-x64-setup.exe` |
+| Windows 10 or 11                   | `clover-notebook-0.3.0-windows-x64-setup.exe` |
 | macOS 12 or newer, Apple and Intel | the `.dmg`                                    |
 | Ubuntu, Debian and similar         | the `.deb`                                    |
 | Fedora, openSUSE                   | the `.rpm`                                    |

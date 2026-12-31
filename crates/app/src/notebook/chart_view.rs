@@ -16,7 +16,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u, zoom};
 use crate::save_file::save_file;
-use crate::widgets::{column, icon, icon_button, row, text};
+use crate::widgets::{Reachable, column, icon, icon_button, row, text};
 
 const HEIGHT: f32 = 230.;
 const LARGE_HEIGHT: f32 = 520.;
@@ -234,6 +234,7 @@ impl ChartView {
             row()
                 .id(("series", index))
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(if is_hidden {
                     t!("Show {name}", name)
                 } else {

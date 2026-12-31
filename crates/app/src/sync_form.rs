@@ -15,7 +15,7 @@ use crate::look::{c, look, u, zoom};
 use crate::sync::{Sync, Wanted};
 use crate::widgets::Titled;
 use crate::widgets::{
-    column, heading, hint, icon, icon_button, paragraph, quiet_button, row, text,
+    Reachable, column, heading, hint, icon, icon_button, paragraph, quiet_button, row, text,
 };
 
 pub enum Choice {
@@ -171,6 +171,7 @@ impl SyncForm {
                 row()
                     .id(SharedString::from(format!("open {place}")))
                     .role(Role::Button)
+                    .reachable(cx)
                     .aria_label(synced.name.clone())
                     .flex_1()
                     .min_w_0()

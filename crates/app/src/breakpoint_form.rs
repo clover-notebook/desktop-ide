@@ -114,7 +114,11 @@ impl Render for Form {
             column()
                 .gap(u(5.))
                 .child(text(words, 13., look.fg))
-                .child(Input::new(input).font(look.code_font.clone()))
+                .child(
+                    Input::new(input)
+                        .aria_label(words)
+                        .font(look.code_font.clone()),
+                )
                 .child(paragraph(about, 12., look.muted))
         };
         let on = Checkbox::new("on")

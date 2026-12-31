@@ -12,6 +12,7 @@ use crate::brackets::blocks;
 use crate::document::language_name;
 use crate::look::{c, colored, look, u, zoom};
 use crate::sides::Sides;
+use crate::spoken::spoken;
 use crate::widgets::{Titled, code_row, column, main_button, row, text};
 
 /// A longer definition is easier to read in its file.
@@ -65,7 +66,10 @@ pub fn open(
             .line_height(relative(1.5))
             .whitespace_nowrap()
             .text_color(c(look.fg))
-            .child(StyledText::new(shown.clone()).with_highlights(colors.clone()));
+            .child(spoken(
+                &shown.clone().into(),
+                StyledText::new(shown.clone()).with_highlights(colors.clone()),
+            ));
         let go = go.clone();
         dialog.w(px(760. * zoom(cx))).titled(t("Definition")).child(
             column()

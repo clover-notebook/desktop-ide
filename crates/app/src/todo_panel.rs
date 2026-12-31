@@ -17,13 +17,15 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{Look, c, look, u};
 use crate::notebook::{cell_of, file_of};
 use crate::sides::Sides;
-use crate::widgets::{column, file_icon, heading, hint, icon, paragraph, row, text};
+use crate::walk::Walk;
+use crate::widgets::{Reachable, column, file_icon, heading, hint, icon, paragraph, row, text};
 
 pub enum TodoEvent {
     Open(PathBuf, Range<usize>),
 }
 
 pub struct TodoPanel {
+    walk: Walk,
     root: Option<PathBuf>,
     /// Nothing until someone looked for them.
     found: Option<Vec<(PathBuf, Vec<Todo>)>>,
@@ -136,6 +138,7 @@ impl TodoPanel {
             _ => {}
         });
         Self {
+            walk: Walk::default(),
             root: None,
             found: None,
             tag: None,
@@ -187,7 +190,7 @@ impl TodoPanel {
             .gap(u(6.))
             .overflow_hidden()
             .hover(move |style| style.bg(hover));
-        match self.lines[index] {
+        let line = match self.lines[index] {
             Line::File(file, count) => {
                 let path = found[file].0.clone();
                 let on_disk = file_of(&path);
@@ -213,7 +216,6 @@ impl TodoPanel {
                         }
                         this.arrange(cx);
                     }))
-                    .into_any_element()
             }
             Line::Todo(file, at) => {
                 let todo = &found[file].1[at];
@@ -235,9 +237,9 @@ impl TodoPanel {
                     .child(text(words, 12.5, tone).flex_1().min_w_0().truncate())
                     .child(text((todo.line + 1).to_string(), 11.5, look.hint).flex_none())
                     .on_click(cx.listener(move |this, _, _, cx| this.open(file, at, cx)))
-                    .into_any_element()
             }
-        }
+        };
+        self.walk.line(index, line, cx).into_any_element()
     }
 
     fn render_tag(&self, tag: Tag, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -252,6 +254,7 @@ impl TodoPanel {
         row()
             .id(tag.label())
             .role(Role::CheckBox)
+            .reachable(cx)
             .aria_label(t!("Only {label}", label = tag.label()))
             .aria_selected(is_on)
             .tooltip(hint(t!("Show only {label}", label = tag.label())))
@@ -334,7 +337,7 @@ fn arrange(
 }
 
 impl Render for TodoPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
         let head = row()
             .h(u(38.))
@@ -367,7 +370,11 @@ impl Render for TodoPanel {
                 range.map(|index| this.render_line(index, cx)).collect()
             }),
         )
+        .track_scroll(&self.walk.scroll)
         .size_full();
+        let list = self
+            .walk
+            .around(list, self.lines.len(), |_| true, window, cx);
         let nothing = self.lines.is_empty().then(|| {
             text(t("Nothing found"), 12., look.muted)
                 .px(u(14.))
@@ -386,7 +393,7 @@ impl Render for TodoPanel {
                     .child(row().flex_wrap().gap(u(6.)).children(tags)),
             )
             .children(nothing)
-            .child(div().flex_1().min_h_0().child(list))
+            .child(list)
     }
 }
 

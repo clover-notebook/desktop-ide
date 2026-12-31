@@ -14,6 +14,7 @@ use gpui_kit::{prelude::*, *};
 use crate::fuzzy;
 use crate::look::{c, look, u};
 use crate::sides::Sides;
+use crate::walk::Walk;
 use crate::widgets::{column, heading, hint, icon, icon_button, paragraph, row, text};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -56,7 +57,7 @@ pub struct Outline {
     current: Option<usize>,
     cursor: Option<(PathBuf, Position)>,
     filter: Entity<InputState>,
-    scroll: UniformListScrollHandle,
+    walk: Walk,
     _events: Subscription,
 }
 
@@ -81,7 +82,7 @@ impl Outline {
             current: None,
             cursor: None,
             filter,
-            scroll: UniformListScrollHandle::new(),
+            walk: Walk::default(),
             _events: events,
         }
     }
@@ -135,7 +136,7 @@ impl Outline {
         self.current = current;
         let shown = self.shown_current();
         if let Some(row) = shown.filter(|_| moved) {
-            self.scroll.scroll_to_item(row, ScrollStrategy::Center);
+            self.walk.scroll.scroll_to_item(row, ScrollStrategy::Center);
         }
         cx.notify();
     }
@@ -261,7 +262,7 @@ impl Outline {
             true => symbol.name.clone(),
             false => format!("{}: {}", symbol.name, symbol.detail),
         };
-        row()
+        let line = row()
             .id(("symbol", index))
             .role(Role::Button)
             .aria_label(words.clone())
@@ -283,8 +284,19 @@ impl Outline {
                     .min_w_0()
                     .truncate(),
             )
-            .on_click(cx.listener(move |this, _, _, cx| this.open(at, cx)))
-            .into_any_element()
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                let is_open = !this.folded.contains(&this.key(at));
+                let turns = match event.keystroke.key.as_str() {
+                    "right" => !is_open,
+                    "left" => is_open,
+                    _ => false,
+                };
+                if turns && !this.is_filtered(cx) && this.has_inside(at) {
+                    this.turn(at, cx);
+                }
+            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.open(at, cx)));
+        self.walk.line(index, line, cx).into_any_element()
     }
 }
 
@@ -334,7 +346,7 @@ pub fn sign(kind: Kind, cx: &App) -> Div {
 }
 
 impl Render for Outline {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
         let can_fold = !self.is_filtered(cx)
             && (0..self.symbols().len()).any(|symbol| self.has_inside(symbol));
@@ -392,8 +404,11 @@ impl Render for Outline {
                 range.map(|index| this.render_row(index, cx)).collect()
             }),
         )
-        .track_scroll(&self.scroll)
+        .track_scroll(&self.walk.scroll)
         .size_full();
+        let list = self
+            .walk
+            .around(list, self.rows.len(), |_| true, window, cx);
         column()
             .size_full()
             .child(head)
@@ -403,7 +418,7 @@ impl Render for Outline {
                     .px(u(14.))
                     .child(paragraph(words, 12.5, look.muted))
                     .into_any_element(),
-                None => div().flex_1().min_h_0().child(list).into_any_element(),
+                None => list.into_any_element(),
             })
     }
 }
