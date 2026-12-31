@@ -15,6 +15,7 @@ use gpui_kit::{prelude::*, *};
 use crate::look::{c, look, u};
 use crate::preferences::Do;
 use crate::sides::Sides;
+use crate::walk::Walk;
 use crate::widgets::{
     column, command_button, file_icon, heading, hint, icon, icon_button, paragraph, quiet_button,
     row, text,
@@ -117,6 +118,7 @@ struct Detail {
 
 #[derive(Default)]
 pub struct TestsPanel {
+    walk: Walk,
     root: Option<PathBuf>,
     files: Vec<(PathBuf, Found)>,
     /// They were looked for at least once.
@@ -369,7 +371,7 @@ impl TestsPanel {
         outcome.map(|outcome| outcome.mark.sign(cx))
     }
 
-    fn render_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn render_row(&self, index: usize, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let hover = c(look.hover);
         let base = row()
@@ -383,6 +385,7 @@ impl TestsPanel {
             .overflow_hidden()
             .hover(move |style| style.bg(hover));
         // They only show under the pointer, so that names have all the room.
+        let is_on = self.walk.is_on(index, window, cx);
         let buttons = || {
             row()
                 .absolute()
@@ -390,11 +393,15 @@ impl TestsPanel {
                 .gap(u(2.))
                 .bg(c(look.side))
                 .rounded(u(7.))
-                .invisible()
-                .group_hover("test", |style| style.visible())
+                .when(!is_on, |buttons| {
+                    buttons
+                        .invisible()
+                        .group_hover("test", |style| style.visible())
+                })
         };
         let can_run = !self.is_running;
-        match &self.rows[index] {
+        let stop = |button| self.walk.button(index, button);
+        let line = match &self.rows[index] {
             Row::File(at) => {
                 let (path, found) = &self.files[*at];
                 let has_inputs = found.framework == Framework::Inputs;
@@ -450,10 +457,10 @@ impl TestsPanel {
                     .child(text(name.into_owned(), 13., look.fg))
                     .child(text(folder, 12., look.hint).flex_1().min_w_0().truncate())
                     .when(can_run, |line| {
+                        let (more, run) = (more.map(stop), stop(run));
                         line.child(buttons().children(more).child(run))
                     })
                     .on_click(cx.listener(move |this, _, _, cx| this.turn(key.clone(), cx)))
-                    .into_any_element()
             }
             Row::Test(at, name, place) => {
                 let (path, found) = &self.files[*at];
@@ -468,8 +475,13 @@ impl TestsPanel {
                     false => "chevron-right",
                 };
                 let turned = key.clone();
-                let arrow = div().id(("details", index)).size(u(13.)).flex_none().when(
+                let (has_details, is_open) = (
                     outcome.is_some_and(Outcome::has_details),
+                    self.is_open(&key),
+                );
+                let unfolded = key.clone();
+                let arrow = div().id(("details", index)).size(u(13.)).flex_none().when(
+                    has_details,
                     |slot| {
                         slot.role(Role::Button)
                             .aria_label(t("Details"))
@@ -483,6 +495,16 @@ impl TestsPanel {
                 let mut line = base
                     .role(Role::Button)
                     .aria_label(name.clone())
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                        let turns = match event.keystroke.key.as_str() {
+                            "right" => !is_open,
+                            "left" => is_open,
+                            _ => false,
+                        };
+                        if turns && has_details {
+                            this.turn(unfolded.clone(), cx);
+                        }
+                    }))
                     .ps(u(22.))
                     .child(arrow)
                     .child(self.sign(outcome.map(|it| it.mark), cx))
@@ -555,17 +577,17 @@ impl TestsPanel {
                         .when(can_run, |line| {
                             line.child(
                                 buttons()
-                                    .children(compare)
-                                    .children(accept)
-                                    .child(run)
-                                    .child(debug),
+                                    .children(compare.map(stop))
+                                    .children(accept.map(stop))
+                                    .child(stop(run))
+                                    .child(stop(debug)),
                             )
                         })
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(TestsEvent::Open(file.clone(), test.line));
                         }));
                 }
-                line.into_any_element()
+                line
             }
             Row::Detail(detail) => {
                 let color = match detail.is_output {
@@ -592,15 +614,14 @@ impl TestsPanel {
                         line.tooltip(hint(detail.words.clone()))
                     });
                 match place {
-                    Some((path, number)) => line
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(TestsEvent::Open(path.clone(), number));
-                        }))
-                        .into_any_element(),
-                    None => line.into_any_element(),
+                    Some((path, number)) => line.on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(TestsEvent::Open(path.clone(), number));
+                    })),
+                    None => line,
                 }
             }
-        }
+        };
+        self.walk.line(index, line, cx).into_any_element()
     }
 
     fn render_summary(&self, cx: &App) -> Div {
@@ -695,7 +716,7 @@ fn details(outcome: &Outcome, with_names: bool) -> impl Iterator<Item = Detail> 
 }
 
 impl Render for TestsPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
         let has_failed = self.count()[1] > 0;
         let buttons = row().gap(u(2.)).map(|buttons| match self.is_running {
@@ -753,13 +774,21 @@ impl Render for TestsPanel {
         let list = uniform_list(
             "tests",
             self.rows.len(),
-            cx.processor(|this, range: Range<usize>, _, cx| {
-                range.map(|index| this.render_row(index, cx)).collect()
+            cx.processor(|this, range: Range<usize>, window, cx| {
+                range
+                    .map(|index| this.render_row(index, window, cx))
+                    .collect()
             }),
         )
+        .track_scroll(&self.walk.scroll)
         .size_full();
-        page.child(self.render_summary(cx))
-            .child(div().flex_1().min_h_0().child(list))
+        page.child(self.render_summary(cx)).child(self.walk.around(
+            list,
+            self.rows.len(),
+            |_| true,
+            window,
+            cx,
+        ))
     }
 }
 

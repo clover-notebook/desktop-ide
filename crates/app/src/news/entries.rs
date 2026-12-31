@@ -4,7 +4,7 @@ use super::{News, Tone};
 
 pub const NEWS: &[News] = &[
     News {
-        version: "0.3.0",
+        version: "0.4.0",
         title: "Triangles, tests and quick JSON",
         text: "Fourteen more libraries with one button, from 3D models and state machines to units that the compiler checks.",
         details: &[
@@ -14,6 +14,18 @@ pub const NEWS: &[News] = &[
         ],
         tone: Tone::Function,
         drawing: r#"<g fill="tone" stroke-width="1.5"><path d="M20 70L58 44L74 76Z" fill-opacity="0.15"/><path d="M58 44L92 64L74 76Z" fill-opacity="0.35"/><path d="M58 44L118 24L92 64Z" fill-opacity="0.25"/><path d="M118 24L148 56L92 64Z" fill-opacity="0.5"/><path d="M92 64L148 56L148 76Z" fill-opacity="0.3"/><path d="M92 64L148 76L74 76Z" fill-opacity="0.12"/><path d="M118 24L172 12L148 56Z" fill-opacity="0.35"/><path d="M172 12L204 48L148 56Z" fill-opacity="0.65"/><path d="M148 56L204 48L148 76Z" fill-opacity="0.2"/><path d="M204 48L226 76L148 76Z" fill-opacity="0.4"/><path d="M172 12L232 22L204 48Z" fill-opacity="0.3"/><path d="M232 22L262 58L204 48Z" fill-opacity="0.5"/><path d="M204 48L262 58L226 76Z" fill-opacity="0.25"/><path d="M262 58L300 70L226 76Z" fill-opacity="0.15"/></g><g fill="tone" stroke="none"><circle cx="58" cy="44" r="2.6"/><circle cx="118" cy="24" r="2.6"/><circle cx="148" cy="56" r="2.6"/><circle cx="172" cy="12" r="2.6"/><circle cx="204" cy="48" r="2.6"/><circle cx="232" cy="22" r="2.6"/><circle cx="262" cy="58" r="2.6"/><circle cx="92" cy="64" r="2.6"/></g>"#,
+    },
+    News {
+        version: "0.3.0",
+        title: "Put the mouse away",
+        text: "Panels, buttons and lists can now be reached with the keyboard, and a line around it shows where you are.",
+        details: &[
+            "Ctrl+F6, or ⌘F6 on a Mac, goes from one part of the window to the next. Escape goes back to the code.",
+            "Tab goes from button to button. In a list, the arrow keys choose a line and Enter opens it.",
+            "Screen readers know every part now. They also say suggestions, mistakes and what a program prints.",
+        ],
+        tone: Tone::Accent,
+        drawing: r#"<g fill="tone" fill-opacity="0.18"><rect x="74" y="12" width="26" height="24" rx="5"/><rect x="106" y="12" width="26" height="24" rx="5"/><rect x="138" y="12" width="26" height="24" rx="5"/><rect x="170" y="12" width="26" height="24" rx="5"/><rect x="74" y="44" width="58" height="24" rx="5"/><rect x="138" y="44" width="26" height="24" rx="5"/><rect x="170" y="44" width="26" height="24" rx="5"/></g><rect x="202" y="12" width="42" height="56" rx="6" fill="tone" fill-opacity="0.45"/><path d="M230 28V44H214M220 38L214 44L220 50" stroke-width="4"/><path d="M151 50V62M146 57L151 62L156 57M183 62V50M178 55L183 50L188 55" stroke-width="3"/><path d="M26 28H58M38 40H58M20 52H58M260 28H294M260 40H282M260 52H300" opacity="0.5"/>"#,
     },
     News {
         version: "0.3.0",

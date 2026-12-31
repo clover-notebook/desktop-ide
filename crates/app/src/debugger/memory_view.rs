@@ -10,6 +10,7 @@ use gpui_kit::{prelude::*, *};
 
 use super::Debugger;
 use crate::look::{Look, c, look, u};
+use crate::spoken::spoken;
 use crate::widgets::{column, icon_button, paragraph, row};
 
 /// A page of the memory of most systems.
@@ -148,7 +149,10 @@ impl MemoryView {
             .px(u(14.))
             .font(look.code_font.clone())
             .whitespace_nowrap()
-            .child(StyledText::new(line).with_highlights(marked))
+            .child(spoken(
+                &line.clone().into(),
+                StyledText::new(line).with_highlights(marked),
+            ))
             .into_any_element()
     }
 }

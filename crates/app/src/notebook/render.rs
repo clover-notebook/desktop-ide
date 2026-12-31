@@ -22,7 +22,7 @@ use crate::profiler;
 use crate::sides::Sides;
 use crate::vim;
 use crate::widgets::menu_item;
-use crate::widgets::{column, hint, hint_of, icon, icon_button, row, text};
+use crate::widgets::{Reachable, column, hint, hint_of, icon, icon_button, row, text};
 
 /// Longer output scrolls in its place, so that the next cell stays near.
 const MOST_ROWS: usize = 24;
@@ -39,6 +39,7 @@ impl NotebookView {
             row()
                 .id(id)
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(words)
                 .tooltip(hint(about))
                 .flex_none()
@@ -220,6 +221,7 @@ impl NotebookView {
         row()
             .id(SharedString::from(format!("{place}-{words}-{at}")))
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(t!("Add {words} here", words))
             .h(u(22.))
             .px(u(9.))
@@ -361,6 +363,7 @@ impl NotebookView {
         let button = row()
             .id(("run", id))
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(words)
             .tooltip(hint(hint_of(words, Some(command), cx)))
             .justify_center()
@@ -553,6 +556,9 @@ impl NotebookView {
             let words = plural(count, "{count} hidden cell", "{count} hidden cells", &[]);
             row()
                 .id(("hidden", id))
+                .role(Role::Button)
+                .aria_label(words.clone())
+                .reachable(cx)
                 .pt(u(6.))
                 .child(text(words, 12., look.accent))
                 .on_click(cx.listener(move |this, _, _, cx| this.close_chapter(id, cx)))
@@ -580,6 +586,9 @@ impl NotebookView {
         let words = plural(source.lines().count(), "{count} line", "{count} lines", &[]);
         row()
             .id(("folded", id))
+            .role(Role::Button)
+            .aria_label(words.clone())
+            .reachable(cx)
             .h(u(36.))
             .px(u(12.))
             .gap(u(8.))
@@ -681,6 +690,7 @@ impl NotebookView {
             row()
                 .id(("through", id))
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(t("Run all to this cell"))
                 .tooltip(hint(t(
                     "Start again and run everything from the first cell to this one",

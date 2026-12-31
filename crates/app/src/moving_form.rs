@@ -19,7 +19,7 @@ use crate::code_form::{folder_of, short};
 use crate::look::{c, look, u, zoom};
 use crate::repository_form::{buttons, part};
 use crate::widgets::Titled;
-use crate::widgets::{column, paragraph, row, text as words};
+use crate::widgets::{Reachable, column, paragraph, row, text as words};
 
 /// How many files the window proposes.
 const PROPOSED: usize = 6;
@@ -202,6 +202,7 @@ impl Render for MovingForm {
             row()
                 .id(SharedString::from(name.clone()))
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(name.clone())
                 .h(u(28.))
                 .px(u(10.))
@@ -226,7 +227,7 @@ impl Render for MovingForm {
                     cx,
                 ))
             })
-            .child(part(t("To"), Input::new(&self.to), cx))
+            .child(part(t("To"), Input::new(&self.to).aria_label(t("To")), cx))
             .when(!files.is_empty(), |form| {
                 form.child(row().flex_wrap().gap(u(6.)).children(files))
             })

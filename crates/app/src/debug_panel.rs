@@ -25,7 +25,8 @@ use crate::notebook::{cell_of, place_name};
 use crate::preferences::Do;
 use crate::sides::Sides;
 use crate::widgets::{
-    column, command_button, heading, hint, icon, icon_button, main_button, paragraph, row, text,
+    Reachable, column, command_button, heading, hint, icon, icon_button, main_button, paragraph,
+    row, text,
 };
 
 pub enum DebugPanelEvent {
@@ -94,6 +95,7 @@ impl DebugPanel {
         let head = row()
             .id(name)
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(name)
             .h(u(30.))
             .px(u(10.))
@@ -146,6 +148,7 @@ impl DebugPanel {
         let toggle = |frame: Stateful<Div>, path: String, cx: &mut Context<Self>| {
             frame
                 .role(Role::Button)
+                .reachable(cx)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.debugger
                         .update(cx, |debugger, cx| debugger.toggle(&path, cx));
@@ -168,6 +171,7 @@ impl DebugPanel {
                 .into_any_element(),
             Content::More(path, most) => frame
                 .role(Role::Button)
+                .reachable(cx)
                 .child(arrow(None))
                 .child(text(
                     t!("The first {most}. Show more", most),
@@ -360,6 +364,7 @@ impl DebugPanel {
             row()
                 .id(id)
                 .role(Role::Button)
+                .reachable(cx)
                 .h(u(24.))
                 .w_full()
                 .flex_none()
@@ -486,6 +491,7 @@ impl DebugPanel {
             .id(("breakpoint", index))
             .group("breakpoint")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(name.clone())
             .tooltip(hint(about))
             .relative()

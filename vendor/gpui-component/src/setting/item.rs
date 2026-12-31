@@ -1,3 +1,5 @@
+// Changed for Clover Notebook, see vendor/README.md: comes into view for the keyboard.
+use crate::Reveal as _;
 use gpui::{
     AnyElement, App, Axis, Div, ElementId, InteractiveElement as _, IntoElement, ParentElement,
     SharedString, Stateful, Styled, Window, div, prelude::FluentBuilder as _,
@@ -399,5 +401,6 @@ impl SettingItem {
                     .child((render)(&options.with_disabled(disabled), window, cx))
                     .into_any_element(),
             })
+            .reveal()
     }
 }

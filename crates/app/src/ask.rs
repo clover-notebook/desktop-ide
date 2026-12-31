@@ -71,7 +71,7 @@ pub fn ask(
     let first = focus[main].clone();
     window.open_dialog(cx, move |dialog, _, cx| {
         let look = look(cx);
-        let mut buttons = row().at_end().gap(u(8.)).pt(u(6.));
+        let mut buttons = row().at_end().flex_wrap().gap(u(8.)).pt(u(6.));
         for (index, answer) in answers.iter().enumerate() {
             let act = answer.act.clone();
             let button = if answer.main {
@@ -85,9 +85,11 @@ pub fn ask(
                 act(window, cx);
             }));
         }
+        // Three or four answers need more room to stand beside each other.
+        let width = if answers.len() > 2 { 590. } else { 460. };
         let (answers, focus) = (answers.clone(), focus.clone());
         dialog
-            .w(px(460. * zoom(cx)))
+            .w(px(width * zoom(cx)))
             .titled(title.clone())
             .child(paragraph(detail.clone(), 13.5, look.soft))
             .footer(buttons)
@@ -131,7 +133,11 @@ pub fn ask_words(
             .w(px(460. * zoom(cx)))
             .titled(title.clone())
             .child(paragraph(detail.clone(), 13.5, look.soft))
-            .child(div().pt(u(8.)).child(Input::new(&field)))
+            .child(
+                div()
+                    .pt(u(8.))
+                    .child(Input::new(&field).aria_label(title.clone())),
+            )
             .footer(
                 row()
                     .at_end()

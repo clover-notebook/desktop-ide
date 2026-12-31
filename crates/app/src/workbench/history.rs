@@ -113,6 +113,16 @@ impl Workbench {
                 self.open_file(file, window, cx);
             }
             ComparisonEvent::UndoAll(file) => self.undo_file(file, window, cx),
+            ComparisonEvent::TakeOther(file) => {
+                if let Some(document) = self.document_at(file, cx) {
+                    self.take_other_version(document, window, cx);
+                }
+            }
+            ComparisonEvent::KeepMine(file) => {
+                if let Some(document) = self.document_at(file, cx) {
+                    self.keep_my_version(document, window, cx);
+                }
+            }
             ComparisonEvent::Swap(file, other) => {
                 let Some(Tab::Comparison(comparison)) = self.active_tab() else {
                     return;
@@ -124,6 +134,28 @@ impl Workbench {
                     cx.notify();
                 });
             }
+        }
+    }
+
+    /// Someone chose between both texts of a file, so its text is what they need now.
+    pub(super) fn close_choice(
+        &mut self,
+        file: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_it = |tab: &Tab| match tab {
+            Tab::Comparison(comparison) => {
+                let comparison = comparison.read(cx);
+                comparison.file == file && matches!(comparison.before, Before::Saved)
+            }
+            _ => false,
+        };
+        let mut panes = self.panes.iter().enumerate();
+        let place = panes.find_map(|(pane, tabs)| Some((pane, tabs.tabs.iter().position(is_it)?)));
+        if let Some((pane, tab)) = place {
+            self.remove_tab(pane, tab, window, cx);
+            self.open_file(file, window, cx);
         }
     }
 
