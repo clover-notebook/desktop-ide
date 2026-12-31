@@ -168,7 +168,7 @@ outputs! {
     "md4c" "gsl" "nanoflann" "lmdb" "recast" "libtommath"
     "unordered_dense" "utf8proc" "uthash" "wren" "xxhash" "yaml-cpp" "yyjson" "zlib" "zstd"
     "autodiff" "expat" "greatest" "hashmap" "meshoptimizer" "minicoro" "qoi" "sds" "simdjson" "sml"
-    "ufbx" "units"
+    "ufbx" "units" "ut"
 }
 
 logos! {

@@ -5,6 +5,7 @@ The fourth version of the Clover Notebook app for Windows, macOS and Linux. It i
 ## New since 0.3
 
 - **Code together, live.** Share your folder with a link, and several people write in the same files at once, in the app or in the browser. Nobody needs an account, everything is encrypted, and you let each person in.
+- **Fourteen more libraries** with one button, such as simdjson, Expat, ufbx for 3D models, autodiff, and units that the compiler checks.
 - **Characters that you can't see** show in the code, such as those that turn the direction of a text or only look like another letter. One click corrects them.
 - **Even a project like the Linux kernel stays quick**: programs in it start without a long wait, and the code map begins near the open file.
 - **How a program ended** is said more clearly, also on Windows and when it freed memory twice.

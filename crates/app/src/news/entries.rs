@@ -6,7 +6,7 @@ pub const NEWS: &[News] = &[
     News {
         version: "0.4.0",
         title: "Triangles, tests and quick JSON",
-        text: "Thirteen more libraries with one button, from 3D models and state machines to units that the compiler checks.",
+        text: "Fourteen more libraries with one button, from 3D models and state machines to units that the compiler checks.",
         details: &[
             "Search for simdjson, ufbx, meshoptimizer, Delaunator, Expat, autodiff or units in Libraries.",
             "Small ones for C: safe strings, a hash map, coroutines, QOI pictures and tests in one header.",
