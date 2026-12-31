@@ -8,11 +8,13 @@ use clover_language::lsp_types::{
     TextDocumentIdentifier, request,
 };
 use clover_settings::settings::ArgumentNames;
+use clover_values::hidden::Text;
 use gpui_kit::component::input::{InlayHintProvider, Rope, RopeExt};
 use gpui_kit::*;
 
 use super::drawn::is_as_read;
 use super::{Code, Helper};
+use crate::hidden_letters;
 use crate::preferences::settings;
 
 /// With more, moving all names for every letter takes too long.
@@ -104,12 +106,19 @@ impl InlayHintProvider for Helper {
         cx: &mut App,
     ) -> Task<anyhow::Result<Vec<InlayHint>>> {
         let wanted = settings(cx).editor.argument_names;
-        if wanted == ArgumentNames::Never {
-            return Task::ready(Ok(Vec::new()));
-        }
-        // Without an answer, the names that are there move with the text.
-        let hints = self.known(text, wanted, cx);
-        Task::ready(hints.ok_or_else(|| anyhow!("clangd is still reading")))
+        let names = match wanted {
+            ArgumentNames::Never => Some(Vec::new()),
+            _ => self.known(text, wanted, cx),
+        };
+        let Some(hidden) = hidden_letters::labels_of(text, Text::C, cx) else {
+            // Without an answer, the names that are there move with the text.
+            return Task::ready(names.ok_or_else(|| anyhow!("clangd is still reading")));
+        };
+        cx.background_executor().spawn(async move {
+            let mut all = hidden.await;
+            all.extend(names.into_iter().flatten());
+            Ok(all)
+        })
     }
 }
 

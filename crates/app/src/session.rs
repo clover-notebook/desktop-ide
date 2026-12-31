@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use clover_debug::breakpoints::{Breakpoint, Function};
 use clover_github::repositories::Account;
@@ -149,7 +149,9 @@ impl Session {
     }
 
     pub fn is_trusted(&self, file: &Path) -> bool {
-        self.trusted.iter().any(|folder| file.starts_with(folder))
+        // With a `..`, it begins like a trusted folder but can lie anywhere.
+        let goes_up = file.components().any(|part| part == Component::ParentDir);
+        !goes_up && self.trusted.iter().any(|folder| file.starts_with(folder))
     }
 
     pub fn trust(&mut self, folder: &Path) {
@@ -201,5 +203,6 @@ mod tests {
         assert!(session.is_trusted(Path::new("/a/project/src/main.c")));
         assert!(!session.is_trusted(Path::new("/a/project-2/main.c")));
         assert!(!session.is_trusted(Path::new("/a")));
+        assert!(!session.is_trusted(Path::new("/a/project/../other/main.c")));
     }
 }

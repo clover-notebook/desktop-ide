@@ -3,15 +3,14 @@
 //! last build are not compiled again.
 
 use clover_words::t;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use std::thread;
 use std::time::SystemTime;
 
 use crate::compiler::{Compiler, Family};
@@ -20,7 +19,8 @@ use crate::language::{self, Language};
 use crate::missing;
 use crate::objects::{self, Symbols};
 use crate::options::Options;
-use crate::outline::outer_words;
+use crate::outline::{has_outer_word, outer_words};
+use crate::parallel;
 use crate::process;
 use crate::reports::gather_lines;
 
@@ -91,11 +91,17 @@ pub fn build(request: &Request) -> io::Result<Outcome> {
         Some(Compiled::Object(object)) => *object,
     };
     if !main.symbols.has_main {
-        let programs = programs_using(request, request.main);
+        let mut programs = programs_using(request, request.main);
+        let using = parallel::map(&programs, |program| uses(program, &main));
+        let is_used = using.contains(&true);
+        if is_used {
+            // The others only have some words in common, such as the name of a parameter.
+            let mut using = using.into_iter();
+            programs.retain(|_| using.next() == Some(true));
+        }
         // Tests can leave it to their library. But a file that other programs use is
         // no test.
-        let is_test = request.options.ready.iter().any(|library| library.has_main)
-            && !programs.iter().any(|program| uses(program, &main));
+        let is_test = request.options.ready.iter().any(|library| library.has_main) && !is_used;
         if !is_test {
             return Ok(Outcome::NoMain { programs });
         }
@@ -129,15 +135,14 @@ pub fn build(request: &Request) -> io::Result<Outcome> {
             .iter()
             .flat_map(|symbol| objects::written_names(symbol))
             .collect();
+        let could_help = parallel::map(candidates, |candidate| {
+            !tried.contains(candidate.path) && has_outer_word(&candidate.text, &names)
+        });
         let promising: Vec<&Path> = candidates
             .iter()
-            .filter(|candidate| !tried.contains(candidate.path))
-            .filter(|candidate| {
-                outer_words(&candidate.text)
-                    .iter()
-                    .any(|word| names.contains(word))
-            })
-            .map(|candidate| candidate.path.as_path())
+            .zip(could_help)
+            .filter(|(_, could_help)| *could_help)
+            .map(|(candidate, _)| candidate.path.as_path())
             .collect();
         if promising.is_empty() {
             break;
@@ -180,15 +185,15 @@ fn missing(objects: &[Object]) -> HashSet<String> {
 }
 
 fn read_candidates<'a>(request: &'a Request) -> Vec<Candidate<'a>> {
-    request
-        .files
-        .iter()
+    let files = request.files.iter();
+    let sources: Vec<_> = files
         .filter(|path| language::of_source(path).is_some())
-        .filter_map(|path| {
-            let text = String::from_utf8_lossy(&fs::read(path).ok()?).into_owned();
-            Some(Candidate { path, text })
-        })
-        .collect()
+        .collect();
+    let read = parallel::map(&sources, |&path| {
+        let text = String::from_utf8_lossy(&fs::read(path).ok()?).into_owned();
+        Some(Candidate { path, text })
+    });
+    read.into_iter().flatten().collect()
 }
 
 /// Takes the files that define something missing. When two could, the one that
@@ -260,23 +265,23 @@ fn programs_using(request: &Request, file: &Path) -> Vec<PathBuf> {
         return Vec::new();
     };
     let own = outer_words(&this.text);
-    let mut found: Vec<_> = all
-        .iter()
-        .filter(|candidate| candidate.path != file)
-        .filter_map(|candidate| {
-            let words = outer_words(&candidate.text);
-            words.contains("main").then_some(())?;
-            // Any use counts here, also inside functions.
-            let is_part = |char: char| char.is_alphanumeric() || char == '_';
-            let uses = candidate
-                .text
-                .split(|char: char| !is_part(char))
-                .filter(|word| own.contains(word) && !words.contains(word))
-                .collect::<HashSet<_>>()
-                .len();
-            Some((std::cmp::Reverse(uses), candidate.path.clone()))
-        })
-        .collect();
+    let main = HashSet::from(["main"]);
+    let found = parallel::map(&all, |candidate| {
+        if candidate.path == file || !has_outer_word(&candidate.text, &main) {
+            return None;
+        }
+        let words = outer_words(&candidate.text);
+        // Any use counts here, also inside functions.
+        let is_part = |char: char| char.is_alphanumeric() || char == '_';
+        let uses = candidate
+            .text
+            .split(|char: char| !is_part(char))
+            .filter(|word| own.contains(word) && !words.contains(word))
+            .collect::<HashSet<_>>()
+            .len();
+        Some((std::cmp::Reverse(uses), candidate.path.clone()))
+    });
+    let mut found: Vec<_> = found.into_iter().flatten().collect();
     found.sort();
     found.into_iter().map(|(_, path)| path).collect()
 }
@@ -299,32 +304,8 @@ fn uses(program: &Path, object: &Object) -> bool {
 
 /// Compiles several files at once. `None` means that the user stopped it.
 fn compile_all(request: &Request, sources: &[&Path]) -> io::Result<Option<Vec<Compiled>>> {
-    let next = AtomicUsize::new(0);
-    let results = Mutex::new(BTreeMap::new());
-    let threads = thread::available_parallelism()
-        .map_or(2, usize::from)
-        .min(sources.len());
-    thread::scope(|scope| {
-        for _ in 0..threads {
-            scope.spawn(|| {
-                loop {
-                    let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(source) = sources.get(index) else {
-                        return;
-                    };
-                    let result = compile(request, source);
-                    results
-                        .lock()
-                        .expect("no thread fails")
-                        .insert(index, result);
-                }
-            });
-        }
-    });
-    results
-        .into_inner()
-        .expect("no thread fails")
-        .into_values()
+    parallel::map(sources, |source| compile(request, source))
+        .into_iter()
         .map(Result::transpose)
         .collect::<Option<io::Result<Vec<_>>>>()
         .transpose()
@@ -724,9 +705,9 @@ mod tests {
                 scope.spawn(|| {
                     for _ in 0..5 {
                         turns.take(Path::new("out"), || {
-                            assert!(!is_busy.swap(true, Ordering::SeqCst));
+                            assert!(!is_busy.swap(true, std::sync::atomic::Ordering::SeqCst));
                             std::thread::sleep(std::time::Duration::from_millis(5));
-                            is_busy.store(false, Ordering::SeqCst);
+                            is_busy.store(false, std::sync::atomic::Ordering::SeqCst);
                         });
                     }
                 });

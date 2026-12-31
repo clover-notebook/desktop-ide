@@ -373,6 +373,21 @@ def write_options(folder):
     (folder / "bin/clang++.cfg").write_text("@clang.cfg\n$-lc++abi\n")
 
 
+def start_streams_early(header):
+    """Lets objects outside of functions use std::cout while they are made.
+
+    libc++ relies on being the first to start. In a program for a Mac that only works for
+    the one of the system: as a part of the program, it starts after everything else. So
+    each file that includes the header starts the streams itself, as with GCC.
+    """
+    end = "_LIBCPP_END_NAMESPACE_STD\n"
+    text = header.read_text()
+    if text.count(end) != 1:
+        sys.exit(f"{header} looks different now")
+    note = "// Added for Clover Notebook, because this library is a part of each program."
+    header.write_text(text.replace(end, f"{note}\nstatic ios_base::Init __start_streams_early;\n\n{end}"))
+
+
 def declared_names(include, target, clang):
     """The names of all functions and variables in the headers, as the linker sees them."""
     headers = sorted(str(file.relative_to(include)) for file in include.rglob("*.h"))
@@ -575,6 +590,7 @@ def main():
         site = include / "c++/v1/__config_site"
         marked = site.read_text()
         site.write_text(re.sub(r"(_LIBCPP_HAS_VENDOR_AVAILABILITY_ANNOTATIONS) 1", r"\1 0", marked))
+        start_streams_early(include / "c++/v1/iostream")
         # The module `std`.
         for processor in PROCESSORS:
             whole = scratch / processor

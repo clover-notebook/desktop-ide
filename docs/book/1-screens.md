@@ -245,6 +245,12 @@ The numbers of a color stand on that color, so a palette is easy to read. This w
 
 ![A color about to change, with sliders](../pictures/colors.webp)
 
+## Characters that hide something
+
+Code from a web page or a stranger can have characters that nobody sees, and even ones that turn the text around, so that a condition looks like a comment. They now show with their number, and a bar over the file warns when the order isn't what it seems. Spaces that aren't the usual one, curly quotes and letters of other alphabets that look like ours are marked too. With the mouse over one you see what it is, and **Edit > Show corrections** puts the usual one there, or corrects all at once. Texts in Arabic, Persian or Hindi and emoji keep what they need. The settings turn it off.
+
+![Hidden characters in a file, with their numbers](../pictures/hidden.webp)
+
 ## Snippets
 
 Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Snippets > Insert a snippet**. **Edit > Snippets > Surround with** puts an `if`, a loop or another piece around the lines that you chose.

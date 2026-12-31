@@ -1,6 +1,8 @@
 //! Runs a tool, keeps what it says and stops it when the user does.
 
+use std::ffi::OsStr;
 use std::io::{self, Read, Write};
+use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -12,6 +14,18 @@ pub struct Finished {
     pub status: ExitStatus,
     pub output: String,
     pub errors: String,
+}
+
+/// The folders in `PATH`, where tools of the computer are.
+pub fn folders() -> Vec<PathBuf> {
+    folders_in(&std::env::var_os("PATH").unwrap_or_default())
+}
+
+/// Without those that depend on the current folder. That can be a stranger's project, and
+/// a program in it would start without a question.
+fn folders_in(path: &OsStr) -> Vec<PathBuf> {
+    let all = std::env::split_paths(path);
+    all.filter(|folder| folder.is_absolute()).collect()
 }
 
 /// No black window flashes up on Windows.
@@ -86,4 +100,16 @@ fn read_all(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<String> 
         let _ = pipe.read_to_end(&mut bytes);
         words::read(&bytes)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looks_only_in_folders_with_a_whole_path() {
+        let whole = std::env::temp_dir();
+        let path = std::env::join_paths(["".into(), ".".into(), whole.clone(), "bin".into()]);
+        assert_eq!(folders_in(&path.unwrap()), [whole]);
+    }
 }

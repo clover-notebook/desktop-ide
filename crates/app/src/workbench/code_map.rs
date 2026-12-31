@@ -1,5 +1,6 @@
 //! Opens the map of the code and keeps it up to date while people see it.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,6 +32,9 @@ pub(super) struct Mapped {
     /// How long reading took. Large projects wait longer before the next time.
     took: Duration,
     reading: Option<Task<()>>,
+    /// The file that the map began with. In a project that is too large for the map, it
+    /// has what is near this one.
+    around: Option<PathBuf>,
     /// For functions that nothing uses.
     looking: Option<Task<()>>,
 }
@@ -75,6 +79,9 @@ impl Workbench {
                 map
             }
         };
+        if let Some(start) = &start {
+            self.mapped.around = Some(start.file.clone());
+        }
         map.update(cx, |map, cx| map.begin(start, cx));
         self.read_code_map(Duration::ZERO, cx);
     }
@@ -102,7 +109,7 @@ impl Workbench {
         let (files, open) = self.files_and_texts(cx);
         let (root, notebooks) = (self.folder.clone(), self.open_notebooks(cx));
         let work = cx.background_executor().spawn(async move {
-            let (sources, left_out) = sources(files, open, notebooks, root.as_deref());
+            let (sources, left_out) = sources(files, open, notebooks, root.as_deref(), None);
             (unused_places(&sources), left_out)
         });
         self.mapped.looking = Some(cx.spawn_in(window, async move |this, cx| {
@@ -131,6 +138,7 @@ impl Workbench {
         } else {
             pause + self.mapped.took * 2
         };
+        let around = self.mapped.around.clone();
         self.mapped.reading = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(pause).await;
             let Ok((root, (files, open), notebooks)) = this.update(cx, |this, cx| {
@@ -142,7 +150,8 @@ impl Workbench {
             let inside = root.clone();
             let work = cx.background_executor().spawn(async move {
                 let start = Instant::now();
-                let (sources, left_out) = sources(files, open, notebooks, inside.as_deref());
+                let (root, around) = (inside.as_deref(), around.as_deref());
+                let (sources, left_out) = sources(files, open, notebooks, root, around);
                 (Map::read(sources), left_out, start.elapsed())
             });
             let (map, left_out, took) = work.await;
@@ -254,41 +263,60 @@ pub(super) fn source(path: PathBuf, text: String) -> Source {
     }
 }
 
-/// The code of the project, and how many files are too much.
+/// The code of the project, and how many files are too much. Then those near `around`
+/// come first.
 fn sources(
     mut files: Vec<PathBuf>,
     mut open: HashMap<PathBuf, String>,
     mut notebooks: HashMap<PathBuf, Cells>,
     root: Option<&Path>,
+    around: Option<&Path>,
 ) -> (Vec<Source>, usize) {
-    files.retain(|path| root.is_none_or(|root| !is_of_others(path, root)));
-    files.sort();
-    let mut sources = Vec::new();
+    files.retain(|path| {
+        let is_code =
+            is_notebook(path) || language::of_source(path).is_some() || language::is_header(path);
+        is_code && root.is_none_or(|root| !is_of_others(path, root))
+    });
+    if let Some(around) = around {
+        files.sort_by_cached_key(|path| {
+            let shared = path.components().zip(around.components());
+            let shared = shared.take_while(|(a, b)| a == b).count();
+            let is_open = open.contains_key(path) || notebooks.contains_key(path);
+            (path != around, !is_open, Reverse(shared), path.clone())
+        });
+    }
+    let mut found: Vec<(PathBuf, Vec<Source>)> = Vec::new();
     let (mut size, mut left_out) = (0, 0);
     for path in files {
-        let found: Vec<Source> = if is_notebook(&path) {
+        // Nothing more is read then, because a large project would take minutes.
+        if left_out > 0 {
+            left_out += 1;
+            continue;
+        }
+        let of_file: Vec<Source> = if is_notebook(&path) {
             let cells = notebooks.remove(&path).or_else(|| Cells::read(&path));
             cells
                 .map(|cells| cells.into_sources(&path).collect())
                 .unwrap_or_default()
-        } else if language::of_source(&path).is_some() || language::is_header(&path) {
+        } else {
             let text = open.remove(&path).or_else(|| {
                 let bytes = std::fs::read(&path).ok()?;
                 Some(String::from_utf8_lossy(&bytes).into_owned())
             });
-            text.map(|text| source(path, text)).into_iter().collect()
-        } else {
-            continue;
+            let text = text.map(|text| source(path.clone(), text));
+            text.into_iter().collect()
         };
-        let length: usize = found.iter().map(|source| source.text.len()).sum();
+        let length: usize = of_file.iter().map(|source| source.text.len()).sum();
         if size + length > MOST {
             left_out += 1;
             continue;
         }
         size += length;
-        sources.extend(found);
+        found.push((path, of_file));
     }
-    (sources, left_out)
+    found.sort_by(|(a, _), (b, _)| a.cmp(b));
+    let sources = found.into_iter().flat_map(|(_, sources)| sources);
+    (sources.collect(), left_out)
 }
 
 #[cfg(test)]
@@ -318,7 +346,7 @@ mod tests {
             is_cpp: false,
         };
         let notebooks = HashMap::from([(folder.join("n.ccnb"), cells)]);
-        let (sources, left_out) = sources(files, open, notebooks, Some(&folder));
+        let (sources, left_out) = sources(files, open, notebooks, Some(&folder), None);
         std::fs::remove_dir_all(&folder).unwrap();
         let found = sources.iter().map(|source| {
             let name = source.path.strip_prefix(&folder).unwrap();
@@ -337,5 +365,23 @@ mod tests {
             ]
         );
         assert_eq!(left_out, 0);
+    }
+
+    #[test]
+    fn begins_near_the_file_in_a_huge_project() {
+        let root = Path::new("/huge");
+        let part = " ".repeat(MOST / 3);
+        let names = ["a/1.c", "a/2.c", "m/x/3.c", "m/x/4.c", "z/5.c"];
+        let files = names.map(|name| root.join(name)).to_vec();
+        let open = files.iter().map(|path| (path.clone(), part.clone()));
+        let around = root.join("m/x/4.c");
+        let open = open.collect();
+        let (sources, left_out) = sources(files, open, HashMap::new(), Some(root), Some(&around));
+        let found: Vec<_> = sources.iter().map(|source| source.path.clone()).collect();
+        assert_eq!(
+            found,
+            ["a/1.c", "m/x/3.c", "m/x/4.c"].map(|name| root.join(name))
+        );
+        assert_eq!(left_out, 2);
     }
 }

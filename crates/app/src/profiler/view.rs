@@ -99,9 +99,12 @@ impl View {
 
 pub fn duration(time: Duration) -> String {
     match time.as_secs_f64() {
-        seconds if seconds >= 100. => format!("{seconds:.0} s"),
-        seconds if seconds >= 1. => format!("{seconds:.2} s"),
-        seconds => format!("{:.0} ms", seconds * 1000.),
+        seconds if seconds >= 100. => t!("{seconds} s", seconds = format!("{seconds:.0}")),
+        seconds if seconds >= 1. => t!("{seconds} s", seconds = format!("{seconds:.2}")),
+        seconds => t!(
+            "{milliseconds} ms",
+            milliseconds = format!("{:.0}", seconds * 1000.)
+        ),
     }
 }
 

@@ -104,14 +104,19 @@ pub fn reload(cx: &mut App) -> Vec<String> {
     loaded.problems
 }
 
-/// The language that someone chose, or the one of the system.
-fn use_language(id: &str, cx: &mut App) {
+/// Also for what the app has to say before it knows the settings.
+pub fn language_of_system() -> Language {
     static OF_SYSTEM: LazyLock<Language> = LazyLock::new(|| {
         let name = sys_locale::get_locale();
         let known = name.and_then(|name| Language::of_system(&name));
         known.unwrap_or(Language::English)
     });
-    let language = Language::of_id(id).unwrap_or(*OF_SYSTEM);
+    *OF_SYSTEM
+}
+
+/// The language that someone chose, or the one of the system.
+fn use_language(id: &str, cx: &mut App) {
+    let language = Language::of_id(id).unwrap_or_else(language_of_system);
     set_language(language);
     // The toolkit has a few texts of its own, such as those of a color picker.
     gpui_kit::component::set_locale(match language {
@@ -204,6 +209,38 @@ mod tests {
             "ctrl-tab",
         ] {
             assert!(!belongs_to_shell(keys), "{keys}");
+        }
+    }
+
+    /// Without a translation, the toolkit shows its own texts in English.
+    #[test]
+    fn the_toolkit_speaks_every_language() {
+        let texts = include_str!("../../../vendor/gpui-component/locales/ui.yml");
+        let shown = ["Copy", "Dialog", "Input", "List", "Select", "Settings"];
+        let mut part = "";
+        let mut lines = texts.lines().peekable();
+        while let Some(line) = lines.next() {
+            if !line.starts_with([' ', '#', '_']) {
+                part = line.trim_end_matches(':');
+            }
+            let Some((space, english)) = line.split_once("en: ") else {
+                continue;
+            };
+            if !shown.contains(&part) {
+                continue;
+            }
+            let mut found = Vec::new();
+            while let Some(other) = lines.next_if(|other| {
+                let is_beside = other.strip_prefix(space);
+                is_beside.is_some_and(|text| !text.starts_with(' '))
+            }) {
+                found.extend(other.trim().split_once(':').map(|(id, _)| id));
+            }
+            for id in [
+                "ar", "de", "es", "fr", "it", "ja", "ko", "pt-BR", "ru", "zh-CN",
+            ] {
+                assert!(found.contains(&id), "{english} is missing in {id}");
+            }
         }
     }
 }

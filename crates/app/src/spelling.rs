@@ -281,7 +281,9 @@ pub fn menu(
     editor: &Entity<EditorState>,
     cx: &App,
 ) -> Result<NativeMenu, NativeMenu> {
-    let Some(mistake) = editor.read(cx).context_menu_misspelling(cx) else {
+    let editor = editor.read(cx);
+    let mistake = editor.context_menu_misspelling(cx);
+    let Some(mistake) = mistake.filter(|_| editor.is_editable()) else {
         return Err(menu);
     };
     let others = mistake.guesses.iter().fold(menu, |menu, guess| {
@@ -312,7 +314,9 @@ impl CodeActionProvider for Corrections {
         cx: &mut App,
     ) -> Task<anyhow::Result<Vec<CodeAction>>> {
         let spelling = cx.global::<Shared>().0.read(cx);
-        let Some(finder) = spelling.finder(self.words) else {
+        // A locked file stays as it is.
+        let finder = spelling.finder(self.words);
+        let Some(finder) = finder.filter(|_| editor.read(cx).is_editable()) else {
             return Task::ready(Ok(Vec::new()));
         };
         let text = editor.read(cx).text().to_string();

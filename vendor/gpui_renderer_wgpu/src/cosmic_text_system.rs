@@ -1,3 +1,4 @@
+// Changed for Clover Notebook, see vendor/README.md: words from right to left in two styles.
 use anyhow::{Context as _, Ok, Result};
 use cosmic_text::{
     Attrs, AttrsList, Ellipsize, Family, Font as CosmicTextFont,
@@ -733,13 +734,14 @@ impl CosmicTextSystemState {
             offs = run_end;
         }
 
-        let line = ShapeLine::new(
+        let mut line = ShapeLine::new(
             &mut self.font_system,
             text,
             &attrs_list,
             cosmic_text::Shaping::Advanced,
             4,
         );
+        order_right_to_left_words(&mut line);
         let mut layout_lines = Vec::with_capacity(1);
         line.layout_to_buffer(
             &mut self.scratch,
@@ -908,6 +910,24 @@ impl CosmicTextSystemState {
 }
 
 #[inline(always)]
+/// Puts the parts of a word in order that has several fonts and runs from right to left,
+/// such as a bold word with a full stop after it. cosmic-text shapes these parts one after
+/// the other and forgets that the next one belongs to the left of the one before.
+fn order_right_to_left_words(line: &mut ShapeLine) {
+    let is_right_to_left = line.rtl;
+    for span in line.spans.iter_mut().filter(|span| span.level.is_rtl()) {
+        for word in &mut span.words {
+            // Glyphs of one letter keep their order, because the sort is stable. A line
+            // from right to left has its glyphs from the right, others from the left.
+            if is_right_to_left {
+                word.glyphs.sort_by_key(|glyph| glyph.start);
+            } else {
+                word.glyphs.sort_by_key(|glyph| std::cmp::Reverse(glyph.start));
+            }
+        }
+    }
+}
+
 fn is_paragraph_separator(character: char) -> bool {
     unicode_bidi::bidi_class(character) == unicode_bidi::BidiClass::B
 }

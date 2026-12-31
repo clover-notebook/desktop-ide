@@ -161,6 +161,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 | Call and type hierarchies, includes of a file                                                 | W V C | done  |
 | To do panel: comments with TODO, FIXME and BUG                                                | W C   | done  |
 | Colors in the code are shown, and changed in a window with sliders                            | V C   | done  |
+| Hidden and misleading characters show, and one click corrects them                            | V C   | done  |
 | Numbers in other forms, and the bytes of a text, under the mouse                              | V     | done  |
 | What the usual functions of C do and what to watch out for, under the mouse, in your language |       | done  |
 | Words behind a value, such as `list.for`                                                      | C     | done  |
@@ -200,7 +201,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 
 ## 0.8 and 0.9 Make it solid
 
-No large features. Screen readers and keyboard for everything (done), huge projects, slow computers, old computers, translations, security review, and what people report.
+No large features. Screen readers and keyboard for everything (done), huge projects (done), slow computers, old computers, translations, security review, and what people report.
 
 ## 1.0
 

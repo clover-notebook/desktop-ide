@@ -24,6 +24,7 @@ use clover_page::Part;
 use clover_project::todos::Comments;
 use clover_toolchain::diagnostics::Diagnostic;
 use clover_values::colors::About;
+use clover_values::hidden::Text;
 use clover_words::{msg, t};
 use gpui_kit::component::input::{
     EditorState, InputEvent, InputState, RangeDecorationCollection, Rope,
@@ -32,6 +33,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::code_colors;
 use crate::document;
+use crate::hidden_letters;
 use crate::preferences::settings;
 use crate::spelling::{self, Words};
 use crate::todo_panel::color_tags;
@@ -433,8 +435,10 @@ impl NotebookView {
                 .default_value(text)
         });
         if kind == Kind::Markdown {
+            hidden_letters::follow(&editor, Text::Prose, cx);
             spelling::follow(&editor, Words::Markdown, cx);
         } else {
+            hidden_letters::follow(&editor, Text::C, cx);
             color_tags(&editor, Comments::C, cx);
             let view = cx.weak_entity();
             let ask = move |cx: &App| {

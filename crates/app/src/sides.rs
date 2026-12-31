@@ -146,9 +146,13 @@ pub fn in_marked_lines(source: String, most: usize) -> String {
     let mut is_code = false;
     let lines = source.split('\n').map(|line| {
         is_code ^= line.trim_start().starts_with("```");
-        let is_plain = !is_code && !line.starts_with(['#', '|', '`']);
+        let is_plain = !is_code && !line.starts_with(['|', '`']);
         if !is_plain || !has_arabic(line) {
             return line.to_owned();
+        }
+        let (sign, line) = line.split_at(sign_length(line));
+        if sign.starts_with('#') {
+            return format!("{sign}{}", marked_from_the_right(line));
         }
         let mut broken = String::new();
         let (mut length, mut ticks) = (0, 0);
@@ -162,9 +166,45 @@ pub fn in_marked_lines(source: String, most: usize) -> String {
             length += letters;
             ticks += word.matches('`').count();
         }
-        broken
+        let parts = broken.split(" \n").map(marked_from_the_right);
+        format!("{sign}{}", parts.collect::<Vec<_>>().join(" \n"))
     });
     lines.collect::<Vec<_>>().join("\n")
+}
+
+/// Up to where a line of Markdown says what it is, such as a heading, a task or the
+/// second point of a list. That has to stay the first in it.
+fn sign_length(line: &str) -> usize {
+    let after = line.trim_start_matches(['#', '-', '>', '+', ' ']);
+    let numbered = after.trim_start_matches(|it: char| it.is_ascii_digit());
+    let is_heading = line.starts_with('#');
+    let after = match numbered.strip_prefix(". ") {
+        Some(rest) if numbered.len() < after.len() && !is_heading => rest,
+        _ => after,
+    };
+    let after = ["[ ] ", "[x] ", "[X] "]
+        .iter()
+        .find_map(|task| after.strip_prefix(task))
+        .unwrap_or(after);
+    line.len() - after.len()
+}
+
+/// The same as `from_the_right` for Markdown, where a sign beside `**` would keep the
+/// words from being bold.
+fn marked_from_the_right(words: &str) -> String {
+    let end = words.trim_end();
+    let is_free = |letter: Option<char>| letter.is_some_and(|it| !matches!(it, '*' | '_' | '['));
+    let before = if is_free(end.chars().next()) {
+        "\u{200f}"
+    } else {
+        ""
+    };
+    let after = if is_free(end.chars().last()) {
+        "\u{200f}"
+    } else {
+        ""
+    };
+    format!("{before}{end}{after}{}", &words[end.len()..])
 }
 
 /// Has a line begin at the right, also when its first word is Latin.
@@ -203,6 +243,8 @@ fn pieces(line: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use core::prelude::v1::test;
+    #[cfg(target_os = "linux")]
+    use std::borrow::Cow;
 
     use super::*;
 
@@ -227,9 +269,54 @@ mod tests {
         );
         assert_eq!(
             broken,
-            "اكتب `int x = 1`  \nفي الخلية\n```c\nint a_long_line = 12345; // قيمة\n```"
+            "\u{200f}اكتب `int x = 1`\u{200f}  \n\u{200f}في الخلية\u{200f}\n```c\nint a_long_line = 12345; // قيمة\n```"
         );
         assert_eq!(in_marked_lines("One two three".into(), 5), "One two three");
+        for (written, sign) in [
+            ("## 1. الخلية", "## "),
+            ("2. الخلية", "2. "),
+            ("- [ ] الخلية", "- [ ] "),
+            ("> - الخلية", "> - "),
+        ] {
+            let words = &written[sign.len()..];
+            assert_eq!(
+                in_marked_lines(written.into(), 64),
+                format!("{sign}\u{200f}{words}\u{200f}")
+            );
+        }
+        assert_eq!(in_marked_lines("**خلايا**".into(), 64), "**خلايا**");
+    }
+
+    /// Our copy of the renderer for Linux puts them in order. The other systems do it right.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_full_stop_comes_after_a_bold_word() {
+        let system = gpui_renderer_wgpu::CosmicTextSystem::new_without_system_fonts("Inter");
+        let fonts: [&[u8]; 2] = [
+            include_bytes!("../assets/fonts/Inter-Regular.ttf"),
+            include_bytes!("../assets/fonts/Inter-Bold.ttf"),
+        ];
+        system.add_fonts(fonts.map(Cow::Borrowed).to_vec()).unwrap();
+        let regular = system.font_id(&font("Inter")).unwrap();
+        let bold = system.font_id(&font("Inter").bold()).unwrap();
+        for (before, after) in [("كلمة ", ""), ("", ""), ("Word ", "خط word")] {
+            let text = format!("{before}خط.{after}");
+            let run = |len, font_id| FontRun { len, font_id };
+            let stop = before.len() + "خط".len();
+            let runs = [
+                run(before.len(), regular),
+                run("خط".len(), bold),
+                run(text.len() - stop, regular),
+            ];
+            let runs: Vec<_> = runs.into_iter().filter(|run| run.len > 0).collect();
+            let line = system.layout_line(&text, px(16.), &runs);
+            let glyphs = line.runs.iter().flat_map(|run| run.glyphs.iter());
+            let places: Vec<_> = glyphs.map(|it| (it.index, it.position.x)).collect();
+            let place = |index| places.iter().find(|it| it.0 == index).unwrap().1;
+            let first = place(before.len());
+            let second = place(before.len() + "خ".len());
+            assert!(place(stop) < second && second < first, "{text}: {places:?}");
+        }
     }
 
     #[test]
