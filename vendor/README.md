@@ -49,6 +49,7 @@ If GPUI gets glass or a blur of its own, use that and remove this folder.
 | `setting/settings.rs`, `sidebar/menu.rs`               | Gives the list of pages a name for screen readers.                                                                                                             |
 | `reveal.rs`, `setting/item.rs`                         | Scrolls to what gets the keyboard, because GPUI leaves it out of view.                                                                                         |
 | `input/popovers/diagnostic_popover.rs`                 | Gives the text of a mistake the glass of every other pop-up.                                                                                                   |
+| `text/compat.rs`                                       | Lets the app look at each Markdown text before it is read, to limit how deep it goes.                                                                          |
 | `locales/ui.yml`                                       | Has its texts in German too, and those that Italian and others lacked.                                                                                         |
 
 Every file that we changed says so at its top. To update it, do the same as for GPUI above, and look at menus, suggestions and a mistake in the code afterwards.

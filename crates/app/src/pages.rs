@@ -1,6 +1,7 @@
 //! What files look like besides their text: a page, a tree or a table, which follow
 //! the text in the editor, or the bytes on the disk.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -67,6 +68,13 @@ pub enum PageEvent {
     GoTo(u32, u32),
     /// Back to what is behind it.
     Leave,
+    /// This ZIP file as a folder.
+    Unpack,
+}
+
+pub fn is_zip(path: &Path) -> bool {
+    let end = path.extension().and_then(OsStr::to_str);
+    end.is_some_and(|end| end.eq_ignore_ascii_case("zip")) && path.is_file()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,0 +1,39 @@
+{
+  "id": "greatest",
+  "name": "greatest",
+  "version": "1.5.0",
+  "language": "c",
+  "category": "testing",
+  "summary": "Tests for C in one header, without any setup.",
+  "about": "greatest is a testing framework in a single header. It never asks for memory, so it also works for small devices. Write a test, list it in a suite and run the program: it says what failed and where. With options you can run only some of the tests.",
+  "license": "ISC",
+  "documentation": "https://github.com/silentbicycle/greatest#readme",
+  "headers": [
+    "greatest.h"
+  ],
+  "words": [
+    "test",
+    "unit",
+    "assert",
+    "suite"
+  ],
+  "source": {
+    "repository": "silentbicycle/greatest",
+    "commit": "11a6af1919049df502405913da64fb385c219361",
+    "keep": [
+      "LICENSE",
+      "greatest.h"
+    ],
+    "size": 31007,
+    "fingerprint": "7f133455e828857454847a88cce3494241543b692a69269ab21063721d2d9620"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

@@ -1,0 +1,5 @@
+All triangles:     8192
+Up to 0.1 % wrong:  495
+Up to   1 % wrong:  38
+Up to   5 % wrong:  10
+Points to work out for each triangle: 1 before, 0.63 after

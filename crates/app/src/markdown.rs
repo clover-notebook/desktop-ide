@@ -1,17 +1,18 @@
 //! Shows Markdown, with formulas and diagrams. `clover_markdown` draws those as SVG
 //! pictures while the text is read, and here they become pixels in the background.
 
+use std::borrow::Cow;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use clover_markdown::{Alert, Drawing, Drawn, Formula, Ink, draw_diagram, draw_formula};
+use clover_markdown::{Alert, Drawing, Drawn, Formula, Ink, draw_diagram, draw_formula, shallow};
 use clover_settings::themes::Color;
 use clover_words::t;
 use gpui_kit::component::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
-    MarkdownPlugin, TextView, TextViewStyle, markdown_ast::Node,
+    MarkdownPlugin, TextView, TextViewStyle, markdown_ast::Node, prepare_markdown,
 };
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{prelude::*, *};
@@ -19,6 +20,7 @@ use url::Url;
 
 use crate::fonts::CODE_FONT;
 use crate::look::{Look, c, look, u};
+use crate::pictures;
 use crate::sides::{self, Sides};
 use crate::widgets::medium;
 use crate::widgets::{column, icon, row, text};
@@ -105,10 +107,10 @@ impl Folders {
 
     fn picture(&self, address: &str) -> ImageSource {
         if address.starts_with("data:image/") {
-            return SharedUri::from(address.to_owned()).into();
+            return pictures::inside(address);
         }
         match self.file(address) {
-            Some((path, _)) => path.into(),
+            Some((path, _)) => pictures::file(path),
             // Fails, so that the words for the picture show.
             None => ImageSource::Resource(Resource::Embedded(SharedString::default())),
         }
@@ -134,6 +136,14 @@ fn decoded(address: &str) -> String {
         }
     }
     String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// Texts can be anyone's, so all of them get a limit for how deep they go.
+pub fn start() {
+    prepare_markdown(|source| match shallow(&source) {
+        Cow::Borrowed(_) => source,
+        Cow::Owned(shown) => shown.into(),
+    });
 }
 
 /// A page of Markdown. `folder` is where its pictures are.
@@ -298,9 +308,9 @@ impl Asset for Pixelated {
         async move {
             let (width, height) = wanted.size;
             let size = size(DevicePixels(width.max(1)), DevicePixels(height.max(1)));
-            let svg = renderer
-                .parse_svg(wanted.picture.drawing.svg.as_bytes())
-                .ok()?;
+            // A diagram can name pictures, too.
+            let svg = pictures::safe_svg(wanted.picture.drawing.svg.as_bytes())?;
+            let svg = renderer.parse_svg(svg.as_bytes()).ok()?;
             renderer.render_parsed(&svg, SvgSize::ExactSize(size)).ok()
         }
     }

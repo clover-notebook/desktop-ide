@@ -1,16 +1,25 @@
+// Changed for Clover Notebook: `prepare_markdown`, see vendor/README.md.
 use gpui::{
     AnyElement, AnyView, App, Bounds, ClickEvent, Element, ElementId, Entity, GlobalElementId,
     HighlightStyle, InspectorElementId, IntoElement, LayoutId, Pixels, Refineable as _, RenderOnce,
     SharedString, StyleRefinement, Styled, Window,
 };
 
-use std::time::Duration;
+use std::{sync::OnceLock, time::Duration};
 
 use super::{
     MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin, SelectionFormat,
     TableData, TaskToggleEvent, TextViewMotion, TextViewState, TextViewStyle,
 };
 use gpui_base::{Easing, text::CodeBlock};
+
+static PREPARE: OnceLock<fn(SharedString) -> SharedString> = OnceLock::new();
+
+/// Lets the app look at each text before [`TextView::markdown`] reads it, also at those of
+/// the pop-ups in this crate. The first call counts.
+pub fn prepare_markdown(prepare: fn(SharedString) -> SharedString) {
+    let _ = PREPARE.set(prepare);
+}
 
 /// How long a word of streamed text takes to reach full color, and how much later each further
 /// word of the same chunk starts. Measured frame by frame from claude.ai: a chunk lands as
@@ -62,6 +71,11 @@ impl TextView {
     }
     /// Creates a text view that parses `text` as Markdown.
     pub fn markdown(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
+        let text = text.into();
+        let text = match PREPARE.get() {
+            Some(prepare) => prepare(text),
+            None => text,
+        };
         Self::from_inner(gpui_base::TextView::markdown(id, text))
     }
     /// Creates a text view that parses `text` as HTML.

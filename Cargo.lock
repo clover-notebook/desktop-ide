@@ -1549,6 +1549,7 @@ version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "base64 0.22.1",
  "clover-assembly",
  "clover-blocks",
  "clover-build",
@@ -1594,6 +1595,7 @@ dependencies = [
  "gpui_renderer_wgpu",
  "image",
  "jiff 1.1.1",
+ "roxmltree",
  "serde",
  "serde_json",
  "sys-locale",

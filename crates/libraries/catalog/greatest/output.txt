@@ -1,0 +1,7 @@
+
+* Suite calendar:
+...
+3 tests - 3 passed, 0 failed, 0 skipped (15 ticks, 0.000 sec)
+
+Total: 3 tests (51 ticks, 0.000 sec), 5 assertions
+Pass: 3, fail: 0, skip: 0.

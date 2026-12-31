@@ -114,6 +114,10 @@ fn read(text: &str, path: &str) -> Vec<(String, String)> {
 
 /// Whether a section such as `*.{c,h}` or `src/**.c` is for this file.
 fn is_for(section: &str, path: &str) -> bool {
+    // Each letter is a step deeper, and too many would end the app.
+    if section.len() > 2000 {
+        return false;
+    }
     let section: Vec<char> = section.chars().collect();
     let path: Vec<char> = path.chars().collect();
     let mut patience = 100_000;
@@ -231,6 +235,13 @@ fn numbers(pattern: &[char], text: &[char], patience: &mut u32) -> Option<bool> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn survives_a_pattern_without_end() {
+        assert!(!is_for(&("*".repeat(99_999) + "x"), "a.c"));
+        assert!(!is_for(&"{a,".repeat(50_000), "a.c"));
+        assert!(is_for(&("*".repeat(1_999) + "c"), "a.c"));
+    }
 
     #[test]
     fn sections_name_files() {

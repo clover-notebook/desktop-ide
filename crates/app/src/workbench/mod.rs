@@ -982,6 +982,7 @@ impl Workbench {
             }
             ExplorerEvent::CompareBoth(one, other) => self.compare_files(one, other, window, cx),
             ExplorerEvent::Link(path) => self.copy_link(path.clone(), window, cx),
+            ExplorerEvent::Unpack(path) => self.open_zip(path, window, cx),
             ExplorerEvent::BringBack => self.choose_deleted(window, cx),
             ExplorerEvent::Moved { from, to } => self.moved(from, to, window, cx),
             ExplorerEvent::Deleted(path) => self.deleted(path, window, cx),

@@ -79,6 +79,7 @@ mod palette;
 mod parcel_form;
 mod pdf_page;
 mod peek_form;
+mod pictures;
 mod preferences;
 mod print_form;
 mod profiler;
@@ -147,6 +148,7 @@ fn main() {
     });
     app.run(|cx| {
         gpui_kit::init(cx);
+        markdown::start();
         fonts::load(cx);
         cx.set_global(document::Stores::new());
         let problems = preferences::start(cx);

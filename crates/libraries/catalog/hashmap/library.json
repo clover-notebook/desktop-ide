@@ -1,0 +1,48 @@
+{
+  "id": "hashmap",
+  "name": "hashmap.c",
+  "version": "0.9.0",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Finds things by a name or any other key, at once.",
+  "about": "hashmap.c keeps your structures in a table that finds each of them by its key at once, however many there are. You say how a key is hashed and compared, and it brings good hash functions along. It is one of the fastest of its kind for C.",
+  "license": "MIT",
+  "documentation": "https://github.com/tidwall/hashmap.c#readme",
+  "headers": [
+    "hashmap.h"
+  ],
+  "words": [
+    "hash",
+    "table",
+    "dictionary",
+    "map",
+    "key"
+  ],
+  "source": {
+    "repository": "tidwall/hashmap.c",
+    "commit": "3735986914fc1c4e6a9123b406d0970666aa4aec",
+    "keep": [
+      "LICENSE",
+      "hashmap.c",
+      "hashmap.h"
+    ],
+    "size": 13128,
+    "fingerprint": "22b893e9bac9ed0e6e1c296d2f44626285557940cbb833df63c6eeca2fd8e6fc"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "hashmap.c"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

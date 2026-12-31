@@ -21,6 +21,7 @@ use crate::line_authors;
 use crate::look::{c, look, u};
 use crate::minimap::minimap;
 use crate::movement::{fade_in, grow};
+use crate::pictures;
 use crate::preferences::{Do, settings};
 use crate::profiler;
 use crate::ruler;
@@ -570,17 +571,24 @@ impl Workbench {
                     .into_any_element()
             }
             Content::Notebook(view) => view.clone().into_any_element(),
-            Content::Image => row()
-                .size_full()
-                .p(u(30.))
-                .justify_center()
-                .child(
-                    img(read.path.clone())
-                        .max_w_full()
-                        .max_h_full()
-                        .object_fit(ObjectFit::ScaleDown),
-                )
-                .into_any_element(),
+            Content::Image => {
+                let muted = look.muted;
+                row()
+                    .size_full()
+                    .p(u(30.))
+                    .justify_center()
+                    .child(
+                        img(pictures::file(read.path.clone()))
+                            .max_w_full()
+                            .max_h_full()
+                            .object_fit(ObjectFit::ScaleDown)
+                            .with_fallback(move || {
+                                let words = t("This picture is damaged or too large to show.");
+                                text(words, 13., muted).into_any_element()
+                            }),
+                    )
+                    .into_any_element()
+            }
             // These always have a page above.
             Content::Pdf(_) | Content::Other => div().into_any_element(),
         };
