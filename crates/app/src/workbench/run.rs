@@ -544,6 +544,12 @@ impl Workbench {
             };
             return self.ask_trust(folder, goal, again, window, cx);
         }
+        if self.waits_for_look(cx) {
+            let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                this.save_and_build(target.clone(), goal, is_prepared, window, cx);
+            };
+            return self.ask_about_build(again, window, cx);
+        }
         if let Some(document) = untitled {
             // It has no place yet, but the compiler needs a file.
             let source = document.read(cx).source(cx);

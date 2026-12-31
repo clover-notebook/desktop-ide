@@ -140,6 +140,12 @@ impl Workbench {
             };
             return self.ask_trust(folder, Goal::Run, again, window, cx);
         }
+        if self.waits_for_look(cx) {
+            let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                this.run_task(&which, window, cx);
+            };
+            return self.ask_about_build(again, window, cx);
+        }
         let around = self.around(folder.clone(), None, None, cx);
         let steps = match &which {
             Which::Own(name) => clover_project::load(&folder).and_then(|project| {

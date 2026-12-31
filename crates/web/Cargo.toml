@@ -11,6 +11,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 clover-words.workspace = true
 rustls.workspace = true
+rustls-platform-verifier.workspace = true
+tungstenite.workspace = true
 ureq.workspace = true

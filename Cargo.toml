@@ -47,6 +47,7 @@ clover-vcpkg = { path = "crates/vcpkg" }
 clover-vim = { path = "crates/vim" }
 clover-wire = { path = "crates/wire" }
 clover-sync = { path = "crates/sync" }
+clover-together = { path = "crates/together" }
 clover-web = { path = "crates/web" }
 clover-words = { path = "crates/words" }
 clover-workspace = { path = "crates/workspace" }
@@ -55,6 +56,7 @@ alacritty_terminal = "=0.26.0"
 anyhow = "1"
 ar_archive_writer = "0.5.5"
 async-channel = "2"
+aws-lc-rs = "1"
 base64 = "0.22"
 cpal = { version = "0.18.2", default-features = false }
 cpp_demangle = "0.5"
@@ -84,6 +86,7 @@ ratex-svg = { version = "0.1.16", features = ["embed-fonts"] }
 ratex-types = "0.1.16"
 regex = "1"
 rustix = { version = "1", features = ["process"] }
+rustls-platform-verifier = "0.7"
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 sys-locale = "0.3.2"
@@ -96,16 +99,21 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tar = { version = "0.4.47", default-features = false }
 tempfile = "3"
 ttf-parser = "0.25"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+unicode-general-category = "1"
+unicode-normalization = "0.1"
 ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 url = "2"
 windows-registry = "0.101"
 wasmparser = { version = "0.264", default-features = false, features = ["std"] }
 wasmtime = { version = "=52.0.1", default-features = false, features = ["runtime", "cranelift", "parallel-compilation", "std", "gc", "gc-drc", "addr2line", "demangle"] }
 wasmtime-wasi = { version = "=52.0.1", default-features = false, features = ["p1"] }
+yrs = "0.28"
 
 # GPUI's three ways to draw, with glass added, and its components, with
 # menus that move. See vendor/README.md.
 [patch.crates-io]
+gpui-base = { path = "vendor/gpui-base" }
 gpui-component = { path = "vendor/gpui-component" }
 gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
 gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }

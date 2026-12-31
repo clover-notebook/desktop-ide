@@ -93,7 +93,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
             msg("Open from elsewhere"),
             entries![OpenZip, OpenLink, BringBack]
         ),
-        CloseFolder,
+        Together,
         Line,
         Save,
         SaveAs,
@@ -112,7 +112,9 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
                 PinTab,
                 Line,
                 NextTab,
-                PreviousTab
+                PreviousTab,
+                Line,
+                CloseFolder
             ]
         ),
     ];

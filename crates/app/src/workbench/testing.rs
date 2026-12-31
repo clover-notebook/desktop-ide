@@ -360,6 +360,12 @@ impl Workbench {
             };
             return self.ask_trust(folder, Goal::Test, again, window, cx);
         }
+        if self.waits_for_look(cx) {
+            let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                this.start_tests(which.clone(), window, cx);
+            };
+            return self.ask_about_build(again, window, cx);
+        }
         // Without the project, nobody knows which files belong to one program.
         if is_built.is_some() && self.builder.read(cx).state == Reading::Reading {
             self.testing.wanted = Some(which);

@@ -642,6 +642,25 @@ While you read code, macros, fields and parameters have colors of their own. Eve
 
 ![Code with its names explained](../pictures/meaning.webp)
 
+## Code together
+
+**File > Code together**, or the two people in the title bar, shares the open project. You get a link and send it privately. Up to 15 people can join at once, in this app or in [Clover Notebook in the browser](https://ide.clover-notebook.net), and nobody needs an account.
+
+![Three people in the same file, with their names at their cursors](../pictures/together.webp)
+
+- **You let each person in**, to edit or only to look. Compare the code on both screens before you say yes. Later you can change that, or remove someone.
+- **Everyone sees who is where**: a cursor with its name in the text, and small circles beside the files. A click on a person goes to them.
+- **Undo only takes back what you wrote yourself.** Outputs, breakpoints and settings stay with each person, and everyone builds and runs on their own computer.
+- **When the connection breaks, go on writing.** It is sent once the connection is back, within three minutes.
+
+As a guest, you get the files in a folder of their own beside your work. At the end, **Keep a copy** makes them a project of yours. Otherwise they stay for two weeks.
+
+Everything is encrypted from computer to computer. A relay passes it on, but can't read it and stores nothing. These never leave your computer: files that Git ignores, files with keys such as `.env`, and the outputs of notebooks. Whoever you let in can keep a copy of all others.
+
+Code from someone else is code from a stranger until you looked at it, so the app asks before a guest runs it for the first time. When a guest changes a file that says how your project is built, such as `CMakeLists.txt`, nothing uses it before you agreed.
+
+A project can have up to 3,000 files and 20 MB. Closing it, or the app, ends it for everyone.
+
 ## Settings
 
 Groups on the left, search on top. Everything can also be edited as a text file and shared between computers. All the fun is in one place, with one switch to turn it off.
