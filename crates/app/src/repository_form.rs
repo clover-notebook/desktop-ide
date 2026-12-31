@@ -16,7 +16,7 @@ use crate::github::GitHub;
 use crate::look::{c, look, u, zoom};
 use crate::sides::Sides;
 use crate::widgets::Titled;
-use crate::widgets::{column, main_button, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, main_button, paragraph, quiet_button, row, text};
 
 struct NewForm {
     /// Has the organizations, maybe only a moment after the form opened.
@@ -156,6 +156,7 @@ impl Render for NewForm {
                 row()
                     .id(("owner", index))
                     .role(Role::RadioButton)
+                    .reachable(cx)
                     .aria_label(owner.clone())
                     .h(u(28.))
                     .px(u(10.))
@@ -195,8 +196,14 @@ impl Render for NewForm {
                     cx,
                 ))
             })
-            .child(part(t("Name"), Input::new(&self.name), cx).children(other))
-            .child(part(t("Description"), Input::new(&self.description), cx))
+            .child(
+                part(t("Name"), Input::new(&self.name).aria_label(t("Name")), cx).children(other),
+            )
+            .child(part(
+                t("Description"),
+                Input::new(&self.description).aria_label(t("Description")),
+                cx,
+            ))
             .child(private)
             .children(
                 self.problem
@@ -320,7 +327,11 @@ pub fn place(
         let field =
             row()
                 .gap(u(8.))
-                .child(div().flex_1().child(Input::new(&read.folder)))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(&read.folder).aria_label(t("Into this new folder"))),
+                )
                 .child(quiet_button("browse", "folder", t("Choose…"), cx).on_click(
                     move |_, window, cx| browse(&browsed, Some(name.clone()), window, cx),
                 ));

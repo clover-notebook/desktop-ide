@@ -23,7 +23,8 @@ pub struct Sides {
     pub second: Vec<u8>,
     /// Both together, with marks around each conflict.
     pub merged: Vec<u8>,
-    /// A rebase puts my commits on top of the others, so mine come second there.
+    /// Mine come second where they are put on top of the others: in a rebase, and when
+    /// changes come back that were put aside.
     pub is_first_mine: bool,
 }
 
@@ -119,9 +120,8 @@ impl Repository {
 
     /// Solves a conflict with the whole file of one side: `mine`, or what comes in.
     pub fn take(&self, change: &Change, mine: bool, doing: Option<Doing>) -> Result<(), Problem> {
-        // A rebase puts my commits on top of the others, so for Git the others
-        // are "ours".
-        let ours = mine != (doing == Some(Doing::Rebase));
+        // Where mine come second, the others are "ours" for Git.
+        let ours = mine == is_first_mine(doing);
         let side = if ours { "--ours" } else { "--theirs" };
         let stage = if ours { ":2:" } else { ":3:" };
         let names = || std::iter::once(&change.name);
@@ -151,7 +151,7 @@ impl Repository {
         };
         Ok(Some(Sides {
             merged: self.merged(change)?,
-            is_first_mine: doing != Some(Doing::Rebase),
+            is_first_mine: is_first_mine(doing),
             first,
             second,
         }))
@@ -246,6 +246,13 @@ impl Repository {
                 problem => Err(problem),
             })
             .map(|_| ())
+            .map_err(|problem| match (problem, self.status()) {
+                // What Git says about it differs from version to version.
+                (Problem::Refused(words), Ok(status)) if status.has_conflicts() => {
+                    Problem::Refused(format!("CONFLICT: {words}"))
+                }
+                (problem, _) => problem,
+            })
     }
 
     pub fn drop_aside(&self, entry: usize) -> Result<(), Problem> {
@@ -281,6 +288,11 @@ impl Repository {
         arguments.extend(["--pathspec-from-file=-", "--pathspec-file-nul"].map(OsString::from));
         self.run_with(&arguments, &input).map(|_| ())
     }
+}
+
+/// Only changes that come back leave a conflict without anything to finish.
+fn is_first_mine(doing: Option<Doing>) -> bool {
+    !matches!(doing, None | Some(Doing::Rebase))
 }
 
 impl Change {

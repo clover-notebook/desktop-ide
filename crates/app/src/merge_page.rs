@@ -22,6 +22,7 @@ use gpui_kit::{prelude::*, *};
 use crate::document::{Document, DocumentEvent, language_name};
 use crate::look::{Look, c, look, u, zoom};
 use crate::preferences::settings;
+use crate::spoken::spoken;
 use crate::widgets::menu_item;
 use crate::widgets::{
     code_icon, code_row, column, file_icon, hint, icon, icon_button, main_button, paragraph,
@@ -722,7 +723,10 @@ impl MergePage {
                         .text_size(u(f32::from(settings(cx).editor.font_size)))
                         .text_color(c(look.code))
                         .whitespace_nowrap()
-                        .child(StyledText::new(words.clone()).with_highlights(styles.clone())),
+                        .child(spoken(
+                            words,
+                            StyledText::new(words.clone()).with_highlights(styles.clone()),
+                        )),
                 ),
             )
     }

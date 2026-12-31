@@ -16,7 +16,9 @@ use crate::anchors::{Anchored, Anchors, Moved, Place};
 use crate::debug_marks;
 use crate::look::{c, look, u};
 use crate::notebook::cell_of;
-use crate::widgets::{column, hint, icon, icon_button, paragraph, row, text};
+use crate::widgets::{
+    Reachable, column, hint, icon, icon_button, paragraph, row, text, with_arrows,
+};
 
 /// Longer lines are cut in the list anyway.
 const MOST_LETTERS: usize = 200;
@@ -307,6 +309,9 @@ impl Render for Bookmarks {
             list = list.child(
                 row()
                     .id(("bookmark", index))
+                    .role(Role::Button)
+                    .aria_label(format!("{code}, {place}"))
+                    .reachable(cx)
                     .group("bookmark")
                     .flex_none()
                     .w_full()
@@ -337,7 +342,7 @@ impl Render for Bookmarks {
             );
             list = list.child(paragraph(words, 12.5, look.muted).px(u(16.)));
         }
-        list.py(u(6.))
+        with_arrows(list.py(u(6.)), cx)
     }
 }
 

@@ -193,6 +193,9 @@ pub enum ComparisonEvent {
     ShowFile(PathBuf),
     /// Brings the file back as it is in the last commit.
     UndoAll(PathBuf),
+    /// Takes the file as another program wrote it, or the text here instead.
+    TakeOther(PathBuf),
+    KeepMine(PathBuf),
     /// Compares the second file with the first one instead.
     Swap(PathBuf, PathBuf),
 }
@@ -302,6 +305,15 @@ impl Comparison {
         self.refresh(Duration::ZERO, cx);
     }
 
+    /// Whether the person has to choose between both texts.
+    pub fn is_waiting(&self, cx: &App) -> bool {
+        let mut documents = self.documents.iter();
+        matches!(self.before, Before::Saved)
+            && documents.any(|(document, _)| {
+                (document.upgrade()).is_some_and(|document| document.read(cx).is_waiting())
+            })
+    }
+
     /// Goes to the next change, or to the one before.
     pub fn go(&self, forward: bool, cx: &mut Context<Self>) {
         if let Shown::Changes(state, _) = &self.shown {
@@ -390,6 +402,7 @@ impl Comparison {
             }
         };
         let name = self.file.file_name().unwrap_or_default().to_string_lossy();
+        let is_waiting = self.is_waiting(cx);
         let about = match &self.before {
             Before::Version(version) => {
                 let (day, time) = (day(version.when), clock(version.when));
@@ -406,6 +419,9 @@ impl Comparison {
                 t("From what you copied to the file").to_owned()
             }
             Before::Clipboard { .. } => t("From what you copied to what you had chosen").to_owned(),
+            Before::Saved if is_waiting => {
+                t("From the version of another program to yours").to_owned()
+            }
             Before::Saved => t("What isn't saved yet").to_owned(),
             Before::Printed(_) => t("From what was expected to what it printed").to_owned(),
         };
@@ -492,6 +508,15 @@ impl Comparison {
                     },
                 )
             }),
+            Before::Saved if is_waiting => bar
+                .child(
+                    quiet_button("take", "", t("Use the other version"), cx)
+                        .on_click(event(ComparisonEvent::TakeOther)),
+                )
+                .child(
+                    main_button("keep", "", t("Keep mine"), cx)
+                        .on_click(event(ComparisonEvent::KeepMine)),
+                ),
             Before::Clipboard { .. } | Before::Saved | Before::Printed(_) => bar,
         }
         .into_any_element()

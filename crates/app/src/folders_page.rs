@@ -11,7 +11,9 @@ use clover_workspace::folders::{Compared, Difference, Row, compare};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u};
-use crate::widgets::{column, file_icon, icon, icon_button, medium, paragraph, row, text};
+use crate::widgets::{
+    Reachable, column, file_icon, icon, icon_button, medium, paragraph, row, text,
+};
 
 /// In each folder. More than that is rather a whole disk by mistake.
 const MOST_FILES: usize = 50_000;
@@ -334,6 +336,7 @@ impl FoldersPage {
                 .when(!is_on, |button| button.hover(move |style| style.bg(hover)))
                 .role(Role::Button)
                 .aria_label(words.clone())
+                .reachable(cx)
                 .child(text(words, 12.5, if is_on { look.fg } else { look.muted }))
                 .child(text(count.to_string(), 11.5, look.muted))
                 .on_click(cx.listener(move |this, _, _, cx| this.show_only(kind, cx)))
@@ -396,6 +399,8 @@ impl FoldersPage {
         };
         let line = row()
             .id(("file", index))
+            .role(Role::Button)
+            .aria_selected(is_chosen)
             .group(group.clone())
             .size_full()
             .px(u(10.))

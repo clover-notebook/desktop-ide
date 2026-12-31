@@ -204,6 +204,9 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         more(
             msg("Panels"),
             entries![
+                NextPart,
+                PreviousPart,
+                Line,
                 Outline,
                 Tests,
                 Libraries,

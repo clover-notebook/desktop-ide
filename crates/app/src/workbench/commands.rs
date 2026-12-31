@@ -309,6 +309,8 @@ impl Workbench {
                 let zoom = settings(cx).zoomed(steps);
                 change(cx, |values| values.appearance.zoom = zoom);
             }
+            Command::NextPart => self.go_to_part(true, window, cx),
+            Command::PreviousPart => self.go_to_part(false, window, cx),
             Command::FocusMode => {
                 self.focus_mode ^= true;
                 self.focus_editor(window, cx);

@@ -23,6 +23,7 @@ use crate::look::{c, look, u};
 use crate::outline::{self, Symbol};
 use crate::preferences::{self, shortcut};
 use crate::settings_view::Setting;
+use crate::spoken::{announced, is_on};
 use crate::widgets::{column, file_icon, icon, row, text};
 use crate::workbench::tasks::{Entry, Which};
 
@@ -520,10 +521,10 @@ impl Palette {
         cx.stop_propagation();
     }
 
-    fn render_item(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+    /// Its sign, its name and what stands behind it.
+    fn parts_of(&self, item: &Item, cx: &App) -> (AnyElement, String, Option<String>) {
         let look = look(cx).clone();
-        let chosen = index == self.chosen;
-        let (sign, name, detail): (AnyElement, String, Option<String>) = match &self.items[index] {
+        match item {
             Item::File(_, name) => {
                 let (folder, file) = name.rsplit_once('/').unwrap_or(("", name));
                 (
@@ -618,7 +619,13 @@ impl Palette {
                     Some(if theme.dark { t("Dark") } else { t("Light") }.to_owned()),
                 )
             }
-        };
+        }
+    }
+
+    fn render_item(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let look = look(cx).clone();
+        let chosen = index == self.chosen;
+        let (sign, name, detail) = self.parts_of(&self.items[index], cx);
         let hover = c(look.hover);
         div()
             .id(("item", index))
@@ -634,11 +641,13 @@ impl Palette {
                     .when(chosen, |row| row.bg(c(look.pick)))
                     .when(!chosen, |row| row.hover(move |style| style.bg(hover)))
                     .child(sign)
-                    .child(text(name, 13.5, look.fg))
+                    .child(text(name.clone(), 13.5, look.fg))
                     .child(div().flex_1())
                     .children(detail.map(|detail| text(detail, 12., look.hint))),
             )
             .role(Role::ListBoxOption)
+            .aria_label(name)
+            .aria_selected(chosen)
             .on_click(cx.listener(move |this, _, _, cx| this.choose(index, cx)))
             .into_any_element()
     }
@@ -666,6 +675,18 @@ impl Render for Palette {
             (Mode::Names, true) => t("There are no names in this file"),
             (_, true) => t("Nothing here yet"),
             _ => t("Nothing found"),
+        };
+        let chosen = match self.items.get(self.chosen) {
+            Some(item) if is_on() => {
+                let (_, name, detail) = self.parts_of(item, cx);
+                let words: Vec<_> = [Some(name), detail]
+                    .into_iter()
+                    .flatten()
+                    .filter(|words| !words.is_empty())
+                    .collect();
+                words.join(", ")
+            }
+            _ => nothing.to_owned(),
         };
         // A click beside it closes it.
         div()
@@ -710,6 +731,7 @@ impl Render for Palette {
                                     .text_size(u(14.5)),
                             ),
                     )
+                    .children(announced("palette-chosen", chosen))
                     .child(div().py(u(7.)).child(if count > 0 {
                         list.into_any_element()
                     } else {

@@ -45,6 +45,12 @@ Choose several files with `Shift` and `Ctrl`, or `Cmd` on a Mac. A right click c
 
 ![Several files are chosen, with the menu of a right click](../pictures/several-files.webp)
 
+## Without the mouse
+
+`Ctrl` `F6`, or `⌘` `F6` on a Mac, goes from one part of the window to the next: the code, the lower panel, the status bar, the menus, the left bar and the panel beside it. With `Shift` it goes back, and `Esc` goes straight to the code. `Tab` goes from button to button, and a line around one shows where the keyboard is. A list is one stop: the arrow keys choose a line, `Enter` does what a click does, and `Tab` then reaches the buttons of that line. In Git, the space bar takes a file into the next commit.
+
+Screen readers know every button, field and text of the window. What happens elsewhere is said too: the chosen suggestion, the number of results, whether a build failed, where the debugger stopped, and what a program prints and asks.
+
 ## Vim keys
 
 For those who know Vim, and off until someone turns them on in the settings. They work in files and in the cells of notebooks. The status bar shows the mode and what is typed after a colon or a slash.
@@ -568,6 +574,8 @@ Sign in once, pick a repository from a list, never handle an address. Changes, c
 Signing in happens on GitHub's page: the app shows a short code to type there. Those who can't do that use a key. A click downloads a repository and opens it. For someone else's, type its full name, such as `raysan5/raylib`. The first push of a project without a server makes a repository for it, private unless you say otherwise.
 
 When the server has newer commits, the app says so once, and an arrow stays beside the branch until you pull. It asks every few minutes and only over HTTPS, because SSH could ask for a password at any moment. **Look for new commits** in the settings turns this off.
+
+A pull also works while you have changes without a commit. In other places of a file, both come together. If the new commits changed the same lines, the app asks: use the version of the server, see the conflict with both beside each other, or ignore it for now. It asks in the same way when another program changes a file that isn't saved here yet, and there you can also keep yours. A version that gets replaced stays in the history of the file.
 
 Pull requests and issues of the open project have a tab each. Everybody can read the public ones. After signing in, people answer, review, merge and open new ones there.
 

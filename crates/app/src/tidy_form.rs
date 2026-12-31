@@ -408,7 +408,11 @@ impl Render for TidyForm {
             );
             paragraph(words, 12.5, look.muted)
         } else {
-            part(t("Message"), Textarea::new(&self.message), cx)
+            part(
+                t("Message"),
+                Textarea::new(&self.message).aria_label(t("Message")),
+                cx,
+            )
         };
         let (words, is_bad) = self.meaning();
         column()
