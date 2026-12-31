@@ -245,6 +245,12 @@ The numbers of a color stand on that color, so a palette is easy to read. This w
 
 ![A color about to change, with sliders](../pictures/colors.webp)
 
+## Characters that hide something
+
+Code from a web page or a stranger can have characters that nobody sees, and even ones that turn the text around, so that a condition looks like a comment. They now show with their number, and a bar over the file warns when the order isn't what it seems. Spaces that aren't the usual one, curly quotes and letters of other alphabets that look like ours are marked too. With the mouse over one you see what it is, and **Edit > Show corrections** puts the usual one there, or corrects all at once. Texts in Arabic, Persian or Hindi and emoji keep what they need. The settings turn it off.
+
+![Hidden characters in a file, with their numbers](../pictures/hidden.webp)
+
 ## Snippets
 
 Write a short word, such as `for`, `struct` or `main`, and press Tab. The whole piece of code appears, and Tab goes from one place that you fill in to the next. A name that is there several times changes everywhere at once. Snippets are also in the suggestions while you write, and in the list of **Edit > Snippets > Insert a snippet**. **Edit > Snippets > Surround with** puts an `if`, a loop or another piece around the lines that you chose.
@@ -635,6 +641,25 @@ After the line of the cursor, grey words say who wrote it, when and in which com
 While you read code, macros, fields and parameters have colors of their own. Every use of the name at the cursor is marked, and the places that change it a bit stronger. Before a number or a text in a call stands the name of its parameter, in grey. What an `#if` leaves out is paler. Each of these can be turned off.
 
 ![Code with its names explained](../pictures/meaning.webp)
+
+## Code together
+
+**File > Code together**, or the two people in the title bar, shares the open project. You get a link and send it privately. Up to 15 people can join at once, in this app or in [Clover Notebook in the browser](https://ide.clover-notebook.net), and nobody needs an account.
+
+![Three people in the same file, with their names at their cursors](../pictures/together.webp)
+
+- **You let each person in**, to edit or only to look. Compare the code on both screens before you say yes. Later you can change that, or remove someone.
+- **Everyone sees who is where**: a cursor with its name in the text, and small circles beside the files. A click on a person goes to them.
+- **Undo only takes back what you wrote yourself.** Outputs, breakpoints and settings stay with each person, and everyone builds and runs on their own computer.
+- **When the connection breaks, go on writing.** It is sent once the connection is back, within three minutes.
+
+As a guest, you get the files in a folder of their own beside your work. At the end, **Keep a copy** makes them a project of yours. Otherwise they stay for two weeks.
+
+Everything is encrypted from computer to computer. A relay passes it on, but can't read it and stores nothing. These never leave your computer: files that Git ignores, files with keys such as `.env`, and the outputs of notebooks. Whoever you let in can keep a copy of all others.
+
+Code from someone else is code from a stranger until you looked at it, so the app asks before a guest runs it for the first time. When a guest changes a file that says how your project is built, such as `CMakeLists.txt`, nothing uses it before you agreed.
+
+A project can have up to 3,000 files and 20 MB. Closing it, or the app, ends it for everyone.
 
 ## Settings
 

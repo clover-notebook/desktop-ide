@@ -1,28 +1,23 @@
-The third version of the Clover Notebook app for Windows, macOS and Linux. It is free, open source and made in Rust.
+The fourth version of the Clover Notebook app for Windows, macOS and Linux. It is free, open source and made in Rust.
 
 **This is a preview.** It was tried by hand mostly on Linux, and only briefly on a Mac. On Windows and macOS, automatic tests build, install and run it. Please [tell us what goes wrong](https://github.com/clover-notebook/desktop-ide/issues).
 
-![A program measured before and after a change, with a time for each round](https://raw.githubusercontent.com/clover-notebook/desktop-ide/v0.3.0/docs/pictures/speed.webp)
+## New since 0.3
 
-## New since 0.2
-
-- **Everything works without the mouse.** `Ctrl` `F6` goes from one part of the window to the next, and Tab from button to button. **Screen readers** know the whole window and say suggestions, mistakes and what a program prints.
-- **Visual Studio joins in**: the app finds it, uses its libraries and builds CMake projects that ask for its compiler.
-- **The compilers in WSL** too: build, run and debug in the Linux on your Windows computer.
-- **Is it really faster?** Measure a program before and after a change, and compare the four levels of optimization.
-- **Deleted by mistake?** Bring back any file that you saved in the app, whoever deleted it.
-- **Eight more libraries with one button**: curses, FreeGLUT, GSL, LibTomMath, LMDB, MD4C, nanoflann and Recast. That makes 112.
-- **Your enums learn their names**: the app writes the functions that turn each value into text and back.
-- **Your private repositories on GitHub** can be libraries, and changes inside of Git submodules show in the code.
-- **The function you are in stays at the top** while you scroll through it.
-- **Nothing gets lost**: when a file changed while the app was closed, you choose between it and your unsaved text. The app also says when the server has newer commits.
-- Very large projects open with much less memory, a click on a file name in the terminal opens it also when a build tool wrote it, and one Undo takes back a whole macro.
+- **Code together, live.** Share your folder with a link, and several people write in the same files at once, in the app or in the browser. Nobody needs an account, everything is encrypted, and you let each person in.
+- **Characters that you can't see** show in the code, such as those that turn the direction of a text or only look like another letter. One click corrects them.
+- **Even a project like the Linux kernel stays quick**: programs in it start without a long wait, and the code map begins near the open file.
+- **How a program ended** is said more clearly, also on Windows and when it freed memory twice.
+- **Downloaded code asks before it runs**, also when you put it into a folder that you already trust.
+- Tasks inside of notes and warnings in Markdown can be ticked.
+- **On a Mac**, C++ programs whose objects print before `main` no longer crash.
+- Arabic texts in notebooks and Markdown begin at the right side, and punctuation after bold words is where it belongs.
 
 ## Which file
 
 | System                             | File                                          |
 | ---------------------------------- | --------------------------------------------- |
-| Windows 10 or 11                   | `clover-notebook-0.3.0-windows-x64-setup.exe` |
+| Windows 10 or 11                   | `clover-notebook-0.4.0-windows-x64-setup.exe` |
 | macOS 12 or newer, Apple and Intel | the `.dmg`                                    |
 | Ubuntu, Debian and similar         | the `.deb`                                    |
 | Fedora, openSUSE                   | the `.rpm`                                    |

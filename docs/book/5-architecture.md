@@ -59,9 +59,10 @@ Each is separate and has its own tests. Only `app` knows about windows.
 | `git`       | Runs the Git of the computer: changes, commits, branches, servers                                | 0.4   |
 | `github`    | Talks to GitHub: signing in, repositories, pull requests, issues                                 | 0.4   |
 | `sync`      | Keeps folders and settings the same on several computers                                         | 0.4   |
+| `together`  | Several people write in the same files, encrypted from computer to computer                      | 0.4   |
 | `cells`     | Notebooks: their file, the program made of the cells, running it, charts, pictures and sound     | 0.5   |
 | `tests`     | Finds tests in the code, runs them and reads the results                                         | 0.6   |
-| `values`    | Colors, numbers and texts in code: what they are, and writing another color                      | 0.2   |
+| `values`    | Colors, numbers, texts and hidden characters in code: what they are, and writing others          | 0.2   |
 | `snippets`  | Pieces of code that a short word writes, their places to fill in, and files of VS Code with them | 0.7   |
 | `coverage`  | Finds out which lines of a program ran, with the tools of Clang or GCC                           | 0.6   |
 | `profile`   | Measures where a program spends its time, and finds the functions and lines                      | 0.6   |

@@ -197,6 +197,32 @@ fn finds_where_the_time_goes() {
     });
 }
 
+/// Compilers for the Mac leave out the lines of long stretches, such as unrolled loops.
+#[cfg(target_os = "linux")]
+#[test]
+fn finds_long_stretches_without_lines() {
+    let code = r#"
+__attribute__((noinline)) static void busy(void) {
+    for (int i = 0; i < 1500000; i++) {
+        __asm__ volatile(".loc 1 0 0\n\t.rept 1000\n\tnop\n\t.endr");
+    }
+}
+
+int main(void) {
+    busy();
+    return 0;
+}
+"#;
+    with_every_compiler(&[("main.c", code)], |compiler, built| {
+        let profile = built.run(&[]).unwrap();
+        let all = format!("{}: {}", compiler.name(), shares(&profile));
+        println!("{all}");
+        let own = profile.functions.iter().filter(|it| it.library.is_none());
+        let busy = own.clone().find(|it| it.name == "busy").expect(&all);
+        assert!(profile.share(busy.own) > 0.9, "{all}");
+    });
+}
+
 #[test]
 fn keeps_what_a_crashed_program_did() {
     let files = [("main.c", MAIN), ("heavy.c", HEAVY)];

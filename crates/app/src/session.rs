@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use clover_debug::breakpoints::{Breakpoint, Function};
 use clover_github::repositories::Account;
@@ -66,6 +66,9 @@ pub struct Session {
     pub tabs: BTreeMap<PathBuf, OpenTabs>,
     /// Folders whose code the user decided to run.
     pub trusted: Vec<PathBuf>,
+    /// Folders that came from somewhere else, such as a download. Nobody trusts these
+    /// only because they are inside of a trusted folder.
+    pub strangers: Vec<PathBuf>,
     /// The program that Run starts in each folder, by its name in the project
     /// file. Without one it is the open file.
     pub programs: BTreeMap<PathBuf, String>,
@@ -90,6 +93,8 @@ pub struct Session {
     pub newest_file: Option<String>,
     /// Who is signed in to GitHub. The key is in the safe of the system.
     pub github: Option<Account>,
+    /// How the person is called when they write with others.
+    pub called: Option<String>,
     /// Folders on this computer, by the full name of their repository on GitHub.
     pub copies: BTreeMap<String, PathBuf>,
     /// Where the last repository was downloaded to, or a new project made.
@@ -149,14 +154,42 @@ impl Session {
     }
 
     pub fn is_trusted(&self, file: &Path) -> bool {
-        self.trusted.iter().any(|folder| file.starts_with(folder))
+        // With a `..`, it begins like a trusted folder but can lie anywhere.
+        let goes_up = file.components().any(|part| part == Component::ParentDir);
+        // The nearest folder with an answer counts.
+        !goes_up && nearest(&self.trusted, file) > nearest(&self.strangers, file)
+    }
+
+    /// The folder that has to be trusted before the file may run: its project, or a
+    /// folder inside of that which came from somewhere else.
+    pub fn to_trust(&self, file: &Path, project: PathBuf) -> PathBuf {
+        let around = self.strangers.iter().filter(|it| file.starts_with(it));
+        let stranger = around.max_by_key(|it| it.components().count());
+        match stranger {
+            Some(stranger) if stranger.starts_with(&project) => stranger.clone(),
+            _ => project,
+        }
+    }
+
+    /// Someone else's code comes into this folder, whatever was there before.
+    pub fn came_from_others(&mut self, folder: &Path) {
+        self.trusted.retain(|known| !known.starts_with(folder));
+        self.strangers.retain(|known| known != folder);
+        self.strangers.push(folder.to_owned());
     }
 
     pub fn trust(&mut self, folder: &Path) {
+        self.strangers.retain(|known| known != folder);
         if !self.is_trusted(folder) {
             self.trusted.push(folder.to_owned());
         }
     }
+}
+
+/// How deep the last of the folders is that the file is in.
+fn nearest(folders: &[PathBuf], file: &Path) -> Option<usize> {
+    let around = folders.iter().filter(|folder| file.starts_with(folder));
+    around.map(|folder| folder.components().count()).max()
 }
 
 fn remember(list: &mut Vec<PathBuf>, path: &Path) {
@@ -201,5 +234,32 @@ mod tests {
         assert!(session.is_trusted(Path::new("/a/project/src/main.c")));
         assert!(!session.is_trusted(Path::new("/a/project-2/main.c")));
         assert!(!session.is_trusted(Path::new("/a")));
+        assert!(!session.is_trusted(Path::new("/a/project/../other/main.c")));
+    }
+
+    #[test]
+    fn asks_about_code_from_others_inside_of_a_trusted_folder() {
+        let [all, new, inner, file] =
+            ["/a", "/a/new", "/a/new/part", "/a/new/part/main.c"].map(Path::new);
+        let mut session = Session::default();
+        session.trust(all);
+        assert!(session.is_trusted(file));
+        session.came_from_others(new);
+        assert!(!session.is_trusted(new) && !session.is_trusted(file));
+        assert!(session.is_trusted(Path::new("/a/own.c")));
+        // The question is about the new folder, also while the outer one is open.
+        assert_eq!(session.to_trust(file, all.into()), new);
+        assert_eq!(session.to_trust(file, inner.into()), inner);
+        assert_eq!(session.to_trust(Path::new("/a/own.c"), all.into()), all);
+        // Trusting the outer one again says nothing about the new one.
+        session.trust(all);
+        assert!(!session.is_trusted(file));
+        session.trust(inner);
+        assert!(session.is_trusted(file) && !session.is_trusted(new));
+        session.trust(new);
+        assert!(session.is_trusted(new));
+        // Another download at the same place is new code.
+        session.came_from_others(new);
+        assert!(!session.is_trusted(new) && !session.is_trusted(file));
     }
 }

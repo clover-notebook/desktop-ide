@@ -135,6 +135,7 @@ impl Workbench {
             Command::ReopenTab => self.reopen_tab(window, cx),
             Command::BringBack => self.choose_deleted(window, cx),
             Command::FullScreen => window.toggle_fullscreen(),
+            Command::Together => self.show_together(None, window, cx),
             Command::CloseFolder => self.close_folder(window, cx),
             Command::Settings => self.open_settings(Page::Appearance, window, cx),
             Command::Rename if self.explorer.focus_handle(cx).contains_focused(window, cx) => {

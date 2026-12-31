@@ -21,6 +21,8 @@ use alacritty_terminal::term::{Config, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
 use portable_pty::{Child, CommandBuilder, ExitStatus, MasterPty, PtySize, native_pty_system};
 
+use clover_toolchain::process;
+
 use crate::blocked::StartError;
 use crate::ending::Ending;
 use crate::input;
@@ -151,7 +153,8 @@ impl Command {
 }
 
 fn find_in_path(name: &str) -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?)
+    process::folders()
+        .into_iter()
         .map(|folder| folder.join(name))
         .find(|path| path.is_file())
 }

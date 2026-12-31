@@ -571,6 +571,12 @@ fn editor(fonts: Entity<FontSettings>, cx: &App) -> SettingPage {
             |values, on| values.editor.show_colors = on,
         ))
         .item(switch(
+            t("Mark hidden and misleading characters"),
+            t("Those that can't be seen, that turn the text around, or that only look like a usual one."),
+            |values| values.editor.hidden_letters,
+            |values, on| values.editor.hidden_letters = on,
+        ))
+        .item(switch(
             t("Color names by what they are"),
             t("Macros, fields and parameters get colors of their own."),
             |values| values.editor.color_by_meaning,
@@ -935,6 +941,7 @@ impl Render for SettingsView {
             .child(
                 Settings::new("settings")
                     .state(&self.state)
+                    .accessibility_label(t("Settings"))
                     .sidebar_width(px(210. * zoom(cx)))
                     .with_group_variant(GroupBoxVariant::Outline)
                     .pages(pages),

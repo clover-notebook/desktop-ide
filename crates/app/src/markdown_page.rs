@@ -12,7 +12,7 @@ use gpui_kit::{prelude::*, *};
 
 use crate::document::{replace_text, same_place};
 use crate::look::u;
-use crate::markdown::{self, Folders, Link, OnLink};
+use crate::markdown::{self, Folders, Link, OnLink, OnTask};
 use crate::pages::{PAUSE, PageEvent};
 
 const FRAME: Duration = Duration::from_millis(16);
@@ -231,19 +231,23 @@ impl Render for MarkdownPage {
         let on_link: OnLink = Arc::new(move |address, _, cx| {
             let _ = link.update(cx, |this, cx| this.follow_link(address, cx));
         });
+        let on_task: OnTask = Arc::new(move |mark, checked, window, cx| {
+            let _ = task.update(cx, |this, cx| this.check(mark, checked, window, cx));
+        });
         let side = ((self.width - u(WIDEST).to_pixels(window.rem_size())) / 2.)
             .max(u(28.).to_pixels(window.rem_size()));
-        let view = markdown::dressed(TextView::new(&self.view), folders, Some(on_link), cx)
-            .text_left()
-            .scrollable(true)
-            .size_full()
-            .px(side)
-            .link_tooltip(|address, window, cx| Tooltip::new(address.clone()).build(window, cx))
-            .on_task_toggle(move |event, window, cx| {
-                let _ = task.update(cx, |this, cx| {
-                    this.check(event.marker_range(), event.checked(), window, cx);
-                });
-            });
+        let view = markdown::dressed(
+            TextView::new(&self.view),
+            folders,
+            Some(on_link),
+            Some(on_task),
+            cx,
+        )
+        .text_left()
+        .scrollable(true)
+        .size_full()
+        .px(side)
+        .link_tooltip(|address, window, cx| Tooltip::new(address.clone()).build(window, cx));
         let measured = cx.weak_entity();
         // The page is in the middle, but it scrolls with its whole width.
         let measure = canvas(

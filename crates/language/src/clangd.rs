@@ -33,8 +33,8 @@ pub fn find(compiler: &Compiler) -> Option<PathBuf> {
         .flatten()
         .filter_map(beside)
         .collect();
-    let path = env::var_os("PATH").unwrap_or_default();
-    places.extend(env::split_paths(&path).map(|folder| folder.join(&file)));
+    let folders = process::folders().into_iter();
+    places.extend(folders.map(|folder| folder.join(&file)));
     if cfg!(target_os = "macos") {
         // `/usr/bin/clang` on a Mac only passes on to the real one.
         for folder in [

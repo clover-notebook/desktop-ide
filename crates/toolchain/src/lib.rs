@@ -14,6 +14,7 @@ pub mod missing;
 mod objects;
 pub mod options;
 pub mod outline;
+pub mod parallel;
 pub mod part;
 pub mod paths;
 pub mod process;

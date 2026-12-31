@@ -95,6 +95,7 @@ commands! {
     CloseAllTabs "file.close-all" File "Close all tabs" ["", "", ""];
     PinTab "file.pin-tab" File "Pin the tab" ["", "", ""];
     ReopenTab "file.reopen-tab" File "Reopen closed tab" ["mod-shift-t", "mod-shift-t", ""];
+    Together "together.show" File "Code together…" ["", "", ""];
     CloseFolder "file.close-folder" File "Close folder" ["", "", ""];
     Settings "app.settings" File "Settings" ["mod-,", "mod-,", "mod-alt-s"];
     Quit "app.quit" File "Quit" ["mod-q", "mod-q", "mod-q"];

@@ -161,6 +161,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 | Call and type hierarchies, includes of a file                                                 | W V C | done  |
 | To do panel: comments with TODO, FIXME and BUG                                                | W C   | done  |
 | Colors in the code are shown, and changed in a window with sliders                            | V C   | done  |
+| Hidden and misleading characters show, and one click corrects them                            | V C   | done  |
 | Numbers in other forms, and the bytes of a text, under the mouse                              | V     | done  |
 | What the usual functions of C do and what to watch out for, under the mouse, in your language |       | done  |
 | Words behind a value, such as `list.for`                                                      | C     | done  |
@@ -201,7 +202,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 
 ## 0.8 and 0.9 Make it solid
 
-No large features. Screen readers and keyboard for everything (done), huge projects, slow computers, old computers, translations, security review, and what people report.
+No large features. Screen readers and keyboard for everything (done), huge projects (done), slow computers, old computers, translations, security review, and what people report.
 
 ## 1.0
 
@@ -214,7 +215,6 @@ Everything the web IDE has, and a tool someone can use every day instead of CLio
 | **Extensions that can change the whole app**, kept apart from your files unless you allow it. The app is prepared for them from 0.1 ([chapter 5](5-architecture.md#extensions)) | V C  |
 | Work on another computer, in WSL or in a container                                                                                                                              | V C  |
 | Arduino and other small boards, as something that people install when they want it, like a library                                                                              | V C  |
-| Writing live in the same file with several people                                                                                                                               | V C  |
 | CUDA and other special languages                                                                                                                                                | V C  |
 
 **"All of VS Code"** is honest only with extensions. VS Code itself is small, and most of what people love in it comes from its thousands of extensions, which are made for a web browser and can't run in a Rust app. We bring what C and C++ need ourselves, and our own extensions open the rest.
