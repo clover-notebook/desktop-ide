@@ -31,6 +31,25 @@ pub fn cache() -> PathBuf {
     }
 }
 
+/// Makes the folders of the app and keeps other people of the computer out of them:
+/// they have unsaved code and older versions of files. Linux lets everyone read a new
+/// folder, while Windows and macOS keep these places to one person by themselves.
+pub fn prepare() {
+    for folder in [data(), cache()] {
+        keep_private(&folder);
+    }
+}
+
+/// Without success the app still works, and whatever needs the folder says what is wrong.
+fn keep_private(folder: &Path) {
+    let _ = std::fs::create_dir_all(folder);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700));
+    }
+}
+
 /// The folder that the person chose for downloads.
 static CHOSEN: RwLock<Option<PathBuf>> = RwLock::new(None);
 
@@ -173,6 +192,17 @@ fn installed() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn keeps_others_out() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let data = folder.path().join("new/clover é");
+        keep_private(&data);
+        let mode = std::fs::metadata(&data).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
 
     #[test]
     fn knows_the_files_of_tools() {

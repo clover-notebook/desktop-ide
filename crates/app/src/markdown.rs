@@ -2,6 +2,7 @@
 //! pictures while the text is read, and here they become pixels in the background.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -38,6 +39,9 @@ pub struct Folders {
 
 /// What a click on a link does.
 pub type OnLink = Arc<dyn Fn(&str, &mut Window, &mut App) + Send + Sync>;
+
+/// What a click on a checkbox does, with the place of its `[ ]` in the text.
+pub type OnTask = Arc<dyn Fn(Range<usize>, bool, &mut Window, &mut App) + Send + Sync>;
 
 /// Where a link leads.
 #[derive(Debug, PartialEq)]
@@ -142,7 +146,7 @@ pub fn page(
     let folders = Folders::of(folder.as_deref());
     let begins_right = sides::has_arabic(&source);
     let source = sides::in_marked_lines(source, 64);
-    let view = dressed(TextView::markdown(id, source), folders, None, cx);
+    let view = dressed(TextView::markdown(id, source), folders, None, None, cx);
     // By the language of the text, not by the one of the app.
     match begins_right {
         true => view.text_right(),
@@ -154,13 +158,20 @@ pub fn page(
 /// that would tell their owner who reads.
 ///
 /// Without `on_link`, links open in the browser.
-pub fn dressed(view: TextView, folders: Folders, on_link: Option<OnLink>, cx: &App) -> TextView {
+pub fn dressed(
+    view: TextView,
+    folders: Folders,
+    on_link: Option<OnLink>,
+    on_task: Option<OnTask>,
+    cx: &App,
+) -> TextView {
     let ink = ink(look(cx));
     let mut revision = DefaultHasher::new();
     (ink, &folders).hash(&mut revision);
     let alerts = Alerts {
         folders: folders.clone(),
         on_link: on_link.clone(),
+        on_task: on_task.clone(),
     };
     let extensions = MarkdownExtensions::default()
         .plugin(InText { ink })
@@ -175,6 +186,11 @@ pub fn dressed(view: TextView, folders: Folders, on_link: Option<OnLink>, cx: &A
         .image_source(move |address| folders.picture(address))
         .when_some(on_link, |view, on_link| {
             view.on_link_click(move |address, _, window, cx| on_link(address, window, cx))
+        })
+        .when_some(on_task, |view, on_task| {
+            view.on_task_toggle(move |event, window, cx| {
+                on_task(event.marker_range(), event.checked(), window, cx);
+            })
         })
 }
 
@@ -428,6 +444,7 @@ impl MarkdownPlugin for Apart {
 struct Alerts {
     folders: Folders,
     on_link: Option<OnLink>,
+    on_task: Option<OnTask>,
 }
 
 impl MarkdownPlugin for Alerts {
@@ -444,16 +461,16 @@ impl MarkdownPlugin for Alerts {
             return None;
         };
         let written = cx.node_source(node)?.to_owned();
-        let alert = Alert::read_text(quote, &written)?;
-        let node = MarkdownNode::new(self.name(), alert);
+        let (alert, inside) = Alert::read_text(quote, &written)?;
+        let node = MarkdownNode::new(self.name(), (alert, inside, written.clone()));
         Some(node.text(written.clone()).markdown(written))
     }
 
     fn render(&self, node: &MarkdownNode, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let look = look(cx).clone();
-        let alert = node.data::<(Alert, String)>();
+        let alert = node.data::<(Alert, String, String)>();
         let place = node.source_range().map_or(0, |range| range.start);
-        let shown = alert.map(|(alert, inside)| {
+        let shown = alert.map(|(alert, inside, written)| {
             let (picture, color) = match alert {
                 Alert::Note => ("info", look.type_),
                 Alert::Tip => ("lightbulb", look.accent),
@@ -463,6 +480,15 @@ impl MarkdownPlugin for Alerts {
             };
             let view = TextView::markdown(("alert", place), inside.clone());
             let (folders, on_link) = (self.folders.clone(), self.on_link.clone());
+            let on_task = self.on_task.clone().map(|on_task| -> OnTask {
+                let (inside, written) = (inside.clone(), written.clone());
+                Arc::new(move |mark, checked, window, cx| {
+                    let found = Alert::place_in_quote(&written, &inside, mark.start);
+                    if let Some(start) = found.map(|found| place + found) {
+                        on_task(start..start + mark.len(), checked, window, cx);
+                    }
+                })
+            });
             column()
                 .w_full()
                 .gap(u(6.))
@@ -476,7 +502,7 @@ impl MarkdownPlugin for Alerts {
                         .child(icon(picture, 15., color))
                         .child(text(alert.title(), LETTERS, color).font_weight(medium())),
                 )
-                .child(dressed(view, folders, on_link, cx))
+                .child(dressed(view, folders, on_link, on_task, cx))
         });
         div().w_full().children(shown)
     }

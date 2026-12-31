@@ -46,6 +46,7 @@ use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::{Diagnostic as Problem, Severity};
 use clover_toolchain::language::{self, Language};
 use clover_toolchain::options::{CStandard, Options, Strictness};
+use clover_values::hidden::Text;
 use clover_words::t;
 use clover_workspace::text;
 use gpui_kit::component::input::{
@@ -57,6 +58,7 @@ use gpui_kit::{prelude::*, *};
 use crate::debug_marks;
 use crate::debugger::Debugger;
 use crate::document::Document;
+use crate::hidden_letters;
 use crate::notebook::NotebookView;
 use crate::places;
 use crate::preferences::settings;
@@ -672,13 +674,16 @@ impl Code {
             lsp.completion_provider = helper.clone().map(|helper| helper as _);
             lsp.hover_provider = helper.clone().map(|helper| helper as _);
             lsp.definition_provider = helper.clone().map(|helper| helper as _);
-            lsp.inlay_hint_provider = helper.clone().map(|helper| helper as _);
+            // Without clangd, the editor keeps the one for hidden characters.
+            if let Some(helper) = &helper {
+                lsp.inlay_hint_provider = Some(helper.clone());
+            }
             lsp.show_document = helper
                 .as_ref()
                 .map(|helper| Rc::new(shows(helper.code.clone())) as _);
-            // The one for spelling belongs to every text.
+            // These two belong to every text.
             let providers = &mut lsp.code_action_providers;
-            providers.retain(|other| other.id() == spelling::ID);
+            providers.retain(|other| [spelling::ID, hidden_letters::ID].contains(&&*other.id()));
             providers.extend(helper.map(|helper| helper as Rc<dyn CodeActionProvider>));
             lsp.completion_menu.max_width = px(560.);
             // clangd also finds a name by its middle or by some of its letters.
@@ -1522,6 +1527,10 @@ impl HoverProvider for Helper {
     ) -> Task<anyhow::Result<Option<Hover>>> {
         if debug_marks::is_beside_code(cx) && !cx.has_global::<IsAsked>() {
             return Task::ready(Ok(None));
+        }
+        let hidden = hidden_letters::explained(text, offset, Text::C, cx);
+        if hidden.is_some() && may_explain(cx) {
+            return Task::ready(Ok(hidden));
         }
         if let Some(comment) = comments::shown(text, offset).filter(|_| may_explain(cx)) {
             return Task::ready(Ok(Some(comment)));

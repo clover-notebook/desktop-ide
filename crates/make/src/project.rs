@@ -40,10 +40,9 @@ pub struct Setup {
 
 /// GNU Make on this computer, by any of its names.
 pub fn find_make() -> Option<PathBuf> {
-    let path = env::var_os("PATH")?;
     let names =
         ["gmake", "make", "mingw32-make"].map(|name| format!("{name}{}", env::consts::EXE_SUFFIX));
-    let folders: Vec<PathBuf> = env::split_paths(&path).collect();
+    let folders = process::folders();
     let mut places = names
         .iter()
         .flat_map(|name| folders.iter().map(move |folder| folder.join(name)));

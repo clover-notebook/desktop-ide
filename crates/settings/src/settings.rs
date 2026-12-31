@@ -86,6 +86,8 @@ pub struct Editor {
     pub color_by_meaning: bool,
     /// Colors that are written in code stand on their own color.
     pub show_colors: bool,
+    /// Characters that nobody sees, or that only look like the usual ones, are marked.
+    pub hidden_letters: bool,
     /// Code that an `#if` leaves out is paler.
     pub fade_left_out: bool,
     /// What Clang-Tidy says about code without mistakes.
@@ -274,6 +276,7 @@ impl Default for Editor {
             live_problems: true,
             mark_uses: true,
             show_colors: true,
+            hidden_letters: true,
             argument_names: ArgumentNames::default(),
             color_by_meaning: true,
             fade_left_out: true,

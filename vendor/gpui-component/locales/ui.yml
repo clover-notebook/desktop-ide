@@ -1,3 +1,4 @@
+# Changed for Clover Notebook: German, and what other languages lacked.
 _version: 2
 Attachment:
   Remove:
@@ -354,6 +355,7 @@ DatePicker:
 Select:
   placeholder:
     en: "Please select"
+    de: "Bitte auswählen"
     ar: "حدد خيارًا"
     da: "Vælg"
     es: "Selecciona una opción"
@@ -416,6 +418,8 @@ ComboBox:
 DropdownButton:
   more_options:
     en: More options
+    de: "Weitere Optionen"
+    it: "Altre opzioni"
     ar: "مزيد من الخيارات"
     da: "Flere valg"
     es: "Más opciones"
@@ -628,6 +632,7 @@ ColorPicker:
 Dialog:
   ok:
     en: OK
+    de: "OK"
     ar: "موافق"
     da: "OK"
     es: "Aceptar"
@@ -643,6 +648,7 @@ Dialog:
     it: OK
   cancel:
     en: Cancel
+    de: "Abbrechen"
     ar: "إلغاء"
     da: "Annullér"
     es: "Cancelar"
@@ -659,6 +665,7 @@ Dialog:
 Command:
   placeholder:
     en: Type a command or search...
+    de: "Befehl eingeben oder suchen …"
     ar: "اكتب أمرًا أو ابحث..."
     da: "Skriv en kommando, eller søg …"
     es: "Escribe un comando o busca…"
@@ -674,6 +681,7 @@ Command:
     it: Digita un comando o cerca...
   empty:
     en: No results found.
+    de: "Keine Ergebnisse gefunden."
     ar: "لا توجد نتائج."
     da: "Ingen resultater."
     es: "No se encontraron resultados."
@@ -690,6 +698,7 @@ Command:
 List:
   search_placeholder:
     en: Search...
+    de: "Suchen …"
     ar: "بحث..."
     da: "Søg …"
     es: "Buscar…"
@@ -705,6 +714,7 @@ List:
     it: Ricerca...
 Copy:
   en: Copy
+  de: "Kopieren"
   ar: "نسخ"
   da: "Kopiér"
   es: "Copiar"
@@ -721,6 +731,8 @@ Copy:
 Input:
   Decrement:
     en: Decrement
+    de: "Verringern"
+    it: "Diminuisci"
     ar: "إنقاص"
     da: "Mindre"
     es: "Disminuir"
@@ -735,6 +747,8 @@ Input:
     zh-TW: 減少
   Increment:
     en: Increment
+    de: "Erhöhen"
+    it: "Aumenta"
     ar: "زيادة"
     da: "Mere"
     es: "Aumentar"
@@ -749,6 +763,8 @@ Input:
     zh-TW: 增加
   Replace:
     en: Replace
+    de: "Ersetzen"
+    it: "Sostituisci"
     ar: "استبدال"
     da: "Erstat"
     es: "Reemplazar"
@@ -763,6 +779,8 @@ Input:
     zh-TW: 取代
   Replace All:
     en: Replace All
+    de: "Alle ersetzen"
+    it: "Sostituisci tutto"
     ar: "استبدال الكل"
     da: "Erstat alle"
     es: "Reemplazar todo"
@@ -777,6 +795,12 @@ Input:
     zh-TW: 全部取代
   Whole Word:
     en: Whole Word
+    de: "Ganzes Wort"
+    it: "Parola intera"
+    ar: "كلمة كاملة"
+    es: "Palabra completa"
+    ja: "単語単位"
+    ru: "Слово целиком"
     fr: "Mot entier"
     ko: "단어 단위로 일치"
     pt-BR: "Palavra inteira"
@@ -785,6 +809,8 @@ Input:
     zh-TW: 全字相符
   Clear:
     en: Clear
+    de: "Leeren"
+    it: "Cancella"
     ar: "مسح"
     da: "Ryd"
     es: "Borrar"
@@ -799,6 +825,8 @@ Input:
     zh-TW: 清除
   Cut:
     en: Cut
+    de: "Ausschneiden"
+    it: "Taglia"
     ar: "قص"
     da: "Klip"
     es: "Cortar"
@@ -813,6 +841,8 @@ Input:
     zh-TW: 剪下
   Copy:
     en: Copy
+    de: "Kopieren"
+    it: "Copia"
     ar: "نسخ"
     da: "Kopiér"
     es: "Copiar"
@@ -827,6 +857,8 @@ Input:
     zh-TW: 複製
   Paste:
     en: Paste
+    de: "Einfügen"
+    it: "Incolla"
     ar: "لصق"
     da: "Sæt ind"
     es: "Pegar"
@@ -841,6 +873,8 @@ Input:
     zh-TW: 貼上
   Select All:
     en: Select All
+    de: "Alles auswählen"
+    it: "Seleziona tutto"
     ar: "تحديد الكل"
     da: "Markér alt"
     es: "Seleccionar todo"
@@ -855,6 +889,8 @@ Input:
     zh-TW: 全選
   No Guesses Found:
     en: No Guesses Found
+    de: "Keine Vorschläge gefunden"
+    it: "Nessun suggerimento trovato"
     ar: "لا توجد اقتراحات"
     da: "Ingen forslag"
     es: "No hay sugerencias"
@@ -869,6 +905,8 @@ Input:
     zh-TW: 找不到建議
   Learn Spelling:
     en: Learn Spelling
+    de: "Schreibweise merken"
+    it: "Impara ortografia"
     ar: "تعلُّم التهجئة"
     da: "Lær stavemåden"
     es: "Aprender ortografía"
@@ -883,6 +921,8 @@ Input:
     zh-TW: 學習拼字
   Go to Definition:
     en: Go to Definition
+    de: "Zur Definition"
+    it: "Vai alla definizione"
     ar: "الانتقال إلى التعريف"
     da: "Gå til definition"
     es: "Ir a la definición"
@@ -897,6 +937,8 @@ Input:
     zh-TW: 前往定義
   Show Code Actions:
     en: Show Code Actions
+    de: "Korrekturen zeigen"
+    it: "Mostra correzioni"
     ar: "إظهار إجراءات الكود"
     da: "Vis kodehandlinger"
     es: "Mostrar acciones de código"
@@ -911,6 +953,8 @@ Input:
     zh-TW: 顯示程式碼動作
   Show Password:
     en: Show password
+    de: "Passwort zeigen"
+    it: "Mostra password"
     ar: "إظهار كلمة المرور"
     da: "Vis adgangskode"
     es: "Mostrar contraseña"
@@ -925,6 +969,8 @@ Input:
     zh-TW: 顯示密碼
   Hide Password:
     en: Hide password
+    de: "Passwort verbergen"
+    it: "Nascondi password"
     ar: "إخفاء كلمة المرور"
     da: "Skjul adgangskode"
     es: "Ocultar contraseña"
@@ -939,6 +985,8 @@ Input:
     zh-TW: 隱藏密碼
   Fold:
     en: Fold
+    de: "Einklappen"
+    it: "Comprimi"
     ar: "طي"
     da: "Fold sammen"
     es: "Contraer"
@@ -953,6 +1001,8 @@ Input:
     zh-TW: 摺疊
   Unfold:
     en: Unfold
+    de: "Ausklappen"
+    it: "Espandi"
     ar: "توسيع"
     da: "Fold ud"
     es: "Expandir"
@@ -968,6 +1018,7 @@ Input:
 Settings:
   search_placeholder:
     en: Search...
+    de: "Suchen …"
     ar: "بحث..."
     da: "Søg …"
     es: "Buscar…"
@@ -983,6 +1034,7 @@ Settings:
     it: Ricerca...
   no_results:
     en: No matching settings
+    de: "Keine passenden Einstellungen"
     ar: "لا توجد إعدادات مطابقة"
     da: "Ingen indstillinger passer"
     es: "Ningún ajuste coincide"
@@ -998,6 +1050,7 @@ Settings:
     it: Nessuna impostazione corrispondente
   no_results_description:
     en: Try a different keyword.
+    de: "Versuchen Sie es mit einem anderen Wort."
     ar: "جرب كلمة أخرى."
     da: "Prøv et andet søgeord."
     es: "Prueba con otra palabra."
@@ -1013,6 +1066,7 @@ Settings:
     it: Prova con un'altra parola chiave.
   Reset All:
     en: Reset All
+    de: "Alles zurücksetzen"
     ar: "إعادة تعيين الكل"
     da: "Nulstil alle"
     es: "Restablecer todo"
@@ -1169,6 +1223,8 @@ Carousel:
 Table:
   SortBy:
     en: Sort by %{column}
+    de: "Nach %{column} sortieren"
+    it: "Ordina per %{column}"
     ar: "الفرز حسب %{column}"
     da: "Sortér efter %{column}"
     es: "Ordenar por %{column}"
@@ -1183,6 +1239,10 @@ Table:
     zh-TW: 依 %{column} 排序
   SortPriority:
     en: "Sort by %{column}, priority %{priority}"
+    de: "Nach %{column} sortieren, Rang %{priority}"
+    it: "Ordina per %{column}, priorità %{priority}"
+    ja: "%{column} で並べ替え、優先順位 %{priority}"
+    ru: "Сортировать по: %{column}, приоритет %{priority}"
     ar: "الفرز حسب %{column}، الأولوية %{priority}"
     da: "Sortér efter %{column}, prioritet %{priority}"
     es: "Ordenar por %{column}, prioridad %{priority}"
@@ -1900,6 +1960,8 @@ Diff:
 TitleBar:
   minimize:
     en: Minimize
+    de: "Minimieren"
+    it: "Riduci a icona"
     ar: "تصغير"
     da: "Minimer"
     es: "Minimizar"
@@ -1914,6 +1976,8 @@ TitleBar:
     zh-TW: 最小化
   maximize:
     en: Maximize
+    de: "Maximieren"
+    it: "Ingrandisci"
     ar: "تكبير"
     da: "Maksimer"
     es: "Maximizar"
@@ -1928,6 +1992,8 @@ TitleBar:
     zh-TW: 最大化
   restore:
     en: Restore
+    de: "Wiederherstellen"
+    it: "Ripristina"
     ar: "استعادة"
     da: "Gendan"
     es: "Restaurar"
@@ -1942,6 +2008,8 @@ TitleBar:
     zh-TW: 還原
   close:
     en: Close
+    de: "Schließen"
+    it: "Chiudi"
     ar: "إغلاق"
     da: "Luk"
     es: "Cerrar"

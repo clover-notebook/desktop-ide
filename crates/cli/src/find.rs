@@ -1,5 +1,6 @@
 //! Finds out which program someone means.
 
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ use clover_build::system::System;
 use clover_cmake::model::{Configuration, Kind};
 use clover_ides::Ide;
 use clover_project::Project;
-use clover_toolchain::{language, outline};
+use clover_toolchain::{language, outline, parallel};
 use clover_words::t;
 use clover_workspace::files;
 
@@ -169,13 +170,16 @@ pub fn own(place: &Place, project: &Project, files: &[PathBuf]) -> Result<Own, S
 }
 
 fn with_main(files: &[PathBuf]) -> Vec<PathBuf> {
-    let has_main = |path: &&PathBuf| {
+    let main = HashSet::from(["main"]);
+    let has_main = parallel::map(files, |path| {
         let text = language::of_source(path).and_then(|_| fs::read(path).ok());
-        text.is_some_and(|text| {
-            outline::outer_words(&String::from_utf8_lossy(&text)).contains("main")
-        })
-    };
-    files.iter().filter(has_main).cloned().collect()
+        text.is_some_and(|text| outline::has_outer_word(&String::from_utf8_lossy(&text), &main))
+    });
+    let files = files.iter().zip(has_main);
+    files
+        .filter(|(_, has_main)| *has_main)
+        .map(|(file, _)| file.clone())
+        .collect()
 }
 
 fn shown(files: &[PathBuf], folder: &Path) -> Vec<String> {

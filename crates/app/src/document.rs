@@ -28,6 +28,7 @@ use gpui_kit::{prelude::*, *};
 use crate::bytes_page::Behind;
 use crate::code_colors;
 use crate::edits::{self, Edit, Indentation};
+use crate::hidden_letters;
 use crate::markdown::Folders;
 use crate::notebook::{NotebookEvent, NotebookView};
 use crate::pages::{Kind, Page, PageEvent, Shown};
@@ -457,6 +458,7 @@ impl Document {
             };
             code_colors::follow(&state, Rc::new(ask), cx);
         }
+        hidden_letters::follow(&state, hidden_letters::about(self.language), cx);
         if let Some(comments) = Comments::of(&self.path) {
             color_tags(&state, comments, cx);
             spelling::follow(&state, Words::Comments(comments), cx);

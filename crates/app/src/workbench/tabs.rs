@@ -619,6 +619,11 @@ impl Workbench {
                     .child(text(words, 12.5, look.fg))
             }))
             .children(
+                read.editor().and_then(|editor| {
+                    crate::hidden_letters::bar(pane, editor, read.is_locked(), cx)
+                }),
+            )
+            .children(
                 read.is_locked()
                     .then(|| render_lock(pane, document.clone(), cx)),
             )
@@ -1002,6 +1007,9 @@ pub fn editor_menu(
                 false => menu,
             };
             ours(menu, &change).separator()
+        }
+        Err(menu) if crate::hidden_letters::is_at_cursor(editor, cx) => {
+            ours(menu, &[Command::ShowFixes]).separator()
         }
         Err(menu) => menu,
     };

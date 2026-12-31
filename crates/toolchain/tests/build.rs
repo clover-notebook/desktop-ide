@@ -207,6 +207,18 @@ fn finds_the_files_that_a_cpp_program_needs() {
 }
 
 #[test]
+fn global_objects_can_print_before_main() {
+    // On a Mac, the C++ library is a part of the program and would start after it.
+    let main = "#include <iostream>\nstruct Loud { Loud() { std::cout << \"start \"; } ~Loud() { std::cout << \"end\\n\"; } };\nstatic Loud loud;\nint part();\nint main() { std::cout << part() << ' '; }\n";
+    let part = "#include <iostream>\nstatic const bool ready = static_cast<bool>(std::cout << \"\");\nint part() { return ready; }\n";
+    let project = Project::new(&[("main.cpp", main), ("part.cpp", part)]);
+    for compiler in compilers() {
+        let outcome = project.build(&compiler, "main.cpp", &Options::default());
+        assert_eq!(output(&compiler, &outcome), "start 1 end\n", "{compiler:?}");
+    }
+}
+
+#[test]
 fn says_what_is_wrong_and_where() {
     let project = Project::new(&[
         (
@@ -293,7 +305,8 @@ fn offers_the_programs_that_use_a_file_without_main() {
     else {
         panic!("it has no main")
     };
-    assert_eq!(programs.len(), 2);
+    // The other one has nothing to do with it.
+    assert_eq!(programs, [project.path("b.c")]);
 }
 
 #[test]

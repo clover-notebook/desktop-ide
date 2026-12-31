@@ -16,6 +16,30 @@ pub const NEWS: &[News] = &[
         drawing: r#"<g fill="tone" stroke-width="1.5"><path d="M20 70L58 44L74 76Z" fill-opacity="0.15"/><path d="M58 44L92 64L74 76Z" fill-opacity="0.35"/><path d="M58 44L118 24L92 64Z" fill-opacity="0.25"/><path d="M118 24L148 56L92 64Z" fill-opacity="0.5"/><path d="M92 64L148 56L148 76Z" fill-opacity="0.3"/><path d="M92 64L148 76L74 76Z" fill-opacity="0.12"/><path d="M118 24L172 12L148 56Z" fill-opacity="0.35"/><path d="M172 12L204 48L148 56Z" fill-opacity="0.65"/><path d="M148 56L204 48L148 76Z" fill-opacity="0.2"/><path d="M204 48L226 76L148 76Z" fill-opacity="0.4"/><path d="M172 12L232 22L204 48Z" fill-opacity="0.3"/><path d="M232 22L262 58L204 48Z" fill-opacity="0.5"/><path d="M204 48L262 58L226 76Z" fill-opacity="0.25"/><path d="M262 58L300 70L226 76Z" fill-opacity="0.15"/></g><g fill="tone" stroke="none"><circle cx="58" cy="44" r="2.6"/><circle cx="118" cy="24" r="2.6"/><circle cx="148" cy="56" r="2.6"/><circle cx="172" cy="12" r="2.6"/><circle cx="204" cy="48" r="2.6"/><circle cx="232" cy="22" r="2.6"/><circle cx="262" cy="58" r="2.6"/><circle cx="92" cy="64" r="2.6"/></g>"#,
     },
     News {
+        version: "0.4.0",
+        title: "Even the Linux kernel feels small",
+        text: "We opened its 98,000 files and fixed what made us wait. Large projects of yours are quicker now, too.",
+        details: &[
+            "Run starts at once, also in a folder with thousands of source files.",
+            "The code map of a huge project begins with what is around your file.",
+            "Programs that are done in a blink show their time in milliseconds.",
+        ],
+        tone: Tone::Type,
+        drawing: r#"<g transform="translate(36 13) scale(0.78)"><g fill="tone" stroke="none"><path d="M62 68h6v5h-6zM72 68h6v5h-6zM72 60h6v5h-6zM82 68h6v5h-6zM82 60h6v5h-6zM92 68h6v5h-6zM92 60h6v5h-6zM92 52h6v5h-6zM102 68h6v5h-6zM102 60h6v5h-6zM102 52h6v5h-6zM102 44h6v5h-6zM112 68h6v5h-6zM112 60h6v5h-6zM112 52h6v5h-6zM122 68h6v5h-6zM122 60h6v5h-6zM122 52h6v5h-6zM122 44h6v5h-6zM122 36h6v5h-6zM132 68h6v5h-6zM132 60h6v5h-6zM132 52h6v5h-6zM132 44h6v5h-6zM132 36h6v5h-6zM132 28h6v5h-6zM142 68h6v5h-6zM142 60h6v5h-6zM142 52h6v5h-6zM142 44h6v5h-6zM142 36h6v5h-6zM142 28h6v5h-6zM142 20h6v5h-6zM152 68h6v5h-6zM152 60h6v5h-6zM152 52h6v5h-6zM152 44h6v5h-6zM152 36h6v5h-6zM152 28h6v5h-6zM152 20h6v5h-6zM152 12h6v5h-6zM162 68h6v5h-6zM162 60h6v5h-6zM162 52h6v5h-6zM162 44h6v5h-6zM162 36h6v5h-6zM162 28h6v5h-6zM162 20h6v5h-6zM172 68h6v5h-6zM172 60h6v5h-6zM172 52h6v5h-6zM172 44h6v5h-6zM172 36h6v5h-6zM172 28h6v5h-6zM182 68h6v5h-6zM182 60h6v5h-6zM182 52h6v5h-6zM182 44h6v5h-6zM182 36h6v5h-6zM182 28h6v5h-6zM192 68h6v5h-6zM192 60h6v5h-6zM192 52h6v5h-6zM192 44h6v5h-6zM192 36h6v5h-6zM202 68h6v5h-6zM202 60h6v5h-6zM202 52h6v5h-6zM212 68h6v5h-6zM212 60h6v5h-6zM212 52h6v5h-6zM212 44h6v5h-6zM222 68h6v5h-6zM222 60h6v5h-6zM222 52h6v5h-6zM232 68h6v5h-6zM232 60h6v5h-6zM242 68h6v5h-6zM242 60h6v5h-6zM252 68h6v5h-6z" fill-opacity="0.55"/></g><path d="M155 6V-6M155 -6L168 -2L155 2" transform="translate(0 4)" stroke-width="2.5"/><path d="M20 73H300" opacity="0.5"/></g>"#,
+    },
+    News {
+        version: "0.4.0",
+        title: "Nothing hides in your code",
+        text: "Characters that nobody sees, or that only look like the usual ones, now show. One click puts the right ones there.",
+        details: &[
+            "Curly quotes and odd spaces from web pages no longer cost you an hour.",
+            "A bar warns when a file shows its text in another order than the compiler reads it.",
+            "Put the cursor on one and choose Edit > Show corrections. It can correct all at once.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<g transform="translate(24 10) scale(0.85)"><path d="M34 24H112M34 40H88M34 56H100M232 24H286M250 40H290M238 56H282" stroke-width="5" opacity="0.35"/><path d="M122 62V34A38 28 0 0 1 198 34V62L185 54L172 62L160 54L148 62L135 54Z" fill="tone" fill-opacity="0.25" stroke-dasharray="7 6"/><g fill="tone" stroke="none"><circle cx="148" cy="32" r="5"/><circle cx="172" cy="32" r="5"/></g><path d="M112 14L104 8M208 14L216 8M160 2V-4" stroke-width="3" opacity="0.7"/></g>"#,
+    },
+    News {
         version: "0.3.0",
         title: "Put the mouse away",
         text: "Panels, buttons and lists can now be reached with the keyboard, and a line around it shows where you are.",
