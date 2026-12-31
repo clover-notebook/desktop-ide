@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use clover_git::branches::{Branch, Join};
+use clover_git::joining::Pulled;
 use clover_git::program::{Problem, Repository, root_around};
 use clover_git::status::{Change, Doing, Kind, Status};
 use clover_settings::commands::Command;
@@ -29,6 +30,9 @@ use crate::widgets::{hint, icon, row, text};
 
 /// A hook can say very much. The terminal shows all of it.
 const LONGEST: usize = 700;
+
+/// So many files fit in a question.
+const MOST_NAMED: usize = 5;
 
 /// How often the server is asked for newer commits, and how soon again when someone
 /// comes back to the window.
@@ -197,6 +201,7 @@ impl Workbench {
         }
         self.follow_all_changes(window, cx);
         self.follow_conflicts(*other_commit, window, cx);
+        self.show_new_conflict(window, cx);
         // Git has a message ready for a merge.
         let doing = git.read(cx).picture().status.doing;
         if self.git_panel.read(cx).doing != doing {
@@ -976,22 +981,7 @@ impl Workbench {
             cx,
             move |git, _| {
                 let git = inside.as_deref().unwrap_or(git);
-                git.undo(&changes.iter().collect::<Vec<_>>())?;
-                // A renamed file is back under its old name.
-                let left = changes
-                    .iter()
-                    .filter(|change| change.is_only_here() || change.before.is_some())
-                    .filter(|change| change.path.exists());
-                for change in left {
-                    trash::move_to_trash(&change.path).map_err(|error| {
-                        Problem::Refused(t!(
-                            "{name} is still there: {error}",
-                            name = change.name,
-                            error
-                        ))
-                    })?;
-                }
-                Ok(())
+                undo(git, &changes)
             },
             move |_, (), window, cx| {
                 if let Some(message) = message {
@@ -1470,19 +1460,137 @@ impl Workbench {
             |git, stop| {
                 git.fetch(stop)?;
                 let status = git.status()?;
+                let mut pulled = Pulled::Done;
                 if status.behind > 0 && status.ahead == 0 {
-                    git.pull(Join::Forward, stop)?;
+                    pulled = git.join_if_clear(&status, Join::Forward, stop)?;
                 }
-                Ok(status)
+                Ok((status, pulled))
             },
-            |this, status, window, cx| match (status.behind, status.ahead) {
-                (behind, 0) if behind > 0 => tell(
+            |this, (status, pulled), window, cx| match (status.behind, status.ahead, pulled) {
+                (.., Pulled::Clashes(clashes)) => {
+                    this.ask_about_clashes(clashes, Join::Forward, window, cx);
+                }
+                (behind, 0, _) if behind > 0 => tell(
                     t!("Pulled {commits}.", commits = commits(behind)),
                     window,
                     cx,
                 ),
-                (0, _) => tell(news(&status), window, cx),
+                (0, ..) => tell(news(&status), window, cx),
                 _ => this.ask_how_to_join(&status, window, cx),
+            },
+        );
+    }
+
+    /// Changes that aren't in a commit are in the way of the new commits.
+    fn ask_about_clashes(
+        &mut self,
+        clashes: Vec<Change>,
+        join: Join,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (this, taken) = (cx.entity(), clashes.clone());
+        let other = this.clone();
+        let names = clashes.iter().take(MOST_NAMED).map(|it| &it.name[..]);
+        let mut names = names.collect::<Vec<_>>().join(", ");
+        if clashes.len() > MOST_NAMED {
+            names.push_str(", …");
+        }
+        ask(
+            t("The server has a newer version"),
+            t!(
+                "You and the new commits changed the same place, and your changes aren't in a commit yet: {names}. You can look at both versions and choose, or use the one of the server. Yours stays in the history of the file. If you ignore it, nothing changes until you pull again.",
+                names
+            ),
+            vec![
+                Answer::close(t("Ignore for now")),
+                Answer::new(t("Use the server's version"), move |window, cx| {
+                    this.update(cx, |this, cx| {
+                        this.pull_over(taken.clone(), join, window, cx);
+                    });
+                }),
+                Answer::new(t("See the conflict"), move |window, cx| {
+                    other.update(cx, |this, cx| {
+                        this.pull_with_conflicts(clashes.clone(), join, window, cx);
+                    });
+                })
+                .main(),
+            ],
+            window,
+            cx,
+        );
+    }
+
+    /// Takes these files as they are on the server.
+    fn pull_over(
+        &mut self,
+        clashes: Vec<Change>,
+        join: Join,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.keep_versions(&clashes, window, cx) {
+            return;
+        }
+        self.git_work(
+            t("Pulling"),
+            t("The new commits can't be pulled"),
+            window,
+            cx,
+            move |git, stop| {
+                undo(git, &clashes)?;
+                git.join_with_changes(&git.status()?, join, stop)
+            },
+            |_, (), window, cx| {
+                let words = t("Pulled. The history of each file still has your version.");
+                tell(words, window, cx);
+            },
+        );
+    }
+
+    /// The pull that someone asked for has left conflicts.
+    fn show_new_conflict(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.shows_next_conflict || self.conflicts(cx).is_empty() {
+            return;
+        }
+        self.shows_next_conflict = false;
+        self.show_side(Side::Git, cx);
+        let words = match self.git.read(cx).picture().status.doing {
+            None => t(
+                "Choose what to keep in the files with “!”. Until you delete them, your changes are also put aside in the Git panel.",
+            ),
+            Some(_) => t(
+                "Your commits and the new ones changed the same places. Solve that first. Your open changes are put aside in the Git panel until you bring them back.",
+            ),
+        };
+        tell(words, window, cx);
+        self.solve_conflicts(window, cx);
+    }
+
+    /// Puts both versions into these files.
+    fn pull_with_conflicts(
+        &mut self,
+        clashes: Vec<Change>,
+        join: Join,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.keep_versions(&clashes, window, cx) {
+            return;
+        }
+        self.git_try(
+            t("Pulling"),
+            window,
+            cx,
+            move |git, stop| git.join_with_changes(&git.status()?, join, stop),
+            move |this, result, window, cx| match result {
+                Ok(()) => tell(t("Pulled. Your changes are still here."), window, cx),
+                // Only the next picture of the repository names the files.
+                Err(problem) if problem.is_conflict() => this.shows_next_conflict = true,
+                Err(problem) => {
+                    let trouble = t("The new commits can't be pulled");
+                    this.git_failed(trouble, &problem, window, cx);
+                }
             },
         );
     }
@@ -1498,9 +1606,14 @@ impl Workbench {
                         t("The new commits can't be joined with yours"),
                         window,
                         cx,
-                        move |git, stop| git.pull(join, stop),
-                        |_, (), window, cx| {
-                            tell(t("Both are joined. Push to share the result."), window, cx);
+                        move |git, stop| git.join_if_clear(&git.status()?, join, stop),
+                        move |this, pulled, window, cx| match pulled {
+                            Pulled::Clashes(clashes) => {
+                                this.ask_about_clashes(clashes, join, window, cx);
+                            }
+                            Pulled::Done => {
+                                tell(t("Both are joined. Push to share the result."), window, cx);
+                            }
                         },
                     );
                 });
@@ -1564,6 +1677,26 @@ impl Workbench {
             },
         );
     }
+}
+
+/// Files that no commit has go to the trash.
+fn undo(git: &Repository, changes: &[Change]) -> Result<(), Problem> {
+    git.undo(&changes.iter().collect::<Vec<_>>())?;
+    // A renamed file is back under its old name.
+    let left = changes
+        .iter()
+        .filter(|change| change.is_only_here() || change.before.is_some())
+        .filter(|change| change.path.exists());
+    for change in left {
+        trash::move_to_trash(&change.path).map_err(|error| {
+            Problem::Refused(t!(
+                "{name} is still there: {error}",
+                name = change.name,
+                error
+            ))
+        })?;
+    }
+    Ok(())
 }
 
 fn commits(count: usize) -> String {
