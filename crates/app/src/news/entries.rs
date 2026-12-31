@@ -4,6 +4,18 @@ use super::{News, Tone};
 
 pub const NEWS: &[News] = &[
     News {
+        version: "0.4.0",
+        title: "Nothing hides in your code",
+        text: "Characters that nobody sees, or that only look like the usual ones, now show. One click puts the right ones there.",
+        details: &[
+            "Curly quotes and odd spaces from web pages no longer cost you an hour.",
+            "A bar warns when a file shows its text in another order than the compiler reads it.",
+            "Put the cursor on one and choose Edit > Show corrections. It can correct all at once.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<g transform="translate(24 10) scale(0.85)"><path d="M34 24H112M34 40H88M34 56H100M232 24H286M250 40H290M238 56H282" stroke-width="5" opacity="0.35"/><path d="M122 62V34A38 28 0 0 1 198 34V62L185 54L172 62L160 54L148 62L135 54Z" fill="tone" fill-opacity="0.25" stroke-dasharray="7 6"/><g fill="tone" stroke="none"><circle cx="148" cy="32" r="5"/><circle cx="172" cy="32" r="5"/></g><path d="M112 14L104 8M208 14L216 8M160 2V-4" stroke-width="3" opacity="0.7"/></g>"#,
+    },
+    News {
         version: "0.3.0",
         title: "Put the mouse away",
         text: "Panels, buttons and lists can now be reached with the keyboard, and a line around it shows where you are.",
