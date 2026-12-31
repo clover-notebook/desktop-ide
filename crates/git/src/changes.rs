@@ -246,6 +246,13 @@ impl Repository {
                 problem => Err(problem),
             })
             .map(|_| ())
+            .map_err(|problem| match (problem, self.status()) {
+                // What Git says about it differs from version to version.
+                (Problem::Refused(words), Ok(status)) if status.has_conflicts() => {
+                    Problem::Refused(format!("CONFLICT: {words}"))
+                }
+                (problem, _) => problem,
+            })
     }
 
     pub fn drop_aside(&self, entry: usize) -> Result<(), Problem> {
