@@ -17,6 +17,7 @@
     "expect",
     "bdd"
   ],
+  "needs_system": true,
   "source": {
     "repository": "boost-ext/ut",
     "commit": "f923e6fe4b7542d75e0c4ee54ad0af6a5382a87c",
