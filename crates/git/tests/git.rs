@@ -916,3 +916,23 @@ fn removes_a_folder_with_submodules_only_if_nothing_is_lost() {
     git.remove_worktree(&folder).unwrap();
     assert!(!folder.exists());
 }
+
+#[test]
+fn tells_how_files_grew() {
+    let place = Place::new();
+    place.write("main.c", "1\n2\n3\n");
+    place.commit_all("Start");
+    fs::create_dir(place.folder.path().join("project/src")).unwrap();
+    place.git.run(&["mv", "main.c", "src/début.c"]).unwrap();
+    place.write("other.h", "1\n");
+    place.commit_all("Move it");
+    place.write("src/début.c", "1\n2\n3\n4\n5\n");
+    place.commit_all("Write more");
+    let files = [("src/début.c".to_owned(), 5), ("other.h".to_owned(), 1)];
+    let growth = place.git.growth(&files, 100).unwrap();
+    let subjects: Vec<_> = growth.moments.iter().map(|it| &*it.subject).collect();
+    assert_eq!(subjects, ["Start", "Move it", "Write more"]);
+    let lines = |file| (0..3).map(|at| growth.lines(file, at)).collect::<Vec<_>>();
+    assert_eq!(lines(0), [3, 3, 5]);
+    assert_eq!(lines(1), [0, 1, 1]);
+}

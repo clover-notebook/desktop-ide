@@ -2,6 +2,7 @@
 //! says how bright each cell is. `view` gives them the colors of the theme.
 
 mod clovers;
+pub mod garden;
 mod hills;
 pub mod view;
 
@@ -16,6 +17,19 @@ pub enum SceneKind {
     Hills,
 }
 
+/// Which color of the theme a character gets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ink {
+    #[default]
+    Green,
+    Blue,
+    Violet,
+    Gold,
+    Rose,
+    /// For names and the ground.
+    Quiet,
+}
+
 /// Positions of scenes are in widths of one character, in both directions.
 pub struct Grid {
     pub columns: usize,
@@ -25,6 +39,9 @@ pub struct Grid {
     light: Vec<f32>,
     /// 0 lets the brightness choose the character.
     glyph: Vec<u8>,
+    inks: Vec<Ink>,
+    /// The color of everything that is drawn from now on.
+    ink: Ink,
 }
 
 impl Grid {
@@ -35,6 +52,8 @@ impl Grid {
             aspect,
             light: vec![0.; columns * rows],
             glyph: vec![0; columns * rows],
+            inks: vec![Ink::Green; columns * rows],
+            ink: Ink::Green,
         }
     }
 
@@ -45,6 +64,7 @@ impl Grid {
     fn clear(&mut self) {
         self.light.fill(0.);
         self.glyph.fill(0);
+        self.ink = Ink::Green;
     }
 
     fn cell(&self, column: i32, row: i32) -> Option<usize> {
@@ -58,6 +78,7 @@ impl Grid {
         if let Some(cell) = self.cell(column, row) {
             self.light[cell] = light;
             self.glyph[cell] = glyph;
+            self.inks[cell] = self.ink;
         }
     }
 
@@ -75,8 +96,8 @@ impl Grid {
         (y / self.aspect).floor() as i32
     }
 
-    /// The characters of a row with their brightness.
-    pub fn row(&self, row: usize) -> impl Iterator<Item = (char, f32)> {
+    /// The characters of a row with their brightness and color.
+    pub fn row(&self, row: usize) -> impl Iterator<Item = (char, f32, Ink)> {
         let cells = row * self.columns..(row + 1) * self.columns;
         cells.map(|cell| {
             let light = self.light[cell];
@@ -85,7 +106,7 @@ impl Grid {
                 (_, 0) => RAMP[(1 + (light * RAMP.len() as f32) as usize).min(RAMP.len() - 1)],
                 (_, glyph) => glyph,
             };
-            (glyph as char, light)
+            (glyph as char, light, self.inks[cell])
         })
     }
 }
@@ -226,7 +247,7 @@ mod tests {
             picture.draw(None);
             let shown = (0..30)
                 .flat_map(|row| picture.grid.row(row))
-                .filter(|(char, _)| *char != ' ')
+                .filter(|(char, ..)| *char != ' ')
                 .count();
             assert!(shown > 150, "{kind:?} shows {shown}");
         }

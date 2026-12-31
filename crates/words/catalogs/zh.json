@@ -1202,6 +1202,7 @@
   "Leave the output empty if you don't know it yet. After the run you can accept what the program printed.": "如果还不知道输出，请留空。运行后您可以接受程序打印的内容。",
   "Leaves the loop or the Switch": "离开循环或 Switch",
   "Left": "左侧",
+  "Let it grow": "让它生长",
   "Let the compiler make it fast": "让编译器把它优化得更快",
   "Letter": "字符",
   "Letters can change with their neighbors: they join in Arabic, and stand closer together in \"AV\". HarfBuzz finds out which shape goes where. Browsers and office programs use it, together with something that draws, such as FreeType.": "字母会随相邻字母而变化：在阿拉伯文中它们相连，在“AV”中靠得更近。HarfBuzz 找出每个位置该用哪个形状。浏览器和办公软件把它与 FreeType 等绘制工具一起使用。",
@@ -1505,6 +1506,7 @@
   "Normal size": "正常大小",
   "Not": "非",
   "Not committed": "未提交",
+  "Not committed yet": "尚未提交",
   "Not decided yet": "尚未决定",
   "Not found: {pattern}": "未找到：{pattern}",
   "Not found: {text}": "未找到：{text}",
@@ -1520,6 +1522,7 @@
   "Nothing checks this pull request. With GitHub Actions, a repository can build and test every change by itself.": "没有任何检查针对此拉取请求。借助 GitHub Actions，仓库可以自动构建并测试每次更改。",
   "Nothing found": "未找到任何内容",
   "Nothing found. For someone else's repository, type its full name, such as raysan5/raylib.": "未找到任何内容。若是他人的仓库，请输入完整名称，例如 raysan5/raylib。",
+  "Nothing grows here yet. Every file that you write becomes a plant.": "这里还没有植物。你写的每个文件都会变成一株植物。",
   "Nothing has this name": "没有此名称的内容",
   "Nothing has this name.": "没有此名称的内容。",
   "Nothing here leads to it any more": "此处已没有任何内容指向它",
@@ -1717,6 +1720,7 @@
   "Pin the tab": "固定标签页",
   "Pipe": "竖线",
   "Places that change it are marked more strongly.": "修改它的位置标记得更明显。",
+  "Planting the garden": "正在种植花园",
   "Plants in the empty terminal and hills on the start page.": "空终端中的植物和起始页上的山丘。",
   "Play": "播放",
   "Play (Space)": "播放 (空格)",
@@ -1763,8 +1767,10 @@
   "Programs use them as soon as they include one of their headers.": "程序只要包含其中一个头文件即可使用它们。",
   "Progress bars and spinners for the terminal.": "终端中的进度条和旋转指示符。",
   "Project": "项目",
+  "Project garden": "项目花园",
   "Public domain": "公有领域",
   "Pull": "拉取",
+  "Pull at a plant, or click it to open its file": "拉一拉植物，或点击它打开对应的文件",
   "Pull requests": "拉取请求",
   "Pull the new commits of the server": "拉取服务器上的新提交",
   "Pull: look for new commits on the server": "拉取：检查服务器上是否有新提交",
@@ -3548,6 +3554,9 @@
   "{count} runs": {
     "other": "{count} 次运行"
   },
+  "{count} short files have no room here": {
+    "other": "{count} 个较短的文件放不下"
+  },
   "{count} skipped": {
     "other": "{count} 个跳过"
   },
@@ -3556,6 +3565,9 @@
   },
   "{count} things": {
     "other": "{count} 项"
+  },
+  "{count} things to do": {
+    "other": "{count} 件待办"
   },
   "{count} thousand": "{count} 千",
   "{count} times": {

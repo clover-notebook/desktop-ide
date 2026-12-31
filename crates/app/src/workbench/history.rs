@@ -45,6 +45,7 @@ impl Workbench {
             Some(
                 Tab::Settings(_)
                 | Tab::Folders(_)
+                | Tab::Garden(_)
                 | Tab::Commits(_)
                 | Tab::Libraries(_)
                 | Tab::Library(_)

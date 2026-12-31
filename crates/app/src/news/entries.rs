@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.3.0",
+        title: "Your project is a garden",
+        text: "Every file is a plant that grows with its lines. Pull at them, blow through them, and watch how it all grew from the first commit.",
+        details: &[
+            "Choose View > Project > Project garden. Clovers are C, daisies C++, ferns headers, bells notebooks.",
+            "Berries are tests, yellow leaves are things to do, and a butterfly visits what isn't committed yet.",
+            "A click on a plant opens its file. Turn off moving pictures in the settings, and the garden goes too.",
+        ],
+        tone: Tone::Accent,
+        drawing: r#"<path d="M24 68H296" opacity="0.6"/><path d="M70 68V38M150 68V26M232 68V44"/><g fill="tone" fill-opacity="0.35"><circle cx="70" cy="26" r="8"/><circle cx="61" cy="37" r="8"/><circle cx="79" cy="37" r="8"/></g><g fill="tone" fill-opacity="0.25"><circle cx="150" cy="10" r="6"/><circle cx="163" cy="19" r="6"/><circle cx="158" cy="33" r="6"/><circle cx="142" cy="33" r="6"/><circle cx="137" cy="19" r="6"/></g><circle cx="150" cy="22" r="6" fill="tone"/><path d="M150 54C160 54 166 48 168 42C158 42 152 47 150 54M70 58C62 58 57 54 55 48C63 48 68 52 70 58"/><path d="M212 44C212 32 222 26 232 26S252 32 252 44Z" fill="tone" fill-opacity="0.35"/><path d="M104 68C104 56 98 50 92 48M108 68C108 54 110 48 112 44M112 68C113 58 120 52 126 51M190 68V58M196 68V54M202 68V60" opacity="0.7"/><path d="M272 24C264 14 258 22 270 28C258 34 266 42 273 31C280 42 288 34 276 28C288 22 281 14 274 24"/>"#,
+    },
+    News {
+        version: "0.3.0",
         title: "Visual Studio and Linux join in",
         text: "On Windows, the app now finds Visual Studio and the compilers in WSL by itself. Choose one beside Run, and that's all.",
         details: &[

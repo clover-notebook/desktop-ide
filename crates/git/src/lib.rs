@@ -9,6 +9,7 @@ pub mod authors;
 pub mod branches;
 pub mod changes;
 pub mod graph;
+pub mod growth;
 pub mod log;
 pub mod news;
 pub mod own;

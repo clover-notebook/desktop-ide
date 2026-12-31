@@ -13,6 +13,7 @@ use crate::code_colors;
 use crate::debugger::State;
 use crate::document::Document;
 use crate::github;
+use crate::look::look;
 use crate::topics::own_repository;
 
 /// Something that a command can need.
@@ -82,6 +83,8 @@ pub enum Fact {
     OnGitHub,
     /// The project has a folder and isn't on GitHub.
     NotOnGitHub,
+    /// Moving pictures are on in the settings.
+    Art,
 }
 
 /// Everything that is true at this moment.
@@ -209,6 +212,7 @@ fn needs(command: Command) -> &'static [Fact] {
         BuildAll | ReadCMake => &[BuildTool],
         CheckProject | LookDeeper | FindUnused | ProjectNumbers | RunTask | ChangeTask
         | ProjectSettings => &[Folder],
+        Garden => &[Folder, Art],
         RepeatTask => &[Folder, LastTask],
         RunFailedTests => &[FailedTests],
         RunTestHere | DebugTestHere => &[TestsHere],
@@ -355,6 +359,7 @@ impl Workbench {
         );
         note(Fact::OnGitHub, is_on_github);
         note(Fact::NotOnGitHub, has_folder && !is_on_github);
+        note(Fact::Art, look(cx).art);
         facts
     }
 

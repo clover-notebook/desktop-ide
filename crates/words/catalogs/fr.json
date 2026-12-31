@@ -1210,6 +1210,7 @@
   "Leave the output empty if you don't know it yet. After the run you can accept what the program printed.": "Laissez la sortie vide si vous ne la connaissez pas encore. Après l’exécution, vous pourrez accepter ce que le programme a affiché.",
   "Leaves the loop or the Switch": "Quitte la boucle ou le Switch",
   "Left": "Gauche",
+  "Let it grow": "Laisser pousser",
   "Let the compiler make it fast": "Laisser le compilateur le rendre rapide",
   "Letter": "Caractère",
   "Letters can change with their neighbors: they join in Arabic, and stand closer together in \"AV\". HarfBuzz finds out which shape goes where. Browsers and office programs use it, together with something that draws, such as FreeType.": "Les lettres peuvent changer selon leurs voisines : elles se lient en arabe et se rapprochent dans « AV ». HarfBuzz trouve quelle forme va à quel endroit. Les navigateurs et les logiciels de bureau l’utilisent, avec quelque chose qui dessine, comme FreeType.",
@@ -1513,6 +1514,7 @@
   "Normal size": "Taille normale",
   "Not": "Non",
   "Not committed": "Pas dans un commit",
+  "Not committed yet": "Pas encore validé",
   "Not decided yet": "Pas encore décidé",
   "Not found: {pattern}": "Introuvable : {pattern}",
   "Not found: {text}": "Introuvable : {text}",
@@ -1528,6 +1530,7 @@
   "Nothing checks this pull request. With GitHub Actions, a repository can build and test every change by itself.": "Rien ne vérifie cette pull request. Avec GitHub Actions, un dépôt peut compiler et tester chaque modification tout seul.",
   "Nothing found": "Rien trouvé",
   "Nothing found. For someone else's repository, type its full name, such as raysan5/raylib.": "Rien trouvé. Pour le dépôt de quelqu’un d’autre, saisissez son nom complet, comme raysan5/raylib.",
+  "Nothing grows here yet. Every file that you write becomes a plant.": "Rien ne pousse encore ici. Chaque fichier que vous écrivez devient une plante.",
   "Nothing has this name": "Rien ne porte ce nom",
   "Nothing has this name.": "Rien ne porte ce nom.",
   "Nothing here leads to it any more": "Plus rien ici n’y mène",
@@ -1725,6 +1728,7 @@
   "Pin the tab": "Épingler l’onglet",
   "Pipe": "Barre verticale",
   "Places that change it are marked more strongly.": "Les endroits qui le modifient sont marqués plus fortement.",
+  "Planting the garden": "Plantation du jardin",
   "Plants in the empty terminal and hills on the start page.": "Des plantes dans le terminal vide et des collines sur la page de démarrage.",
   "Play": "Lire",
   "Play (Space)": "Lecture (Espace)",
@@ -1771,8 +1775,10 @@
   "Programs use them as soon as they include one of their headers.": "Les programmes les utilisent dès qu’ils incluent un de leurs en-têtes.",
   "Progress bars and spinners for the terminal.": "Des barres de progression et des indicateurs animés pour le terminal.",
   "Project": "Projet",
+  "Project garden": "Jardin du projet",
   "Public domain": "Domaine public",
   "Pull": "Tirer",
+  "Pull at a plant, or click it to open its file": "Tirez sur une plante, ou cliquez dessus pour ouvrir son fichier",
   "Pull requests": "Pull requests",
   "Pull the new commits of the server": "Récupérer les nouveaux commits du serveur",
   "Pull: look for new commits on the server": "Tirer : chercher de nouveaux commits sur le serveur",
@@ -3603,6 +3609,10 @@
     "one": "{count} exécution",
     "other": "{count} exécutions"
   },
+  "{count} short files have no room here": {
+    "one": "{count} fichier court n’a pas de place ici",
+    "other": "{count} fichiers courts n’ont pas de place ici"
+  },
   "{count} skipped": {
     "one": "{count} ignoré",
     "other": "{count} ignorés"
@@ -3614,6 +3624,10 @@
   "{count} things": {
     "one": "{count} chose",
     "other": "{count} choses"
+  },
+  "{count} things to do": {
+    "one": "{count} chose à faire",
+    "other": "{count} choses à faire"
   },
   "{count} thousand": "{count} mille",
   "{count} times": {

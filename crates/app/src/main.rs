@@ -45,6 +45,7 @@ mod folders_page;
 mod font_settings;
 mod fonts;
 mod fuzzy;
+mod garden_page;
 mod git;
 mod git_panel;
 mod github;

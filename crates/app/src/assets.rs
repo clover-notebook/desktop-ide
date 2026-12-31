@@ -29,7 +29,7 @@ pictures! {
     "file-cog" "file-plus-corner" "file-text" "files" "flask-conical" "folder" "folder-git-2" "folder-open" "folder-plus" "gamepad-2" "gauge" "git-branch" "git-branch-plus" "git-commit-horizontal" "git-graph" "git-merge" "git-pull-request" "git-pull-request-closed" "git-pull-request-draft" "globe"
     "graduation-cap" "hammer" "image" "info" "keyboard" "lightbulb" "list-checks" "list-todo" "list-tree" "lock" "log-out" "map" "maximize-2" "message-square" "minus" "music" "notebook-text" "package" "palette" "panel-bottom"
     "pause" "pencil" "picture-in-picture-2" "pin" "play" "plus" "redo-2" "redo-dot" "refresh-cw" "reply" "rotate-ccw" "rows-2" "save" "save-all" "scroll-text" "search" "settings"
-    "shield-alert" "shield-check" "sigma" "skip-back" "skip-forward" "sparkles" "square" "square-terminal" "step-back" "step-forward" "sun-moon" "tag" "trash" "triangle-alert"
+    "shield-alert" "shield-check" "sigma" "skip-back" "skip-forward" "sparkles" "sprout" "square" "square-terminal" "step-back" "step-forward" "sun-moon" "tag" "trash" "triangle-alert"
     "type" "undo-2" "waypoints" "workflow" "x" "zoom-in"
 }
 

@@ -41,6 +41,7 @@ Version 0.1 is out since 29 December 2026, as a preview. **State** says what the
 | Parameter hints, formatting of a file, of some lines or when you save, in the style of the project                                     | W V C | done  |
 | Search and replace in all files, and search everything with Ctrl K                                                                     | W V C | done  |
 | The 13 themes, animation speed, plants and scenes                                                                                      | W     | done  |
+| Project garden: files as plants that move, and grow again through the commits                                                          | new   | done  |
 | Your own colors, 9 code fonts, ligatures, liquid glass with the transparency you like                                                  | W     | done  |
 | The colors of any VS Code theme, found on the computer or from a file                                                                  | V     | done  |
 | Automatic saving, recovery after a crash                                                                                               | W C   | done  |

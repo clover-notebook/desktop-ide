@@ -27,6 +27,7 @@ pub(crate) mod export;
 mod facts;
 mod files;
 pub mod finding;
+mod garden;
 mod git;
 mod git_places;
 mod github;
@@ -111,6 +112,7 @@ use crate::document::Document;
 use crate::drawing_page::DrawingPage;
 use crate::explorer::{Explorer, ExplorerEvent};
 use crate::folders_page::FoldersPage;
+use crate::garden_page::GardenPage;
 use crate::git::Git;
 use crate::git_panel::GitPanel;
 use crate::github::GitHub;
@@ -170,6 +172,7 @@ pub enum Tab {
     Document(Entity<Document>),
     Comparison(Entity<Comparison>),
     Folders(Entity<FoldersPage>),
+    Garden(Entity<GardenPage>),
     Commits(Entity<Commits>),
     Settings(Entity<SettingsView>),
     Libraries(Entity<LibraryPage>),
@@ -189,6 +192,7 @@ impl Tab {
             Self::Document(it) => it.entity_id(),
             Self::Comparison(it) => it.entity_id(),
             Self::Folders(it) => it.entity_id(),
+            Self::Garden(it) => it.entity_id(),
             Self::Commits(it) => it.entity_id(),
             Self::Settings(it) => it.entity_id(),
             Self::Libraries(it) => it.entity_id(),
@@ -208,6 +212,7 @@ impl Tab {
             Self::Document(document) => Some(document),
             Self::Comparison(_)
             | Self::Folders(_)
+            | Self::Garden(_)
             | Self::Commits(_)
             | Self::Settings(_)
             | Self::Libraries(_)
@@ -762,6 +767,9 @@ impl Workbench {
             return window.focus(&commits.focus_handle(cx), cx);
         }
         if let Some(Tab::Folders(page)) = self.active_tab() {
+            return window.focus(&page.focus_handle(cx), cx);
+        }
+        if let Some(Tab::Garden(page)) = self.active_tab() {
             return window.focus(&page.focus_handle(cx), cx);
         }
         if let Some(Tab::Topics(topics)) = self.active_tab() {

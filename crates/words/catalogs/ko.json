@@ -1202,6 +1202,7 @@
   "Leave the output empty if you don't know it yet. After the run you can accept what the program printed.": "출력을 아직 모르면 비워 두세요. 실행한 뒤 프로그램이 출력한 내용을 그대로 받아들일 수 있습니다.",
   "Leaves the loop or the Switch": "반복이나 Switch를 빠져나감",
   "Left": "왼쪽",
+  "Let it grow": "자라게 하기",
   "Let the compiler make it fast": "컴파일러가 빠르게 만들도록 하기",
   "Letter": "문자",
   "Letters can change with their neighbors: they join in Arabic, and stand closer together in \"AV\". HarfBuzz finds out which shape goes where. Browsers and office programs use it, together with something that draws, such as FreeType.": "글자는 이웃한 글자에 따라 바뀔 수 있습니다. 아랍어에서는 이어지고 “AV”에서는 더 가까워집니다. HarfBuzz는 어떤 모양이 어디에 오는지 알아냅니다. 브라우저와 사무용 프로그램이 FreeType처럼 그리는 것과 함께 사용합니다.",
@@ -1505,6 +1506,7 @@
   "Normal size": "기본 크기",
   "Not": "아님",
   "Not committed": "커밋되지 않음",
+  "Not committed yet": "아직 커밋되지 않음",
   "Not decided yet": "아직 결정되지 않음",
   "Not found: {pattern}": "찾을 수 없음: {pattern}",
   "Not found: {text}": "찾을 수 없음: {text}",
@@ -1520,6 +1522,7 @@
   "Nothing checks this pull request. With GitHub Actions, a repository can build and test every change by itself.": "이 풀 리퀘스트를 검사하는 것이 없습니다. GitHub Actions를 쓰면 저장소가 모든 변경을 스스로 빌드하고 테스트할 수 있습니다.",
   "Nothing found": "찾은 결과가 없습니다",
   "Nothing found. For someone else's repository, type its full name, such as raysan5/raylib.": "찾은 결과가 없습니다. 다른 사람의 저장소는 raysan5/raylib처럼 전체 이름을 입력하세요.",
+  "Nothing grows here yet. Every file that you write becomes a plant.": "아직 아무것도 자라지 않아요. 작성하는 파일마다 식물이 됩니다.",
   "Nothing has this name": "이 이름을 가진 것이 없습니다",
   "Nothing has this name.": "이 이름을 가진 것이 없습니다.",
   "Nothing here leads to it any more": "여기서 더 이상 이것을 가리키는 것이 없습니다",
@@ -1717,6 +1720,7 @@
   "Pin the tab": "탭 고정",
   "Pipe": "세로줄",
   "Places that change it are marked more strongly.": "값을 바꾸는 곳은 더 진하게 표시됩니다.",
+  "Planting the garden": "정원을 가꾸는 중",
   "Plants in the empty terminal and hills on the start page.": "빈 터미널의 식물과 시작 페이지의 언덕.",
   "Play": "재생",
   "Play (Space)": "재생 (Space)",
@@ -1763,8 +1767,10 @@
   "Programs use them as soon as they include one of their headers.": "프로그램은 헤더 하나를 포함하는 순간부터 이 라이브러리를 사용합니다.",
   "Progress bars and spinners for the terminal.": "터미널용 진행률 막대와 스피너.",
   "Project": "프로젝트",
+  "Project garden": "프로젝트 정원",
   "Public domain": "퍼블릭 도메인",
   "Pull": "풀",
+  "Pull at a plant, or click it to open its file": "식물을 당겨 보거나, 클릭해서 파일을 여세요",
   "Pull requests": "풀 리퀘스트",
   "Pull the new commits of the server": "서버의 새 커밋 가져오기",
   "Pull: look for new commits on the server": "풀: 서버에 새 커밋이 있는지 확인",
@@ -3548,6 +3554,9 @@
   "{count} runs": {
     "other": "실행 {count}회"
   },
+  "{count} short files have no room here": {
+    "other": "짧은 파일 {count}개는 자리가 없습니다"
+  },
   "{count} skipped": {
     "other": "{count}개 건너뜀"
   },
@@ -3556,6 +3565,9 @@
   },
   "{count} things": {
     "other": "{count}개"
+  },
+  "{count} things to do": {
+    "other": "할 일 {count}개"
   },
   "{count} thousand": "{count}천",
   "{count} times": {

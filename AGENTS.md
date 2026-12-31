@@ -200,6 +200,8 @@ scripts/safe-box.sh target/release/clover-box safe-box
 CLOVER_CODE=folder cargo test --release -p clover-blocks -- --ignored --nocapture
 ```
 
+**How the project garden works:** `growth.rs` in `crates/git` goes from the newest commit to the oldest and works out how many lines each file of today had after each, also under its earlier names. `art/garden.rs` in the app has the plants without anything of a window: what they look like, how they bend and which one is at a place. It draws on the same `Grid` as the other moving pictures, with a color (`Ink`) for each character. `garden_page.rs` reads the files, gives the mouse and the time to the garden and shows it. Only what is seen is drawn, and few pictures a second when nobody touches it. It needs `Fact::Art`, so it goes away with the other moving pictures.
+
 **How the To do panel works:** `todos.rs` in `crates/project` finds the words in comments, by the kind of comments that a file has, and remembers the answer for each file until it changes. `workbench/todos.rs` in the app looks again after a pause in typing, only while the panel is shown, and leaves out what isn't the project's own (`is_of_others`). `color_tags` in `todo_panel.rs` colors the words in every editor.
 
 **How hierarchies work:** `app/src/hierarchy.rs` is a tree that asks for a branch when someone opens it. clangd tells who calls a function and which types belong together (`code/hierarchy.rs`). Which functions one calls, clangd only knows since version 20, so we find these ourselves: `hierarchy.rs` in `crates/language` picks the calls from the words that clangd explains. A closed file is shown to clangd for a moment for that. Includes need no clangd: `includes.rs` in `crates/project` reads them.

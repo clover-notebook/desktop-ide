@@ -163,7 +163,7 @@ Each instruction has the color and the number of its line. A click goes to that 
 
 ## Numbers of a project
 
-**View > Numbers of the project** counts the lines of code, comments and empty lines, for C, C++, headers, notebooks and build files, and lists the largest files. A click opens one. Libraries in folders such as `vendor` and what builds leave behind don't count.
+**View > Project > Numbers of the project** counts the lines of code, comments and empty lines, for C, C++, headers, notebooks and build files, and lists the largest files. A click opens one. Libraries in folders such as `vendor` and what builds leave behind don't count.
 
 ## Code map
 
