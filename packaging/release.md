@@ -51,6 +51,7 @@ If Windows blocks the programs that you make, the **safe box** in the menu besid
 
 - No native speaker has checked the ten translations yet.
 - On a Mac, Make still comes from Apple's Command Line Tools, which the app offers to install. Programs that use Cocoa or Metal directly need Xcode. Everything else works without both.
+- On a Mac, a C++ program can crash at its start when an object outside of functions uses `std::cout` in its constructor. The next version corrects this.
 - Updates: the app says when there is a new version and downloads it with one click. You start its installer yourself.
 
 [The plan with everything that comes next](https://github.com/clover-notebook/desktop-ide/blob/main/docs/book/2-features.md)
