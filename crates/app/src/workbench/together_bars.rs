@@ -12,10 +12,9 @@ use super::Workbench;
 use crate::look::{Look, c, look, u};
 use crate::movement::fade_in;
 use crate::preferences::Do;
-use crate::together::face;
-use crate::together::relay;
+use crate::together::{Together, Visit, face, relay};
 use crate::together_form::{answers, asking_words, ending_words};
-use crate::widgets::{column, hint, icon, main_button, quiet_button, row, text};
+use crate::widgets::{Reachable, column, hint, icon, main_button, quiet_button, row, text};
 
 /// More faces don't fit beside Run.
 const FACES: usize = 3;
@@ -83,6 +82,7 @@ impl Workbench {
         let button = row()
             .id("together")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(words.clone())
             .relative()
             .h(u(30.))
@@ -104,6 +104,22 @@ impl Workbench {
         Some(button.into_any_element())
     }
 
+    /// What a screen reader says right away, wherever the keyboard is.
+    pub(super) fn together_news(&self, cx: &App) -> String {
+        let together = self.together.read(cx);
+        let asking = together.seen().asking.first().map(asking_words);
+        let lost = is_lost(together).then(|| lost_words(together).to_owned());
+        let visit = self.visit_here(together);
+        let visit = visit.map(|visit| visit_words(together, visit));
+        asking.or(lost).or(visit).unwrap_or_default()
+    }
+
+    /// The visit whose files are open now.
+    fn visit_here<'a>(&self, together: &'a Together) -> Option<&'a Visit> {
+        let visit = together.visit.as_ref().filter(|visit| !visit.is_coming)?;
+        (self.folder.as_ref() == Some(&visit.root)).then_some(visit)
+    }
+
     /// Everything about the others that has to be seen while working.
     pub(super) fn render_together_bars(
         &self,
@@ -122,13 +138,8 @@ impl Workbench {
             let bar = bar("users", asking_words(asking), &look).child(buttons);
             bars.push(fade_in(bar, ("asks", asking.connection), cx).into_any_element());
         }
-        let is_lost = together.is_on() && !seen.is_connected && seen.members.len() > 1;
-        if is_lost {
-            let words = match together.only_looks() {
-                true => t("Connection lost. Clover Notebook keeps trying…"),
-                false => t("Connection lost. What you write is sent once it is back…"),
-            };
-            let bar = bar("triangle-alert", words.to_owned(), &look);
+        if is_lost(together) {
+            let bar = bar("triangle-alert", lost_words(together).to_owned(), &look);
             bars.push(fade_in(bar, "lost", cx).into_any_element());
         }
         if let Some((person, file)) = &together.built_by {
@@ -155,21 +166,8 @@ impl Workbench {
             let bar = bar("shield-alert", words, &look).child(show).child(accept);
             bars.push(fade_in(bar, "other-build", cx).into_any_element());
         }
-        let visit = together.visit.as_ref().filter(|visit| !visit.is_coming);
-        if let Some(visit) = visit.filter(|visit| self.folder.as_ref() == Some(&visit.root)) {
-            let person = &visit.person;
-            let words = match visit.ending {
-                Some(ending) => format!(
-                    "{} {}",
-                    ending_words(ending),
-                    t("These files stay on this computer for two weeks.")
-                ),
-                None if together.only_looks() => t!(
-                    "You are in the project of {person} and can only look.",
-                    person
-                ),
-                None => t!("You are in the project of {person}.", person),
-            };
+        if let Some(visit) = self.visit_here(together) {
+            let words = visit_words(together, visit);
             let keep = quiet_button("keep-visit", "", t("Keep a copy"), cx).h(u(26.));
             let keep = keep.on_click(cx.listener(|this, _, window, cx| {
                 this.keep_visit(window, cx);
@@ -188,6 +186,36 @@ impl Workbench {
             bars.push(fade_in(bar, "visit", cx).into_any_element());
         }
         bars
+    }
+}
+
+fn is_lost(together: &Together) -> bool {
+    let seen = together.seen();
+    together.is_on() && !seen.is_connected && seen.members.len() > 1
+}
+
+fn lost_words(together: &Together) -> &'static str {
+    match together.only_looks() {
+        true => t("Connection lost. Clover Notebook keeps trying…"),
+        false => t("Connection lost. What you write is sent once it is back…"),
+    }
+}
+
+fn visit_words(together: &Together, visit: &Visit) -> String {
+    let person = &visit.person;
+    match visit.ending {
+        Some(ending) => format!(
+            "{} {}",
+            ending_words(ending),
+            t("These files stay on this computer for two weeks.")
+        ),
+        None if together.only_looks() => {
+            t!(
+                "You are in the project of {person} and can only look.",
+                person
+            )
+        }
+        None => t!("You are in the project of {person}.", person),
     }
 }
 

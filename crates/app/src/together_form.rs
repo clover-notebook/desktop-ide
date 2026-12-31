@@ -21,6 +21,7 @@ use crate::look::{c, look, u, zoom};
 use crate::movement::fade_in;
 use crate::repository_form::part;
 use crate::sides::Sides;
+use crate::spoken::announced;
 use crate::together::{Together, face, role_words};
 use crate::widgets::{
     Titled, column, heading, hint, icon, icon_button, main_button, menu_item, paragraph,
@@ -193,7 +194,8 @@ impl TogetherForm {
         let folder = self.folder.as_ref().filter(|_| !self.is_invited);
         let problem = together.problem.clone();
         let problem = problem.or(self.problem.map(str::to_owned));
-        let name = part(t("Your name, for the others"), Input::new(&self.name), cx);
+        let words = t("Your name, for the others");
+        let name = part(words, Input::new(&self.name).aria_label(words), cx);
         let share = folder.map(|folder| {
             let folder = folder.file_name().unwrap_or(folder.as_os_str());
             let title = t!("Share {name}", name = folder.to_string_lossy());
@@ -237,7 +239,8 @@ impl TogetherForm {
             false => quiet_button("join", "", t("Ask to join"), cx),
         };
         let button = ask(button, cx);
-        let link = div().flex_1().min_w_0().child(Input::new(&self.link));
+        let link = Input::new(&self.link).aria_label(t("Paste the link that you got"));
+        let link = div().flex_1().min_w_0().child(link);
         let join = section(t("Join someone with their link"), cx)
             .child(paragraph(
                 t(
@@ -316,6 +319,7 @@ impl TogetherForm {
             .child(text(t("Let nobody else ask to join"), 13., look.fg).flex_1())
             .child(
                 Switch::new("closed")
+                    .accessibility_label(t("Let nobody else ask to join"))
                     .checked(is_closed)
                     .on_click(cx.listener(|this, on: &bool, _, cx| {
                         let on = *on;
@@ -339,7 +343,14 @@ impl TogetherForm {
                 .id("left-out")
                 .gap(u(8.))
                 .child(icon("info", 14., look.muted))
-                .child(text(words, 12.5, look.muted))
+                .child(text(words, 12.5, look.muted).flex_none())
+                .child(
+                    text(names.join(", "), 12., look.muted)
+                        .font(look.code_font.clone())
+                        .flex_1()
+                        .min_w_0()
+                        .truncate(),
+                )
                 .tooltip(hint(names.join("\n")))
         });
         let people = seen.members.clone();
@@ -492,9 +503,7 @@ impl TogetherForm {
         let look = look(cx).clone();
         let code = self.together.read(cx).seen().code.clone();
         let words = match &code {
-            Some(_) => {
-                t("Waiting for the other person to let you in. They should see the same code:")
-            }
+            Some(_) => waiting_words(),
             None => t("Connecting…"),
         };
         let shown = code.map(|code| {
@@ -558,6 +567,10 @@ impl TogetherForm {
     }
 }
 
+fn waiting_words() -> &'static str {
+    t("Waiting for the other person to let you in. They should see the same code:")
+}
+
 fn section(title: &str, cx: &App) -> Div {
     let title = text(title.to_owned(), 14., look(cx).fg)
         .font_weight(crate::widgets::medium())
@@ -598,6 +611,15 @@ impl Render for TogetherForm {
                 None => (5, self.render_start(cx)),
             },
         };
-        fade_in(div().child(content), ("state", state as usize), cx)
+        // These come without a key of the person.
+        let seen = self.together.read(cx).seen();
+        let said = match (&seen.code, refusal) {
+            (Some(code), _) if state == 3 => format!("{} {code}", waiting_words()),
+            (_, Some(ending)) if state == 4 => ending_words(ending).to_owned(),
+            _ => String::new(),
+        };
+        div()
+            .children(announced("together-state", said))
+            .child(fade_in(div().child(content), ("state", state as usize), cx))
     }
 }

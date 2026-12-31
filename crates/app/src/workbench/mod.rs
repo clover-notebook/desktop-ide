@@ -140,6 +140,7 @@ use crate::session::{Session, Side};
 use crate::settings_view::SettingsView;
 use crate::sides::{Sides, is_right_to_left};
 use crate::speed_panel::SpeedPanel;
+use crate::spoken::announced;
 use crate::start_page::{StartEvent, StartPage};
 use crate::sticky::Sticky;
 use crate::sync::Sync;
@@ -274,6 +275,7 @@ struct Place {
 pub struct Workbench {
     focus: FocusHandle,
     parts: parts::Parts,
+    has_together_bars: bool,
     session: Session,
     folder: Option<PathBuf>,
     /// Every file of the folder.
@@ -571,6 +573,7 @@ impl Workbench {
         let mut this = Self {
             focus,
             parts: parts::Parts::new(cx),
+            has_together_bars: false,
             session,
             folder: None,
             files: Arc::default(),
@@ -1251,9 +1254,16 @@ impl Render for Workbench {
         let side_width = px(side_width).min(room.width * 0.6);
         let panel_height = px(panel_height).min(room.height * 0.75);
 
+        let others = self.render_together_bars(window, cx);
+        self.has_together_bars = !others.is_empty();
+        let others = self.has_together_bars.then(|| {
+            let part = self.part(Part::Others, column().flex_none().w_full(), cx);
+            part.children(others)
+        });
         let work = column()
             .size_full()
-            .children(self.render_together_bars(window, cx))
+            .children(announced("together-said", self.together_news(cx)))
+            .children(others)
             .child(
                 self.part(parts::Part::Code, div(), cx)
                     .flex_1()
