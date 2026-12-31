@@ -295,6 +295,8 @@ fn ended(code: Option<i32>) -> End {
     match code {
         // On Windows, crashes have codes such as 0xC0000005, and `abort` has 3.
         Some(code) if cfg!(windows) && !matches!(code, 0..=2 | 4..=0xFFFF) => End::Crashed,
+        // The safe box and Linux inside of Windows add 128 to the number of the signal.
+        Some(129..=159) => End::Crashed,
         Some(code) => End::Exited(code),
         None => End::Crashed,
     }

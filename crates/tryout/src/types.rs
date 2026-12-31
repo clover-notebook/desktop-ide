@@ -130,7 +130,8 @@ fn without_library(text: &str) -> String {
 
 impl Types {
     pub fn read(text: &str, is_cpp: bool) -> Self {
-        let text = without_library(text);
+        // The parser takes this old form of `signed` for a type, and the next word for its name.
+        let text = without_library(text).replace("__signed__ ", "signed ");
         let mut types = Self {
             known: HashMap::new(),
             is_cpp,

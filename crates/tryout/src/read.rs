@@ -707,6 +707,19 @@ mod tests {
     }
 
     #[test]
+    fn knows_the_old_word_for_signed() {
+        // As in the headers of Linux.
+        let text = "typedef __signed__ char __s8;\nint f(const char *text, __s8 small);";
+        let types = Types::read(text, true);
+        let text = "int f(const char *text, __s8 small) { return 0; }";
+        let place = place_at(text, true, 6).unwrap();
+        let shapes = function(text, &place, &types).unwrap().unwrap().parameters;
+        let shapes: Vec<_> = shapes.into_iter().map(|it| it.shape).collect();
+        assert_eq!(shapes[0], Shape::Text(TextKind::Pointer));
+        assert!(matches!(shapes[1], Shape::Number { .. }));
+    }
+
+    #[test]
     fn reads_what_a_function_takes() {
         let text = "static double curve(const float x, unsigned  int n) { return HERE; }\n\
             char *join(const char *a, char b[], const int *values, int) { return THERE; }";
