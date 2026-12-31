@@ -119,6 +119,8 @@ mod test_signs;
 mod tests_panel;
 mod tidy_form;
 mod todo_panel;
+mod together;
+mod together_form;
 mod topics;
 mod tour;
 mod tree_page;

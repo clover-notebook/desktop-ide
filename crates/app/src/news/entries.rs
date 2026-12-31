@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.4.0",
+        title: "Code together, live",
+        text: "Send a link, and others write in your project with you at the same time. In this app or in the browser, up to 15 guests, without an account.",
+        details: &[
+            "Choose File > Code together, or the two people in the title bar.",
+            "Everyone asks first. You decide who may edit, who may only look, and who has to leave.",
+            "Everything is encrypted from computer to computer, and Undo only takes back what you wrote.",
+        ],
+        tone: Tone::Function,
+        drawing: r#"<rect x="52" y="8" width="216" height="64" rx="8" fill="tone" fill-opacity="0.16"/><path d="M68 24H112M68 40H146M68 56H100" stroke-width="5" opacity="0.55"/><path d="M122 18V30M156 34V46M110 50V62" stroke-width="3"/><g fill="tone" stroke="none"><rect x="122" y="14" width="34" height="9" rx="3"/><rect x="156" y="30" width="46" height="9" rx="3" opacity="0.75"/><rect x="110" y="46" width="28" height="9" rx="3" opacity="0.5"/></g><g fill="tone" fill-opacity="0.35"><circle cx="232" cy="24" r="8"/><circle cx="248" cy="24" r="8"/></g>"#,
+    },
+    News {
+        version: "0.4.0",
         title: "Even the Linux kernel feels small",
         text: "We opened its 98,000 files and fixed what made us wait. Large projects of yours are quicker now, too.",
         details: &[

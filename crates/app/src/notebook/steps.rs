@@ -119,6 +119,9 @@ impl NotebookView {
     /// Takes back the last change of the cells, or makes it again. Says whether that was
     /// the last thing that happened.
     fn step(&mut self, is_back: bool, cx: &mut Context<Self>) -> bool {
+        if self.only_looks {
+            return false;
+        }
         loop {
             let side = self.steps.side(is_back);
             if matches!(side.last(), None | Some(Change::Typed)) {
@@ -137,7 +140,8 @@ impl NotebookView {
 
     /// Brings the cell back that was removed last.
     pub fn restore(&mut self, cx: &mut Context<Self>) {
-        if let Some(change) = self.steps.take_removed()
+        if !self.only_looks
+            && let Some(change) = self.steps.take_removed()
             && let Some(inverse) = self.apply(change, cx)
         {
             self.steps.note(inverse);

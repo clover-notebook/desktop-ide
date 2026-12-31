@@ -33,6 +33,7 @@ use crate::preferences::{self, settings};
 use crate::profiler;
 use crate::setup;
 use crate::snippets;
+use crate::together::is_visit;
 
 const C_START: &str =
     "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello!\\n\");\n    return 0;\n}\n";
@@ -197,6 +198,7 @@ impl Workbench {
     }
 
     pub(super) fn open_folder(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_folder(Some(path), window, cx);
         self.close_all(window, cx);
         self.folder = Some(path.to_owned());
         (self.files, self.files_read) = (Arc::default(), 0);
@@ -205,7 +207,9 @@ impl Workbench {
         self.show_bookmarks_of_folder(cx);
         self.read_snippets(cx);
         self.set_up_code(cx);
-        self.session.opened_folder(path);
+        if !is_visit(path) {
+            self.session.opened_folder(path);
+        }
         self.explorer.update(cx, |explorer, cx| {
             explorer.set_root(Some(path.to_owned()), cx);
         });
@@ -222,6 +226,7 @@ impl Workbench {
     }
 
     pub(super) fn close_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_folder(None, window, cx);
         self.close_all(window, cx);
         self.folder = None;
         self.session.folder = None;
@@ -327,6 +332,7 @@ impl Workbench {
                     this.files_changed(window, cx);
                     this.sync.update(cx, |sync, cx| sync.soon(cx));
                     this.look_again_at(&paths, cx);
+                    this.changed_together(&paths, window, cx);
                     if paths.iter().any(|path| snippets::is_of_project(path)) {
                         this.read_snippets(cx);
                     }
@@ -530,7 +536,9 @@ impl Workbench {
                 if !is_own && places::is_of_tools(path) {
                     document.update(cx, |document, cx| document.lock(true, cx));
                 }
-                self.session.opened_file(path);
+                if !is_visit(path) {
+                    self.session.opened_file(path);
+                }
                 self.add_document(document.clone(), window, cx);
                 if document.read(cx).is_outdated() {
                     // The window may still be opening.
@@ -583,9 +591,11 @@ impl Workbench {
         self.follow_changes(&document, window, cx);
         self.show_as_before(&document, window, cx);
         let path = document.read(cx).path.clone();
+        let opened = document.clone();
         self.add_tab(Tab::Document(document), window, cx);
         self.follow_in_comparisons(&path, cx);
         self.follow_in_merge_pages(&path, cx);
+        self.opened_together(&opened, window, cx);
     }
 
     pub(super) fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
@@ -655,6 +665,7 @@ impl Workbench {
                 self.layout_changed(cx);
                 self.assembly_changed(cx);
                 self.move_breakpoints(document, cx);
+                self.share_document(document, cx);
             }
             DocumentEvent::Run(which) => {
                 self.run_cells(document, *which, Goal::Run, window, cx);
@@ -665,6 +676,8 @@ impl Workbench {
                 self.run_cells(document, *which, Goal::Debug, window, cx);
             }
             DocumentEvent::CellEditor(cell, editor) => {
+                self.together
+                    .update(cx, |together, _| together.is_moved = true);
                 if let Some(view) = document.read(cx).notebook() {
                     let place = debug_marks::Place::of_cell(view.downgrade(), *cell);
                     coverage::follow(&self.covered, editor, place.clone(), cx);
@@ -931,7 +944,9 @@ impl Workbench {
             return self.remove_tab(pane, tab, window, cx);
         }
         let saves_itself = settings(cx).files.auto_save != clover_settings::settings::AutoSave::Off;
-        if saves_itself && !read.untitled {
+        // The others have the text already, so leaving it out here would only confuse.
+        let is_shared = self.is_shared(&read.path, cx);
+        if (saves_itself || is_shared) && !read.untitled {
             let saved = document.update(cx, |document, cx| document.save(false, cx));
             cx.spawn_in(window, async move |this, cx| {
                 if saved.await {
@@ -1056,6 +1071,18 @@ impl Workbench {
         self.move_history(from, to, cx);
         self.follow_in_project(from, to, window, cx);
         self.repair_names(from, to, window, cx);
+        self.moved_together(from, to, cx);
+        self.follow_moved(from, to, window, cx);
+    }
+
+    /// Everything of the window that belongs to a file goes on with its new name.
+    pub(super) fn follow_moved(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.debugger
             .update(cx, |debugger, cx| debugger.moved(from, to, cx));
         self.bookmarks
@@ -1101,6 +1128,7 @@ impl Workbench {
         self.bookmarks
             .update(cx, |bookmarks, cx| bookmarks.deleted(path, cx));
         self.deeper.deleted(path);
+        self.deleted_together(path, cx);
         self.list_files(cx);
     }
 

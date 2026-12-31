@@ -40,6 +40,7 @@ clover-snippets.workspace = true
 clover-sync.workspace = true
 clover-templates.workspace = true
 clover-tests.workspace = true
+clover-together.workspace = true
 clover-toolchain.workspace = true
 clover-vcpkg.workspace = true
 clover-vim.workspace = true

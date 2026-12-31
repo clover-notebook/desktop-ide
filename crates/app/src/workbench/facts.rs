@@ -13,12 +13,17 @@ use crate::code_colors;
 use crate::debugger::State;
 use crate::document::Document;
 use crate::github;
+use crate::together::relay;
 use crate::topics::own_repository;
 
 /// Something that a command can need.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fact {
     Folder,
+    /// Files can be added to it, also as a guest.
+    OpenToChange,
+    /// There is a relay for coding together.
+    Relay,
     /// A folder or a file.
     Anything,
     Tab,
@@ -132,7 +137,9 @@ fn needs(command: Command) -> &'static [Fact] {
     match command {
         NewFile | NewNotebook | NewCppNotebook | NewProject | OpenFile | OpenFolder | OpenLink
         | OpenZip | Settings | Quit => &[],
-        NewCode | NewFolder | CloseFolder | BringBack | SaveZip | CompareFolders => &[Folder],
+        Together => &[Relay],
+        NewCode | NewFolder | BringBack => &[Folder, OpenToChange],
+        CloseFolder | SaveZip | CompareFolders => &[Folder],
         Save | SaveAll | SaveAs => &[File],
         CloseTab | CloseAllTabs | PinTab | NextTab | PreviousTab => &[Tab],
         ReopenTab => &[ClosedTab],
@@ -262,6 +269,9 @@ impl Workbench {
         let has_folder = self.folder.is_some();
         let has_tab = self.active_tab().is_some();
         note(Fact::Folder, has_folder);
+        let only_looks = self.together.read(cx).only_looks();
+        note(Fact::OpenToChange, !only_looks);
+        note(Fact::Relay, relay().is_some());
         note(Fact::Tab, has_tab);
         note(Fact::ClosedTab, !self.closed.is_empty());
         note(Fact::Back, !self.back.is_empty());

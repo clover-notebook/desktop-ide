@@ -10,15 +10,18 @@ pub(super) enum Part {
     Title,
     Rail,
     Side,
+    /// The lines over the code about others who write along.
+    Others,
     Code,
     Panel,
     Status,
 }
 
-const ALL: [Part; 6] = [
+const ALL: [Part; 7] = [
     Part::Title,
     Part::Rail,
     Part::Side,
+    Part::Others,
     Part::Code,
     Part::Panel,
     Part::Status,
@@ -31,6 +34,7 @@ impl Part {
             Part::Title => t("Top bar"),
             Part::Rail => t("Buttons for the side panels"),
             Part::Side => t("Side panel"),
+            Part::Others => t("Code together"),
             Part::Code => t("Code"),
             Part::Panel => t("Lower panel"),
             Part::Status => t("Status bar"),
@@ -116,6 +120,9 @@ impl Workbench {
         {
             window.focus(&target, cx);
             window.defer(cx, |window, _| window.refresh());
+        } else if !self.parts.of(Part::Code).contains(&target, window) {
+            // The whole part went away, such as the last question about someone.
+            self.focus_editor(window, cx);
         }
     }
 
@@ -134,6 +141,7 @@ impl Workbench {
             Part::Title | Part::Code => true,
             Part::Rail | Part::Status => !self.focus_mode,
             Part::Side => has_side && !self.focus_mode,
+            Part::Others => self.has_together_bars,
             Part::Panel => self.panel.is_some() && !self.focus_mode,
         });
         self.enter_part(next, window, cx);
@@ -190,7 +198,7 @@ mod tests {
         assert_eq!(beside(Part::Code, true, all), Part::Panel);
         assert_eq!(beside(Part::Status, true, all), Part::Title);
         assert_eq!(beside(Part::Title, false, all), Part::Status);
-        let without = |part| !matches!(part, Part::Side | Part::Panel);
+        let without = |part| !matches!(part, Part::Side | Part::Others | Part::Panel);
         assert_eq!(beside(Part::Rail, true, without), Part::Code);
         assert_eq!(beside(Part::Code, false, without), Part::Rail);
         assert_eq!(beside(Part::Code, true, without), Part::Status);
