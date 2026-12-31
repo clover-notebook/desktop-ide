@@ -1,3 +1,4 @@
+// Changed for Clover Notebook, see vendor/README.md: the list of pages can have a name.
 use std::ops::Range;
 
 use crate::{
@@ -41,6 +42,7 @@ pub struct Settings {
     pages: Vec<SettingPage>,
     /// The headings of the sidebar, each with the range of its pages.
     sections: Vec<(Range<usize>, SharedString)>,
+    accessibility_label: Option<SharedString>,
     group_variant: GroupBoxVariant,
     size: Size,
     sidebar_width: Pixels,
@@ -59,6 +61,7 @@ impl Settings {
             id: id.into(),
             pages: vec![],
             sections: vec![],
+            accessibility_label: None,
             group_variant: GroupBoxVariant::default(),
             size: Size::default(),
             sidebar_width: px(250.0),
@@ -69,6 +72,12 @@ impl Settings {
             searchable: true,
             state: None,
         }
+    }
+
+    /// The name of the list of pages for screen readers.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
     }
 
     /// Set whether the sidebar shows the search field, default is `true`.
@@ -369,13 +378,13 @@ impl Settings {
             })
             .children(sections.into_iter().zip(menu_focus_handles).map(
                 |((section, pages), focus_handle)| {
+                    let heading = section.map(|ix| self.sections[ix].1.clone());
+                    let label = heading.clone().or(self.accessibility_label.clone());
                     let menu = SidebarMenu::new()
+                        .accessibility_label(label)
                         .track_focus(&focus_handle)
                         .children(pages.into_iter().map(&page_item));
-                    SidebarSection {
-                        heading: section.map(|ix| self.sections[ix].1.clone()),
-                        menu,
-                    }
+                    SidebarSection { heading, menu }
                 },
             ))
     }

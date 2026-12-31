@@ -1,3 +1,4 @@
+// Changed for Clover Notebook, see vendor/README.md: the menu can have a name.
 use crate::{
     ActiveTheme as _, Collapsible, Disableable as _, Icon, IconName, Placement, Sizable as _,
     StyledExt,
@@ -289,6 +290,7 @@ pub struct SidebarMenu {
     collapsed: bool,
     items: Vec<SidebarMenuItem>,
     focus_handle: Option<FocusHandle>,
+    accessibility_label: Option<SharedString>,
 }
 
 impl SidebarMenu {
@@ -299,7 +301,14 @@ impl SidebarMenu {
             items: Vec::new(),
             collapsed: false,
             focus_handle: None,
+            accessibility_label: None,
         }
+    }
+
+    /// The name of the whole menu for screen readers.
+    pub(crate) fn accessibility_label(mut self, label: Option<SharedString>) -> Self {
+        self.accessibility_label = label;
+        self
     }
 
     /// Take the keyboard focus with the given handle, so its owner can focus
@@ -421,6 +430,7 @@ impl SidebarItem for SidebarMenu {
             .id(id)
             .test_support()
             .role(Role::Tree)
+            .when_some(self.accessibility_label, |this, label| this.aria_label(label))
             .gap_2()
             .refine_style(&self.style)
             .when(current.is_some() || focused, |this| {

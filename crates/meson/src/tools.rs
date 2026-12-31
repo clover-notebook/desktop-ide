@@ -18,8 +18,8 @@ pub struct Tools {
 /// Those of this computer. `own` are folders of the app where Ninja can be. It starts
 /// Meson once.
 pub fn find(own: &[PathBuf]) -> Option<Tools> {
-    let path = env::var_os("PATH").unwrap_or_default();
-    let folders: Vec<PathBuf> = env::split_paths(&path)
+    let folders: Vec<PathBuf> = process::folders()
+        .into_iter()
         .chain(usual_folders())
         .chain(own.iter().cloned())
         .collect();

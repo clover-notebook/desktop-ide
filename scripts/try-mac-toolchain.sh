@@ -109,6 +109,14 @@ int main() {
     std::cout << std::filesystem::exists(".") << std::regex_match("abc", std::regex("[a-c]+")) << '\n';
 }
 C
+cat > early.cpp <<'C'
+#include <iostream>
+struct Loud {
+    Loud() { std::cout << "before main, "; }
+};
+static Loud loud;
+int main() { std::cout << "then main\n"; }
+C
 cat > wrong.c <<'C'
 #include <stdlib.h>
 int main(int count, char **words) {
@@ -128,6 +136,8 @@ try "everything of Apple" "$bin/clang" -Wall apple.c -o apple
 try "it runs" says "other names" ./apple
 try "C++" "$bin/clang++" -std=c++23 -Wall -g hello.cpp -o hello-cpp
 try "it runs" says "thrown 42" ./hello-cpp
+try "an object outside of functions that prints" "$bin/clang++" early.cpp -o early
+try "it runs" says "before main, then main" ./early
 try "C++ with optimization" "$bin/clang++" -O2 -std=c++23 hello.cpp -c -o hello.o
 try "checks" "$bin/clang" -g -fsanitize=address,undefined wrong.c -o wrong
 try "they find a mistake at its line" says "wrong.c:6" ./wrong

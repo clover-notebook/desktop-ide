@@ -1590,6 +1590,7 @@ dependencies = [
  "cpal",
  "embed-resource",
  "gpui-kit",
+ "gpui_renderer_wgpu",
  "image",
  "jiff 1.1.1",
  "serde",

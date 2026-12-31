@@ -15,7 +15,7 @@ The third version of the Clover Notebook app for Windows, macOS and Linux. It is
 - **Your enums learn their names**: the app writes the functions that turn each value into text and back.
 - **Your private repositories on GitHub** can be libraries, and changes inside of Git submodules show in the code.
 - **The function you are in stays at the top** while you scroll through it.
-- **Nothing gets lost**: when a file changed while the app was closed, you choose between it and your unsaved text. The app also says when the server has newer commits.
+- **Nothing gets lost**: when a file changed while the app was closed, you choose between it and your unsaved text. When new commits or another program changed the same lines as you, the app asks whether to take that version, see the conflict, or ignore it for now. A version that is replaced stays in the history of the file.
 - Very large projects open with much less memory, a click on a file name in the terminal opens it also when a build tool wrote it, and one Undo takes back a whole macro.
 
 ## Which file
@@ -51,6 +51,7 @@ If Windows blocks the programs that you make, the **safe box** in the menu besid
 
 - No native speaker has checked the ten translations yet.
 - On a Mac, Make still comes from Apple's Command Line Tools, which the app offers to install. Programs that use Cocoa or Metal directly need Xcode. Everything else works without both.
+- On a Mac, a C++ program can crash at its start when an object outside of functions uses `std::cout` in its constructor. The next version corrects this.
 - Updates: the app says when there is a new version and downloads it with one click. You start its installer yourself.
 
 [The plan with everything that comes next](https://github.com/clover-notebook/desktop-ide/blob/main/docs/book/2-features.md)

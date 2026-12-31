@@ -85,6 +85,19 @@ impl Alert {
         });
         Some((alert, lines.collect::<Vec<_>>().join("\n")))
     }
+
+    /// Where a place in the text of `read_text` is in the whole quote. Only the
+    /// starts of the lines differ, so the ends lead there.
+    #[must_use]
+    pub fn place_in_quote(written: &str, inside: &str, place: usize) -> Option<usize> {
+        let before = inside.get(..place)?;
+        let number = before.matches('\n').count();
+        let start = before.rfind('\n').map_or(0, |end| end + 1);
+        let to_the_end = inside[start..].lines().next().unwrap_or("").len() - (place - start);
+        let line = written.lines().nth(number + 1)?;
+        let line_start = line.as_ptr() as usize - written.as_ptr() as usize;
+        Some(line_start + line.len().checked_sub(to_the_end)?)
+    }
 }
 
 #[cfg(test)]
@@ -117,6 +130,18 @@ mod tests {
         for name in ["IMPORTANT", "CAUTION"] {
             assert!(read(&format!("> [!{name}]\n> a")).is_some(), "{name}");
         }
+    }
+
+    #[test]
+    fn finds_places_again() {
+        let source = "> [!NOTE]\r\n> é\r\n>- [ ] one\r\n  > - [x] two\r\n- [ ] lazy";
+        let (_, inside) = read(source).unwrap();
+        for word in ["é", "[ ] one", "[x]", "two", "[ ] lazy"] {
+            let place = inside.find(word).unwrap();
+            let found = Alert::place_in_quote(source, &inside, place);
+            assert_eq!(found, source.find(word), "{word}");
+        }
+        assert_eq!(Alert::place_in_quote(source, &inside, 900), None);
     }
 
     #[test]

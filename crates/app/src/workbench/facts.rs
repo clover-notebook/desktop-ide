@@ -154,11 +154,11 @@ fn needs(command: Command) -> &'static [Fact] {
         InsertSnippet | Surround | NewSnippet | RecordMacro => &[Text],
         PlayMacro | PlayMacroOften => &[Text, Macro],
         Complete | Explain => &[Text],
+        // Every text can have a word or a character to correct.
+        ShowFixes => &[Text],
         Format => &[Layout],
-        ShowParameters | ShowFixes | Rename | ExtractFunction | ExtractVariable
-        | InlineVariable | CreateFunction | ChangeParameters | WriteMembers | DocumentFunction => {
-            &[Code]
-        }
+        ShowParameters | Rename | ExtractFunction | ExtractVariable | InlineVariable
+        | CreateFunction | ChangeParameters | WriteMembers | DocumentFunction => &[Code],
         ChangeColor => &[Color],
         MoveCode | TidyIncludes => &[Source],
         ToggleSpelling | ToggleVim => &[],

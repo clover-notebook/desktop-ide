@@ -21,6 +21,7 @@ use clover_toolchain::compiler::Compiler;
 use clover_toolchain::diagnostics::{self, Diagnostic};
 use clover_toolchain::language;
 use clover_toolchain::options::Ready;
+use clover_toolchain::parallel;
 use clover_words::t;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -354,29 +355,42 @@ impl OwnShelf {
             .map(|include| include.name.to_owned())
             .collect();
         let mut known = self.known.lock().expect("no thread fails");
-        for path in files {
-            if language::of_source(path).is_none() && !language::is_header(path) {
-                continue;
+        let is_code =
+            |path: &&PathBuf| language::of_source(path).is_some() || language::is_header(path);
+        let files: Vec<_> = files.iter().filter(is_code).collect();
+        let stamps = parallel::map(&files, |path| {
+            let facts = fs::metadata(path).ok()?;
+            let is_short = facts.len() <= MOST_READ;
+            is_short.then(|| (facts.modified().ok(), facts.len()))
+        });
+        let files: Vec<_> = files
+            .into_iter()
+            .zip(stamps)
+            .filter_map(|(path, stamp)| Some((path, stamp?)))
+            .collect();
+        let changed: Vec<_> = files
+            .iter()
+            .filter(|(path, stamp)| {
+                let before = known.includes.get(*path);
+                before.is_none_or(|(before, _)| before != stamp)
+            })
+            .collect();
+        let found = parallel::map(&changed, |(path, _)| {
+            let bytes = fs::read(path).unwrap_or_default();
+            let text = String::from_utf8_lossy(&bytes);
+            let found = read::includes(&text);
+            let names = found.iter().map(|include| include.name.to_owned());
+            names.collect()
+        });
+        for ((path, stamp), found) in changed.into_iter().zip(found) {
+            known.includes.insert((*path).clone(), (*stamp, found));
+        }
+        for (path, _) in &files {
+            for name in &known.includes[*path].1 {
+                if !names.contains(name) {
+                    names.insert(name.clone());
+                }
             }
-            let Ok(facts) = fs::metadata(path) else {
-                continue;
-            };
-            if facts.len() > MOST_READ {
-                continue;
-            }
-            let stamp = (facts.modified().ok(), facts.len());
-            let before = known.includes.get(path);
-            if before.is_none_or(|(before, _)| *before != stamp) {
-                let bytes = fs::read(path).unwrap_or_default();
-                let text = String::from_utf8_lossy(&bytes);
-                let found = read::includes(&text);
-                let found = found
-                    .iter()
-                    .map(|include| include.name.to_owned())
-                    .collect();
-                known.includes.insert(path.clone(), (stamp, found));
-            }
-            names.extend(known.includes[path].1.iter().cloned());
         }
         names
     }
@@ -390,18 +404,21 @@ impl OwnShelf {
             folders,
         } = *program;
         let mut names = self.included(main, files);
-        let file_names: HashSet<&OsStr> =
-            files.iter().filter_map(|path| path.file_name()).collect();
+        // Large projects have thousands of names and files.
+        let mut by_name: HashMap<&OsStr, Vec<&PathBuf>> = HashMap::new();
+        for path in files {
+            if let Some(name) = path.file_name() {
+                by_name.entry(name).or_default().push(path);
+            }
+        }
         names.retain(|name| {
-            let is_new = Path::new(name)
-                .file_name()
-                .is_none_or(|name| !file_names.contains(name));
-            is_new
-                || !files.iter().any(|path| {
-                    // The folder of the library can be a part of the project.
-                    let is_other = all.iter().all(|own| !path.starts_with(&own.entry.folder));
-                    is_other && path.ends_with(name)
-                })
+            let last = Path::new(name).file_name();
+            let same = last.and_then(|last| by_name.get(last));
+            !same.into_iter().flatten().any(|path| {
+                // The folder of the library can be a part of the project.
+                let is_other = all.iter().all(|own| !path.starts_with(&own.entry.folder));
+                is_other && path.ends_with(name)
+            })
         });
         names.retain(|name| !folders.iter().any(|folder| folder.join(name).is_file()));
         names

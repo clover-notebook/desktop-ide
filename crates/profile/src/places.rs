@@ -165,8 +165,9 @@ fn file_of(path: &Path, wsl: Option<&Wsl>) -> PathBuf {
     }
 }
 
-/// How far from an instruction without a line one with a line can be.
-const NEAR: u64 = 64;
+/// How far from an instruction without a line one with a line can be. An unrolled loop
+/// can have hundreds of bytes without any.
+const NEAR: u64 = 2048;
 
 fn lines(loader: &Loader, probe: u64) -> Vec<Frame> {
     let mut found = frames_at(loader, probe);
