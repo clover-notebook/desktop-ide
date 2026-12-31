@@ -2964,6 +2964,7 @@
   "Unfold everything": "すべて展開",
   "Unity is a test framework in plain C that fits on tiny devices too. Each check says what it expected and what it got. It has nothing to do with the game engine of the same name.": "Unity は純粋な C のテストフレームワークで、とても小さな機器にも収まります。各確認が、期待した値と実際の値を伝えます。同じ名前のゲームエンジンとは関係ありません。",
   "Unknown type name": "不明な型名です",
+  "Unless the program chose this code itself, it stopped after a failed check, such as assert, or an exception that nothing caught.": "プログラム自身がこのコードを選んだのでなければ、assert などのチェックの失敗か、捕捉されなかった例外によって停止しました。",
   "Unpack…": "展開…",
   "Unsaved text is not safe from a crash: {error}. Save your files.": "保存していないテキストはクラッシュ時に失われる可能性があります: {error}。ファイルを保存してください。",
   "Unsaved text survives a crash in any case.": "保存していないテキストも、クラッシュ後に必ず復元されます。",

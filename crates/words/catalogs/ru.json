@@ -3003,6 +3003,7 @@
   "Unfold everything": "Развернуть всё",
   "Unity is a test framework in plain C that fits on tiny devices too. Each check says what it expected and what it got. It has nothing to do with the game engine of the same name.": "Unity — средство тестирования на чистом C, которое помещается и в крошечные устройства. Каждая проверка говорит, что ожидалось и что получено. С одноимённым игровым движком она не связана.",
   "Unknown type name": "Неизвестное имя типа",
+  "Unless the program chose this code itself, it stopped after a failed check, such as assert, or an exception that nothing caught.": "Если программа не выбрала этот код сама, она остановилась после неудачной проверки, например assert, или исключения, которое никто не перехватил.",
   "Unpack…": "Распаковать…",
   "Unsaved text is not safe from a crash: {error}. Save your files.": "Несохранённый текст не защищён от сбоя: {error}. Сохраните файлы.",
   "Unsaved text survives a crash in any case.": "Несохранённый текст в любом случае переживёт сбой.",

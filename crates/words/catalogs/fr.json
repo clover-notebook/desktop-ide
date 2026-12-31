@@ -2977,6 +2977,7 @@
   "Unfold everything": "Tout déplier",
   "Unity is a test framework in plain C that fits on tiny devices too. Each check says what it expected and what it got. It has nothing to do with the game engine of the same name.": "Unity est un outil de test en C pur qui tient aussi sur de tout petits appareils. Chaque vérification dit ce qu’elle attendait et ce qu’elle a reçu. Il n’a rien à voir avec le moteur de jeu du même nom.",
   "Unknown type name": "Nom de type inconnu",
+  "Unless the program chose this code itself, it stopped after a failed check, such as assert, or an exception that nothing caught.": "Si le programme n’a pas choisi ce code lui-même, il s’est arrêté après une vérification échouée, comme assert, ou une exception que rien n’a attrapée.",
   "Unpack…": "Décompresser…",
   "Unsaved text is not safe from a crash: {error}. Save your files.": "Le texte non enregistré n’est pas à l’abri d’un plantage : {error}. Enregistrez vos fichiers.",
   "Unsaved text survives a crash in any case.": "Le texte non enregistré survit de toute façon à un plantage.",

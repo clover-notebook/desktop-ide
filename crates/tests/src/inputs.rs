@@ -214,7 +214,7 @@ fn try_case(launch: &Launch, case: &Case, stop: &Arc<AtomicBool>) -> Report {
             let ending = Ending::of(status.code(), signal(&launch.program, status));
             // A program can end with another number on purpose, for a wrong input. Without
             // the right output, nobody said so.
-            if ending.reason().is_some() || ending.signal.is_some() {
+            if ending.has_crashed() || ending.signal.is_some() {
                 let reason = ending.reason().unwrap_or_default();
                 fail(&mut report, format!("{}. {reason}", ending.title()));
             } else if wanted.is_none() && !ending.is_success() {
