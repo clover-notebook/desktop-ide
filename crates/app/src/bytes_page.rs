@@ -18,7 +18,7 @@ use gpui_kit::component::scroll::{ScrollableElement, ScrollbarHandle};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{Look, c, look, u, zoom};
-use crate::pages::{self, PageEvent};
+use crate::pages::{self, PageEvent, is_zip};
 use crate::preferences::settings;
 use crate::widgets::menu_item;
 use crate::widgets::{column, hint, icon_button, quiet_button, row, text};
@@ -747,6 +747,11 @@ impl BytesPage {
                 button
                     .flex_none()
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::Leave)))
+            }))
+            .children(is_zip(&self.path).then(|| {
+                quiet_button("unpack", "archive", t("Unpack…"), cx)
+                    .flex_none()
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PageEvent::Unpack)))
             }))
             .child(
                 div()

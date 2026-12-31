@@ -9,7 +9,7 @@ use clover_markdown::{
     Alert, Drawing, Drawn, Formula, HeadingNames, draw_diagram, draw_formula, text_of,
 };
 use markdown::mdast::{AlignKind, List, Node, Table};
-use markdown::{Constructs, ParseOptions, to_mdast};
+use markdown::{Constructs, ParseOptions};
 
 use crate::html::{Image, Tags};
 use crate::{Page, data_address};
@@ -74,8 +74,7 @@ impl<'a> Note<'a> {
             },
             ..ParseOptions::gfm()
         };
-        // Only its other languages can fail.
-        let Ok(Node::Root(root)) = to_mdast(source, &options) else {
+        let Some(Node::Root(root)) = clover_markdown::read(source, &options) else {
             return format!("<pre>{}</pre>\n", escape(source));
         };
         self.find_places(&root.children);
