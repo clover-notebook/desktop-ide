@@ -141,6 +141,8 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) {
         self.session.copies_folder = folder.parent().map(PathBuf::from);
+        self.session.came_from_others(&folder);
+        self.save_session(cx);
         self.show_side(Side::GitHub, cx);
         let target = folder.clone();
         let work = self

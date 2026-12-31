@@ -2,7 +2,7 @@
 
 What Clover Notebook for the desktop is and will be, in which order it gets built, and why.
 
-> **State: [version 0.2](https://github.com/clover-notebook/desktop-ide/releases/tag/v0.2.0) is out since 30 December 2026**, as a preview for Windows, macOS and Linux. [Chapter 2](2-features.md#01-write-and-run) says what works. The pictures in the other chapters, except the debugger, were drawn before the app existed: their code, names, versions and numbers are examples.
+> **State: [version 0.3](https://github.com/clover-notebook/desktop-ide/releases/tag/v0.3.0) is out since 31 December 2026**, as a preview for Windows, macOS and Linux. [Chapter 2](2-features.md#01-write-and-run) says what works. The pictures in the other chapters, except the debugger, were drawn before the app existed: their code, names, versions and numbers are examples.
 
 ## In one minute
 
