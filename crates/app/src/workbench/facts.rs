@@ -204,7 +204,7 @@ fn needs(command: Command) -> &'static [Fact] {
         Run | RunChecked | RunRaces | RunCovered | RunProfiled | RunMemory | BuildOnly | Share
         | CleanBuild | ProgramOptions => &[Program],
         RunOnSave => &[Program],
-        RunTimed => &[Program, NotCells],
+        RunTimed | RunGlowing => &[Program, NotCells],
         CompareLevels => &[Program, NotCells, OwnBuild],
         RunBoxed => &[Program, OwnBuild, SafeBox],
         Stop => &[Busy],

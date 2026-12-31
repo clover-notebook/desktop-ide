@@ -373,6 +373,7 @@ impl Workbench {
             Command::RunTimed => self.run_timed(window, cx),
             Command::CompareLevels => self.compare_levels(window, cx),
             Command::RunMemory => self.run(Goal::RunMemory, window, cx),
+            Command::RunGlowing => self.run(Goal::RunGlowing, window, cx),
             Command::RunProfiled => self.run(Goal::RunProfiled, window, cx),
             Command::RunBoxed => self.run(Goal::RunBoxed, window, cx),
             Command::BuildOnly => self.run(Goal::Build, window, cx),

@@ -51,6 +51,7 @@ mod github;
 mod github_panel;
 #[cfg(test)]
 mod glass_tests;
+mod glowing;
 mod hierarchy;
 mod hints;
 mod history_panel;

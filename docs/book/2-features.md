@@ -148,6 +148,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 | Profiler, with flame graph                                                                    | W C   | done  |
 | Speed of a program before and after a change, and at every optimization                       | C     | done  |
 | Profiler for memory: who asks for it, the peak, leaks, and a curve over time                  | V C   | done  |
+| Glowing code: lines light up while they run, with slow motion and a hold button               | new   | done  |
 | Memory mistakes, races and undefined behavior, shown at the right line                        | C     | done  |
 | Clang-Tidy checks with quick fixes, and a check of the whole project                          | V C   | done  |
 | The slow Clang-Tidy checks, which follow every way through a program                          | V C   | done  |

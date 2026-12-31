@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.3.0",
+        title: "See your program run",
+        text: "The lines light up while the program goes through them. Slow it down, hold it, and watch it think.",
+        details: &[
+            "Choose Run > Other ways to run > Run with glowing code.",
+            "The buttons over the code hold the program or change its speed, while it runs.",
+            "Beside each line stands how often it ran. At full speed, the busiest loops shine the brightest.",
+        ],
+        tone: Tone::Accent,
+        drawing: r#"<g fill="tone" stroke="none"><rect x="64" y="32" width="150" height="14" rx="4" fill-opacity="0.4"/><rect x="64" y="50" width="96" height="14" rx="4" fill-opacity="0.16"/><rect x="58" y="32" width="4" height="14"/></g><path d="M72 20H150M84 39H190M84 57H140M72 75H92" opacity="0.8"/><path d="M226 26A20 20 0 0 1 226 52M236 18A32 32 0 0 1 236 60" opacity="0.5"/><circle cx="220" cy="39" r="4" fill="tone"/><path d="M196 39H208" stroke-dasharray="1 5"/>"#,
+    },
+    News {
+        version: "0.3.0",
         title: "Put the mouse away",
         text: "Panels, buttons and lists can now be reached with the keyboard, and a line around it shows where you are.",
         details: &[

@@ -156,6 +156,10 @@ pub struct Options {
     /// page. This is what `crates/cells` links into the program for it.
     #[serde(skip)]
     pub drawings: Option<PathBuf>,
+    /// Say which lines run at each moment. This is what `crates/profile` links into the
+    /// program for it.
+    #[serde(skip)]
+    pub glow: Option<PathBuf>,
     /// Source files that belong to the program although nothing asks for them, such as
     /// tests that register themselves. Only a build tool knows them.
     #[serde(skip)]
@@ -212,7 +216,7 @@ impl Options {
             Language::Cpp => self.cpp_standard.id(),
         };
         // In optimized code, lines run in another order and variables are gone.
-        let optimization = if self.debugged || self.coverage {
+        let optimization = if self.debugged || self.coverage || self.glow.is_some() {
             Optimization::None
         } else if (self.shared || self.profiler.is_some())
             && self.optimization == Optimization::None
@@ -246,6 +250,10 @@ impl Options {
                 .iter()
                 .map(|&it| it.to_owned()),
         );
+        if self.glow.is_some() {
+            // Without the last one, Clang leaves out blocks that others imply.
+            flags.push("-fsanitize-coverage=trace-pc-guard,pc-table,no-prune".to_owned());
+        }
         if self.is_measured() {
             flags.extend(FOR_PROFILER.iter().map(|&flag| flag.to_owned()));
         }
@@ -298,7 +306,7 @@ impl Options {
             .chain(self.coverage_flags(compiler).iter().copied())
             .map(str::to_owned)
             .collect();
-        let parts = self.profiler.iter().chain(&self.drawings);
+        let parts = self.profiler.iter().chain(&self.drawings).chain(&self.glow);
         flags.extend(parts.map(|it| it.display().to_string()));
         let draws = self.drawings.is_some() || self.defines.iter().any(|it| it == IN_APP);
         if let Some(headers) = &compiler.headers

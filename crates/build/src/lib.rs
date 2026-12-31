@@ -62,6 +62,7 @@ pub fn output_folder(main: &Path, options: &Options, boxed: bool) -> PathBuf {
         (options.profiler.is_some(), "-profile"),
         (options.memory.is_some(), "-memory"),
         (options.shared, "-shared"),
+        (options.glow.is_some(), "-glow"),
     ];
     let kinds = kinds.iter().filter(|(on, _)| *on);
     let kind: String = kinds.map(|(_, name)| *name).collect();
