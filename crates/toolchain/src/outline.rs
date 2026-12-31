@@ -44,6 +44,23 @@ pub fn outer_words(text: &str) -> HashSet<&str> {
     words
 }
 
+/// Whether one of these is among the outer words. Most files of a large project don't have
+/// them anywhere, which is much quicker to find out.
+pub fn has_outer_word(text: &str, wanted: &HashSet<&str>) -> bool {
+    let is_part = |byte: &u8| *byte == b'_' || byte.is_ascii_alphanumeric() || *byte >= 0x80;
+    let longest = wanted.iter().map(|word| word.len()).max().unwrap_or(0);
+    let mut fits = vec![false; longest + 1];
+    for word in wanted {
+        fits[word.len()] = true;
+    }
+    let mut words = text.as_bytes().split(|byte| !is_part(byte));
+    let is_there = words.any(|word| {
+        fits.get(word.len()) == Some(&true)
+            && std::str::from_utf8(word).is_ok_and(|word| wanted.contains(word))
+    });
+    is_there && outer_words(text).iter().any(|word| wanted.contains(word))
+}
+
 /// Whether the braces after these tokens are those of a namespace, a class or
 /// `extern "C"`, rather than of a function or a value.
 fn holds_declarations(statement: &[Token]) -> bool {
@@ -190,7 +207,9 @@ fn end_of_quote(text: &str, start: usize, before: Option<&Token>) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::outer_words;
+    use std::collections::HashSet;
+
+    use super::{has_outer_word, outer_words};
 
     fn has(text: &str, yes: &[&str], no: &[&str]) {
         let words = outer_words(text);
@@ -210,6 +229,15 @@ mod tests {
             &["count", "table", "last", "make", "point", "end"],
             &["puts", "printf", "zero", "old", "older", "two", "stdio"],
         );
+    }
+
+    #[test]
+    fn finds_an_outer_word() {
+        let text = "int é1(int a) { return puts(\"\"); } // old";
+        let has = |words: &[&str]| has_outer_word(text, &words.iter().copied().collect());
+        assert!(has(&["other", "é1"]));
+        assert!(!has(&["puts", "old", "é", "1", "", "operator+"]));
+        assert!(!has_outer_word(text, &HashSet::new()));
     }
 
     #[test]

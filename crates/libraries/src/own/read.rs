@@ -247,7 +247,11 @@ pub fn includes(text: &str) -> Vec<Include<'_>> {
         return found;
     }
     let (mut depth, mut is_guarded, mut previous) = (0, false, "");
-    for line in text.lines() {
+    // Most lines are something else, and an expression takes long for each.
+    let directives = text
+        .lines()
+        .filter(|line| line.trim_start().starts_with('#'));
+    for line in directives {
         let Some(directive) = DIRECTIVE.captures(line) else {
             continue;
         };

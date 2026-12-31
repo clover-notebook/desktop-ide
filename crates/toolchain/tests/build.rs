@@ -293,7 +293,8 @@ fn offers_the_programs_that_use_a_file_without_main() {
     else {
         panic!("it has no main")
     };
-    assert_eq!(programs.len(), 2);
+    // The other one has nothing to do with it.
+    assert_eq!(programs, [project.path("b.c")]);
 }
 
 #[test]
