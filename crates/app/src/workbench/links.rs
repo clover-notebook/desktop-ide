@@ -213,6 +213,7 @@ impl Workbench {
             }
             this.update(cx, |this, cx| {
                 this.session.copies_folder = folder.parent().map(PathBuf::from);
+                this.session.came_from_others(&folder);
                 this.open_folder(&folder, window, cx);
                 this.open_file(&path, window, cx);
             });

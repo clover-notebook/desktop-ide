@@ -538,7 +538,7 @@ impl Workbench {
         // Code that was written here is the user's own. Building asks too: a
         // project can choose options that make the compiler run its code.
         if untitled.is_none() && !self.session.is_trusted(&target.main) {
-            let folder = self.project_folder(&target.main);
+            let folder = self.folder_to_trust(&target.main);
             let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
                 this.save_and_build(target.clone(), goal, is_prepared, window, cx);
             };
@@ -572,6 +572,10 @@ impl Workbench {
             }
         })
         .detach();
+    }
+
+    pub(super) fn folder_to_trust(&self, file: &Path) -> PathBuf {
+        self.session.to_trust(file, self.project_folder(file))
     }
 
     pub(super) fn ask_trust(

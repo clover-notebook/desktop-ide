@@ -354,7 +354,7 @@ impl Workbench {
             return tell(t("There are no tests here yet."), window, cx);
         };
         if !self.session.is_trusted(&first) {
-            let folder = self.project_folder(&first);
+            let folder = self.folder_to_trust(&first);
             let again = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
                 this.start_tests(which.clone(), window, cx);
             };
