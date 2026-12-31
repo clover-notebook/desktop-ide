@@ -581,6 +581,8 @@ Signing in happens on GitHub's page: the app shows a short code to type there. T
 
 When the server has newer commits, the app says so once, and an arrow stays beside the branch until you pull. It asks every few minutes and only over HTTPS, because SSH could ask for a password at any moment. **Look for new commits** in the settings turns this off.
 
+A pull also works while you have changes without a commit. In other places of a file, both come together. If the new commits changed the same lines, the app asks: use the version of the server, see the conflict with both beside each other, or ignore it for now. It asks in the same way when another program changes a file that isn't saved here yet, and there you can also keep yours. A version that gets replaced stays in the history of the file.
+
 Pull requests and issues of the open project have a tab each. Everybody can read the public ones. After signing in, people answer, review, merge and open new ones there.
 
 ![A pull request with its conversation](../pictures/pull-request.webp)

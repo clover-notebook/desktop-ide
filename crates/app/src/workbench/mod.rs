@@ -350,6 +350,8 @@ pub struct Workbench {
     debugs_again: bool,
     git: Entity<Git>,
     git_panel: Entity<GitPanel>,
+    /// Someone wanted to see the conflicts of a pull, whose files are not known yet.
+    shows_next_conflict: bool,
     github: Entity<GitHub>,
     github_panel: Entity<GitHubPanel>,
     sync: Entity<Sync>,
@@ -631,6 +633,7 @@ impl Workbench {
             debugs_again: false,
             git,
             git_panel,
+            shows_next_conflict: false,
             github,
             github_panel,
             sync,
