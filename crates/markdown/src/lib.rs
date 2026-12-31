@@ -10,6 +10,7 @@ mod diagram;
 mod drawn;
 mod formula;
 mod headings;
+mod nesting;
 
 use clover_words::t;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -19,6 +20,7 @@ pub use diagram::draw_diagram;
 pub use drawn::Drawn;
 pub use formula::{Formula, draw_formula, only_formulas};
 pub use headings::{Heading, HeadingNames, find_heading, headings, text_of};
+pub use nesting::{read, shallow};
 
 /// The colors of the window, as `0xRRGGBB`.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]

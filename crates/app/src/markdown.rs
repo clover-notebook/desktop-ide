@@ -1,17 +1,18 @@
 //! Shows Markdown, with formulas and diagrams. `clover_markdown` draws those as SVG
 //! pictures while the text is read, and here they become pixels in the background.
 
+use std::borrow::Cow;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use clover_markdown::{Alert, Drawing, Drawn, Formula, Ink, draw_diagram, draw_formula};
+use clover_markdown::{Alert, Drawing, Drawn, Formula, Ink, draw_diagram, draw_formula, shallow};
 use clover_settings::themes::Color;
 use clover_words::t;
 use gpui_kit::component::text::{
     InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownParseContext,
-    MarkdownPlugin, TextView, TextViewStyle, markdown_ast::Node,
+    MarkdownPlugin, TextView, TextViewStyle, markdown_ast::Node, prepare_markdown,
 };
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{prelude::*, *};
@@ -134,6 +135,14 @@ fn decoded(address: &str) -> String {
         }
     }
     String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// Texts can be anyone's, so all of them get a limit for how deep they go.
+pub fn start() {
+    prepare_markdown(|source| match shallow(&source) {
+        Cow::Borrowed(_) => source,
+        Cow::Owned(shown) => shown.into(),
+    });
 }
 
 /// A page of Markdown. `folder` is where its pictures are.

@@ -1,3 +1,4 @@
+// Changed for Clover Notebook, see vendor/README.md.
 //! Compatibility facade for rich text now owned by `gpui-base`.
 
 mod compat;
@@ -6,6 +7,7 @@ mod style;
 
 pub use compat::{
     Text, TextView, TextViewLayoutState, TextViewPlugin, TextViewPrepaintState, html, markdown,
+    prepare_markdown,
 };
 pub use frontmatter::FrontmatterPlugin;
 pub use gpui_base::text::{

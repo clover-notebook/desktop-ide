@@ -144,6 +144,7 @@ fn main() {
     });
     app.run(|cx| {
         gpui_kit::init(cx);
+        markdown::start();
         fonts::load(cx);
         cx.set_global(document::Stores::new());
         let problems = preferences::start(cx);
