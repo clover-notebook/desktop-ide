@@ -7,12 +7,14 @@ use clover_workspace::compare::Change;
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{Reveal as _, RevealFocused};
 use gpui_kit::{prelude::*, *};
 
 use crate::look::{c, look, u};
 use crate::movement::glide;
 use crate::preferences::{Do, shortcut};
 use crate::sides::{Sides, flowing, is_right_to_left};
+use crate::spoken::spoken;
 
 /// How much of something is done, as a line.
 #[derive(IntoElement)]
@@ -80,22 +82,24 @@ pub fn code_icon(name: &str, size: f32, color: Color) -> Svg {
 }
 
 pub fn text(words: impl Into<SharedString>, size: f32, color: Color) -> Div {
+    let words = words.into();
     in_language(div())
         .text_size(u(size))
         .text_color(c(color))
         .whitespace_nowrap()
         // Menus and dialogs don't take this from the window.
         .text_start()
-        .child(words.into())
+        .child(spoken(&words, words.clone()))
 }
 
 /// Text that continues on the next line.
 pub fn paragraph(words: impl Into<SharedString>, size: f32, color: Color) -> Div {
+    let words = words.into();
     in_language(div())
         .text_size(u(size))
         .line_height(relative(1.5))
         .text_color(c(color))
-        .child(flowing(words.into()))
+        .child(spoken(&words, flowing(words.clone())))
 }
 
 /// How many lines a change added and removed, such as "+3 −1".
@@ -221,6 +225,7 @@ fn bare_button(id: impl Into<ElementId>, name: &str, words: &str, cx: &App) -> S
         .hover(move |style| style.bg(hover))
         .role(Role::Button)
         .aria_label(words.to_owned())
+        .reachable(cx)
         .child(icon(name, 16., look.muted))
 }
 
@@ -247,6 +252,54 @@ pub fn command_button(name: &str, command: Command, cx: &App) -> Stateful<Div> {
         .on_click(move |_, window, cx| window.dispatch_action(Box::new(Do(command)), cx))
 }
 
+/// What Tab stops at, and what Enter and the space bar press.
+pub trait Reachable {
+    fn reachable(self, cx: &App) -> Self;
+}
+
+impl Reachable for Stateful<Div> {
+    fn reachable(self, cx: &App) -> Self {
+        self.tab_index(0)
+            .reveal()
+            .focus_visible(ring(look(cx).accent))
+            // A click leaves the keyboard where someone writes.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            // The list or page around it would also take them.
+            .on_key_down(|event, _, cx| {
+                let keys = &event.keystroke;
+                if matches!(keys.key.as_str(), "enter" | "space") && !keys.modifiers.modified() {
+                    cx.stop_propagation();
+                }
+            })
+    }
+}
+
+/// Up and Down go through a list that is short enough to be drawn as a whole. Each line
+/// is `reachable`.
+pub fn with_arrows<E: InteractiveElement>(list: E, cx: &App) -> E {
+    let around = cx.focus_handle();
+    let inside = around.clone();
+    list.track_focus(&around)
+        .on_key_down(move |event, window, cx| {
+            if event.keystroke.modifiers.modified() {
+                return;
+            }
+            let before = window.focused(cx);
+            match event.keystroke.key.as_str() {
+                "down" => window.focus_next(cx),
+                "up" => window.focus_prev(cx),
+                _ => return,
+            }
+            if !inside.contains_focused(window, cx)
+                && let Some(before) = before
+            {
+                window.focus(&before, cx);
+            }
+            window.dispatch_action(Box::new(RevealFocused), cx);
+            cx.stop_propagation();
+        })
+}
+
 /// Shows which button the keyboard is on.
 fn ring(color: Color) -> impl FnOnce(StyleRefinement) -> StyleRefinement {
     move |style| style.border_1().border_color(c(color))
@@ -267,6 +320,7 @@ pub fn main_button(id: impl Into<ElementId>, name: &str, words: &str, cx: &App) 
         .hover(move |style| style.bg(hover))
         .role(Role::Button)
         .aria_label(words.to_owned())
+        .reachable(cx)
         .focus_visible(ring(look.fg))
         .when(!name.is_empty(), |button| {
             button.child(icon(name, 14., look.on_solid))
@@ -294,7 +348,7 @@ pub fn quiet_button(id: impl Into<ElementId>, name: &str, words: &str, cx: &App)
         .hover(move |style| style.bg(hover))
         .role(Role::Button)
         .aria_label(words.to_owned())
-        .focus_visible(ring(look.accent))
+        .reachable(cx)
         .when(!name.is_empty(), |button| {
             button.child(icon(name, 14., look.soft))
         })

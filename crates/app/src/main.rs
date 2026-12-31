@@ -103,6 +103,7 @@ mod snippets;
 mod sound;
 mod speed_panel;
 mod spelling;
+mod spoken;
 mod start_page;
 mod sticky;
 mod sync;
@@ -124,6 +125,7 @@ mod tutorial;
 mod type_layout;
 mod updates;
 mod vim;
+mod walk;
 mod widgets;
 mod workbench;
 

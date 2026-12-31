@@ -26,7 +26,9 @@ use crate::history_panel::{clock, day};
 use crate::look::{Look, c, look, u, zoom};
 use crate::widgets::medium;
 use crate::widgets::menu_item;
-use crate::widgets::{column, icon, icon_button, main_button, paragraph, quiet_button, row, text};
+use crate::widgets::{
+    Reachable, column, icon, icon_button, main_button, paragraph, quiet_button, row, text,
+};
 
 const LINE: f32 = 52.;
 /// With less room than this, the labels are only on the page of a topic.
@@ -634,6 +636,7 @@ fn choice(words: impl Into<SharedString>, is_on: bool, cx: &App) -> Stateful<Div
     row()
         .id(words.clone())
         .role(Role::RadioButton)
+        .reachable(cx)
         .aria_label(words.clone())
         .h(u(26.))
         .px(u(10.))

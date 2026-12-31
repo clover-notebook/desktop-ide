@@ -308,13 +308,17 @@ impl Render for Form {
                     .child(half(
                         t("Libraries to link"),
                         t("Those of your system. The page Libraries has more."),
-                        Input::new(&self.link).into_any_element(),
+                        Input::new(&self.link)
+                            .aria_label(t("Libraries to link"))
+                            .into_any_element(),
                         cx,
                     ))
                     .child(half(
                         t("Other compiler options"),
                         t("Written as in a terminal."),
-                        Input::new(&self.options).into_any_element(),
+                        Input::new(&self.options)
+                            .aria_label(t("Other compiler options"))
+                            .into_any_element(),
                         cx,
                     )),
             )

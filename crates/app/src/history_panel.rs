@@ -18,7 +18,8 @@ use crate::document::Stores;
 use crate::look::{c, look, u};
 use crate::sides::Sides;
 use crate::widgets::{
-    changed_lines, column, file_icon, heading, icon, icon_button, paragraph, row, text as words,
+    Reachable, changed_lines, column, file_icon, heading, icon, icon_button, paragraph, row,
+    text as words,
 };
 
 pub enum HistoryEvent {
@@ -199,6 +200,7 @@ impl HistoryPanel {
             .px(u(14.))
             .gap(u(10.))
             .role(Role::Button)
+            .reachable(cx)
             .when(marked, |line| line.bg(c(look.accent).opacity(0.14)))
             .hover(move |style| style.bg(hover))
     }

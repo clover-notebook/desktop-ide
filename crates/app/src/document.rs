@@ -134,6 +134,9 @@ pub struct Document {
     /// The text here came back after the app closed, and the file changed meanwhile.
     /// This stands for the version it began with, until someone chose one of both.
     older_base: Option<String>,
+    /// The version of another program that the person wants to look at later. Until then
+    /// nothing is written over it.
+    ignored: Option<Stamp>,
     disk: Arc<Mutex<OnDisk>>,
     saves: u64,
     keeping: Option<Task<()>>,
@@ -437,6 +440,7 @@ impl Document {
             page: None,
             saved: Rope::default(),
             older_base: None,
+            ignored: None,
             disk: Arc::new(Mutex::new(disk)),
             saves: 0,
             keeping: None,
@@ -837,7 +841,7 @@ impl Document {
     }
 
     fn save_by_itself(&mut self, cx: &mut Context<Self>) {
-        if self.dirty && !self.untitled {
+        if self.dirty && !self.untitled && !self.is_waiting() {
             self.save(false, cx).detach();
         }
     }
@@ -896,6 +900,7 @@ impl Document {
                     Ok(()) => {
                         this.saved = text;
                         this.older_base = None;
+                        this.ignored = None;
                         this.dirty = this.is_changed(cx);
                         this.keep(cx).detach();
                         if let Some(page) = &this.page {
@@ -980,6 +985,9 @@ impl Document {
         let Ok(stamp) = save::stamp(&self.path) else {
             return true;
         };
+        if self.dirty && self.ignored == Some(stamp) {
+            return true;
+        }
         if self.is_outdated() {
             return false;
         }
@@ -1003,6 +1011,7 @@ impl Document {
         let mut disk = self.disk.lock().unwrap_or_else(PoisonError::into_inner);
         disk.stamp = Some(stamp);
         drop(disk);
+        self.ignored = None;
         self.format = read.format;
         if !same {
             self.replace(read.source, window, cx);
@@ -1020,9 +1029,23 @@ impl Document {
         self.dirty && self.older_base.is_some()
     }
 
+    /// The person decides later between the text here and that of another program. Until
+    /// that changes again or they save, nobody asks.
+    pub fn ignore_other(&mut self, cx: &mut Context<Self>) {
+        self.ignored = save::stamp(&self.path).ok();
+        self.saving = None;
+        cx.notify();
+    }
+
+    /// Whether the person still has to decide between both.
+    pub fn is_waiting(&self) -> bool {
+        self.dirty && self.ignored.is_some()
+    }
+
     /// Throws away the text here for the one on the disk.
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.discard(cx);
+        self.ignored = None;
         if self.older_base.take().is_some() {
             self.replace(self.saved.to_string(), window, cx);
         }

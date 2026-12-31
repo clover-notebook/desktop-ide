@@ -178,6 +178,8 @@ commands! {
     ShowBoth "view.page-beside" View "Preview beside the text" ["", "", ""];
     ShowBytes "view.bytes" View "Bytes of the file" ["", "", ""];
     FullScreen "view.full-screen" View "Full screen" ["", "", ""];
+    NextPart "view.next-part" View "Go to the next part of the window" ["mod-f6", "mod-f6", "alt-f6"];
+    PreviousPart "view.previous-part" View "Go to the previous part of the window" ["mod-shift-f6", "mod-shift-f6", "alt-shift-f6"];
     FocusMode "view.focus" View "Focus on the code" ["mod-shift-enter", "", "mod-shift-f12"];
 
     GoToFile "go.file" Go "Go to file…" ["mod-p", "mod-p", "mod-shift-n"];

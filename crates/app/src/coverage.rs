@@ -22,6 +22,7 @@ use crate::debug_marks::Place;
 use crate::look::{Look, c, look, u};
 use crate::notebook::{cell_number, cell_of};
 use crate::sides::Sides;
+use crate::walk::Walk;
 use crate::widgets::{column, command_button, file_icon, row, text};
 
 /// A file or a cell as it was when the program was built.
@@ -47,6 +48,7 @@ pub enum CoveredEvent {
 /// What the last run reached.
 #[derive(Default)]
 pub struct Covered {
+    walk: Walk,
     files: Vec<Known>,
     /// Programs that ended without writing down what they did.
     silent: Vec<String>,
@@ -167,7 +169,7 @@ impl Covered {
             None => name.clone(),
         };
         let label = t!("{name}, {percent} percent", name, percent = sum.percent());
-        row()
+        let line_of = row()
             .id(("covered", index))
             .role(Role::Button)
             .aria_label(label)
@@ -192,8 +194,8 @@ impl Covered {
             .child(bar(sum, &look))
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.emit(CoveredEvent::Open(path.clone(), line));
-            }))
-            .into_any_element()
+            }));
+        self.walk.line(index, line_of, cx).into_any_element()
     }
 }
 
@@ -213,7 +215,7 @@ pub fn name_of(root: &Path, path: &Path) -> (String, String) {
 }
 
 impl Render for Covered {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
         let page = column().size_full();
         if self.is_empty() {
@@ -271,9 +273,12 @@ impl Render for Covered {
             cx.processor(|this, range: Range<usize>, _, cx| {
                 range.map(|index| this.render_file(index, cx)).collect()
             }),
-        );
+        )
+        .track_scroll(&self.walk.scroll)
+        .size_full();
+        let count = self.files.len();
         page.child(head)
-            .child(div().flex_1().min_h_0().child(list.size_full()))
+            .child(self.walk.around(list, count, |_| true, window, cx))
     }
 }
 

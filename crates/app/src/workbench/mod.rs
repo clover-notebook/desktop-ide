@@ -50,6 +50,7 @@ mod outline;
 mod own_libraries;
 mod page;
 mod parcel;
+mod parts;
 mod printing;
 mod problems;
 mod profiler;
@@ -89,8 +90,8 @@ use clover_settings::commands::Command;
 use clover_words::t;
 use clover_workspace::watch::Watch;
 use gpui_kit::base::apply_system_reduce_motion;
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input;
+use gpui_kit::component::{ActiveTheme, RevealFocused};
 use gpui_kit::{prelude::*, *};
 
 use crate::assembly_page::AssemblyPage;
@@ -152,10 +153,12 @@ use crate::topics::page::TopicPage;
 use crate::tour::{Spot, mark};
 use crate::type_layout::TypeLayout;
 use crate::vim::VimKeys;
+use crate::walk::Walk;
 use crate::widgets::{column, in_language, row};
 use clover_cells::plan::Which;
 
 pub use menus::show_system_menus;
+use parts::Part;
 use run::Runner;
 
 /// Opens a file from a part that doesn't know the window.
@@ -270,6 +273,7 @@ struct Place {
 
 pub struct Workbench {
     focus: FocusHandle,
+    parts: parts::Parts,
     session: Session,
     folder: Option<PathBuf>,
     /// Every file of the folder.
@@ -349,6 +353,8 @@ pub struct Workbench {
     debugs_again: bool,
     git: Entity<Git>,
     git_panel: Entity<GitPanel>,
+    /// Someone wanted to see the conflicts of a pull, whose files are not known yet.
+    shows_next_conflict: bool,
     github: Entity<GitHub>,
     github_panel: Entity<GitHubPanel>,
     sync: Entity<Sync>,
@@ -371,6 +377,7 @@ pub struct Workbench {
     sticky: HashMap<EntityId, Entity<Sticky>>,
     authors: HashMap<EntityId, Entity<LineAuthors>>,
     uses: Option<uses::Uses>,
+    uses_walk: Walk,
     /// So many problems the panel shows.
     most_problems: usize,
     hierarchy: Entity<Hierarchy>,
@@ -432,6 +439,13 @@ impl Workbench {
         let hints = cx.new(|_| Hints::new(code.clone()));
         let vim = VimKeys::new(cx);
         let subscriptions = vec![
+            cx.on_focus_lost(window, Self::keep_keyboard),
+            // Only what has the keyboard then knows this action.
+            cx.observe_keystrokes(|_, event, window, cx| {
+                if event.keystroke.key == "tab" {
+                    window.dispatch_action(Box::new(RevealFocused), cx);
+                }
+            }),
             cx.on_app_quit(|this, cx| {
                 this.code.update(cx, |code, _| code.end());
                 async {}
@@ -556,6 +570,7 @@ impl Workbench {
         window.focus(&focus, cx);
         let mut this = Self {
             focus,
+            parts: parts::Parts::new(cx),
             session,
             folder: None,
             files: Arc::default(),
@@ -626,6 +641,7 @@ impl Workbench {
             debugs_again: false,
             git,
             git_panel,
+            shows_next_conflict: false,
             github,
             github_panel,
             sync,
@@ -641,6 +657,7 @@ impl Workbench {
             sticky: HashMap::new(),
             authors: HashMap::new(),
             uses: None,
+            uses_walk: Walk::default(),
             most_problems: problems::SHOWN,
             closed: Vec::new(),
             back: Vec::new(),
@@ -796,7 +813,7 @@ impl Workbench {
         match editor {
             _ if let Some(page) = page => window.focus(&page.focus_handle(cx), cx),
             Some(editor) => editor.update(cx, |editor, cx| editor.focus(window, cx)),
-            None => window.focus(&self.focus, cx),
+            None => window.focus(self.parts.of(parts::Part::Code), cx),
         }
     }
 
@@ -1208,6 +1225,8 @@ impl Focusable for Workbench {
 
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::spoken::start_picture(window);
+        self.parts.note_keyboard(window, cx);
         let look = look(cx).clone();
         let zoom = zoom(cx);
         let facts = self.facts(cx);
@@ -1236,7 +1255,7 @@ impl Render for Workbench {
             .size_full()
             .children(self.render_together_bars(window, cx))
             .child(
-                div()
+                self.part(parts::Part::Code, div(), cx)
                     .flex_1()
                     .min_h_0()
                     .w_full()
@@ -1246,7 +1265,8 @@ impl Render for Workbench {
                     .children(self.render_search(window, cx)),
             )
             .when(panel_share > 0., |work| {
-                let content = self.render_panel(Some(self.last_panel), cx);
+                let content = self.render_panel(Some(self.last_panel), window, cx);
+                let content = self.part(Part::Panel, div().size_full(), cx).child(content);
                 work.child(
                     div()
                         .relative()
@@ -1293,6 +1313,7 @@ impl Render for Workbench {
             .size_full()
             .items_stretch()
             .when_some(side_view, |middle, view| {
+                let view = self.part(Part::Side, div().size_full(), cx).child(view);
                 middle.child(
                     div()
                         .relative()
@@ -1360,19 +1381,24 @@ impl Render for Workbench {
             .bg(c(look.bg))
             .text_color(c(look.fg))
             .text_start()
-            .child(self.render_title_bar(window, cx))
+            .child(
+                self.part(Part::Title, div().flex_none(), cx)
+                    .child(self.render_title_bar(window, cx)),
+            )
             .child(
                 row()
                     .items_stretch()
                     .flex_1()
                     .min_h_0()
                     .when(!self.focus_mode, |row| {
-                        row.child(self.render_rail(window, cx))
+                        let rail = self.render_rail(window, cx);
+                        row.child(self.part(Part::Rail, div().flex_none(), cx).child(rail))
                     })
                     .child(div().flex_1().min_w_0().h_full().child(middle)),
             )
             .when(!self.focus_mode, |window| {
-                window.child(self.render_status_bar(cx))
+                let bar = self.render_status_bar(cx);
+                window.child(self.part(Part::Status, div().flex_none(), cx).child(bar))
             })
             .when(self.focus_mode, |window| {
                 window.children(self.render_vim_line(cx))

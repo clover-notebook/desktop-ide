@@ -426,7 +426,9 @@ impl Render for TestForm {
         let look = look(cx).clone();
         let is_new = self.chosen.is_none();
         let field = |words, field: &Entity<InputState>, cx: &App| {
-            part(words, Input::new(field), cx).flex_1().min_w_0()
+            part(words, Input::new(field).aria_label(words), cx)
+                .flex_1()
+                .min_w_0()
         };
         let has_name = self.framework != Framework::Plain;
         column()

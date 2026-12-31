@@ -17,7 +17,7 @@ use crate::ask::{ask_words, failed, tell};
 use crate::document::Stores;
 use crate::look::{c, look, u};
 use crate::preferences::settings;
-use crate::widgets::{hint, hint_of, row, text};
+use crate::widgets::{Reachable, hint, hint_of, row, text};
 
 /// Enough for every line of a large file. More is most likely a slip.
 const MOST_TIMES: u32 = 10_000;
@@ -361,6 +361,7 @@ impl Workbench {
         let button = row()
             .id("macro")
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(stop.clone())
             .gap(u(6.))
             .child(div().size(u(8.)).rounded_full().bg(c(look.bad)))

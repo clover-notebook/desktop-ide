@@ -10,6 +10,7 @@ pub mod branches;
 pub mod changes;
 pub mod graph;
 pub mod ignored;
+pub mod joining;
 pub mod log;
 pub mod news;
 pub mod own;
