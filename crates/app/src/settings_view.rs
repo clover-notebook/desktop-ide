@@ -941,6 +941,7 @@ impl Render for SettingsView {
             .child(
                 Settings::new("settings")
                     .state(&self.state)
+                    .accessibility_label(t("Settings"))
                     .sidebar_width(px(210. * zoom(cx)))
                     .with_group_variant(GroupBoxVariant::Outline)
                     .pages(pages),
