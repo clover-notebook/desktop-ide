@@ -358,6 +358,19 @@ catalog! {
     "plutovg" "example.c";
     "pocketpy" "example.c";
     "handmademath" "example.c";
+    "simdjson" "example.cpp";
+    "ufbx" "example.c";
+    "expat" "example.c";
+    "units" "example.cpp";
+    "autodiff" "example.cpp";
+    "minicoro" "example.c";
+    "meshoptimizer" "example.cpp";
+    "delaunator" "example.cpp";
+    "sml" "example.cpp";
+    "qoi" "example.c";
+    "sds" "example.c";
+    "hashmap" "example.c";
+    "greatest" "example.c";
     "civetweb" "example.c";
     "peglib" "example.cpp";
     "inja" "example.cpp";
@@ -523,7 +536,15 @@ mod tests {
         assert_eq!(find("physics"), ["box2d", "jolt", "chipmunk"]);
         assert_eq!(
             find("  JSON c "),
-            ["json", "cjson", "yyjson", "cereal", "rapidjson", "mpack"]
+            [
+                "json",
+                "cjson",
+                "yyjson",
+                "cereal",
+                "rapidjson",
+                "mpack",
+                "simdjson"
+            ]
         );
         assert_eq!(find("gtest.h"), ["googletest"]);
         assert_eq!(find("").len(), all().len());

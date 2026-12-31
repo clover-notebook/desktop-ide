@@ -1,0 +1,5 @@
+Weather in Lisbon
+  Monday: 19.5 degrees
+  Tuesday: 17 degrees, rain
+  Wednesday: 21.5 degrees
+On average 19.3333 degrees

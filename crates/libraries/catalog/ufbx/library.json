@@ -1,0 +1,56 @@
+{
+  "id": "ufbx",
+  "name": "ufbx",
+  "version": "0.25.0",
+  "language": "c",
+  "category": "games",
+  "summary": "Loads 3D models from FBX and OBJ files.",
+  "about": "ufbx reads FBX, the format in which Blender, Maya and most shops for 3D models save their work: shapes, materials, bones and movements. It also reads OBJ. It is one C file, and careful with broken files. Games use it to get models onto the screen, for example with raylib.",
+  "license": "MIT or public domain",
+  "documentation": "https://ufbx.github.io/",
+  "headers": [
+    "ufbx.h"
+  ],
+  "words": [
+    "fbx",
+    "obj",
+    "model",
+    "mesh",
+    "3d",
+    "blender",
+    "animation"
+  ],
+  "source": {
+    "repository": "ufbx/ufbx",
+    "commit": "29903ab594e6c569e41ec1bf683aff23a5356116",
+    "keep": [
+      "LICENSE",
+      "ufbx.c",
+      "ufbx.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "ufbx.c",
+      "ufbx.h"
+    ],
+    "size": 1414446,
+    "fingerprint": "6220e2ddffeaad32306c9782a71d836e8abdc5af46acaa90c68b534a96537bf1"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "ufbx.c"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {
+      "links": [
+        "-lm"
+      ]
+    },
+    "boxed": {}
+  }
+}

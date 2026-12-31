@@ -1,0 +1,45 @@
+{
+  "id": "sml",
+  "name": "SML",
+  "version": "1.2.0",
+  "language": "cpp",
+  "category": "everyday",
+  "summary": "Describes what can happen in each state, as a table.",
+  "about": "Doors, network connections and characters in games are always in one state, and only some things can happen there. With SML you write this down as a table in C++, and the compiler turns it into code as fast as one written by hand. An event that doesn't fit changes nothing.",
+  "license": "BSL-1.0",
+  "documentation": "https://boost-ext.github.io/sml/",
+  "headers": [
+    "boost/sml.hpp"
+  ],
+  "words": [
+    "state",
+    "machine",
+    "event",
+    "transition",
+    "fsm"
+  ],
+  "source": {
+    "repository": "boost-ext/sml",
+    "commit": "2d8485da6661519a7697b5f800c7165c543fa499",
+    "keep": [
+      "LICENSE.md",
+      "include/boost/sml.hpp"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE.md",
+      "include/boost/sml.hpp"
+    ],
+    "size": 174012,
+    "fingerprint": "0f21e14cc943477ce6c0480709672d1e6c8c0c9dc11e4f26555efa79c3313fa9"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

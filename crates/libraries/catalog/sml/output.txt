@@ -1,0 +1,8 @@
+At first: locked
+After a push: locked
+  too little, here is your coin
+After 20 cents: locked
+  click, it opens
+After 50 cents: open
+  someone goes through
+After a push: locked

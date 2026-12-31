@@ -1,0 +1,71 @@
+{
+  "id": "meshoptimizer",
+  "name": "meshoptimizer",
+  "version": "1.3",
+  "language": "cpp",
+  "category": "games",
+  "summary": "Makes 3D models smaller and faster to draw.",
+  "about": "meshoptimizer takes the triangles of a 3D model and puts them in an order that graphics cards draw faster, makes them smaller to store, or makes a simpler version with fewer triangles for things that are far away. Many game engines use it. It works with the numbers alone, so it fits every way to draw.",
+  "license": "MIT",
+  "documentation": "https://meshoptimizer.org/",
+  "headers": [
+    "meshoptimizer.h"
+  ],
+  "words": [
+    "mesh",
+    "triangles",
+    "3d",
+    "simplify",
+    "lod",
+    "gpu"
+  ],
+  "source": {
+    "repository": "zeux/meshoptimizer",
+    "commit": "9e1f07b159d3cb777f1c67ed31fc11fd117986f4",
+    "keep": [
+      "LICENSE.md",
+      "src/*.cpp",
+      "src/*.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE.md",
+      "src/allocator.cpp",
+      "src/clusterizer.cpp",
+      "src/indexanalyzer.cpp",
+      "src/indexcodec.cpp",
+      "src/indexgenerator.cpp",
+      "src/meshletcodec.cpp",
+      "src/meshletutils.cpp",
+      "src/meshoptimizer.h",
+      "src/opacitymap.cpp",
+      "src/overdrawoptimizer.cpp",
+      "src/partition.cpp",
+      "src/quantization.cpp",
+      "src/rasterizer.cpp",
+      "src/remesher.cpp",
+      "src/simplifier.cpp",
+      "src/spatialorder.cpp",
+      "src/stripifier.cpp",
+      "src/tangentspace.cpp",
+      "src/vcacheoptimizer.cpp",
+      "src/vertexcodec.cpp",
+      "src/vertexfilter.cpp",
+      "src/vfetchoptimizer.cpp"
+    ],
+    "size": 636836,
+    "fingerprint": "f6958ca0524595447d46d2d0add8f9cb14c140bbf0eee2f248244d6784679d50"
+  },
+  "build": {
+    "include": [
+      "src"
+    ],
+    "sources": [
+      "src/*.cpp"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

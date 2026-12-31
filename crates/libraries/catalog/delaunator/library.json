@@ -1,0 +1,51 @@
+{
+  "id": "delaunator",
+  "name": "Delaunator",
+  "version": "1.0.0",
+  "language": "cpp",
+  "category": "games",
+  "summary": "Connects points to triangles, very quickly.",
+  "about": "Delaunator connects points with triangles that are as even as possible, which is called a Delaunay triangulation. That is how maps get their hills, games their land and pictures their \"low poly\" look. A million points take about a second.",
+  "license": "MIT",
+  "documentation": "https://github.com/abellgithub/delaunator-cpp#readme",
+  "headers": [
+    "delaunator.hpp"
+  ],
+  "words": [
+    "delaunay",
+    "triangles",
+    "mesh",
+    "geometry",
+    "voronoi",
+    "terrain"
+  ],
+  "source": {
+    "repository": "abellgithub/delaunator-cpp",
+    "commit": "38474eec49d66cd35df597c955c2f3fc32928486",
+    "keep": [
+      "LICENSE",
+      "include/*"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "include/delaunator-header-only.hpp",
+      "include/delaunator.cpp",
+      "include/delaunator.hpp"
+    ],
+    "size": 24062,
+    "fingerprint": "618340481f981f41e6b622046538d922ebe7c06d17ff62a83326f0af2e92bfe7"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "sources": [
+      "include/delaunator.cpp"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

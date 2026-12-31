@@ -1,0 +1,48 @@
+{
+  "id": "sds",
+  "name": "SDS",
+  "version": "2.0.0",
+  "language": "c",
+  "category": "everyday",
+  "summary": "Texts that grow by themselves, for C.",
+  "about": "SDS gives C texts that know their length and grow when you add something, so no text ever runs over its end. They still work with every function that takes a char pointer. It comes from Redis, the well-known database.",
+  "license": "BSD-2-Clause",
+  "documentation": "https://github.com/antirez/sds#readme",
+  "headers": [
+    "sds.h"
+  ],
+  "words": [
+    "string",
+    "text",
+    "redis",
+    "dynamic"
+  ],
+  "source": {
+    "repository": "antirez/sds",
+    "commit": "5347739b1581fcba74fd5cab1fc21d2aef317d71",
+    "keep": [
+      "LICENSE",
+      "sds.c",
+      "sds.h",
+      "sdsalloc.h"
+    ],
+    "size": 26024,
+    "fingerprint": "6b7cb1916bb643ab477063594bd4669e85c32e737962fa56409fe5afe93aa4cb"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "sources": [
+      "sds.c"
+    ],
+    "windows": {
+      "defines": [
+        "ssize_t=ptrdiff_t"
+      ]
+    },
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

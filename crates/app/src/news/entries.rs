@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.4.0",
+        title: "Triangles, tests and quick JSON",
+        text: "Thirteen more libraries with one button, from 3D models and state machines to units that the compiler checks.",
+        details: &[
+            "Search for simdjson, ufbx, meshoptimizer, Delaunator, Expat, autodiff or units in Libraries.",
+            "Small ones for C: safe strings, a hash map, coroutines, QOI pictures and tests in one header.",
+            "Each has a page with an example that you can run.",
+        ],
+        tone: Tone::Function,
+        drawing: r#"<g fill="tone" stroke-width="1.5"><path d="M20 70L58 44L74 76Z" fill-opacity="0.15"/><path d="M58 44L92 64L74 76Z" fill-opacity="0.35"/><path d="M58 44L118 24L92 64Z" fill-opacity="0.25"/><path d="M118 24L148 56L92 64Z" fill-opacity="0.5"/><path d="M92 64L148 56L148 76Z" fill-opacity="0.3"/><path d="M92 64L148 76L74 76Z" fill-opacity="0.12"/><path d="M118 24L172 12L148 56Z" fill-opacity="0.35"/><path d="M172 12L204 48L148 56Z" fill-opacity="0.65"/><path d="M148 56L204 48L148 76Z" fill-opacity="0.2"/><path d="M204 48L226 76L148 76Z" fill-opacity="0.4"/><path d="M172 12L232 22L204 48Z" fill-opacity="0.3"/><path d="M232 22L262 58L204 48Z" fill-opacity="0.5"/><path d="M204 48L262 58L226 76Z" fill-opacity="0.25"/><path d="M262 58L300 70L226 76Z" fill-opacity="0.15"/></g><g fill="tone" stroke="none"><circle cx="58" cy="44" r="2.6"/><circle cx="118" cy="24" r="2.6"/><circle cx="148" cy="56" r="2.6"/><circle cx="172" cy="12" r="2.6"/><circle cx="204" cy="48" r="2.6"/><circle cx="232" cy="22" r="2.6"/><circle cx="262" cy="58" r="2.6"/><circle cx="92" cy="64" r="2.6"/></g>"#,
+    },
+    News {
+        version: "0.4.0",
         title: "Code together, live",
         text: "Send a link, and others write in your project with you at the same time. In this app or in the browser, up to 15 guests, without an account.",
         details: &[

@@ -1,0 +1,4 @@
+A sunset of 320 x 200 pixels
+192000 bytes in memory
+  1667 bytes as QOI
+Every color is still the same.

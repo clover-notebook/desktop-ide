@@ -1,0 +1,44 @@
+{
+  "id": "units",
+  "name": "units",
+  "version": "2.3.5",
+  "language": "cpp",
+  "category": "math",
+  "summary": "Numbers with units: meters, seconds, kilograms.",
+  "about": "With units, a number knows that it is meters or seconds. It converts by itself, and a mistake such as adding a length to a time doesn't compile. The finished program is as fast as with plain numbers. This is the version for C++14 and newer: version 3 needs a C++23 that few compilers have yet.",
+  "license": "MIT",
+  "documentation": "https://github.com/nholthaus/units/tree/v2.3.5#readme",
+  "headers": [
+    "units.h"
+  ],
+  "words": [
+    "meter",
+    "second",
+    "convert",
+    "dimension"
+  ],
+  "source": {
+    "repository": "nholthaus/units",
+    "commit": "8c6ff01cf24bf217b6cc50495f2ad539ec605232",
+    "keep": [
+      "LICENSE",
+      "include/units.h"
+    ],
+    "one_by_one": true,
+    "files": [
+      "LICENSE",
+      "include/units.h"
+    ],
+    "size": 242030,
+    "fingerprint": "e3b2fe391bafeee17414fcdeac19f1ec7ad3f9f43207f66607f03ddc093c70c2"
+  },
+  "build": {
+    "include": [
+      "include"
+    ],
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}

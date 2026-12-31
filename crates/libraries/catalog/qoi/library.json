@@ -1,0 +1,42 @@
+{
+  "id": "qoi",
+  "name": "QOI",
+  "version": "2026-09-27",
+  "language": "c",
+  "category": "data",
+  "summary": "Saves and loads pictures without loss, many times faster than PNG.",
+  "about": "QOI is a format for pictures that keeps every color exactly, like PNG, but is many times faster to write and to read. The files are about as small. The whole format fits on one page, so games and tools like it. For pictures that everyone can open, use PNG with stb or libpng.",
+  "license": "MIT",
+  "documentation": "https://qoiformat.org/",
+  "headers": [
+    "qoi.h"
+  ],
+  "words": [
+    "image",
+    "picture",
+    "png",
+    "format"
+  ],
+  "source": {
+    "repository": "phoboslab/qoi",
+    "commit": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+    "keep": [
+      "LICENSE",
+      "qoi.h"
+    ],
+    "size": 16774,
+    "fingerprint": "99314543f5f6cec466c1608b323461ce87fc04f1984c1c06749f8ca64c26b1c9"
+  },
+  "build": {
+    "include": [
+      "."
+    ],
+    "written": {
+      "qoi.c": "#define QOI_IMPLEMENTATION\n#include \"qoi.h\"\n"
+    },
+    "windows": {},
+    "macos": {},
+    "linux": {},
+    "boxed": {}
+  }
+}
