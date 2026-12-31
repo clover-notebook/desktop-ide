@@ -164,6 +164,8 @@ fn needs(command: Command) -> &'static [Fact] {
 
         Palette
         | ToggleSidebar
+        | NextPart
+        | PreviousPart
         | ToggleTerminal
         | NewTerminal
         | TerminalWindow

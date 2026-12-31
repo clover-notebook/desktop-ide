@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use clover_git::branches::Join;
+use clover_git::joining::Pulled;
 use clover_git::log::{Name, NameKind, Wanted};
 use clover_git::program::{Access, Door, Problem, Repository, find};
 use clover_git::status::{Change, Doing, Kind, Status};
@@ -376,6 +377,120 @@ fn puts_changes_aside() {
     );
 }
 
+/// A project that is one commit behind its server, which changed the files like this.
+fn behind(before: &[(&str, &str)], there: &[(&str, &str)]) -> Place {
+    let place = Place::new();
+    for (name, text) in before {
+        place.write(name, text);
+    }
+    place.commit_all("First");
+    let git = &place.git;
+    git.run(&["branch", "there"]).unwrap();
+    git.run(&["switch", "-q", "there"]).unwrap();
+    for (name, text) in there {
+        place.write(name, text);
+    }
+    place.commit_all("From elsewhere");
+    git.run(&["switch", "-q", "main"]).unwrap();
+    git.run(&["branch", "-q", "--set-upstream-to=there"])
+        .unwrap();
+    place
+}
+
+#[test]
+fn new_commits_join_open_changes_in_other_places() {
+    let place = behind(
+        &[("a.c", "1\n2\n3\n4\n5\n")],
+        &[("a.c", "1\n2\n3\n4\nfive\n")],
+    );
+    // Something from earlier must never come back instead.
+    place.write("a.c", "old\n");
+    place.git.put_aside("Earlier").unwrap();
+    let catch_up = || place.git.join_if_clear(&place.status(), Join::Forward, &GO);
+
+    place.write("a.c", "one\n2\n3\n4\n5\n");
+    assert_eq!(catch_up().unwrap(), Pulled::Done);
+    let text = fs::read_to_string(place.git.root.join("a.c")).unwrap();
+    assert_eq!(text, "one\n2\n3\n4\nfive\n");
+    let status = place.status();
+    assert_eq!((status.behind, status.changes.len()), (0, 1));
+    assert_eq!(status.put_aside, 1);
+}
+
+#[test]
+fn new_commits_wait_where_both_changed_the_same() {
+    let there = [
+        ("a.c", "theirs\n"),
+        ("new.c", "their new one\n"),
+        ("c.c", "c2\n"),
+    ];
+    let place = behind(&[("a.c", "a\n"), ("b.c", "b\n"), ("c.c", "c\n")], &there);
+    let git = &place.git;
+    place.write("a.c", "mine\n");
+    place.write("b.c", "b mine\n");
+    place.write("new.c", "my new one\n");
+    let before = place.status();
+    let Pulled::Clashes(clashes) = git.join_if_clear(&before, Join::Forward, &GO).unwrap() else {
+        panic!("both changed a.c and new.c");
+    };
+    let names: Vec<_> = clashes.iter().map(|change| &change.name[..]).collect();
+    assert_eq!(names, ["a.c", "new.c"]);
+    assert_eq!(place.status(), before, "nothing happened yet");
+
+    let conflict = git
+        .join_with_changes(&before, Join::Forward, &GO)
+        .unwrap_err();
+    assert!(conflict.is_conflict(), "{conflict}");
+    let status = place.status();
+    assert_eq!(
+        (status.behind, status.doing, status.put_aside),
+        (0, None, 1)
+    );
+    let read = |name: &str| fs::read_to_string(git.root.join(name)).unwrap();
+    assert_eq!(
+        (read("b.c"), read("c.c")),
+        ("b mine\n".into(), "c2\n".into())
+    );
+    for (name, mine, theirs) in [
+        ("a.c", "mine\n", "theirs\n"),
+        ("new.c", "my new one\n", "their new one\n"),
+    ] {
+        let change = status.changes.iter().find(|it| it.name == name).unwrap();
+        assert!(change.is_conflict(), "{name}");
+        let sides = git.sides(change, status.doing).unwrap().unwrap();
+        assert!(!sides.is_first_mine);
+        assert_eq!(String::from_utf8_lossy(&sides.second), mine);
+        git.take(change, false, status.doing).unwrap();
+        assert_eq!(read(name), theirs);
+    }
+    assert!(!place.status().has_conflicts());
+}
+
+#[test]
+fn a_conflict_with_open_changes_is_known_as_one() {
+    let place = behind(&[("a.c", "a\n")], &[("a.c", "theirs\n")]);
+    place.write("a.c", "mine\n");
+    let status = place.status();
+    let pulled = place.git.join_with_changes(&status, Join::Forward, &GO);
+    let conflict = pulled.unwrap_err();
+    assert!(conflict.is_conflict(), "{conflict}");
+    assert!(place.status().has_conflicts());
+}
+
+#[test]
+fn new_commits_come_without_open_changes() {
+    let place = behind(&[("a.c", "a\n")], &[("a.c", "theirs\n")]);
+    place.write("a.c", "old\n");
+    place.git.put_aside("Earlier").unwrap();
+    let status = place.status();
+    place
+        .git
+        .join_with_changes(&status, Join::Forward, &GO)
+        .unwrap();
+    assert_eq!((place.status().behind, place.status().put_aside), (0, 1));
+    assert!(place.status().changes.is_empty());
+}
+
 #[test]
 fn talks_to_a_server() {
     let place = Place::new();
@@ -416,7 +531,7 @@ fn talks_to_a_server() {
     place.git.fetch(&GO).unwrap();
     assert_eq!((place.status().ahead, place.status().behind), (0, 1));
     assert_eq!(news(&place), None, "it is here now");
-    place.git.pull(Join::Forward, &GO).unwrap();
+    place.git.join(Join::Forward, &GO).unwrap();
     place.git.new_branch("only-here").unwrap();
     assert_eq!(news(&place), None, "a branch without a server");
     let branches = place.git.branches().unwrap();
@@ -432,9 +547,10 @@ fn talks_to_a_server() {
     place.commit_all("Here");
     let problem = place.git.push(&place.status(), &GO).unwrap_err();
     assert!(problem.is_behind(), "{problem}");
-    assert!(place.git.pull(Join::Forward, &GO).is_err());
+    place.git.fetch(&GO).unwrap();
+    assert!(place.git.join(Join::Forward, &GO).is_err());
     assert_eq!((place.status().ahead, place.status().behind), (1, 1));
-    place.git.pull(Join::Rebase, &GO).unwrap();
+    place.git.join(Join::Rebase, &GO).unwrap();
     place.git.push(&place.status(), &GO).unwrap();
     assert_eq!((place.status().ahead, place.status().behind), (0, 0));
 

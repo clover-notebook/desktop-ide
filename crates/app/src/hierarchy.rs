@@ -15,7 +15,8 @@ use crate::look::{c, look, u};
 use crate::notebook::cell_of;
 use crate::outline::sign;
 use crate::sides::Sides;
-use crate::widgets::{column, file_icon, hint, icon, row, text};
+use crate::walk::Walk;
+use crate::widgets::{Reachable, column, file_icon, hint, icon, row, text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Subject {
@@ -110,7 +111,7 @@ pub struct Hierarchy {
     /// The branches that can be seen, from top to bottom.
     rows: Vec<usize>,
     chosen: Option<usize>,
-    scroll: UniformListScrollHandle,
+    walk: Walk,
 }
 
 impl EventEmitter<HierarchyEvent> for Hierarchy {}
@@ -215,6 +216,7 @@ impl Hierarchy {
         let can_open = found.target.is_some()
             && !branch.is_again
             && !matches!(&branch.inside, Inside::Known(inside) if inside.is_empty());
+        let is_open = branch.is_open;
         let arrow = can_open.then(|| {
             let name = match branch.is_open {
                 true => "chevron-down",
@@ -262,7 +264,7 @@ impl Hierarchy {
             Some(place) => format!("{}, {place}", found.name),
             None => found.name.clone(),
         };
-        row()
+        let line = row()
             .id(("branch", row_at))
             .role(Role::Button)
             .aria_label(words.clone())
@@ -290,8 +292,18 @@ impl Hierarchy {
             })
             .children(place.map(|place| text(place, 12., look.hint).min_w_0().truncate()))
             .children(note.map(|note| text(note, 12., look.muted).flex_none()))
-            .on_click(cx.listener(move |this, _, _, cx| this.click(at, cx)))
-            .into_any_element()
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                let turns = match event.keystroke.key.as_str() {
+                    "right" => !is_open,
+                    "left" => is_open,
+                    _ => false,
+                };
+                if turns && can_open {
+                    this.fold(at, cx);
+                }
+            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.click(at, cx)));
+        self.walk.line(row_at, line, cx).into_any_element()
     }
 }
 
@@ -394,7 +406,7 @@ fn short(path: &Path, folder: Option<&Path>) -> String {
 }
 
 impl Render for Hierarchy {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = look(cx).clone();
         let page = column().size_full();
         let Some(tree) = &self.tree else {
@@ -406,6 +418,7 @@ impl Render for Hierarchy {
             row()
                 .id(words)
                 .role(Role::RadioButton)
+                .reachable(cx)
                 .aria_label(words)
                 .aria_selected(is_on)
                 .h(u(25.))
@@ -426,8 +439,10 @@ impl Render for Hierarchy {
                 range.map(|row| this.render_row(tree, row, cx)).collect()
             }),
         )
-        .track_scroll(&self.scroll)
+        .track_scroll(&self.walk.scroll)
         .size_full();
+        let count = self.rows.len();
+        let list = self.walk.around(list, count, |_| true, window, cx);
         page.child(
             row()
                 .flex_none()
@@ -436,7 +451,7 @@ impl Render for Hierarchy {
                 .py(u(6.))
                 .children(choices),
         )
-        .child(div().flex_1().min_h_0().child(list))
+        .child(list)
     }
 }
 

@@ -475,7 +475,9 @@ impl Render for ColorForm {
             )
             .child(part(
                 t("Or write it, such as #ff8800"),
-                Input::new(&self.words).font_family(look.code_font.family.clone()),
+                Input::new(&self.words)
+                    .aria_label(t("Or write it, such as #ff8800"))
+                    .font_family(look.code_font.family.clone()),
                 cx,
             ))
             .child(part(

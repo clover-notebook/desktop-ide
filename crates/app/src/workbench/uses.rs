@@ -78,7 +78,7 @@ pub enum About {
 }
 
 impl Workbench {
-    pub(super) fn render_uses(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_uses(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let look = look(cx).clone();
         let Some(uses) = &self.uses else {
             return row().into_any_element();
@@ -127,8 +127,13 @@ impl Workbench {
                 range.map(|row| this.render_use(row, cx)).collect()
             }),
         )
+        .track_scroll(&self.uses_walk.scroll)
         .size_full();
-        list.child(div().flex_1().min_h_0().child(rows))
+        let lines = uses.rows.iter();
+        let places: Vec<_> = lines.map(|row| matches!(row, Row::Place(_))).collect();
+        let is_line = move |at: usize| places[at];
+        let walk = &self.uses_walk;
+        list.child(walk.around(rows, uses.rows.len(), is_line, window, cx))
             .into_any_element()
     }
 
@@ -164,7 +169,10 @@ impl Workbench {
         };
         let (place, hover) = (&uses.places[index], c(look.hover));
         let (file, number, column) = (place.file.clone(), place.line, place.column);
-        line.id(("use", index))
+        let line = line
+            .id(("use", index))
+            .role(Role::Button)
+            .aria_label(format!("{number}: {}", place.text.trim()))
             .gap(u(12.))
             .hover(move |style| style.bg(hover))
             .child(
@@ -184,8 +192,8 @@ impl Workbench {
             .children(place.note.clone().map(|note| words(note, 12., look.muted)))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.go_to_place(&file, number, column, window, cx);
-            }))
-            .into_any_element()
+            }));
+        self.uses_walk.line(row_index, line, cx).into_any_element()
     }
 }
 

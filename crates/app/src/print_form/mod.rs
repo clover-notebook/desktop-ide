@@ -31,7 +31,9 @@ use crate::repository_form::part;
 use crate::save_file::{file_name, save_file};
 use crate::sides::Sides;
 use crate::widgets::Titled;
-use crate::widgets::{column, icon_button, main_button, paragraph, quiet_button, row, text};
+use crate::widgets::{
+    Reachable, column, icon_button, main_button, paragraph, quiet_button, row, text,
+};
 use crate::workbench::export::leave_for_browser;
 
 mod content;
@@ -529,6 +531,7 @@ impl PrintForm {
             column()
                 .id(words)
                 .role(Role::RadioButton)
+                .reachable(cx)
                 .aria_label(words)
                 .aria_selected(is_on)
                 .flex_1()
@@ -649,13 +652,31 @@ impl PrintForm {
                 cx,
             ))
             .child(part(t("Show"), checks, cx))
-            .child(part(t("Title"), Input::new(&self.title), cx))
+            .child(part(
+                t("Title"),
+                Input::new(&self.title).aria_label(t("Title")),
+                cx,
+            ))
             .when(options.title_page, |form| {
                 form.child(
                     row()
                         .gap(u(10.))
-                        .child(part(t("Subtitle"), Input::new(&self.subtitle), cx).flex_1())
-                        .child(part(t("Author"), Input::new(&self.author), cx).flex_1()),
+                        .child(
+                            part(
+                                t("Subtitle"),
+                                Input::new(&self.subtitle).aria_label(t("Subtitle")),
+                                cx,
+                            )
+                            .flex_1(),
+                        )
+                        .child(
+                            part(
+                                t("Author"),
+                                Input::new(&self.author).aria_label(t("Author")),
+                                cx,
+                            )
+                            .flex_1(),
+                        ),
                 )
             })
             .child(
