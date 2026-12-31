@@ -7,6 +7,7 @@ The fourth version of the Clover Notebook app for Windows, macOS and Linux. It i
 - **Characters that you can't see** show in the code, such as those that turn the direction of a text or only look like another letter. One click corrects them.
 - **Even a project like the Linux kernel stays quick**: programs in it start without a long wait, and the code map begins near the open file.
 - **How a program ended** is said more clearly, also on Windows and when it freed memory twice.
+- **Downloaded code asks before it runs**, also when you put it into a folder that you already trust.
 - Tasks inside of notes and warnings in Markdown can be ticked.
 - **On a Mac**, C++ programs whose objects print before `main` no longer crash.
 - Arabic texts in notebooks and Markdown begin at the right side, and punctuation after bold words is where it belongs.
