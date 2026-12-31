@@ -2,9 +2,12 @@ The fourth version of the Clover Notebook app for Windows, macOS and Linux. It i
 
 **This is a preview.** It was tried by hand mostly on Linux, and only briefly on a Mac. On Windows and macOS, automatic tests build, install and run it. Please [tell us what goes wrong](https://github.com/clover-notebook/desktop-ide/issues).
 
+![Two people write in the same C file at the same time, each with a cursor and a name](https://raw.githubusercontent.com/clover-notebook/desktop-ide/v0.4.0/docs/pictures/together.webp)
+
 ## New since 0.3
 
 - **Code together, live.** Share your folder with a link, and several people write in the same files at once, in the app or in the browser. Nobody needs an account, everything is encrypted, and you let each person in.
+- **Thirteen more libraries with one button**, 125 in all: simdjson, units, meshoptimizer, state machines, tests and more.
 - **Characters that you can't see** show in the code, such as those that turn the direction of a text or only look like another letter. One click corrects them.
 - **Even a project like the Linux kernel stays quick**: programs in it start without a long wait, and the code map begins near the open file.
 - **How a program ended** is said more clearly, also on Windows and when it freed memory twice.
