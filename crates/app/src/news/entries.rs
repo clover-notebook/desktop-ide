@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.4.0",
+        title: "Even the Linux kernel feels small",
+        text: "We opened its 98,000 files and fixed what made us wait. Large projects of yours are quicker now, too.",
+        details: &[
+            "Run starts at once, also in a folder with thousands of source files.",
+            "The code map of a huge project begins with what is around your file.",
+            "Programs that are done in a blink show their time in milliseconds.",
+        ],
+        tone: Tone::Type,
+        drawing: r#"<g transform="translate(36 13) scale(0.78)"><g fill="tone" stroke="none"><path d="M62 68h6v5h-6zM72 68h6v5h-6zM72 60h6v5h-6zM82 68h6v5h-6zM82 60h6v5h-6zM92 68h6v5h-6zM92 60h6v5h-6zM92 52h6v5h-6zM102 68h6v5h-6zM102 60h6v5h-6zM102 52h6v5h-6zM102 44h6v5h-6zM112 68h6v5h-6zM112 60h6v5h-6zM112 52h6v5h-6zM122 68h6v5h-6zM122 60h6v5h-6zM122 52h6v5h-6zM122 44h6v5h-6zM122 36h6v5h-6zM132 68h6v5h-6zM132 60h6v5h-6zM132 52h6v5h-6zM132 44h6v5h-6zM132 36h6v5h-6zM132 28h6v5h-6zM142 68h6v5h-6zM142 60h6v5h-6zM142 52h6v5h-6zM142 44h6v5h-6zM142 36h6v5h-6zM142 28h6v5h-6zM142 20h6v5h-6zM152 68h6v5h-6zM152 60h6v5h-6zM152 52h6v5h-6zM152 44h6v5h-6zM152 36h6v5h-6zM152 28h6v5h-6zM152 20h6v5h-6zM152 12h6v5h-6zM162 68h6v5h-6zM162 60h6v5h-6zM162 52h6v5h-6zM162 44h6v5h-6zM162 36h6v5h-6zM162 28h6v5h-6zM162 20h6v5h-6zM172 68h6v5h-6zM172 60h6v5h-6zM172 52h6v5h-6zM172 44h6v5h-6zM172 36h6v5h-6zM172 28h6v5h-6zM182 68h6v5h-6zM182 60h6v5h-6zM182 52h6v5h-6zM182 44h6v5h-6zM182 36h6v5h-6zM182 28h6v5h-6zM192 68h6v5h-6zM192 60h6v5h-6zM192 52h6v5h-6zM192 44h6v5h-6zM192 36h6v5h-6zM202 68h6v5h-6zM202 60h6v5h-6zM202 52h6v5h-6zM212 68h6v5h-6zM212 60h6v5h-6zM212 52h6v5h-6zM212 44h6v5h-6zM222 68h6v5h-6zM222 60h6v5h-6zM222 52h6v5h-6zM232 68h6v5h-6zM232 60h6v5h-6zM242 68h6v5h-6zM242 60h6v5h-6zM252 68h6v5h-6z" fill-opacity="0.55"/></g><path d="M155 6V-6M155 -6L168 -2L155 2" transform="translate(0 4)" stroke-width="2.5"/><path d="M20 73H300" opacity="0.5"/></g>"#,
+    },
+    News {
+        version: "0.4.0",
         title: "Nothing hides in your code",
         text: "Characters that nobody sees, or that only look like the usual ones, now show. One click puts the right ones there.",
         details: &[
