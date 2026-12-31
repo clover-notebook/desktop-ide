@@ -206,4 +206,36 @@ mod tests {
             assert!(!belongs_to_shell(keys), "{keys}");
         }
     }
+
+    /// Without a translation, the toolkit shows its own texts in English.
+    #[test]
+    fn the_toolkit_speaks_every_language() {
+        let texts = include_str!("../../../vendor/gpui-component/locales/ui.yml");
+        let shown = ["Copy", "Dialog", "Input", "List", "Select", "Settings"];
+        let mut part = "";
+        let mut lines = texts.lines().peekable();
+        while let Some(line) = lines.next() {
+            if !line.starts_with([' ', '#', '_']) {
+                part = line.trim_end_matches(':');
+            }
+            let Some((space, english)) = line.split_once("en: ") else {
+                continue;
+            };
+            if !shown.contains(&part) {
+                continue;
+            }
+            let mut found = Vec::new();
+            while let Some(other) = lines.next_if(|other| {
+                let is_beside = other.strip_prefix(space);
+                is_beside.is_some_and(|text| !text.starts_with(' '))
+            }) {
+                found.extend(other.trim().split_once(':').map(|(id, _)| id));
+            }
+            for id in [
+                "ar", "de", "es", "fr", "it", "ja", "ko", "pt-BR", "ru", "zh-CN",
+            ] {
+                assert!(found.contains(&id), "{english} is missing in {id}");
+            }
+        }
+    }
 }

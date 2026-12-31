@@ -44,5 +44,6 @@ If GPUI gets glass or a blur of its own, use that and remove this folder.
 | `setting/page.rs`                                      | Names every setting, so that Search everything can offer and show it.                                                                                          |
 | `reveal.rs`, `setting/item.rs`                         | Scrolls to what gets the keyboard, because GPUI leaves it out of view.                                                                                         |
 | `input/popovers/diagnostic_popover.rs`                 | Gives the text of a mistake the glass of every other pop-up.                                                                                                   |
+| `locales/ui.yml`                                       | Has its texts in German too, and those that Italian and others lacked.                                                                                         |
 
 Every file that we changed says so at its top. To update it, do the same as for GPUI above, and look at menus, suggestions and a mistake in the code afterwards.
