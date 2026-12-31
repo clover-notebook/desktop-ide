@@ -5,6 +5,18 @@ use super::{News, Tone};
 pub const NEWS: &[News] = &[
     News {
         version: "0.3.0",
+        title: "Play with one function",
+        text: "Give a function some values and see its answer at once, without writing a main or a print. Drag a value, or change the code, and the answer follows.",
+        details: &[
+            "Right-click inside of a function and choose More about this name > Try this function.",
+            "A function of a number draws its curve. Edit the code, and the curve from before stays behind it.",
+            "It works in C and C++, with numbers, texts, lists and your own structures as answers.",
+        ],
+        tone: Tone::Number,
+        drawing: r#"<path d="M24 66H296" opacity="0.4"/><path d="M34 54C58 -10 82 -2 104 38S146 76 168 44S212 16 232 38S268 52 288 40" stroke-width="3"/><path d="M34 58C64 18 86 14 110 42S152 64 172 48S214 32 236 44S270 50 288 46" stroke-dasharray="2 7" opacity="0.6"/><path d="M168 10V66" stroke-dasharray="3 5" opacity="0.6"/><circle cx="168" cy="44" r="7" fill="tone"/>"#,
+    },
+    News {
+        version: "0.3.0",
         title: "Visual Studio and Linux join in",
         text: "On Windows, the app now finds Visual Studio and the compilers in WSL by itself. Choose one beside Run, and that's all.",
         details: &[

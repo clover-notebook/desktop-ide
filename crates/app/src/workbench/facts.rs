@@ -156,6 +156,7 @@ fn needs(command: Command) -> &'static [Fact] {
         MoveCode | TidyIncludes => &[Source],
         ToggleSpelling | ToggleVim => &[],
 
+        TryFunction => &[Source],
         FinishLine => &[Code],
         GrowSelection | ShrinkSelection | SelectNext | SelectEverywhere | MatchingBracket
         | DuplicateLine | MoveLineUp | MoveLineDown | DeleteLine | JoinLines | SortLines

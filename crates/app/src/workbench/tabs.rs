@@ -966,6 +966,7 @@ pub fn editor_menu(
                 Command::TypeHierarchy,
                 Command::TypeLayout,
                 Command::ExplainMacro,
+                Command::TryFunction,
                 Command::CodeMap,
                 Command::Assembly,
                 Command::Blocks,

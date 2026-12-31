@@ -167,6 +167,7 @@ The app uses the Git of the computer, as VS Code and CLion do. Without one, it d
 | Machine code of a file beside its text, at every speed, without running it                    | N     | done  |
 | Functions that nothing uses                                                                   | C     | done  |
 | Code map: a drawing of what calls and uses what, for files, notebooks and projects            | W C   | done  |
+| Try a function: type or drag values and see its answer and its curve, also while editing it   | new   | done  |
 | Visual editor: C and C++ as blocks, which change the text at once                             | W C   | done  |
 | Result of macros and `constexpr`, step by step                                                | C     | done  |
 

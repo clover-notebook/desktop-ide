@@ -283,6 +283,7 @@ fn menus(is_signed_in: bool) -> Vec<(Group, Vec<Entry>)> {
         more(
             msg("Other ways to run"),
             entries![
+                TryFunction,
                 RunChecked,
                 RunRaces,
                 RunCovered,

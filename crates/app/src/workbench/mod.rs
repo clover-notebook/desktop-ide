@@ -70,6 +70,7 @@ mod testing;
 mod todos;
 mod topics;
 mod tour;
+mod trying;
 mod type_layout;
 mod updates;
 mod uses;
@@ -147,6 +148,7 @@ use crate::todo_panel::TodoPanel;
 use crate::topics::Topics;
 use crate::topics::page::TopicPage;
 use crate::tour::{Spot, mark};
+use crate::try_panel::TryPanel;
 use crate::type_layout::TypeLayout;
 use crate::vim::VimKeys;
 use crate::widgets::{column, in_language, row};
@@ -283,6 +285,8 @@ pub struct Workbench {
     rerun: rerun::Rerun,
     explorer: Entity<Explorer>,
     search: Entity<SearchPanel>,
+    try_panel: Entity<TryPanel>,
+    trying: Option<trying::Trying>,
     is_searching: bool,
     outline: Entity<OutlinePanel>,
     outlined: outline::Outlined,
@@ -385,6 +389,7 @@ impl Workbench {
         let git_panel = cx.new(|cx| GitPanel::new(git.clone(), window, cx));
         let explorer = cx.new(|cx| Explorer::new(git.clone(), cx));
         let search = cx.new(|cx| SearchPanel::new(window, cx));
+        let try_panel = Self::try_panel(window, cx);
         let hierarchy = cx.new(|_| Hierarchy::default());
         let type_layout = cx.new(|_| TypeLayout::default());
         let outline = cx.new(|cx| OutlinePanel::new(window, cx));
@@ -561,6 +566,8 @@ impl Workbench {
             rerun: rerun::Rerun::default(),
             explorer,
             search,
+            try_panel,
+            trying: None,
             is_searching: false,
             outline,
             todo_panel,
@@ -1186,6 +1193,23 @@ impl Workbench {
     }
 }
 
+impl Workbench {
+    /// In the corner below the code, while its file is in front.
+    fn render_trial(&self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        let is_shown = self.is_trying(cx);
+        let share = share("try-function", is_shown, window, cx);
+        let place = div()
+            .absolute()
+            .bottom(u(8. + 8. * share))
+            .end(u(26.))
+            .opacity(share)
+            .w(u(430.))
+            .max_w(relative(0.94))
+            .child(self.try_panel.clone());
+        (share > 0.).then(|| place.into_any_element())
+    }
+}
+
 impl Focusable for Workbench {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -1228,6 +1252,7 @@ impl Render for Workbench {
                     .relative()
                     .child(self.render_panes(window, cx))
                     .children(self.render_debug_bar(cx))
+                    .children(self.render_trial(window, cx))
                     .children(self.render_search(window, cx)),
             )
             .when(panel_share > 0., |work| {
