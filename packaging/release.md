@@ -8,7 +8,7 @@ The fourth version of the Clover Notebook app for Windows, macOS and Linux. It i
 - **Even a project like the Linux kernel stays quick**: programs in it start without a long wait, and the code map begins near the open file.
 - **How a program ended** is said more clearly, also on Windows and when it freed memory twice.
 - **Downloaded code asks before it runs**, also when you put it into a folder that you already trust.
-- **Files made to break an app no longer do**: Markdown with thousands of quotes inside each other, giant pictures and endless patterns in `.editorconfig`.
+- **Files made to break an app no longer do**: Markdown with thousands of quotes inside each other, giant pictures and endless patterns in `.editorconfig`. SVG pictures of others can no longer open files or reach other computers.
 - A ZIP file in a project has a button that unpacks it, and a picture on the screen changes when your program writes it again.
 - Tasks inside of notes and warnings in Markdown can be ticked.
 - **On a Mac**, C++ programs whose objects print before `main` no longer crash.

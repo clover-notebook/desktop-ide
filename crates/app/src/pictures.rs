@@ -2,9 +2,11 @@
 //! many gigabytes then. It also shows none that is wider or higher than the graphics card
 //! takes, and keeps the first version of a file that a program writes again and again.
 
+mod safe_svg;
+
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, Cursor, Seek};
+use std::io::{BufRead, Cursor, ErrorKind, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -14,6 +16,7 @@ use base64::engine::general_purpose::STANDARD;
 use gpui_kit::*;
 use image::{DynamicImage, ImageDecoder, ImageReader, RgbaImage};
 
+const MOST_BYTES: u64 = 128 * 1024 * 1024;
 /// More than the largest photos of phones have.
 const MOST_PIXELS: u64 = 150_000_000;
 /// The longest side that every graphics card takes.
@@ -21,6 +24,8 @@ const LONGEST: u32 = 8192;
 /// All pictures of one that moves are in memory at once, so of a larger one only the first
 /// is shown.
 const MOST_MOVING: u64 = 4_000_000;
+
+pub use safe_svg::safe_svg;
 
 type Loaded = Result<Arc<RenderImage>, ImageCacheError>;
 
@@ -89,41 +94,51 @@ impl Asset for Loader {
 
     fn load(version: Version, cx: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
         let renderer = cx.svg_renderer();
-        let bytes = match &version {
-            Version::Inside(address) => Some(decoded(address)),
-            Version::File(..) => None,
-        };
-        let path = match version {
-            Version::File(path, ..) => path,
-            Version::Inside(_) => PathBuf::new(),
-        };
-        let usual = match &bytes {
-            None => Some(ImageAssetLoader::load(
-                Resource::Path(path.clone().into()),
-                cx,
-            )),
-            Some(_) => None,
-        };
         async move {
-            let ready = match (&bytes, usual) {
-                (None, Some(usual)) => match checked(ImageReader::open(&path))? {
-                    Some(small) => small,
-                    None => return usual.await,
-                },
-                (Some(Some((format, bytes))), _) => {
-                    match checked(Ok(ImageReader::new(Cursor::new(bytes))))? {
-                        Some(small) => small,
-                        None => {
-                            let picture = Image::from_bytes(*format, bytes.clone());
-                            return picture.to_image_data(renderer).map_err(Into::into);
-                        }
-                    }
-                }
-                _ => return Err(ImageCacheError::Asset("not a picture".into())),
+            let bytes = match version {
+                Version::File(path, ..) => read(&path)?,
+                Version::Inside(address) => decoded(&address).ok_or_else(no_picture)?.1,
             };
-            Ok(Arc::new(RenderImage::new(vec![image::Frame::new(ready)])))
+            let format = match image::guess_format(&bytes) {
+                Ok(format) => format_of(format).ok_or_else(no_picture)?,
+                Err(_) => {
+                    let svg = safe_svg(&bytes).ok_or_else(no_picture)?;
+                    let picture = Image::from_bytes(ImageFormat::Svg, svg.into_bytes());
+                    return Ok(picture.to_image_data(renderer)?);
+                }
+            };
+            match checked(ImageReader::new(Cursor::new(&bytes)))? {
+                Some(ready) => Ok(Arc::new(RenderImage::new(vec![image::Frame::new(ready)]))),
+                None => Ok(Image::from_bytes(format, bytes).to_image_data(renderer)?),
+            }
         }
     }
+}
+
+fn no_picture() -> ImageCacheError {
+    ImageCacheError::Asset("not a picture that can be shown".into())
+}
+
+fn format_of(format: image::ImageFormat) -> Option<ImageFormat> {
+    Some(match format {
+        image::ImageFormat::Png => ImageFormat::Png,
+        image::ImageFormat::Jpeg => ImageFormat::Jpeg,
+        image::ImageFormat::Gif => ImageFormat::Gif,
+        image::ImageFormat::WebP => ImageFormat::Webp,
+        image::ImageFormat::Bmp => ImageFormat::Bmp,
+        image::ImageFormat::Ico => ImageFormat::Ico,
+        image::ImageFormat::Tiff => ImageFormat::Tiff,
+        _ => return None,
+    })
+}
+
+fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+    let about = fs::metadata(path)?;
+    // Something that isn't a file, such as a pipe, could keep us waiting forever.
+    if !about.is_file() || about.len() > MOST_BYTES {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    fs::read(path)
 }
 
 /// `data:image/png;base64,…` as bytes.
@@ -138,10 +153,9 @@ fn decoded(address: &str) -> Option<(ImageFormat, Vec<u8>)> {
 /// nothing if the usual way is fine. One with far too many pixels is an error, before any
 /// of them is read.
 fn checked<R: BufRead + Seek>(
-    reader: std::io::Result<ImageReader<R>>,
+    reader: ImageReader<R>,
 ) -> Result<Option<RgbaImage>, ImageCacheError> {
-    let reader = reader?.with_guessed_format()?;
-    // Such as an SVG picture.
+    let reader = reader.with_guessed_format()?;
     let Some(format) = reader.format() else {
         return Ok(None);
     };
@@ -186,7 +200,7 @@ mod tests {
     }
 
     fn check(bytes: Vec<u8>) -> Result<Option<RgbaImage>, ImageCacheError> {
-        checked(Ok(ImageReader::new(Cursor::new(bytes))))
+        checked(ImageReader::new(Cursor::new(bytes)))
     }
 
     #[test]

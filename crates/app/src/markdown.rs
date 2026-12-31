@@ -308,9 +308,9 @@ impl Asset for Pixelated {
         async move {
             let (width, height) = wanted.size;
             let size = size(DevicePixels(width.max(1)), DevicePixels(height.max(1)));
-            let svg = renderer
-                .parse_svg(wanted.picture.drawing.svg.as_bytes())
-                .ok()?;
+            // A diagram can name pictures, too.
+            let svg = pictures::safe_svg(wanted.picture.drawing.svg.as_bytes())?;
+            let svg = renderer.parse_svg(svg.as_bytes()).ok()?;
             renderer.render_parsed(&svg, SvgSize::ExactSize(size)).ok()
         }
     }

@@ -1592,6 +1592,7 @@ dependencies = [
  "gpui_renderer_wgpu",
  "image",
  "jiff 1.1.1",
+ "roxmltree",
  "serde",
  "serde_json",
  "sys-locale",
