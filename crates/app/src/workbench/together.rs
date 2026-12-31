@@ -370,6 +370,8 @@ impl Workbench {
         let this = cx.entity();
         let done = move |folder: PathBuf, window: &mut Window, cx: &mut App| {
             this.update(cx, |this, cx| {
+                this.session.came_from_others(&folder);
+                this.save_session(cx);
                 let saved = this.save_all(cx);
                 let (from, to) = (root.clone(), folder.clone());
                 let work = cx.background_executor().spawn(async move {
@@ -412,6 +414,8 @@ impl Workbench {
             )
         };
         let root = visits().join(new_id()).join(name);
+        self.session.came_from_others(&visits());
+        self.save_session(cx);
         if let Err(error) = fs::create_dir_all(&root) {
             self.end_together(cx);
             failed(t!("It can't be saved: {error}.", error), window, cx);
