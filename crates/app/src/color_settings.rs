@@ -13,7 +13,7 @@ use crate::ask::{failed, no_file_window};
 use crate::look::{self, c, look, u};
 use crate::preferences::{Preferences, change, settings};
 use crate::sides::Sides;
-use crate::widgets::{column, icon_button, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, icon_button, paragraph, quiet_button, row, text};
 
 pub struct ColorSettings {
     /// In the order of the choices.
@@ -183,6 +183,7 @@ impl ColorSettings {
             row()
                 .id(("vscode-theme", index))
                 .role(Role::Button)
+                .reachable(cx)
                 .aria_label(theme.name.clone())
                 .h(u(32.))
                 .px(u(11.))

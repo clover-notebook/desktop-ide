@@ -1,6 +1,8 @@
-// Changed for Clover Notebook, see vendor/README.md: a line below the names of the project.
+// Changed for Clover Notebook, see vendor/README.md: a line below the names of the project, and
+// screen readers say which name is chosen.
 use std::{ops::Range, rc::Rc};
 
+use crate::live_region::LiveRegion;
 use crate::styled::concentric_radius;
 use gpui::{
     Action, AnyElement, App, AppContext, Context, DismissEvent, Empty, Entity, EventEmitter,
@@ -512,7 +514,19 @@ impl Render for CompletionMenu {
                     .selected_item()
                     .and_then(|item| item.documentation.clone());
 
+                let chosen = list.read(cx).delegate().selected_item().map(|item| {
+                    let detail = item.detail.as_deref().unwrap_or_default();
+                    SharedString::from(format!("{} {detail}", item.label))
+                });
+
                 div()
+                    .children(chosen.filter(|_| window.is_a11y_active()).map(|words| {
+                        // The keyboard stays in the editor.
+                        LiveRegion::new("chosen-completion", words)
+                            .absolute()
+                            .size_0()
+                            .overflow_hidden()
+                    }))
                     .flex()
                     .flex_row()
                     .gap(POPOVER_GAP)

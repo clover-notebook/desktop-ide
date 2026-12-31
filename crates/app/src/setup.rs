@@ -327,6 +327,7 @@ impl Setup {
             .gap(u(10.))
             .child(
                 Switch::new("gnu")
+                    .accessibility_label(t("GNU extensions"))
                     .checked(gnu)
                     .on_click(cx.listener(|this, on, _, cx| {
                         let current = this.options.standard(this.language);

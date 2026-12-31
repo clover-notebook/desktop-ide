@@ -16,8 +16,8 @@ use crate::libraries::{Libraries, Progress};
 use crate::look::{c, look, u, zoom};
 use crate::sides::{Sides, is_right_to_left};
 use crate::widgets::{
-    ProgressLine, column, heading, hint, icon, icon_button, logo, main_button, paragraph,
-    quiet_button, row, text,
+    ProgressLine, Reachable, column, heading, hint, icon, icon_button, logo, main_button,
+    paragraph, quiet_button, row, text,
 };
 
 pub use more::MoreAct;
@@ -429,6 +429,7 @@ impl LibraryPage {
         row()
             .id(group.label())
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(group.label())
             .h(u(34.))
             .px(u(11.))
@@ -533,6 +534,7 @@ impl LibraryPage {
         let mut card = self
             .card(id, emblem(recipe, 36., cx), &recipe.name, detail, cx)
             .role(Role::Button)
+            .reachable(cx)
             .aria_label(recipe.name.clone())
             .relative()
             .hover(move |style| style.bg(hover))
@@ -663,6 +665,7 @@ impl LibraryPage {
             row()
                 .id(SharedString::from(format!("{what}-{id}")))
                 .role(Role::Link)
+                .reachable(cx)
                 .aria_label(more)
                 .min_w_0()
                 .gap(u(6.))

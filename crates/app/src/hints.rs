@@ -13,6 +13,7 @@ use crate::code::Code;
 use crate::document::Document;
 use crate::look::{c, look, u, zoom};
 use crate::preferences::settings;
+use crate::spoken::spoken;
 use crate::widgets::{column, text};
 
 /// More ways to call one function than this would hide the code above.
@@ -234,10 +235,10 @@ impl Render for Hints {
                 ..Default::default()
             };
             let marked = way.parameter.clone().map(|range| (range, style));
-            div()
-                .font(code.clone())
-                .text_size(u(12.5))
-                .child(StyledText::new(way.text.clone()).with_highlights(marked))
+            div().font(code.clone()).text_size(u(12.5)).child(spoken(
+                &way.text.clone().into(),
+                StyledText::new(way.text.clone()).with_highlights(marked),
+            ))
         });
         let comment = short(&shown.ways[0].comment);
         let hint = column()

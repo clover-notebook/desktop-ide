@@ -123,7 +123,7 @@ impl Explorer {
             picked: Picked::default(),
             clip: None,
             naming: None,
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             scroll: UniformListScrollHandle::new(),
             reading: None,
             rearrangement: None,
@@ -511,6 +511,7 @@ impl Explorer {
             if event.keystroke.key == "escape" {
                 self.naming = None;
                 window.focus(&self.focus, cx);
+                cx.stop_propagation();
                 cx.notify();
             }
             return;
@@ -604,6 +605,7 @@ impl Explorer {
                     .border_color(c(look(cx).accent))
                     .child(
                         Input::new(input)
+                            .aria_label(t("Name"))
                             .appearance(false)
                             .h(u(22.))
                             .py_0()
@@ -643,6 +645,9 @@ impl Explorer {
             return self.render_name(row_.depth, input, cx);
         }
         let selected = self.picked.has(&entry.path);
+        let has_keyboard = window.last_input_was_keyboard()
+            && self.focus.is_focused(window)
+            && self.picked.lead() == Some(&entry.path);
         let this = cx.entity();
         let sign = if entry.is_folder {
             let (arrow, folder) = if row_.open {
@@ -695,6 +700,9 @@ impl Explorer {
             .aria_selected(selected)
             .aria_label(entry.name.clone())
             .bg(c(look.pick).opacity(picked))
+            .when(has_keyboard, |row| {
+                row.border_1().border_color(c(look.accent))
+            })
             .when(!selected, |row| row.hover(move |style| style.bg(hover)))
             .on_drag(moving, |moving, _, _, cx| cx.new(|_| moving.clone()))
             .child(sign)

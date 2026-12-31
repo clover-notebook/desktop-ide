@@ -31,7 +31,8 @@ struct TerminalWindow {
 }
 
 impl Render for TerminalWindow {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::spoken::start_picture(window);
         let work = self.workbench.update(cx, Workbench::render_apart);
         div().size_full().children(work.ok())
     }

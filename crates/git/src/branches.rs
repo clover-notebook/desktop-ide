@@ -131,18 +131,6 @@ impl Repository {
             .map(|_| ())
     }
 
-    /// Brings the commits of the server into this branch.
-    pub fn pull(&self, join: Join, stop: &AtomicBool) -> Result<(), Problem> {
-        let how: &[&str] = match join {
-            Join::Forward => &["--ff-only"],
-            Join::Merge => &["--no-rebase", "--no-edit"],
-            // Open changes are set aside meanwhile and come back after.
-            Join::Rebase => &["--rebase", "--autostash"],
-        };
-        self.run_until(&[&["pull", "-q"], how].concat(), stop)
-            .map(|_| ())
-    }
-
     /// Sends the commits of this branch. The first time, the branch is made there.
     pub fn push(&self, status: &Status, stop: &AtomicBool) -> Result<(), Problem> {
         if status.upstream.is_some() {

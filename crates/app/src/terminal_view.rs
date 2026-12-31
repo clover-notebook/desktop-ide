@@ -4,7 +4,7 @@ mod finder;
 
 use std::ops::Range;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use clover_cells::alone::{Reading, VARIABLE};
 use clover_run::blocked::StartError;
@@ -25,8 +25,9 @@ use crate::art::view::ArtView;
 use crate::drawn_panel::{DrawnPanel, DrawnPanelEvent};
 use crate::look::{Look, c, look, u, zoom};
 use crate::preferences::settings;
+use crate::spoken::{self, announced};
 use crate::widgets::medium;
-use crate::widgets::{column, icon, icon_button, paragraph, row, text};
+use crate::widgets::{Reachable, column, icon, icon_button, paragraph, row, text};
 
 /// The space between the text and the edge.
 const EDGE: f32 = 12.;
@@ -98,6 +99,17 @@ pub struct TerminalView {
     drawn: Option<Drawn>,
     /// Stays for the next run.
     drawn_share: f32,
+    heard: Heard,
+}
+
+/// The output that a screen reader said last, and where it ended.
+#[derive(Default)]
+struct Heard {
+    words: String,
+    line: usize,
+    column: usize,
+    /// The program writes what someone types, and a screen reader says that already.
+    typed: Option<Instant>,
 }
 
 /// What a program draws beside its text.
@@ -149,6 +161,7 @@ impl TerminalView {
             marked: String::new(),
             drawn: None,
             drawn_share: DRAWN_SHARE,
+            heard: Heard::default(),
         }
     }
 
@@ -164,6 +177,7 @@ impl TerminalView {
         self.linux = Wsl::of_start(&command.program, &command.arguments);
         (self.link, self.looked) = (None, None);
         self.note = None;
+        self.heard = Heard::default();
         self.waiting = None;
         self.started = Instant::now();
         cx.spawn(async move |this, cx| {
@@ -176,6 +190,7 @@ impl TerminalView {
                         this.on_event(event, cx);
                     }
                     this.find_words(cx);
+                    this.hear();
                     this.looked = None;
                     cx.notify();
                 });
@@ -224,6 +239,31 @@ impl TerminalView {
             drawn.is_hidden = is_hidden;
         }
         cx.notify();
+    }
+
+    /// Notes what the program wrote since the last time.
+    fn hear(&mut self) {
+        let Some(terminal) = self.terminal.as_ref().filter(|_| spoken::is_on()) else {
+            return;
+        };
+        let screen = terminal.screen();
+        let Some(cursor) = screen.cursor.filter(|_| screen.scrolled == 0) else {
+            return;
+        };
+        let (line, heard) = (screen.history + cursor.line, &mut self.heard);
+        let is_typed = heard
+            .typed
+            .is_some_and(|when| when.elapsed() < Duration::from_millis(500));
+        let words = match line == heard.line && is_typed {
+            true => String::new(),
+            false => screen.text_since(heard.line, heard.column),
+        };
+        (heard.line, heard.column) = (line, cursor.column);
+        if !words.trim().is_empty() {
+            // The same words again are only said if something differs.
+            let is_again = words == heard.words;
+            heard.words = words + if is_again { " " } else { "" };
+        }
     }
 
     /// Everything that the program wrote, also what is scrolled away.
@@ -338,6 +378,7 @@ impl TerminalView {
         else {
             return;
         };
+        self.heard.typed = Some(Instant::now());
         let key = &event.keystroke;
         let held = key.modifiers;
         let mac = cfg!(target_os = "macos");
@@ -709,6 +750,7 @@ impl TerminalView {
                     text(t("Show the problem"), 12.5, look.accent)
                         .id("problem")
                         .role(Role::Button)
+                        .reachable(cx)
                         .flex_none()
                         .cursor_pointer()
                         .hover(|style| style.underline())
@@ -945,6 +987,10 @@ impl Render for TerminalView {
         // Two things in motion beside each other are too much.
         let art = art.filter(|_| drawn.is_none());
         let note = self.note.clone();
+        let ended = note.as_ref().map_or_else(String::new, |note| {
+            let detail = note.detail.as_deref().unwrap_or_default();
+            format!("{}\n{detail}", note.title)
+        });
         let picture = canvas(
             |_, _, _| (),
             move |bounds, (), window, cx| {
@@ -966,6 +1012,20 @@ impl Render for TerminalView {
             })
             .role(Role::Terminal)
             .aria_label(self.title.clone())
+            .a11y_synthetic_children({
+                let screen = self.terminal.as_ref().filter(|_| spoken::is_on());
+                let lines = screen.map(|it| it.screen().text_lines());
+                move |builder| {
+                    for (index, line) in lines.into_iter().flatten().enumerate() {
+                        let mut node = accesskit::Node::new(Role::Label);
+                        node.set_value(line);
+                        let id = builder.synthetic_node_id(index);
+                        builder.push_child(id, node);
+                    }
+                }
+            })
+            .children(announced("terminal-new", self.heard.words.clone()))
+            .children(announced("terminal-end", ended))
             .track_focus(&self.focus)
             .size_full()
             .on_key_down(cx.listener(Self::on_key))

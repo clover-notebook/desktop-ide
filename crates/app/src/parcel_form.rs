@@ -171,7 +171,11 @@ impl Render for ParcelForm {
             .map(|words| paragraph(words, 12.5, look.muted));
         column()
             .gap(u(16.))
-            .child(part(t("Name of the program"), Input::new(&self.name), cx))
+            .child(part(
+                t("Name of the program"),
+                Input::new(&self.name).aria_label(t("Name of the program")),
+                cx,
+            ))
             .child(contents)
             .child(column().gap(u(6.)).children(notes.collect::<Vec<_>>()))
     }

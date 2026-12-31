@@ -9,7 +9,7 @@ use super::page::{PageEvent, Section, TopicPage};
 use super::{is_signed_in, moment};
 use crate::look::{c, look, u};
 use crate::markdown;
-use crate::widgets::{column, icon, main_button, paragraph, quiet_button, row, text};
+use crate::widgets::{Reachable, column, icon, main_button, paragraph, quiet_button, row, text};
 
 /// Longer lines are hard to read.
 const WIDEST: f32 = 860.;
@@ -240,8 +240,11 @@ impl TopicPage {
             .bg(c(look.panel))
             .when(!in_files, |head| {
                 head.child(
-                    text(place, 12.5, look.soft)
+                    text(place.clone(), 12.5, look.soft)
                         .id(("place", first))
+                        .role(Role::Link)
+                        .aria_label(place)
+                        .reachable(cx)
                         .font(look.code_font.clone())
                         .min_w_0()
                         .truncate()
