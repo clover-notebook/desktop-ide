@@ -2898,6 +2898,7 @@
   "This output is right: expect it from now on": "هذا الناتج صحيح: توقّعه من الآن فصاعدًا",
   "This panel shows the folder you work in. Click a file to open it. You can also drop files and folders from your computer anywhere in this window.": "تُظهر هذه اللوحة المجلد الذي تعمل فيه. انقر ملفًا لفتحه. يمكنك أيضًا إفلات ملفات ومجلدات من حاسوبك في أي مكان من هذه النافذة.",
   "This pattern is too large.": "هذا النمط كبير جدًا.",
+  "This picture is damaged or too large to show.": "هذه الصورة تالفة أو أكبر من أن تُعرض.",
   "This place needs a value.": "يحتاج هذا الموضع إلى قيمة.",
   "This preset leaves out what a debugger needs, so it would never stop at a breakpoint. The kind “Debug” in the menu beside Run has it, with the usual options of the project.": "يُسقط هذا الإعداد المسبق ما يحتاجه المصحح، فلن يتوقف أبدًا عند نقطة توقف. النوع «تصحيح» في القائمة بجانب تشغيل يتضمنه، مع خيارات المشروع المعتادة.",
   "This program has no function with this name.": "لا توجد في هذا البرنامج دالة بهذا الاسم.",

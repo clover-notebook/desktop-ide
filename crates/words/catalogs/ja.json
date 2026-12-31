@@ -2833,6 +2833,7 @@
   "This output is right: expect it from now on": "この出力は正しい: 今後はこれを期待する",
   "This panel shows the folder you work in. Click a file to open it. You can also drop files and folders from your computer anywhere in this window.": "このパネルには作業中のフォルダーが表示されます。ファイルはクリックで開きます。コンピューターのファイルやフォルダーを、このウィンドウのどこにでもドロップできます。",
   "This pattern is too large.": "このパターンは大きすぎます。",
+  "This picture is damaged or too large to show.": "この画像は壊れているか、大きすぎて表示できません。",
   "This place needs a value.": "ここには値が必要です。",
   "This preset leaves out what a debugger needs, so it would never stop at a breakpoint. The kind “Debug” in the menu beside Run has it, with the usual options of the project.": "このプリセットにはデバッガーに必要な情報が含まれないため、ブレークポイントで止まりません。「実行」の横のメニューにある「Debug」には含まれ、プロジェクトの通常のオプションで動きます。",
   "This program has no function with this name.": "このプログラムにその名前の関数はありません。",

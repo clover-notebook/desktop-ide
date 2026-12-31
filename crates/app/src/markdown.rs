@@ -20,6 +20,7 @@ use url::Url;
 
 use crate::fonts::CODE_FONT;
 use crate::look::{Look, c, look, u};
+use crate::pictures;
 use crate::sides::{self, Sides};
 use crate::widgets::medium;
 use crate::widgets::{column, icon, row, text};
@@ -106,10 +107,10 @@ impl Folders {
 
     fn picture(&self, address: &str) -> ImageSource {
         if address.starts_with("data:image/") {
-            return SharedUri::from(address.to_owned()).into();
+            return pictures::inside(address);
         }
         match self.file(address) {
-            Some((path, _)) => path.into(),
+            Some((path, _)) => pictures::file(path),
             // Fails, so that the words for the picture show.
             None => ImageSource::Resource(Resource::Embedded(SharedString::default())),
         }

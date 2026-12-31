@@ -2846,6 +2846,7 @@
   "This output is right: expect it from now on": "Esta saída está certa: esperá-la de agora em diante",
   "This panel shows the folder you work in. Click a file to open it. You can also drop files and folders from your computer anywhere in this window.": "Este painel mostra a pasta em que você trabalha. Clique em um arquivo para abri-lo. Você também pode soltar arquivos e pastas do seu computador em qualquer lugar desta janela.",
   "This pattern is too large.": "Este padrão é grande demais.",
+  "This picture is damaged or too large to show.": "Esta imagem está danificada ou é grande demais para ser exibida.",
   "This place needs a value.": "Este lugar precisa de um valor.",
   "This preset leaves out what a debugger needs, so it would never stop at a breakpoint. The kind “Debug” in the menu beside Run has it, with the usual options of the project.": "Esta predefinição deixa de fora o que um depurador precisa, então ele nunca pararia em um ponto de interrupção. O tipo “Debug” no menu ao lado de Executar tem isso, com as opções de costume do projeto.",
   "This program has no function with this name.": "Este programa não tem função com este nome.",

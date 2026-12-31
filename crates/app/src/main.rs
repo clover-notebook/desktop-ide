@@ -79,6 +79,7 @@ mod palette;
 mod parcel_form;
 mod pdf_page;
 mod peek_form;
+mod pictures;
 mod preferences;
 mod print_form;
 mod profiler;

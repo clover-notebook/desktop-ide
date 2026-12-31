@@ -2872,6 +2872,7 @@
   "This output is right: expect it from now on": "Этот вывод верный: ожидать его впредь",
   "This panel shows the folder you work in. Click a file to open it. You can also drop files and folders from your computer anywhere in this window.": "Эта панель показывает папку, в которой вы работаете. Щёлкните файл, чтобы открыть его. Файлы и папки с компьютера можно перетащить в любое место этого окна.",
   "This pattern is too large.": "Этот шаблон слишком большой.",
+  "This picture is damaged or too large to show.": "Это изображение повреждено или слишком велико для показа.",
   "This place needs a value.": "Здесь нужно значение.",
   "This preset leaves out what a debugger needs, so it would never stop at a breakpoint. The kind “Debug” in the menu beside Run has it, with the usual options of the project.": "В этом пресете нет того, что нужно отладчику, поэтому он никогда не остановился бы на точке останова. В виде «Debug» из меню рядом с «Запустить» это есть, с обычными параметрами проекта.",
   "This program has no function with this name.": "В этой программе нет функции с таким именем.",
