@@ -177,7 +177,8 @@ fn with_main(files: &[PathBuf]) -> Vec<PathBuf> {
     });
     let files = files.iter().zip(has_main);
     files
-        .filter_map(|(file, has_main)| has_main.then(|| file.clone()))
+        .filter(|(_, has_main)| *has_main)
+        .map(|(file, _)| file.clone())
         .collect()
 }
 
