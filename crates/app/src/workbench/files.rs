@@ -16,7 +16,6 @@ use clover_workspace::{files, save, text};
 use gpui_kit::component::input::RopeExt;
 use gpui_kit::{prelude::*, *};
 
-use super::archive::is_zip;
 use super::git::is_of_git;
 use super::run::Goal;
 use super::{MOST_FILES, Pane, Place, SETTLE, Side, Tab, Workbench};
@@ -28,6 +27,7 @@ use crate::debug_marks;
 use crate::document::{Document, DocumentEvent, SaveError, Stores, same_place};
 use crate::explorer::Explorer;
 use crate::notebook::{self, cell_of, file_of};
+use crate::pages::is_zip;
 use crate::places;
 use crate::preferences::{self, settings};
 use crate::profiler;
@@ -682,6 +682,10 @@ impl Workbench {
             }
             DocumentEvent::Open(path, place) => {
                 self.follow_link(path, place.as_deref(), window, cx);
+            }
+            DocumentEvent::Unpack => {
+                let path = document.read(cx).path.clone();
+                self.open_zip(&path, window, cx);
             }
             DocumentEvent::GoTo(line, column) => {
                 let (line, column) = (*line, *column);

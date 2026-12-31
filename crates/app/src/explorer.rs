@@ -21,6 +21,7 @@ use crate::git::Git;
 use crate::git_panel::color_of;
 use crate::look::{c, look, u};
 use crate::movement::{Rearrangement, share};
+use crate::pages::is_zip;
 use crate::sides::Sides;
 use crate::widgets::menu_item;
 use crate::widgets::{
@@ -39,6 +40,8 @@ pub enum ExplorerEvent {
     CompareBoth(PathBuf, PathBuf),
     /// Someone wants a link to this file.
     Link(PathBuf),
+    /// Someone wants this ZIP file as a folder.
+    Unpack(PathBuf),
     /// Someone misses a file that was deleted.
     BringBack,
     Moved {
@@ -448,7 +451,13 @@ impl Explorer {
         } else {
             t("Copy the paths")
         };
-        menu.when_some(compare, |menu, compare| menu.item(compare).separator())
+        let unpack = (is_one && is_zip(&entry.path)).then(|| {
+            item(t("Unpack…"), |_, path, _, cx| {
+                cx.emit(ExplorerEvent::Unpack(path));
+            })
+        });
+        menu.when_some(unpack, |menu, unpack| menu.item(unpack))
+            .when_some(compare, |menu, compare| menu.item(compare).separator())
             .item(item(t("Cut"), |this, path, _, cx| {
                 this.take(this.chosen(&path), true, cx);
             }))

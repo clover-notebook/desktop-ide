@@ -96,6 +96,8 @@ pub enum DocumentEvent {
     Say(String),
     /// Someone followed a link to a file, and to a place in it.
     Open(PathBuf, Option<String>),
+    /// Someone wants this ZIP file as a folder.
+    Unpack,
     /// Someone wants to see a line and a column of the text.
     GoTo(u32, u32),
     /// A cell with code has an editor now.
@@ -587,6 +589,7 @@ impl Document {
                         DocumentEvent::Open(path.clone(), place.clone())
                     }
                     PageEvent::GoTo(line, column) => DocumentEvent::GoTo(*line, *column),
+                    PageEvent::Unpack => DocumentEvent::Unpack,
                     PageEvent::Leave => return this.close_page(cx),
                 });
             })

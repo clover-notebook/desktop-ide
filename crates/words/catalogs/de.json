@@ -2977,6 +2977,7 @@
   "Unfold everything": "Alles ausklappen",
   "Unity is a test framework in plain C that fits on tiny devices too. Each check says what it expected and what it got. It has nothing to do with the game engine of the same name.": "Unity ist ein Test-Framework in reinem C, das auch auf winzige Geräte passt. Jede Prüfung sagt, was sie erwartet und was sie bekommen hat. Mit der gleichnamigen Spiele-Engine hat es nichts zu tun.",
   "Unknown type name": "Unbekannter Typname",
+  "Unpack…": "Entpacken…",
   "Unsaved text is not safe from a crash: {error}. Save your files.": "Nicht gespeicherter Text ist bei einem Absturz nicht sicher: {error}. Speichern Sie Ihre Dateien.",
   "Unsaved text survives a crash in any case.": "Nicht gespeicherter Text übersteht einen Absturz in jedem Fall.",
   "Up to date": "Auf dem neuesten Stand",

@@ -1,6 +1,5 @@
 //! A project as one ZIP file, to send it or to go on in the web version, and back.
 
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -13,11 +12,6 @@ use super::Workbench;
 use crate::ask::{failed, no_file_window, tell};
 use crate::repository_form::{self, Question};
 use crate::save_file::file_name;
-
-pub(super) fn is_zip(path: &Path) -> bool {
-    let end = path.extension().and_then(OsStr::to_str);
-    end.is_some_and(|end| end.eq_ignore_ascii_case("zip")) && path.is_file()
-}
 
 fn count(files: usize) -> String {
     plural(files, "{count} file", "{count} files", &[])

@@ -2964,6 +2964,7 @@
   "Unfold everything": "全部展开",
   "Unity is a test framework in plain C that fits on tiny devices too. Each check says what it expected and what it got. It has nothing to do with the game engine of the same name.": "Unity 是用纯 C 编写的测试框架，也能放进很小的设备。每次检查都会说明预期值和实际值。它与同名的游戏引擎无关。",
   "Unknown type name": "未知的类型名",
+  "Unpack…": "解压…",
   "Unsaved text is not safe from a crash: {error}. Save your files.": "未保存的文本在崩溃时可能丢失：{error}。请保存您的文件。",
   "Unsaved text survives a crash in any case.": "无论如何，未保存的文本都能在崩溃后恢复。",
   "Up to date": "已是最新",
