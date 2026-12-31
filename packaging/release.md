@@ -1,28 +1,21 @@
-The third version of the Clover Notebook app for Windows, macOS and Linux. It is free, open source and made in Rust.
+The fourth version of the Clover Notebook app for Windows, macOS and Linux. It is free, open source and made in Rust.
 
 **This is a preview.** It was tried by hand mostly on Linux, and only briefly on a Mac. On Windows and macOS, automatic tests build, install and run it. Please [tell us what goes wrong](https://github.com/clover-notebook/desktop-ide/issues).
 
-![A program measured before and after a change, with a time for each round](https://raw.githubusercontent.com/clover-notebook/desktop-ide/v0.3.0/docs/pictures/speed.webp)
+## New since 0.3
 
-## New since 0.2
-
-- **Everything works without the mouse.** `Ctrl` `F6` goes from one part of the window to the next, and Tab from button to button. **Screen readers** know the whole window and say suggestions, mistakes and what a program prints.
-- **Visual Studio joins in**: the app finds it, uses its libraries and builds CMake projects that ask for its compiler.
-- **The compilers in WSL** too: build, run and debug in the Linux on your Windows computer.
-- **Is it really faster?** Measure a program before and after a change, and compare the four levels of optimization.
-- **Deleted by mistake?** Bring back any file that you saved in the app, whoever deleted it.
-- **Eight more libraries with one button**: curses, FreeGLUT, GSL, LibTomMath, LMDB, MD4C, nanoflann and Recast. That makes 112.
-- **Your enums learn their names**: the app writes the functions that turn each value into text and back.
-- **Your private repositories on GitHub** can be libraries, and changes inside of Git submodules show in the code.
-- **The function you are in stays at the top** while you scroll through it.
-- **Nothing gets lost**: when a file changed while the app was closed, you choose between it and your unsaved text. When new commits or another program changed the same lines as you, the app asks whether to take that version, see the conflict, or ignore it for now. A version that is replaced stays in the history of the file.
-- Very large projects open with much less memory, a click on a file name in the terminal opens it also when a build tool wrote it, and one Undo takes back a whole macro.
+- **Characters that you can't see** show in the code, such as those that turn the direction of a text or only look like another letter. One click corrects them.
+- **Even a project like the Linux kernel stays quick**: programs in it start without a long wait, and the code map begins near the open file.
+- **How a program ended** is said more clearly, also on Windows and when it freed memory twice.
+- Tasks inside of notes and warnings in Markdown can be ticked.
+- **On a Mac**, C++ programs whose objects print before `main` no longer crash.
+- Arabic texts in notebooks and Markdown begin at the right side, and punctuation after bold words is where it belongs.
 
 ## Which file
 
 | System                             | File                                          |
 | ---------------------------------- | --------------------------------------------- |
-| Windows 10 or 11                   | `clover-notebook-0.3.0-windows-x64-setup.exe` |
+| Windows 10 or 11                   | `clover-notebook-0.4.0-windows-x64-setup.exe` |
 | macOS 12 or newer, Apple and Intel | the `.dmg`                                    |
 | Ubuntu, Debian and similar         | the `.deb`                                    |
 | Fedora, openSUSE                   | the `.rpm`                                    |
@@ -51,7 +44,6 @@ If Windows blocks the programs that you make, the **safe box** in the menu besid
 
 - No native speaker has checked the ten translations yet.
 - On a Mac, Make still comes from Apple's Command Line Tools, which the app offers to install. Programs that use Cocoa or Metal directly need Xcode. Everything else works without both.
-- On a Mac, a C++ program can crash at its start when an object outside of functions uses `std::cout` in its constructor. The next version corrects this.
 - Updates: the app says when there is a new version and downloads it with one click. You start its installer yourself.
 
 [The plan with everything that comes next](https://github.com/clover-notebook/desktop-ide/blob/main/docs/book/2-features.md)
