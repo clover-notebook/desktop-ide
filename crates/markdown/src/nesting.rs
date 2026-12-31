@@ -161,7 +161,7 @@ impl Depth {
     /// Goes past the quotes and lists at the start of a line.
     fn containers(&mut self, line: &[u8]) -> Before {
         // A line only of these is a line across the page.
-        let is_rule = [b'-', b'*'].iter().any(|mark| {
+        let is_rule = b"-*".iter().any(|mark| {
             let mut marks = line.iter().filter(|byte| !byte.is_ascii_whitespace());
             marks.clone().count() > 2 && marks.all(|byte| byte == mark)
         });
@@ -207,7 +207,7 @@ impl Depth {
                 b'\\' => at += 2,
                 b'`' => at += code(&text[at..], run),
                 b'*' | b'_' | b'~' => {
-                    let kind = [b'*', b'_', b'~'].iter().position(|it| *it == byte);
+                    let kind = b"*_~".iter().position(|it| *it == byte);
                     let marks = &mut self.marks[kind.unwrap_or_default()];
                     let can_open = touches(next, last);
                     let can_close = touches(last, next);
